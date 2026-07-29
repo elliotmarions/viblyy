@@ -108,15 +108,30 @@
         if (clone.body) {
           (async () => {
             const reader = clone.body.getReader();
-            let bytes = 0, chunks = 0, lastChunkAt = now(), tail = '';
+            let bytes = 0, chunks = 0, tail = '';
+            let firstChunkAt = null, lastChunkAt = now();
+            // Gapen MELLAN chunks är det som avgör om heuristik-tiern är säker:
+            // extended thinking ger långa tystnader mitt i en ström, och de får
+            // aldrig misstas för ett avslutat svar.
+            let maxGapMs = 0, maxGapAfterChunk = 0;
+            const longGaps = [];
             const dec = new TextDecoder();
             try {
               for (;;) {
                 const { done, value } = await reader.read();
                 if (done) break;
+                const t = now();
+                if (firstChunkAt === null) firstChunkAt = t;
+                else {
+                  const gap = t - lastChunkAt;
+                  if (gap > maxGapMs) { maxGapMs = gap; maxGapAfterChunk = chunks; }
+                  // Allt över en halv sekund är intressant — det är i den
+                  // storleksordningen en naiv "klart?"-heuristik skulle utlösa.
+                  if (gap > 500 && longGaps.length < 40) longGaps.push({ afterChunk: chunks, gapMs: gap });
+                }
                 chunks++;
                 bytes += value?.byteLength || 0;
-                lastChunkAt = now();
+                lastChunkAt = t;
                 if (chunks <= 400) {
                   // Behåll svansen så vi ser hur ett avslutande event ser ut.
                   tail = (tail + dec.decode(value, { stream: true })).slice(-600);
@@ -131,6 +146,10 @@
               chunks,
               bytes,
               totalMs: now() - started,
+              ttfbToFirstChunkMs: firstChunkAt === null ? null : firstChunkAt - started,
+              maxGapMs,
+              maxGapAfterChunk,
+              longGaps,
               gapAfterLastChunkMs: now() - lastChunkAt,
               streamed: chunks > 3 || STREAM_HINT.test(ct),
               tail: tail.replace(/\s+/g, ' ').trim().slice(-400),
