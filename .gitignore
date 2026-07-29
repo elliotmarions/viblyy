@@ -1,0 +1,23 @@
+# Node / bygg
+node_modules/
+dist/
+*.zip
+
+# .NET — native host (steg 1.5)
+bin/
+obj/
+*.user
+
+# Nycklar. Extension-ID:t harleds ur .pem-filen och maste vara stabilt,
+# men sjalva nyckeln far aldrig committas — den signerar dina releaser.
+*.pem
+
+# Devtools-fangster fran inspektionsscriptet innehaller konto-ID:n,
+# konversations-ID:n och delar av AI-svar. Halls utanfor repot.
+captures/
+*.capture.json
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
