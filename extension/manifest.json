@@ -10,6 +10,23 @@
 
   "permissions": ["storage", "scripting", "alarms", "webRequest"],
 
+  "host_permissions": [
+    "*://claude.ai/*",
+    "*://chatgpt.com/*",
+    "*://gemini.google.com/*",
+    "*://www.perplexity.ai/*",
+    "*://copilot.microsoft.com/*",
+
+    "*://open.spotify.com/*",
+    "*://music.youtube.com/*",
+    "*://www.youtube.com/*",
+    "*://soundcloud.com/*",
+    "*://listen.tidal.com/*",
+    "*://music.apple.com/*",
+    "*://www.deezer.com/*",
+    "*://bandcamp.com/*"
+  ],
+
   "optional_host_permissions": ["*://*/*"],
 
   "background": {

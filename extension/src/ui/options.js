@@ -43,6 +43,17 @@ async function grantedOrigins() {
 }
 
 /**
+ * Tjänster vi stödjer officiellt ligger i manifestet och är beviljade från start,
+ * så Flow fungerar direkt efter installation utan att man behöver göra något.
+ *
+ * De går inte att ta bort med permissions.remove(), och ska därför inte se ut
+ * som reglage — en knapp som inte gör något är sämre än ingen knapp. Vill man
+ * stänga av Flow finns huvudströmbrytaren i popupen. Åtkomst är en sak,
+ * aktivering en annan.
+ */
+const BUILT_IN = new Set(chrome.runtime.getManifest().host_permissions ?? []);
+
+/**
  * webRequest är en obligatorisk behörighet sedan 2026-07-30.
  *
  * Den låg först i optional_permissions för att hålla installationsvarningen
@@ -81,12 +92,19 @@ async function render() {
       host.textContent = item.host;
       name.append(host);
 
-      const button = document.createElement('button');
-      button.textContent = on ? 'Påslagen' : 'Slå på';
-      if (on) button.className = 'on';
-      button.addEventListener('click', () => toggle(origin, on, item.name));
+      if (BUILT_IN.has(origin)) {
+        const badge = document.createElement('span');
+        badge.className = 'host';
+        badge.textContent = 'ingår';
+        li.append(name, badge);
+      } else {
+        const button = document.createElement('button');
+        button.textContent = on ? 'Påslagen' : 'Slå på';
+        if (on) button.className = 'on';
+        button.addEventListener('click', () => toggle(origin, on, item.name));
+        li.append(name, button);
+      }
 
-      li.append(name, button);
       list.append(li);
     }
   }
