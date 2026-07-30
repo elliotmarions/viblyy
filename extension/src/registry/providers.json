@@ -17,6 +17,10 @@
         "*://claude.ai/api/organizations/*/chat_conversations/*/stop_response*"
       ],
 
+      "abort": [
+        "*://claude.ai/api/organizations/*/chat_conversations/*/stop_response*"
+      ],
+
       "send": { "source": "dom", "confirmWithinMs": 10000 },
 
       "dom": {

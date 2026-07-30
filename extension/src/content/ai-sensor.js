@@ -72,8 +72,16 @@
     ].filter(Boolean).join(' ');
 
     // Stopp-knappen sitter på samma plats som skicka-knappen och byter ut den
-    // under generering. Ett klick på den är motsatsen till ett skick.
-    if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) return;
+    // under generering. Ett klick på den är motsatsen till ett skick — och den
+    // snabbaste signal som finns om att turen är slut, snabbare än både
+    // stop_response-requesten och att strömmen stängs.
+    if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) {
+      console.log('[Flow/sensor] stopp-knapp klickad');
+      try {
+        chrome.runtime.sendMessage({ channel: 'flow/ai-stopped', origin: location.origin });
+      } catch { /* tyst */ }
+      return;
+    }
     if (!/\b(send|skicka|submit)\b/i.test(label) && button.type !== 'submit') return;
 
     report('send-button');

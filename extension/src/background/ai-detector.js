@@ -97,7 +97,38 @@ async function writeState(state) {
 
 let handlers = { onGenerating: () => {}, onIdle: () => {} };
 
+/**
+ * Ett avbrott är entydigt: användaren tryckte stopp, turen är slut. Då ska
+ * grace-perioden hoppas över helt — den finns bara för att skydda mot att en tur
+ * består av flera strömmar, vilket inte kan hända efter ett avbrott.
+ */
+export async function noteAborted(tabId, source) {
+  const state = await readState();
+  const key = String(tabId);
+  const providerId = state.tabs[key]?.providerId ?? 'okänd';
+
+  // Töm mängden pågående requests. Den avbrutna strömmens onErrorOccurred kommer
+  // strax efter och hittar då inget att ta bort, så vi dämpar inte två gånger.
+  if (!state.tabs[key]?.pending?.length && source === 'network') return;
+  state.tabs[key] = { providerId, pending: [] };
+  delete state.pendingSend?.[key];
+  await writeState(state);
+
+  log(`${providerId}: AVBRUTET av användaren (${source}) — dämpar utan andrum`);
+  handlers.onIdle({ providerId, tabId, signal: `abort-${source}` });
+}
+
 async function onRequestStart(details) {
+  // Avbrottsmönstret måste testas före completion-matchningen, för det ligger
+  // under samma prefix och är också POST.
+  const registry = await loadRegistry();
+  for (const p of registry.ai ?? []) {
+    if (p.abort?.length && matches(details.url, p.abort)) {
+      await noteAborted(details.tabId, 'network');
+      return;
+    }
+  }
+
   const provider = await providerFor(details.url);
   if (!provider) return;
 

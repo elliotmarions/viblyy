@@ -9,7 +9,7 @@
  */
 
 import {
-  initAiDetection, forgetTab, detectionStatus, noteUserSent, providerForTabUrl,
+  initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
 } from './ai-detector.js';
 
 const SESSION_KEY = 'flow/session';
@@ -302,6 +302,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     providerForTabUrl(sender.tab?.url ?? msg.origin ?? '')
       .then(p => sendResponse(p ? { id: p.id, dom: p.dom } : null));
     return true;
+  }
+
+  if (msg?.channel === 'flow/ai-stopped') {
+    if (sender.tab?.id != null) noteAborted(sender.tab.id, 'dom');
+    return;
   }
 
   if (msg?.channel === 'flow/ai-sent') {
