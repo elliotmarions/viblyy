@@ -23,15 +23,30 @@
   const EPSILON = 0.005;
   const MAX_REASSERTS = 3;
 
-  /** Alla media-element vi känner till, oavsett om de sitter i DOM:en. */
+  // Hur länge efter vår egen volymändring en återställning kan antas komma från
+  // spelaren. En spelare som skriver tillbaka sitt state gör det omedelbart; en
+  // människa som drar i reglaget gör det sekunder senare. Utan den här gränsen
+  // tolkas användarens egen justering som att spelaren bråkar, och vi drar ner
+  // volymen igen mitt framför näsan på hen.
+  const PLAYER_FIGHT_WINDOW_MS = 1500;
+
+  /**
+   * Alla media-element vi känner till, oavsett om de sitter i DOM:en.
+   *
+   * WeakRef, inte direkta referenser: sidor som YouTube skapar och släpper
+   * element vid varje navigering, och ett Set med starka referenser hade hindrat
+   * dem från att städas bort så länge fliken lever.
+   */
   const registry = new Set();
+  const known = new WeakSet();
   const states = new WeakMap();
 
   // ------------------------------------------------------------ registrering
 
   function register(el) {
-    if (!(el instanceof HTMLMediaElement) || registry.has(el)) return el;
-    registry.add(el);
+    if (!(el instanceof HTMLMediaElement) || known.has(el)) return el;
+    known.add(el);
+    registry.add(new WeakRef(el));
     attachListeners(el);
     return el;
   }
@@ -114,6 +129,7 @@
         lastActor: 'user',
         reasserts: 0,
         cancelRamp: null,
+        lastSelfChangeAt: 0,
       };
       states.set(el, s);
     }
@@ -127,19 +143,22 @@
     } catch { return false; }
   }
 
+  /** Levande element, och samtidigt städning av referenser som samlats in. */
   function live() {
-    // Städa bort element sidan släppt taget om, annars växer registret.
-    for (const el of registry) {
-      try { if (el.readyState === 0 && el.currentTime === 0 && el.paused) continue; }
-      catch { registry.delete(el); }
+    const out = [];
+    for (const ref of registry) {
+      const el = ref.deref();
+      if (!el) { registry.delete(ref); continue; }
+      out.push(el);
     }
-    return [...registry];
+    return out;
   }
 
   function applyVolume(el, v, s) {
     const clamped = Math.min(1, Math.max(0, v));
     s.expected = clamped;
     s.suppressUntil = performance.now() + SELF_ECHO_MS;
+    s.lastSelfChangeAt = performance.now();
     try { el.volume = clamped; } catch { /* tyst */ }
   }
 
@@ -152,9 +171,13 @@
       const v = el.volume;
       if (performance.now() < s.suppressUntil && Math.abs(v - s.expected) < EPSILON) return;
 
+      // Tidsgränsen är avgörande. Utan den läses användarens egen justering
+      // tillbaka mot ursprungsvolymen som att spelaren bråkar, och vi drar ner
+      // volymen igen — precis när hen försöker höja den.
       const playerRestore = s.duckedByUs
         && s.volumeBeforeDuck !== null
-        && Math.abs(v - s.volumeBeforeDuck) < EPSILON;
+        && Math.abs(v - s.volumeBeforeDuck) < EPSILON
+        && performance.now() - (s.lastSelfChangeAt ?? 0) < PLAYER_FIGHT_WINDOW_MS;
 
       if (playerRestore && s.reasserts < MAX_REASSERTS) {
         s.reasserts++;

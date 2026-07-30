@@ -1,0 +1,87 @@
+/**
+ * Flow — AI-sensor (isolerad värld)
+ *
+ * Fångar ögonblicket då användaren skickar ett meddelande, så musiken kan komma
+ * tillbaka direkt i stället för att vänta på att nätverksrequesten går ut.
+ *
+ * Varför det behövs: uppmätt tid från Enter till completion-request på claude.ai
+ * var 71, 80 och 71 ms i tre fall — men 4081 ms i det fjärde. Väntar vi på
+ * requesten sitter man med dämpad musik i fyra sekunder efter att ha tryckt Enter.
+ *
+ * Signalen är avsiktligt godtrogen. Ett Enter som inte ledde till något skick
+ * återkallas av service workern efter tio sekunder. Att ha musiken igång några
+ * sekunder för tidigt är ett mycket mildare fel än att sakna den när man börjat
+ * skriva igen.
+ */
+(() => {
+  'use strict';
+  if (window.__flowAiSensor) return;
+  window.__flowAiSensor = true;
+
+  // Två skick inom det här fönstret räknas som ett. Skyddar mot att både
+  // knappklick och Enter fyrar för samma meddelande.
+  const DEDUPE_MS = 700;
+  let lastSentAt = 0;
+  let config = null;
+
+  function report(reason) {
+    const now = Date.now();
+    if (now - lastSentAt < DEDUPE_MS) return;
+    lastSentAt = now;
+    try {
+      chrome.runtime.sendMessage({ channel: 'flow/ai-sent', reason, origin: location.origin });
+    } catch { /* workern sover — tyst enligt regel 4 */ }
+  }
+
+  /** Sitter noden i eller under kompositionsfältet? */
+  function inComposer(node) {
+    if (!config?.input || !node?.closest) return false;
+    try { return !!node.closest(config.input); } catch { return false; }
+  }
+
+  function onKeydown(ev) {
+    if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+
+    const el = ev.target;
+    if (!el) return;
+
+    // Kompositionsfältet enligt registret först. Faller det bort — sajten har
+    // ändrat markup — duger vilket redigerbart fält som helst. Sämre precision,
+    // men bättre än att sluta fungera helt tills registret uppdaterats.
+    const editable = el.isContentEditable || /^(textarea)$/i.test(el.tagName ?? '');
+    if (!inComposer(el) && !editable) return;
+
+    report('enter');
+  }
+
+  function onClick(ev) {
+    const button = ev.target?.closest?.('button,[role="button"]');
+    if (!button) return;
+
+    const label = [
+      button.getAttribute('aria-label'),
+      button.getAttribute('data-testid'),
+      button.getAttribute('title'),
+    ].filter(Boolean).join(' ');
+
+    // Stopp-knappen sitter på samma plats som skicka-knappen och byter ut den
+    // under generering. Ett klick på den är motsatsen till ett skick.
+    if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) return;
+    if (!/\b(send|skicka|submit)\b/i.test(label) && button.type !== 'submit') return;
+
+    report('send-button');
+  }
+
+  document.addEventListener('keydown', onKeydown, true);
+  document.addEventListener('click', onClick, true);
+
+  // Konfigurationen kommer från registret via service workern. Uteblir den är
+  // sajten ingen känd AI-tjänst, och sensorn förblir passiv — lyssnarna ligger
+  // kvar men matchar ingenting.
+  try {
+    chrome.runtime.sendMessage({ channel: 'flow/ai-config', origin: location.origin }, res => {
+      if (chrome.runtime.lastError) return;
+      config = res?.dom ?? null;
+    });
+  } catch { /* tyst */ }
+})();

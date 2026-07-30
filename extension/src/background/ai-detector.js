@@ -10,7 +10,19 @@
  */
 
 const STATE_KEY = 'flow/ai-state';
-const GRACE_MS = 300;
+
+/**
+ * Andrum innan ett tomt request-set räknas som "svaret är klart".
+ *
+ * Var 300 ms, vilket är för kort. En tur kan bestå av flera strömmar efter
+ * varandra — verktygsanrop, artifacts — och mellan dem hinner vi annars dämpa
+ * och genast återuppta. Det är exakt det flimmer regel 3 handlar om, och
+ * debouncen fångar det inte eftersom riktningarna växlar.
+ *
+ * Kostnaden är att dämpningen kommer en sekund senare. Den ligger i slutet av
+ * ett svar man ändå ska läsa, så den är omärklig — till skillnad från flimret.
+ */
+const GRACE_MS = 1200;
 
 let registryPromise = null;
 
@@ -96,7 +108,15 @@ async function onRequestStart(details) {
 
   pending.add(details.requestId);
   state.tabs[key] = { providerId: provider.id, pending: [...pending] };
-  state.activeAiTabId = details.tabId;
+
+  // Bara en flik som användaren faktiskt tittar på får ta över styrningen.
+  // Tidigare sattes den här av varje request, vilket lät en bakgrundsflik som
+  // råkade generera rycka kontrollen från fliken man satt i.
+  if (await isTabActive(details.tabId)) state.activeAiTabId = details.tabId;
+
+  // Requesten kom — den väntande ångerknappen från DOM-sensorn behövs inte.
+  delete state.pendingSend?.[key];
+
   await writeState(state);
 
   if (wasIdle) {
@@ -136,6 +156,89 @@ async function onRequestEnd(details) {
   }, GRACE_MS);
 }
 
+// ------------------------------------------------------------ fokus (regel 5)
+
+async function isTabActive(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    return !!tab?.active;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Regel 5: bara den aktiva eller senast använda AI-fliken styr musiken.
+ *
+ * "Senast använd" måste betyda senast tittad på, inte senast begärd. Att kräva
+ * att fliken är i fokus just när svaret blir klart vore fel åt andra hållet —
+ * då hade man aldrig fått tystnad, eftersom man typiskt hunnit byta till editorn.
+ */
+async function noteFocusedTab(tabId) {
+  let tab;
+  try { tab = await chrome.tabs.get(tabId); } catch { return; }
+  if (!tab?.url) return;
+
+  const registry = await loadRegistry();
+  const isAi = (registry.ai ?? []).some(p => matches(tab.url, p.match));
+  if (!isAi) return;
+
+  const state = await readState();
+  if (state.activeAiTabId === tabId) return;
+  state.activeAiTabId = tabId;
+  await writeState(state);
+}
+
+function initFocusTracking() {
+  chrome.tabs.onActivated.addListener(({ tabId }) => { noteFocusedTab(tabId); });
+
+  chrome.windows.onFocusChanged.addListener(async windowId => {
+    if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, windowId });
+      if (tab?.id != null) noteFocusedTab(tab.id);
+    } catch { /* fönstret hann stängas */ }
+  });
+}
+
+// ------------------------------------------------------------ DOM-send (regel: återuppta i tid)
+
+/**
+ * Uppmätt tid från Enter till att completion-requesten går ut: 71, 80, 71 —
+ * och 4081 ms. Väntar vi på requesten sitter användaren med dämpad musik i fyra
+ * sekunder efter att ha tryckt Enter i det fjärde fallet.
+ *
+ * Därför återupptas musiken på DOM-signalen, och requesten får bekräfta i
+ * efterhand. Kommer ingen request var det inget riktigt skick, och vi dämpar igen.
+ */
+export async function noteUserSent(tabId, confirmWithinMs = 10000) {
+  const state = await readState();
+  const key = String(tabId);
+
+  state.activeAiTabId = tabId;
+  state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
+  await writeState(state);
+
+  handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'okänd', tabId, signal: 'dom-send' });
+
+  setTimeout(async () => {
+    const latest = await readState();
+    if (!latest.pendingSend?.[key]) return;              // requesten kom, allt väl
+    if ((latest.tabs[key]?.pending ?? []).length > 0) return;
+
+    delete latest.pendingSend[key];
+    await writeState(latest);
+    log(`ingen request efter ${confirmWithinMs} ms — det var inget skick, dämpar igen`);
+    handlers.onIdle({ providerId: 'okänd', tabId, signal: 'dom-send-rollback' });
+  }, confirmWithinMs);
+}
+
+/** Vilken provider gäller för en given flik? Används av DOM-sensorn. */
+export async function providerForTabUrl(url) {
+  const registry = await loadRegistry();
+  return (registry.ai ?? []).find(p => matches(url, p.match)) ?? null;
+}
+
 // ------------------------------------------------------------ registrering
 
 /**
@@ -157,6 +260,8 @@ export function initAiDetection(callbacks) {
   chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
   chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
   chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
+
+  initFocusTracking();
 
   log('AI-detektion aktiv');
   return true;

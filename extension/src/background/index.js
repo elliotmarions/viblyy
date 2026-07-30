@@ -8,7 +8,9 @@
  * allt som ska överleva ligger i chrome.storage.session.
  */
 
-import { initAiDetection, forgetTab, detectionStatus } from './ai-detector.js';
+import {
+  initAiDetection, forgetTab, detectionStatus, noteUserSent, providerForTabUrl,
+} from './ai-detector.js';
 
 const SESSION_KEY = 'flow/session';
 
@@ -104,6 +106,7 @@ async function ensureAgent(tabId) {
 
 const TAP_ID = 'flow-media-tap';
 const BRIDGE_ID = 'flow-music-agent';
+const SENSOR_ID = 'flow-ai-sensor';
 
 /**
  * Registrerar tappen att köra vid document_start på alla insläppta origins.
@@ -117,7 +120,7 @@ async function syncRegisteredScripts() {
   const matches = origins ?? [];
 
   try {
-    await chrome.scripting.unregisterContentScripts({ ids: [TAP_ID, BRIDGE_ID] });
+    await chrome.scripting.unregisterContentScripts({ ids: [TAP_ID, BRIDGE_ID, SENSOR_ID] });
   } catch { /* fanns inte sedan tidigare */ }
 
   if (!matches.length) return;
@@ -139,6 +142,16 @@ async function syncRegisteredScripts() {
         js: ['src/content/music-agent.js'],
         runAt: 'document_start',
         allFrames: true,
+        persistAcrossSessions: true,
+      },
+      {
+        id: SENSOR_ID,
+        matches,
+        js: ['src/content/ai-sensor.js'],
+        // document_idle: kompositionsfältet finns inte vid document_start, och
+        // sensorn behöver bara vara på plats innan användaren hinner skriva.
+        runAt: 'document_idle',
+        allFrames: false,
         persistAcrossSessions: true,
       },
     ]);
@@ -241,13 +254,13 @@ initAiDetection({
   // Svar påbörjat → musiken tillbaka. Att den startar här och inte vid
   // DOM-send är en förenkling som steg 6 rättar till: uppmätt kan det dröja
   // upp till 4 s från Enter till att requesten går ut.
-  onGenerating: ({ providerId }) => act('restore', async () => {
-    log(`${providerId} genererar → musik tillbaka`);
+  onGenerating: ({ providerId, signal }) => act('restore', async () => {
+    log(`${providerId} → musik tillbaka (signal: ${signal})`);
     await restore();
   }),
 
-  onIdle: ({ providerId }) => act('duck', async () => {
-    log(`${providerId} klart → dämpar`);
+  onIdle: ({ providerId, signal }) => act('duck', async () => {
+    log(`${providerId} → dämpar (signal: ${signal})`);
     await duck();
   }),
 });
@@ -267,9 +280,26 @@ async function recordDiagnostic(entry) {
   await setState({ diagnostics });
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.channel === 'flow/music-event') {
     if (msg.type === 'diagnostic') recordDiagnostic(msg);
+    return;
+  }
+
+  // DOM-sensorn frågar vilken provider den sitter på och vilka selektorer som gäller.
+  if (msg?.channel === 'flow/ai-config') {
+    providerForTabUrl(sender.tab?.url ?? msg.origin ?? '')
+      .then(p => sendResponse(p ? { id: p.id, dom: p.dom } : null));
+    return true;
+  }
+
+  if (msg?.channel === 'flow/ai-sent') {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        noteUserSent(tabId, p?.send?.confirmWithinMs ?? 10000);
+      });
+    }
     return;
   }
   if (msg?.channel !== 'flow/control') return;
