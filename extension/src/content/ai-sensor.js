@@ -26,8 +26,12 @@
 
   function report(reason) {
     const now = Date.now();
-    if (now - lastSentAt < DEDUPE_MS) return;
+    if (now - lastSentAt < DEDUPE_MS) {
+      console.log('[Flow/sensor] skick ignorerat (dubblett):', reason);
+      return;
+    }
     lastSentAt = now;
+    console.log('[Flow/sensor] skickat:', reason);
     try {
       chrome.runtime.sendMessage({ channel: 'flow/ai-sent', reason, origin: location.origin });
     } catch { /* workern sover — tyst enligt regel 4 */ }
@@ -49,7 +53,10 @@
     // ändrat markup — duger vilket redigerbart fält som helst. Sämre precision,
     // men bättre än att sluta fungera helt tills registret uppdaterats.
     const editable = el.isContentEditable || /^(textarea)$/i.test(el.tagName ?? '');
-    if (!inComposer(el) && !editable) return;
+    if (!inComposer(el) && !editable) {
+      console.log('[Flow/sensor] Enter utanför skrivfältet, ignoreras:', el.tagName);
+      return;
+    }
 
     report('enter');
   }
@@ -80,8 +87,13 @@
   // kvar men matchar ingenting.
   try {
     chrome.runtime.sendMessage({ channel: 'flow/ai-config', origin: location.origin }, res => {
-      if (chrome.runtime.lastError) return;
+      if (chrome.runtime.lastError) {
+        console.log('[Flow/sensor] fick ingen konfiguration:', chrome.runtime.lastError.message);
+        return;
+      }
       config = res?.dom ?? null;
+      console.log('[Flow/sensor] aktiv på', location.origin,
+        config ? `— skrivfält: ${config.input}` : '— okänd tjänst, passiv');
     });
   } catch { /* tyst */ }
 })();
