@@ -1,0 +1,46 @@
+name: desktop
+
+# Bygger Windows-delen. Utvecklingsmaskinen har ingen .NET-kedja, så CI är enda
+# stället koden kompileras — artefakten här är den som testas för hand.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore desktop/Flow.Probe/Flow.Probe.csproj
+
+      - name: Build
+        run: dotnet build desktop/Flow.Probe/Flow.Probe.csproj -c Release --no-restore
+
+      # Self-contained: användaren ska kunna köra exe:n utan att installera .NET.
+      - name: Publish
+        run: >
+          dotnet publish desktop/Flow.Probe/Flow.Probe.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true
+          -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-probe
+          path: publish/flow-probe.exe
+          if-no-files-found: error
