@@ -53,9 +53,20 @@ async function findAudibleTabs() {
     tabs = await chrome.tabs.query({ audible: true, muted: false });
   } catch (e) {
     log('kunde inte lista flikar', e);
-    return [];
+    return { granted: [], blocked: [] };
   }
-  return tabs.filter(t => t.id != null && t.url && /^https?:/.test(t.url));
+
+  // Saknas host permission för en flik döljer Chrome dess url. Det är skillnaden
+  // mellan "inget spelar" och "något spelar men vi får inte röra det" — och de två
+  // fallen får inte se likadana ut. Annars läser användaren "ingen musik hittad"
+  // och får aldrig veta att det bara handlar om åtkomst.
+  const granted = [], blocked = [];
+  for (const t of tabs) {
+    if (t.id == null) continue;
+    if (t.url && /^https?:/.test(t.url)) granted.push(t);
+    else blocked.push(t);
+  }
+  return { granted, blocked };
 }
 
 /**
@@ -88,15 +99,23 @@ async function command(tabId, payload) {
 }
 
 /** Kör ett kommando mot alla ljudande flikar och samlar svaren. */
-async function broadcast(payload, { onlyPlaying = true } = {}) {
-  const tabs = await findAudibleTabs();
+async function broadcast(payload) {
+  const { granted, blocked } = await findAudibleTabs();
   const results = [];
-  for (const tab of tabs) {
+  for (const tab of granted) {
     if (!(await ensureAgent(tab.id))) continue;
     const res = await command(tab.id, payload);
     if (res) results.push({ tabId: tab.id, origin: safeOrigin(tab.url), ...res });
   }
-  if (!results.length) log(onlyPlaying ? 'ingen musikflik hittad' : 'inga flikar svarade');
+
+  if (!results.length) {
+    if (blocked.length) {
+      log(`${blocked.length} flik(ar) spelar ljud men Flow saknar åtkomst till dem. ` +
+          `Öppna inställningarna och släpp in tjänsten: chrome-extension://${chrome.runtime.id}/src/ui/options.html`);
+    } else {
+      log('ingen flik spelar ljud');
+    }
+  }
   return results;
 }
 
@@ -121,12 +140,16 @@ async function restore() {
 }
 
 async function status() {
-  const tabs = await findAudibleTabs();
+  const { granted, blocked } = await findAudibleTabs();
   const perTab = await broadcast({ cmd: 'status' });
   return {
     settings: await getSettings(),
     session: await getState(),
-    audibleTabs: tabs.map(t => ({ id: t.id, origin: safeOrigin(t.url), active: t.active })),
+    audibleTabs: granted.map(t => ({ id: t.id, origin: safeOrigin(t.url), active: t.active })),
+    // Flikar som låter men som vi inte fått åtkomst till. Origin är okänt just
+    // därför att åtkomsten saknas — vi kan bara räkna dem.
+    blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
+    grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     agents: perTab,
   };
 }

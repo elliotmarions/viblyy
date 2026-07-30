@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <title>Flow — inställningar</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font: 14px/1.5 system-ui, sans-serif;
+      max-width: 640px;
+      margin: 2rem auto;
+      padding: 0 1.5rem 3rem;
+    }
+    h1 { font-size: 1.4rem; margin-bottom: .25rem; }
+    h2 { font-size: 1rem; margin-top: 2rem; }
+    .lead { opacity: .75; margin-top: 0; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex; align-items: center; gap: .75rem;
+      padding: .6rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    }
+    li .name { flex: 1; }
+    li .host { opacity: .55; font-size: .85em; }
+    button {
+      font: inherit; padding: .35rem .9rem; border-radius: 6px; cursor: pointer;
+      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+      background: transparent; color: inherit;
+    }
+    button.on { background: #1a7f37; border-color: #1a7f37; color: #fff; }
+    .row { display: flex; gap: .5rem; margin-top: .75rem; }
+    .row input { flex: 1; font: inherit; padding: .4rem .6rem; border-radius: 6px;
+      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+      background: transparent; color: inherit; }
+    .note { opacity: .7; font-size: .9em; }
+    #msg { min-height: 1.4em; margin-top: .75rem; }
+    .err { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <h1>Flow</h1>
+  <p class="lead">Dämpar musiken när AI:n svarat färdigt. Släpp in Flow på de tjänster du faktiskt använder — den ber aldrig om mer än så.</p>
+
+  <h2>Musiktjänster</h2>
+  <ul id="music"></ul>
+
+  <h2>AI-tjänster</h2>
+  <ul id="ai"></ul>
+
+  <h2>Egen sajt</h2>
+  <p class="note">För tjänster som inte finns i listan. Ange domänen, till exempel <code>music.example.com</code>.</p>
+  <div class="row">
+    <input id="custom" type="text" placeholder="exempel.se" spellcheck="false">
+    <button id="add">Lägg till</button>
+  </div>
+
+  <div id="msg"></div>
+
+  <h2>Beviljad åtkomst</h2>
+  <p class="note" id="granted"></p>
+
+  <script src="options.js" type="module"></script>
+</body>
+</html>
