@@ -14,7 +14,12 @@ const DEFAULTS = {
   enabled: true,
   mode: 'duck',              // 'duck' | 'pause'
   duckVolume: 0.15,
-  fadeMs: 400,
+
+  // Asymmetriskt med flit. Ner i tystnad är något man sjunker in i, så den får
+  // ta tid. Tillbaka upp sker för att du precis skickat ett meddelande och vill
+  // ha musiken igen — där är trögheten bara irriterande.
+  fadeOutMs: 900,
+  fadeInMs: 450,
   resumeMode: 'respect-manual',   // 'respect-manual' | 'always'
   target: 'all',             // 'all' | 'active-only'
 };
@@ -186,14 +191,14 @@ async function duck() {
   const s = await getSettings();
   if (!s.enabled) return [];
   if (s.mode === 'pause') return broadcast({ cmd: 'pause' });
-  return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeMs });
+  return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
 }
 
 async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
   if (s.mode === 'pause') return broadcast({ cmd: 'resume', mode: s.resumeMode });
-  return broadcast({ cmd: 'restore', fadeMs: s.fadeMs, mode: s.resumeMode });
+  return broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
 }
 
 async function status() {

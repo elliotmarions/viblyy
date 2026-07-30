@@ -207,7 +207,7 @@
         onDone?.();
         return;
       }
-      if (elapsed - lastApplied >= 10) {
+      if (elapsed - lastApplied >= 8) {
         lastApplied = elapsed;
         onTick(elapsed / durationMs);
       }
@@ -218,6 +218,27 @@
   }
 
   const ease = t => t * t * (3 - 2 * t);
+
+  // -80 dB. Under den nivån hör ingen skillnad, och det ger exponentialkurvan
+  // ett golv att arbeta mot i stället för att gå mot minus oändligheten.
+  const MIN_GAIN = 0.0001;
+
+  /**
+   * Interpolerar i dB i stället för i amplitud.
+   *
+   * `element.volume` är amplitud, men örat hör ungefär logaritmiskt. En rak ramp
+   * från 1,0 till 0,15 lägger nästan hela den upplevda förändringen i första
+   * ögonblicket och kryper sedan sista biten — det låter både brådstörtat och
+   * ojämnt. Exponentiell interpolation ger konstant dB-hastighet, vilket är vad
+   * man uppfattar som en jämn fade.
+   */
+  function gainAt(from, to, t) {
+    const a = Math.max(from, MIN_GAIN);
+    const b = Math.max(to, MIN_GAIN);
+    const v = a * Math.pow(b / a, t);
+    // Är målet tystnad ska den bli äkta tystnad på slutet, inte -80 dB.
+    return (t >= 1 && to <= MIN_GAIN) ? 0 : v;
+  }
 
   // ------------------------------------------------------------ kommandon
 
@@ -237,7 +258,7 @@
       s.reasserts = 0;
       const from = el.volume;
       const to = Math.min(volume, from);
-      s.cancelRamp = ramp(fadeMs, p => applyVolume(el, from + (to - from) * ease(p), s));
+      s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, to, ease(p)), s));
       affected++;
     }
     return { ok: true, affected };
@@ -252,7 +273,7 @@
       s.cancelRamp?.();
       s.lastActor = 'extension';
       const from = el.volume;
-      s.cancelRamp = ramp(fadeMs, p => applyVolume(el, from + (target - from) * ease(p), s), () => {
+      s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, target, ease(p)), s), () => {
         s.duckedByUs = false;
         s.volumeBeforeDuck = null;
       });
