@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
+// AudioSessionState bor i Interfaces-namnrymden, inte i CoreAudioApi.
+using NAudio.CoreAudioApi.Interfaces;
 
 namespace Flow.Probe;
 
