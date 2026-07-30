@@ -119,9 +119,20 @@ async function syncRegisteredScripts() {
   const { origins } = await chrome.permissions.getAll();
   const matches = origins ?? [];
 
+  // Avregistrera bara det som faktiskt finns.
+  //
+  // unregisterContentScripts är atomisk: listar man ett ID som inte existerar
+  // kastar den och tar bort ingenting. Då kraschar den efterföljande
+  // registreringen på dubbletter, båda felen sväljs, och de gamla skripten blir
+  // kvar. Nettoeffekten är att varje NY content script-fil aldrig registreras —
+  // tyst, och likadant för alla framtida filer.
   try {
-    await chrome.scripting.unregisterContentScripts({ ids: [TAP_ID, BRIDGE_ID, SENSOR_ID] });
-  } catch { /* fanns inte sedan tidigare */ }
+    const existing = await chrome.scripting.getRegisteredContentScripts();
+    const ours = existing.filter(s => [TAP_ID, BRIDGE_ID, SENSOR_ID].includes(s.id)).map(s => s.id);
+    if (ours.length) await chrome.scripting.unregisterContentScripts({ ids: ours });
+  } catch (e) {
+    log('kunde inte avregistrera tidigare content scripts', e?.message ?? e);
+  }
 
   if (!matches.length) return;
 

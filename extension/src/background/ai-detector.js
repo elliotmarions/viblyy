@@ -147,9 +147,12 @@ async function onRequestEnd(details) {
     // Regel 5: bara den senast använda AI-fliken styr musiken. En bakgrundsflik
     // som blir klar med ett gammalt svar får inte dämpa medan du jobbar i en annan.
     if (latest.activeAiTabId !== details.tabId) {
-      log(`${provider.id}: klart i bakgrundsflik ${details.tabId} — ignoreras`);
+      log(`${provider.id}: klart i flik ${details.tabId}, men styrande flik är ` +
+          `${latest.activeAiTabId} — ignoreras (regel 5)`);
       return;
     }
+    log(`${provider.id}: klart i flik ${details.tabId}, styrande flik är ` +
+        `${latest.activeAiTabId} — agerar`);
 
     log(`${provider.id}: KLART (flik ${details.tabId})`);
     handlers.onIdle({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
@@ -185,6 +188,7 @@ async function noteFocusedTab(tabId) {
 
   const state = await readState();
   if (state.activeAiTabId === tabId) return;
+  log(`styrande AI-flik: ${state.activeAiTabId} → ${tabId}`);
   state.activeAiTabId = tabId;
   await writeState(state);
 }
