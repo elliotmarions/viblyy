@@ -258,4 +258,9 @@ function log(...a) { console.log('[Flow/bg]', ...a); }
 // Tas bort när popupen finns.
 Object.assign(globalThis, { flowDuck: duck, flowRestore: restore, flowStatus: status });
 
+// Körs varje gång workern vaknar, inte bara vid installation. Registreringen är
+// idempotent, och att förlita sig på onInstalled räcker inte — den fyrar inte
+// när workern startas om efter att ha somnat.
+syncRegisteredScripts();
+
 log('service worker startad');
