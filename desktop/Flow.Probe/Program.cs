@@ -16,6 +16,10 @@ switch (command)
         await WatchAsync();
         break;
 
+    case "raw":
+        RawDump();
+        break;
+
     case "duck":
         {
             if (!TryPid(out var pid)) return 1;
@@ -45,6 +49,7 @@ switch (command)
             Användning:
               flow-probe list              Lista ljudkällor och vilka som faktiskt spelar
               flow-probe watch             Uppdaterar listan varje sekund tills du trycker en tangent
+              flow-probe raw               Ofiltrerad dump av varje session — för felsökning
               flow-probe duck <pid> [vol] [fadeMs]
               flow-probe restore <pid> [fadeMs]
               flow-probe demo              Dämpa allt som spelar, vänta 5 s, återställ
@@ -76,6 +81,26 @@ void Print(IReadOnlyList<AudioSource> sources)
         Console.WriteLine(
             $"{s.ProcessId,-7} {Trim(s.ProcessName, 22),-22} {s.Volume,-6:P0} " +
             $"{s.Peak,-7:F4} {(s.IsPlaying ? "ja" : "nej"),-7} {Trim(s.DeviceName, 20)}{note}");
+    }
+}
+
+// Filtrerar ingenting: alla enheter oavsett tillstånd, alla sessioner oavsett om vi
+// kunde slå upp processnamnet. Finns källan överhuvudtaget på maskinen syns den här.
+void RawDump()
+{
+    var sources = controller.List(NAudio.CoreAudioApi.DeviceState.All);
+    Console.WriteLine($"{sources.Count} session(er), ofiltrerat\n");
+
+    foreach (var s in sources)
+    {
+        Console.WriteLine($"PID {s.ProcessId}  {s.ProcessName}");
+        Console.WriteLine($"  namn upplöst : {(s.NameResolved ? "ja (processuppslag)" : "NEJ — härlett ur identifieraren")}");
+        Console.WriteLine($"  enhet        : {s.DeviceName}");
+        Console.WriteLine($"  tillstånd    : {s.State}   volym: {s.Volume:P0}   mute: {s.Muted}   peak: {s.Peak:F4}");
+        Console.WriteLine($"  systemljud   : {s.IsSystemSounds}   webbläsare: {s.IsBrowser}");
+        Console.WriteLine($"  displayName  : {(string.IsNullOrWhiteSpace(s.DisplayName) ? "(tomt)" : s.DisplayName)}");
+        Console.WriteLine($"  identifierare: {s.SessionIdentifier}");
+        Console.WriteLine();
     }
 }
 

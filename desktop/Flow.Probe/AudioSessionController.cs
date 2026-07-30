@@ -18,6 +18,21 @@ public sealed record AudioSource
     public required float Peak { get; init; }
     public required bool Active { get; init; }
 
+    /// <summary>Sessionens eget namn. Ofta tomt, men Store-appar sätter det ibland.</summary>
+    public required string DisplayName { get; init; }
+
+    /// <summary>
+    /// Innehåller normalt hela sökvägen till exe:n. Enda sättet att identifiera en
+    /// process vars namn vi inte får läsa — vilket gäller Store-appar i AppContainer.
+    /// </summary>
+    public required string SessionIdentifier { get; init; }
+
+    public required string State { get; init; }
+    public required bool IsSystemSounds { get; init; }
+
+    /// <summary>Kunde processnamnet inte slås upp? Då är namnet härlett, inte läst.</summary>
+    public required bool NameResolved { get; init; }
+
     /// <summary>
     /// Webbläsare mixar allt fliksljud i en gemensam session, så att dämpa dem här
     /// hade träffat videomöten och allt annat i webbläsaren. De styrs i stället
@@ -26,7 +41,7 @@ public sealed record AudioSource
     public required bool IsBrowser { get; init; }
 
     /// <summary>Spelar den faktiskt ljud just nu, inte bara "har en öppen session"?</summary>
-    public bool IsPlaying => Active && !Muted && Peak > SilenceThreshold;
+    public bool IsPlaying => Active && !Muted && !IsSystemSounds && Peak > SilenceThreshold;
 
     public const float SilenceThreshold = 0.0005f;
 
@@ -50,14 +65,14 @@ public sealed class AudioSessionController : IDisposable
     /// Går igenom alla aktiva utenheter, inte bara standardenheten. Musik kan spelas
     /// på ett headset medan systemljudet ligger på högtalarna.
     /// </summary>
-    public IReadOnlyList<AudioSource> List()
+    public IReadOnlyList<AudioSource> List(DeviceState deviceStates = DeviceState.Active)
     {
         var result = new List<AudioSource>();
 
         MMDeviceCollection devices;
         try
         {
-            devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            devices = _enumerator.EnumerateAudioEndPoints(DataFlow.Render, deviceStates);
         }
         catch (Exception ex)
         {
@@ -80,10 +95,14 @@ public sealed class AudioSessionController : IDisposable
                     try
                     {
                         var pid = session.GetProcessID;
-                        if (pid == 0) continue;   // systemljud
+                        var identifier = Safe(() => session.GetSessionIdentifier);
 
-                        var name = ProcessName(pid);
-                        if (name is null) continue;   // processen hann dö
+                        // Tidigare hoppade vi över sessioner vars processnamn inte gick
+                        // att slå upp. Det gömde undan Store-appar i AppContainer, alltså
+                        // exakt de fall man behöver se. Nu härleds namnet i stället ur
+                        // sessionens identifierare, som innehåller sökvägen till exe:n.
+                        var resolved = ProcessName(pid);
+                        var name = resolved ?? NameFromIdentifier(identifier) ?? $"pid:{pid}";
 
                         result.Add(new AudioSource
                         {
@@ -94,6 +113,11 @@ public sealed class AudioSessionController : IDisposable
                             Muted = session.SimpleAudioVolume.Mute,
                             Peak = session.AudioMeterInformation.MasterPeakValue,
                             Active = session.State == AudioSessionState.AudioSessionStateActive,
+                            DisplayName = Safe(() => session.DisplayName),
+                            SessionIdentifier = identifier,
+                            State = session.State.ToString().Replace("AudioSessionState", ""),
+                            IsSystemSounds = Safe(() => session.IsSystemSoundsSession.ToString()) == "True",
+                            NameResolved = resolved is not null,
                             IsBrowser = BrowserProcesses.Contains(name),
                         });
                     }
@@ -243,8 +267,29 @@ public sealed class AudioSessionController : IDisposable
 
     private static string? ProcessName(uint pid)
     {
+        if (pid == 0) return null;
         try { return Process.GetProcessById((int)pid).ProcessName; }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// Sessionens identifierare ser ut ungefär så här:
+    ///   {0.0.0.00000000}.{guid}|\Device\HarddiskVolume3\...\Spotify.exe%b{guid}
+    /// Vi plockar ut filnamnet utan ändelse. Det är det enda vi får när
+    /// processuppslaget nekas, vilket händer för Store-appar.
+    /// </summary>
+    private static string? NameFromIdentifier(string identifier)
+    {
+        if (string.IsNullOrEmpty(identifier)) return null;
+
+        var end = identifier.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        if (end < 0) return null;
+
+        var start = identifier.LastIndexOf('\\', end);
+        if (start < 0) start = -1;
+
+        var name = identifier[(start + 1)..end];
+        return string.IsNullOrWhiteSpace(name) ? null : name;
     }
 
     private static string Safe(Func<string> f)
