@@ -186,13 +186,22 @@ async function command(tabId, payload) {
   }
 }
 
-/** Kör ett kommando mot alla ljudande flikar och samlar svaren. */
+/**
+ * Kör ett kommando mot alla ljudande flikar och samlar svaren.
+ *
+ * Försöker alltid prata först och injicera sedan. Tidigare kördes executeScript
+ * två gånger per flik före varje kommando, vilket var slöseri i normalfallet
+ * — content scripten registreras numera vid document_start — och direkt kännbart
+ * när volymreglaget skickar dussintals kommandon i sekunden.
+ */
 async function broadcast(payload) {
   const { granted, blocked } = await findAudibleTabs();
   const results = [];
   for (const tab of granted) {
-    if (!(await ensureAgent(tab.id))) continue;
-    const res = await command(tab.id, payload);
+    let res = await command(tab.id, payload);
+    if (res === null && await ensureAgent(tab.id)) {
+      res = await command(tab.id, payload);
+    }
     if (res) results.push({ tabId: tab.id, origin: safeOrigin(tab.url), ...res });
   }
 
@@ -331,7 +340,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse(next);
         break;
       }
-      case 'preview': sendResponse(await broadcast({ cmd: 'duck', volume: msg.volume, fadeMs: 120 })); break;
+      case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
       default:         sendResponse({ ok: false, error: 'okänt kommando' });
     }
   })();

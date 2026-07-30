@@ -119,23 +119,26 @@ for (const id of ['mode', 'resumeMode']) {
 // fade, så man hör nivån i stället för att gissa på en procentsats.
 const slider = document.getElementById('duckVolume');
 let wasDuckedBefore = null;
+let previewQueued = false;
 
-slider.addEventListener('input', async () => {
-  const value = Number(slider.value) / 100;
+slider.addEventListener('input', () => {
   document.getElementById('duckVolumeOut').textContent = `${slider.value} %`;
 
-  if (wasDuckedBefore === null) {
-    const s = await send('status').catch(() => null);
-    wasDuckedBefore = !!s?.agents?.some(a => a.elements?.some(e => e.duckedByUs));
-  }
-  send('preview', { volume: value }).catch(() => {});
+  // Reglaget fyrar snabbare än ett meddelande hinner tur och retur. Utan
+  // strypning köas de på hög och siffran springer ifrån ljudet — det låter som
+  // lagg fast det är kö. En i taget per animationsruta räcker gott för örat.
+  if (previewQueued) return;
+  previewQueued = true;
+  requestAnimationFrame(async () => {
+    previewQueued = false;
+    try { await send('preview', { volume: Number(slider.value) / 100 }); } catch { /* tyst */ }
+  });
 });
 
 slider.addEventListener('change', async () => {
   await patch({ duckVolume: Number(slider.value) / 100 });
   // Var musiken inte dämpad innan man började dra ska den inte lämnas dämpad.
   if (wasDuckedBefore === false) await send('restore').catch(() => {});
-  wasDuckedBefore = null;
 });
 
 document.getElementById('openOptions').addEventListener('click', ev => {
@@ -152,6 +155,11 @@ document.getElementById('openOptions').addEventListener('click', ev => {
 
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
+
+  // Avgörs en gång vid start, inte mitt under dragningen — ett status-anrop
+  // pratar med varje musikflik och har inget att göra i en reglagehändelse.
+  wasDuckedBefore = !!s?.agents?.some(a => a.elements?.some(e => e.duckedByUs));
+
   paint();
   await renderStatus();
 })();

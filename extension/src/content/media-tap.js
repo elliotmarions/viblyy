@@ -287,6 +287,27 @@
     return { ok: true, affected };
   }
 
+  /**
+   * Live preview från reglaget i popupen.
+   *
+   * Skiljer sig från duck() på två sätt: den hoppar inte över redan dämpade
+   * element — annars skulle bara första reglagerörelsen höras — och den rampar
+   * inte, eftersom fingret på reglaget redan är rampen.
+   */
+  function preview(volume) {
+    scanDom();
+    const targets = live().filter(isPlaying);
+    for (const el of targets) {
+      const s = stateOf(el);
+      if (s.volumeBeforeDuck === null) s.volumeBeforeDuck = el.volume;
+      s.duckedByUs = true;
+      s.lastActor = 'extension';
+      s.cancelRamp?.();
+      applyVolume(el, Math.min(volume, s.volumeBeforeDuck), s);
+    }
+    return { ok: true, affected: targets.length };
+  }
+
   function restore(fadeMs, mode) {
     let affected = 0;
     for (const el of live()) {
@@ -386,6 +407,7 @@
       switch (msg.cmd) {
         case 'status':  respond(msg.id, status()); break;
         case 'duck':    respond(msg.id, duck(msg.volume ?? 0.15, msg.fadeMs ?? 400)); break;
+        case 'preview': respond(msg.id, preview(msg.volume ?? 0.15)); break;
         case 'restore': respond(msg.id, restore(msg.fadeMs ?? 400, msg.mode ?? 'respect-manual')); break;
         case 'pause':   respond(msg.id, pauseAll()); break;
         case 'resume':  resumeAll(msg.mode ?? 'respect-manual').then(r => respond(msg.id, r)); break;
