@@ -66,6 +66,22 @@
   <h2>Beviljad åtkomst</h2>
   <p class="note" id="granted"></p>
 
+  <h2>Registret</h2>
+  <p class="note">
+    Allt Flow vet om enskilda tjänster ligger i en datafil — adressmönster och
+    selektorer, aldrig kod. Ändrar en tjänst sitt gränssnitt räcker en ny fil;
+    du behöver inte installera om något.
+  </p>
+  <p class="note" id="registry-state">Läser in…</p>
+  <div class="row">
+    <input id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
+    <button id="registry-refresh">Uppdatera nu</button>
+  </div>
+
+  <h2>Diagnostik</h2>
+  <p class="note">Vilken signal som bär just nu, och vad som gått fel den senaste tiden.</p>
+  <ul id="diagnostics"></ul>
+
   <script src="options.js" type="module"></script>
 </body>
 </html>

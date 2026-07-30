@@ -142,4 +142,101 @@ document.getElementById('add').addEventListener('click', () => {
     .catch(e => say(String(e?.message ?? e), true));
 });
 
+// ------------------------------------------------------------ registret
+
+const control = (cmd, extra = {}) =>
+  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+
+function describeSource(info) {
+  if (info.source === 'bundlad') {
+    return `Version ${info.version}, levererad med tillägget. Ingen fjärrversion hämtad ännu.`;
+  }
+  const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString('sv-SE') : 'okänt';
+  return `Version ${info.version}, hämtad ${when}.`;
+}
+
+async function renderRegistry() {
+  const state = document.getElementById('registry-state');
+  const input = document.getElementById('registry-url');
+  try {
+    const info = await control('registry-info');
+    state.textContent = describeSource(info);
+    if (document.activeElement !== input) input.value = info.url ?? '';
+  } catch {
+    state.textContent = 'Kunde inte läsa registret.';
+  }
+}
+
+document.getElementById('registry-refresh').addEventListener('click', async () => {
+  const state = document.getElementById('registry-state');
+  const url = document.getElementById('registry-url').value.trim();
+
+  state.textContent = 'Hämtar…';
+  try {
+    if (url) await control('registry-url', { url });
+    const result = await control('registry-refresh');
+    if (!result?.ok) {
+      // Ett misslyckat försök försämrar ingenting — den gamla versionen ligger kvar.
+      state.textContent = `Ingen uppdatering: ${result?.reason ?? 'okänt fel'}. Den befintliga versionen används.`;
+      return;
+    }
+    state.textContent = result.changed
+      ? `Uppdaterat från version ${result.from} till ${result.version}.`
+      : `Redan aktuell (version ${result.version}).`;
+    setTimeout(renderRegistry, 2500);
+  } catch (e) {
+    state.textContent = String(e?.message ?? e);
+  }
+});
+
+// ------------------------------------------------------------ diagnostik
+
+async function renderDiagnostics() {
+  const list = document.getElementById('diagnostics');
+  list.replaceChildren();
+
+  let status;
+  try { status = await control('status'); } catch { status = null; }
+  if (!status) return;
+
+  const rows = [];
+
+  for (const p of status.detection?.providers ?? []) {
+    rows.push([p.label ?? p.id, `signal: ${p.signal}`]);
+  }
+  if (!status.detection?.hasWebRequest) {
+    rows.push(['AI-detektion', 'behörighet saknas — ladda om tillägget']);
+  }
+
+  // Auto-degradering: tjänster som visat sig behöva mer än det generiska lagret.
+  const seen = new Set();
+  for (const d of status.session?.diagnostics ?? []) {
+    const key = `${d.origin}|${d.reason}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const text = {
+      'player-restored-volume': 'spelaren återställer volymen — Flow tar tillbaka den',
+      'ducking-unsupported': 'spelaren vinner volymstriden — behöver en anpassning',
+      'autoplay-blocked': 'webbläsaren blockerade automatisk uppspelning',
+    }[d.reason] ?? d.reason;
+    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'okänd', text]);
+  }
+
+  if (!rows.length) rows.push(['Allt ser bra ut', 'inga avvikelser registrerade']);
+
+  for (const [name, detail] of rows) {
+    const li = document.createElement('li');
+    const left = document.createElement('span');
+    left.className = 'name';
+    left.textContent = name;
+    const right = document.createElement('span');
+    right.className = 'host';
+    right.textContent = detail;
+    li.append(left, right);
+    list.append(li);
+  }
+}
+
 render();
+renderRegistry();
+renderDiagnostics();

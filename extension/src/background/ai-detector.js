@@ -9,6 +9,8 @@
  * modifiering — vi tittar på när strömmen öppnas och stängs, inget annat.
  */
 
+import { getRegistry } from './registry.js';
+
 const STATE_KEY = 'flow/ai-state';
 
 /**
@@ -23,19 +25,6 @@ const STATE_KEY = 'flow/ai-state';
  * ett svar man ändå ska läsa, så den är omärklig — till skillnad från flimret.
  */
 const GRACE_MS = 1200;
-
-let registryPromise = null;
-
-/** Bundlad registerfil. Fjärrhämtning läggs på i steg 7. */
-function loadRegistry() {
-  registryPromise ??= fetch(chrome.runtime.getURL('src/registry/providers.json'))
-    .then(r => r.json())
-    .catch(e => {
-      console.log('[Flow/ai] kunde inte läsa registret', e);
-      return { ai: [], music: [] };
-    });
-  return registryPromise;
-}
 
 // ------------------------------------------------------------ mönstermatchning
 
@@ -63,7 +52,7 @@ function matches(url, patterns) {
 }
 
 async function providerFor(url) {
-  const registry = await loadRegistry();
+  const registry = await getRegistry();
   for (const provider of registry.ai ?? []) {
     if (!matches(url, provider.network)) continue;
     // Uteslutningarna finns för att /title och /stop_response ligger under samma
@@ -121,7 +110,7 @@ export async function noteAborted(tabId, source) {
 async function onRequestStart(details) {
   // Avbrottsmönstret måste testas före completion-matchningen, för det ligger
   // under samma prefix och är också POST.
-  const registry = await loadRegistry();
+  const registry = await getRegistry();
   for (const p of registry.ai ?? []) {
     if (p.abort?.length && matches(details.url, p.abort)) {
       await noteAborted(details.tabId, 'network');
@@ -213,7 +202,7 @@ async function noteFocusedTab(tabId) {
   try { tab = await chrome.tabs.get(tabId); } catch { return; }
   if (!tab?.url) return;
 
-  const registry = await loadRegistry();
+  const registry = await getRegistry();
   const isAi = (registry.ai ?? []).some(p => matches(tab.url, p.match));
   if (!isAi) return;
 
@@ -270,7 +259,7 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
 
 /** Vilken provider gäller för en given flik? Används av DOM-sensorn. */
 export async function providerForTabUrl(url) {
-  const registry = await loadRegistry();
+  const registry = await getRegistry();
   return (registry.ai ?? []).find(p => matches(url, p.match)) ?? null;
 }
 
@@ -312,7 +301,7 @@ export async function forgetTab(tabId) {
 
 /** Används av popupen för att visa vilken signal som faktiskt bär just nu. */
 export async function detectionStatus() {
-  const [state, registry] = await Promise.all([readState(), loadRegistry()]);
+  const [state, registry] = await Promise.all([readState(), getRegistry()]);
   return {
     hasWebRequest: !!chrome.webRequest,
     registryVersion: registry.version,

@@ -11,6 +11,7 @@
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
 } from './ai-detector.js';
+import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
 
 const SESSION_KEY = 'flow/session';
 
@@ -341,6 +342,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
       case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
+      case 'registry-info': sendResponse(await registryInfo()); break;
+      case 'registry-refresh': sendResponse(await refreshNow()); break;
+      case 'registry-url': await setRegistryUrl(msg.url); sendResponse(await registryInfo()); break;
       default:         sendResponse({ ok: false, error: 'okänt kommando' });
     }
   })();
@@ -366,5 +370,6 @@ Object.assign(globalThis, { flowDuck: duck, flowRestore: restore, flowStatus: st
 // idempotent, och att förlita sig på onInstalled räcker inte — den fyrar inte
 // när workern startas om efter att ha somnat.
 syncRegisteredScripts();
+initRegistryUpdates();
 
 log('service worker startad');
