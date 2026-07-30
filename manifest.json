@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Flow",
+  "version": "0.1.0",
+  "description": "Dämpar musiken när AI:n svarat färdigt och tar tillbaka den när du skickar nästa meddelande.",
+
+  "minimum_chrome_version": "116",
+
+  "permissions": ["storage", "scripting", "alarms"],
+
+  "optional_permissions": ["webRequest"],
+
+  "optional_host_permissions": ["*://*/*"],
+
+  "background": {
+    "service_worker": "src/background/index.js",
+    "type": "module"
+  },
+
+  "action": {
+    "default_title": "Flow"
+  },
+
+  "commands": {
+    "toggle-enabled": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Slå av/på Flow"
+    }
+  }
+}
