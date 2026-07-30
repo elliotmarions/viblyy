@@ -16,7 +16,8 @@
   },
 
   "action": {
-    "default_title": "Flow"
+    "default_title": "Flow",
+    "default_popup": "src/ui/popup.html"
   },
 
   "options_ui": {

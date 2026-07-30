@@ -325,7 +325,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'duck':     sendResponse(await duck()); break;
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
-      case 'settings': sendResponse(await chrome.storage.local.set({ 'flow/settings': { ...(await getSettings()), ...msg.patch } })); break;
+      case 'settings': {
+        const next = { ...(await getSettings()), ...msg.patch };
+        await chrome.storage.local.set({ 'flow/settings': next });
+        sendResponse(next);
+        break;
+      }
+      case 'preview': sendResponse(await broadcast({ cmd: 'duck', volume: msg.volume, fadeMs: 120 })); break;
       default:         sendResponse({ ok: false, error: 'okänt kommando' });
     }
   })();
