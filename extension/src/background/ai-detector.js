@@ -265,11 +265,26 @@ export async function providerForTabUrl(url) {
 
 // ------------------------------------------------------------ registrering
 
+function addListeners(urls) {
+  if (!urls.length) return;
+  const filter = { urls, types: ['xmlhttprequest', 'other'] };
+  chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
+  chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
+  chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
+}
+
 /**
- * Filtret är brett med flit. Lyssnaren måste registreras synkront när workern
- * startar, alltså innan registret lästs in — och webRequest levererar ändå bara
- * events för origins användaren gett oss åtkomst till. Den egentliga matchningen
- * sker i providerFor().
+ * Lyssnarna måste registreras synkront när workern startar. Den kan somna när
+ * som helst, och ett filter som sätts efter ett await hinner missa events.
+ *
+ * Därför filtret från manifestets host_permissions, som går att läsa synkront.
+ * `<all_urls>` fungerar tekniskt men får Chrome att varna — med rätta: att be om
+ * att se all trafik när man bara har rätt till tretton domäner är att begära mer
+ * än man behöver, och det syns i en butiksgranskning.
+ *
+ * Origins användaren lagt till själv registreras strax efter. De kan i värsta
+ * fall missa ett event under den första bråkdelen av en workerstart; nästa tur
+ * fångas.
  */
 export function initAiDetection(callbacks) {
   handlers = { ...handlers, ...callbacks };
@@ -279,15 +294,25 @@ export function initAiDetection(callbacks) {
     return false;
   }
 
-  const filter = { urls: ['<all_urls>'], types: ['xmlhttprequest', 'other'] };
+  const fromManifest = chrome.runtime.getManifest().host_permissions ?? [];
+  addListeners(fromManifest);
 
-  chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
-  chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
-  chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
+  chrome.permissions.getAll().then(({ origins }) => {
+    const extra = (origins ?? []).filter(o => !fromManifest.includes(o));
+    if (extra.length) {
+      addListeners(extra);
+      log(`lyssnar även på ${extra.length} tillagd(a) origin(s)`);
+    }
+  }).catch(() => { /* tyst */ });
+
+  chrome.permissions.onAdded.addListener(({ origins }) => {
+    const added = (origins ?? []).filter(o => !fromManifest.includes(o));
+    addListeners(added);
+  });
 
   initFocusTracking();
 
-  log('AI-detektion aktiv');
+  log(`AI-detektion aktiv (${fromManifest.length} domäner)`);
   return true;
 }
 
