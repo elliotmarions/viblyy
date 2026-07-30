@@ -42,12 +42,11 @@
 
   <h2>AI-detektion</h2>
   <p class="note">
-    För att veta när ett svar är färdigströmmat behöver Flow behörigheten
-    <code>webRequest</code>. Den används enbart observerande: Flow ser att en
-    förfrågan öppnas och stängs, aldrig vad den innehåller, och ändrar aldrig
-    något i trafiken.
+    Flow ser när ett svar är färdigströmmat genom att observera förfrågan till
+    AI-tjänsten — att den öppnas och stängs, aldrig vad den innehåller. Inget i
+    trafiken ändras. Detektionen sker bara på de tjänster du släppt in nedan.
   </p>
-  <div class="row"><button id="webrequest">Läser in…</button></div>
+  <p class="note" id="webrequest"></p>
 
   <h2>Musiktjänster</h2>
   <ul id="music"></ul>

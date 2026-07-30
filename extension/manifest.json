@@ -6,9 +6,7 @@
 
   "minimum_chrome_version": "116",
 
-  "permissions": ["storage", "scripting", "alarms"],
-
-  "optional_permissions": ["webRequest"],
+  "permissions": ["storage", "scripting", "alarms", "webRequest"],
 
   "optional_host_permissions": ["*://*/*"],
 
