@@ -143,6 +143,17 @@ inte styra musiken.
 Windows-delen byggs i GitHub Actions — det finns ingen lokal .NET-kedja. Se
 `.github/workflows/desktop.yml`.
 
-`flow-key.pem` i repo-roten låser tilläggets ID till
-`fkfinomohnahlbcnpfaehlhpmelkhdgo`. Filen committas aldrig och måste sparas
-undan: utan den går det inte att publicera uppdateringar till samma tillägg.
+### Tilläggets identitet
+
+`key`-fältet i `extension/manifest.json` låser tilläggets ID till
+`fkfinomohnahlbcnpfaehlhpmelkhdgo` oavsett var mappen ligger. Utan det härleds
+ID:t ur sökvägen och byts varje gång projektet flyttas — vilket nollställer alla
+beviljade behörigheter och bryter desktop-appens handskakning, som kontrollerar
+`Origin` mot just det ID:t.
+
+Motsvarande privata nyckel är `flow-key.pem` i repo-roten. Den är gitignorerad,
+committas aldrig, och måste säkerhetskopieras: utan den går det inte att publicera
+uppdateringar till samma tillägg — Chrome Web Store skulle se en ny produkt.
+
+Lägg inga kommentarer i manifestet. JSON saknar kommentarssyntax, och Chrome
+flaggar varje okänd nyckel — även knep som `"//key"`.
