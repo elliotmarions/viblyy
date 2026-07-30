@@ -76,6 +76,12 @@ async function findAudibleTabs() {
  */
 async function ensureAgent(tabId) {
   try {
+    // Tappen först: den måste finnas innan bron börjar skicka kommandon.
+    await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true },
+      files: ['src/content/media-tap.js'],
+      world: 'MAIN',
+    });
     await chrome.scripting.executeScript({
       target: { tabId, allFrames: true },
       files: ['src/content/music-agent.js'],
@@ -88,6 +94,57 @@ async function ensureAgent(tabId) {
     return false;
   }
 }
+
+const TAP_ID = 'flow-media-tap';
+const BRIDGE_ID = 'flow-music-agent';
+
+/**
+ * Registrerar tappen att köra vid document_start på alla insläppta origins.
+ *
+ * Injicering i efterhand räcker inte: patchar vi prototyperna först när sidan
+ * redan skapat sitt ljudelement fångar vi det inte förrän sidan råkar röra det
+ * igen. Vid document_start finns vi på plats före allt sidan gör.
+ */
+async function syncRegisteredScripts() {
+  const { origins } = await chrome.permissions.getAll();
+  const matches = origins ?? [];
+
+  try {
+    await chrome.scripting.unregisterContentScripts({ ids: [TAP_ID, BRIDGE_ID] });
+  } catch { /* fanns inte sedan tidigare */ }
+
+  if (!matches.length) return;
+
+  try {
+    await chrome.scripting.registerContentScripts([
+      {
+        id: TAP_ID,
+        matches,
+        js: ['src/content/media-tap.js'],
+        runAt: 'document_start',
+        world: 'MAIN',
+        allFrames: true,
+        persistAcrossSessions: true,
+      },
+      {
+        id: BRIDGE_ID,
+        matches,
+        js: ['src/content/music-agent.js'],
+        runAt: 'document_start',
+        allFrames: true,
+        persistAcrossSessions: true,
+      },
+    ]);
+    log(`content scripts registrerade för ${matches.length} origin(s)`);
+  } catch (e) {
+    log('kunde inte registrera content scripts', e?.message ?? e);
+  }
+}
+
+chrome.runtime.onInstalled.addListener(syncRegisteredScripts);
+chrome.runtime.onStartup.addListener(syncRegisteredScripts);
+chrome.permissions.onAdded.addListener(syncRegisteredScripts);
+chrome.permissions.onRemoved.addListener(syncRegisteredScripts);
 
 async function command(tabId, payload) {
   try {
