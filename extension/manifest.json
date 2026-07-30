@@ -6,6 +6,9 @@
 
   "minimum_chrome_version": "116",
 
+  "//key": "Låser tilläggets ID till fkfinomohnahlbcnpfaehlhpmelkhdgo oavsett var mappen ligger. Desktop-appens handskakning kontrollerar Origin mot det ID:t, så det måste vara stabilt. Privata nyckeln är flow-key.pem i repo-roten och committas aldrig.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvVHubboE3C4OcNxjjFRxvLbuJ8yEqg1LomGtr63OqD/Hp8ty+SZ4xzY8HViPJe4IGkt6X5cdhqp6qpbTiLZFsB6bgXrBE/57Vi859SMtvQ2fOmxBacTGQy/dgH316D2jH8EKYi1LYWZ006r/vTxjXn+l8P4RsbCy6krkqUOppRSKgNUyJN7aDo9RFt4IFo3rhSZ8Ru7LJcbgATJPXQo/PqK+7YqeM+W5WRIhbuc/Oz39Co2oS+xh56KwdxIaPvXo+KIW3pXGk991RxC25hAp/e/HWVo94U0A11OVq2Uwb1rqC6MtjLSMJSrdqQXA4fSBCTL+QT1dumzYxD8L6NJmaQIDAQAB",
+
   "permissions": ["storage", "scripting", "alarms", "webRequest"],
 
   "optional_host_permissions": ["*://*/*"],

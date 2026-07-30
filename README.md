@@ -1,0 +1,148 @@
+# Flow
+
+Dämpar musiken när ett AI-svar är färdigströmmat och tar tillbaka den när du
+skickar nästa meddelande.
+
+Inte vid första token — musiken ska spela under hela genereringen. Det är efteråt,
+när du ska läsa och tänka, tystnaden behövs.
+
+## Vad som finns
+
+| Del | Var | Status |
+|---|---|---|
+| Chrome-tillägg (MV3) | `extension/` | fungerar: Claude + webbaserade musikspelare |
+| Windows-app (WASAPI) | `desktop/` | räknar upp ljudkällor, ducking otestad |
+| Provider-registret | `extension/src/registry/providers.json` | version 1, fjärruppdatering på plats |
+
+Arkitekturen och skälen bakom den finns i [`docs/architecture.md`](docs/architecture.md).
+Verifierade mätningar per tjänst i [`docs/providers/`](docs/providers/).
+
+## Installation
+
+Tillägget:
+
+1. `chrome://extensions` → slå på **Utvecklarläge**
+2. **Läs in okompakterat tillägg** → välj mappen `extension`
+3. Öppna tilläggets inställningar och släpp in de tjänster du använder
+
+Tillägget begär inga host permissions vid installation. Du godkänner varje tjänst
+själv i inställningarna, och Flow ser aldrig adresser till sajter du inte valt.
+
+Windows-appen behövs bara om du spelar musik i ett **program** — Spotifys
+skrivbordsapp, Tidal, foobar2000, VLC. Spelar du i webbläsaren, inklusive
+Spotify installerad som webbapp, räcker tillägget. Appen byggs i GitHub Actions;
+hämta artefakten `flow-probe` från senaste körningen.
+
+## Lägga till en ny tjänst
+
+All kunskap om enskilda sajter ligger i `providers.json`. Ingen kod ska behöva
+ändras.
+
+**Gissa aldrig endpoints eller selektorer.** Kör inspektionsscriptet och mät:
+se [`docs/inspection.md`](docs/inspection.md).
+
+En AI-tjänst:
+
+```json
+{
+  "id": "exempel",
+  "label": "Exempel",
+  "match": ["*://exempel.se/*"],
+  "network": ["*://exempel.se/api/*/completion*"],
+  "networkExclude": ["*://exempel.se/api/*/title*"],
+  "abort": ["*://exempel.se/api/*/stop*"],
+  "send": { "source": "dom", "confirmWithinMs": 10000 },
+  "dom": {
+    "stopButton": "button[aria-label=\"Stop\"]",
+    "input": "div[data-testid=\"composer\"]"
+  },
+  "heuristic": { "enabled": false }
+}
+```
+
+Det som gör eller stjälper posten:
+
+- **`network` måste vara snävt.** Under samma prefix ligger nästan alltid
+  titelgenerering och avbrottskommandon, ofta som POST. Träffar mönstret dem
+  dämpas musiken vid fel tillfälle. Använd `networkExclude` när prefixet inte går
+  att särskilja.
+- **`abort` hoppar över andrummet.** Ett användaravbrott är entydigt och ska ge
+  tystnad direkt, utan de 1200 ms som skyddar mot flerströmsturer.
+- **`heuristic` ska normalt vara av.** Tystnadsheuristiken tolkar en paus som att
+  svaret är slut, och tjänster med resonemangsläge är tysta i flera sekunder mitt
+  i ett svar. Slå bara på den för tjänster utan användbar nätverkssignal, och då
+  med tröskel kring 15 sekunder.
+
+En musiktjänst behöver oftast bara detta:
+
+```json
+{ "id": "exempel", "label": "Exempel", "match": ["*://exempel.se/*"], "strategy": "generic" }
+```
+
+Det generiska lagret klarar nästan allt. En anpassning behövs bara om spelaren
+skriver tillbaka sin egen volym, och det märks i diagnostikvyn.
+
+Lägg också till tjänsten i katalogen överst i `extension/src/ui/options.js` så den
+går att slå på i gränssnittet.
+
+## Hur registret uppdateras
+
+Tre källor, högsta versionsnummer vinner:
+
+1. **bundlad** — `extension/src/registry/providers.json`, fungerar utan nät
+2. **cache** — senast hämtade fjärrversion, i `storage.local`
+3. **fjärr** — hämtas var tolfte timme
+
+För att publicera en ändring: höj `version`, lägg filen på den publika URL:en, klart.
+Användarna får den inom tolv timmar utan att installera om.
+
+Fjärrfilen valideras innan den accepteras — saknade mönster, fel typer eller tom
+provider-lista avvisas och den gamla versionen ligger kvar. **Registret innehåller
+bara data, aldrig kod.** En fjärrhämtad fil som kunde köra något vore en bakdörr
+in i varje installation.
+
+URL:en ställs in längst ned på inställningssidan, tillsammans med aktuell version
+och en knapp för att hämta direkt.
+
+## Felsökning
+
+Öppna service workerns konsol: `chrome://extensions` → **tjänstefunktion** på
+Flow-kortet.
+
+**Ingenting händer när ett svar blir klart.**
+Kontrollera `(await flowStatus()).detection.hasWebRequest`. Är den `false`, ladda
+om tillägget. Kontrollera sedan att AI-tjänsten finns i `grantedOrigins` — utan
+host permission levererar Chrome inga nätverkshändelser för sajten, oavsett att
+behörigheten finns.
+
+**"Något spelar, men Flow saknar åtkomst."**
+Musikfliken är inte insläppt. Öppna inställningarna och slå på tjänsten. Flow kan
+inte se vilken sajt det är innan du gjort det — det är avsikten.
+
+**Musiken dämpas inte fast svaret är klart.**
+Kör `(await flowStatus()).agents` och titta på `elements`. Är listan tom hittar
+tappen inget media-element. Kontrollera att sidan laddats om efter att tjänsten
+släpptes in; content scripts injiceras bara vid sidladdning.
+
+**Volymen studsar tillbaka när Flow dämpar.**
+Spelaren skriver tillbaka sitt eget värde. Diagnostikvyn visar
+`player-restored-volume`. Flow tar tillbaka volymen tre gånger och ger sedan upp
+med `ducking-unsupported` — då behöver tjänsten en anpassning.
+
+**Musiken kom tillbaka fast jag inte skickade något.**
+DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänta på
+bekräftelse skulle kosta de sekunder den finns för att vinna. Följer ingen
+förfrågan inom tio sekunder dämpar Flow igen.
+
+**Loggen säger "ignoreras (regel 5)".**
+Svaret blev klart i en annan AI-flik än den du senast använde. Bakgrundsflikar får
+inte styra musiken.
+
+## Utveckling
+
+Windows-delen byggs i GitHub Actions — det finns ingen lokal .NET-kedja. Se
+`.github/workflows/desktop.yml`.
+
+`flow-key.pem` i repo-roten låser tilläggets ID till
+`fkfinomohnahlbcnpfaehlhpmelkhdgo`. Filen committas aldrig och måste sparas
+undan: utan den går det inte att publicera uppdateringar till samma tillägg.
