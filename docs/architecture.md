@@ -143,15 +143,25 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | Steg | Innehåll | Status |
 |---|---|---|
 | 0 | Inspektionsscript + verifierade Claude-signaler | klart |
-| 1 | `music-agent.js` — webbspelare | klart, otestat i bakgrundsflik |
-| 2 | WASAPI: räkna upp sessioner, ducka per process | näst |
+| 1 | Musikstyrning för webbspelare (`media-tap` i MAIN world) | **klart, verifierat mot Spotify** |
+| 2 | WASAPI: räkna upp sessioner, ducka per process | kod klar, ducking otestad |
+| 5 | Sensor: webRequest-detektion för Claude | **klart, hela slingan fungerar** |
+| — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | näst |
+| 8 | Popup | |
 | 3 | SMTC: play/pause och now-playing | |
-| 4 | WebSocket-server + token-handskakning | |
-| 5 | Sensor: webRequest-detektion för Claude, rapportera över WS | |
-| 6 | State-maskin + regel 1 i appen | |
-| 7 | Registret + fjärruppdatering | |
-| 8 | UI: tray + inställningsfönster | |
+| 4 | WebSocket-server + token-handskakning (kräver låst extension-ID) | |
+| 6 | Full state-maskin i appen | |
+| 7 | Fjärruppdatering av registret | |
 | 9 | Bredda registret | |
+
+Ordningen är omkastad mot den ursprungliga planen. Steg 5 gick före 2–4 därför att
+utvecklarens egen musik visade sig vara en Chrome-installerad webbapp, inte
+Spotifys desktop-app — hela hans uppspelning går via webblagret. Desktop-delen
+behövs fortfarande för produkten, men den kan inte dogfoodas här.
+
+**Verifierat i skarp körning 2026-07-30:** claude.ai → service worker → MAIN
+world-tap → frikopplat `<video>` i Spotify → dB-ramp. Musiken dämpas när svaret
+är färdigströmmat och kommer tillbaka vid nästa meddelande.
 
 ## Plattform
 
