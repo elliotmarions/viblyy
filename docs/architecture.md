@@ -1,0 +1,160 @@
+# Flow — arkitektur
+
+Dämpar musiken när ett AI-svar är färdigströmmat, tar tillbaka den när du skickar
+nästa meddelande. Beslutad 2026-07-30.
+
+## Produktform
+
+Två delar, och det är inte ett designval — det följer av två hårda gränser:
+
+**AI-detektionen kan inte lämna webbläsaren.** AI-tjänsterna är webbappar. Alternativen
+till en extension är MITM med eget rotcertifikat (som ser ut som spionprogram för
+antivirus och för kunden) eller accessibility-API:er mot DOM:en (långsamt och skört).
+Ingen av dem går att sälja.
+
+**Per-flik-musikstyrning kan inte lämna webbläsaren.** Chrome mixar allt fliksljud i
+en separat audio-process, så Windows ser i praktiken en ljudsession för hela Chrome.
+En extern app som dämpar "Chrome" dämpar också ditt videomöte.
+
+Alltså:
+
+| | Flow Desktop | Flow Sensor |
+|---|---|---|
+| Form | Windows tray-app, C# / .NET 8 | Chrome-extension, MV3 |
+| Roll | produkten | följeslagare, gratis |
+| Äger | state-maskin, inställningar, UI, provider-registret | inget eget state |
+| Musik | WASAPI per process — Spotify, Tidal, foobar, VLC, allt | bara webbspelare i egen flik |
+| AI | — | webRequest + MAIN-world tap |
+
+Distributionen ligger i appen, inte i Chrome Web Store. Extensionen är liten nog att
+granskas snabbt och innehåller inget som är värt att kopiera.
+
+## Musikstyrning — två generiska lager
+
+Målet är att slippa en katalog av tjänstespecifika adaptrar. Två mekanismer täcker
+nästan allt:
+
+```
+Desktop-ljud   →  WASAPI IAudioSessionControl2.SimpleAudioVolume  (per process)
+Webbspelare    →  HTMLMediaElement.volume i content script        (per flik)
+```
+
+Fallback-kedja per källa:
+
+```
+adapter (bara där det generiska går sönder)
+  → generisk mekanism ovan
+  → SMTC play/pause respektive tabs.update({muted}) — trubbigt men sviker aldrig
+  → Web Audio gain node — bara med uttryckligt opt-in
+```
+
+Web Audio ligger sist med flit: `createMediaElementSource` går inte att ångra för
+elementet, och på en cross-origin-källa utan CORS blir utsignalen *tyst* i stället för
+dämpad. Hellre en trubbig mute än en tyst spelare.
+
+`IAudioMeterInformation` ger dessutom peak-mätning per process, vilket gör
+"spelas det musik just nu?" till en mätning i stället för en gissning. Det är svaret
+på regel 2 — spelade inget när meddelandet skickades, starta ingenting.
+
+## AI-detektion — SignalStack
+
+Lager som faller igenom, och som rapporterar vilket lager som faktiskt användes.
+
+| Tier | Signal | Kommentar |
+|---|---|---|
+| 1 | `chrome.webRequest` mot providerns completion-endpoint | primär, ground truth |
+| 1.5 | MAIN-world tap på `fetch`/`WebSocket` | för WebSocket-providers, och exaktare sentinel |
+| 2 | MutationObserver på stopp-knappen | fallback |
+| 3 | Tystnadsheuristik | sista utväg, tröskel ~15 s |
+
+Mätt på claude.ai 2026-07-29: nätverkssignalen ligger 0,5–8,9 s före DOM-signalen.
+Se [`providers/claude.md`](providers/claude.md).
+
+### Asymmetrin — varför "skicka" och "klart" använder olika lager
+
+`onBeforeRequest` är fel signal för att *återuppta*. Mätningen visar att tiden från
+Enter till att completion-requesten går ut varierar mellan 71 ms och 4081 ms. Skulle
+vi vänta på requesten satt du med dämpad musik i fyra sekunder efter att du tryckt
+Enter.
+
+```
+Återuppta:  DOM-send (Enter/klick)  → omedelbart
+            request-start inom 10 s → bekräftelse, annars rulla tillbaka
+Dämpa:      nätverkets stream-end   → ground truth, ingen brådska
+```
+
+### Varför tystnadsheuristiken är farlig
+
+Extended thinking ger flera sekunders nätverkstystnad *mitt i* ett pågående svar
+(uppmätt: 2 chunks på 6881 ms). En tröskel under en sekund dämpar musiken mitt i
+resonemanget. Heuristiken är därför fallback-only, aldrig watchdog.
+
+## Transport — localhost-WebSocket
+
+Sensorn ansluter till desktop-appen över `ws://127.0.0.1:<port>`.
+
+Inte native messaging: där äger webbläsaren processens livstid, vilket är fel för en
+tray-app som ska leva vidare när Chrome stängs. Med WebSocket kan flera webbläsare
+vara anslutna samtidigt, och en Firefox- eller Edge-sensor blir möjlig utan att
+desktop-appen ändras.
+
+**Säkerhet.** Vilken webbsida som helst kan öppna en WebSocket mot `127.0.0.1`. Utan
+skydd blir appen en fjärrkontroll för ditt ljud åt vem som helst. Krav:
+
+- token genereras vid installation, sparas i en fil som bara användaren kan läsa,
+  och krävs i handskakningen
+- `Origin` måste vara `chrome-extension://<vårt ID>`
+- servern lyssnar bara på loopback, aldrig på `0.0.0.0`
+
+## State och regel 1 — manuell kontroll
+
+State per musikkälla:
+
+```
+{ lastActor: 'user' | 'extension', duckedByExtension: bool, volumeBeforeDuck: number }
+```
+
+Ett volymevent kan komma från tre håll, inte två:
+
+1. **oss själva** — ignoreras via ett eko-fönster på ~500 ms *kombinerat med*
+   jämförelse mot värdet vi satte
+2. **spelaren som återställer sitt eget state** — vi tar tillbaka, max 3 gånger,
+   sedan ger vi upp och flaggar tjänsten som "behöver adapter"
+3. **användaren** — vinner alltid
+
+Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fönstret som
+*inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
+kommando, och den får inte sväljas.
+
+Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
+**B) Alltid återuppta**.
+
+## Provider-registret
+
+All sajtspecifik kunskap i en JSON-struktur, aldrig utspridd i koden. Bundlad version
+som fallback, cachad i appen, hämtad var 12:e timme från fjärr. När en sajt ändrar
+markup pushas ny JSON — ingen ominstallation.
+
+Auto-degradering: tappar en provider sin primärsignal upprepade gånger loggas det
+lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
+
+## Byggordning
+
+| Steg | Innehåll | Status |
+|---|---|---|
+| 0 | Inspektionsscript + verifierade Claude-signaler | klart |
+| 1 | `music-agent.js` — webbspelare | klart, otestat i bakgrundsflik |
+| 2 | WASAPI: räkna upp sessioner, ducka per process | näst |
+| 3 | SMTC: play/pause och now-playing | |
+| 4 | WebSocket-server + token-handskakning | |
+| 5 | Sensor: webRequest-detektion för Claude, rapportera över WS | |
+| 6 | State-maskin + regel 1 i appen | |
+| 7 | Registret + fjärruppdatering | |
+| 8 | UI: tray + inställningsfönster | |
+| 9 | Bredda registret | |
+
+## Plattform
+
+Windows först, och det är inte tillfälligt. macOS saknar API för per-process-volym —
+motsvarande funktion kräver en virtuell ljudenhet, vilket är ett eget projekt. På
+macOS skulle Flow bara kunna styra webbspelare.
