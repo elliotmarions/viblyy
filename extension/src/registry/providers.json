@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "updated": "2026-07-30",
+  "note": "Bundlad fallback. Fjärrversionen hämtas var 12:e timme och ersätter den här om den har högre version. Allt sajtspecifikt bor här — aldrig i koden.",
+
+  "ai": [
+    {
+      "id": "claude",
+      "label": "Claude",
+      "match": ["*://claude.ai/*"],
+
+      "network": [
+        "*://claude.ai/api/organizations/*/chat_conversations/*/completion*"
+      ],
+      "networkExclude": [
+        "*://claude.ai/api/organizations/*/chat_conversations/*/title*",
+        "*://claude.ai/api/organizations/*/chat_conversations/*/stop_response*"
+      ],
+
+      "send": { "source": "dom", "confirmWithinMs": 10000 },
+
+      "dom": {
+        "stopButton": "button[aria-label=\"Stop response\"]",
+        "input": "div[data-testid=\"chat-input\"]"
+      },
+
+      "tap": { "enabled": false, "sentinel": "message_stop" },
+
+      "heuristic": { "enabled": false },
+
+      "verified": {
+        "at": "2026-07-29",
+        "networkLeadsDomMs": [1068, 672, 472, 8891],
+        "note": "Extended thinking ger flerasekunders nätverkstystnad mitt i svar — därför heuristik av."
+      }
+    }
+  ],
+
+  "music": [
+    { "id": "spotify",    "label": "Spotify",       "match": ["*://open.spotify.com/*"], "strategy": "generic",
+      "note": "Ljudelementet är ett frikopplat <video> (Widevine/EME). Kräver media-tap i MAIN world. Återställer inte volymen själv — ingen adapter behövs." },
+    { "id": "ytmusic",    "label": "YouTube Music", "match": ["*://music.youtube.com/*"], "strategy": "generic" },
+    { "id": "youtube",    "label": "YouTube",       "match": ["*://www.youtube.com/*"],   "strategy": "generic" },
+    { "id": "soundcloud", "label": "SoundCloud",    "match": ["*://soundcloud.com/*"],    "strategy": "generic" },
+    { "id": "tidal",      "label": "Tidal",         "match": ["*://listen.tidal.com/*"],  "strategy": "generic" },
+    { "id": "applemusic", "label": "Apple Music",   "match": ["*://music.apple.com/*"],   "strategy": "generic" },
+    { "id": "deezer",     "label": "Deezer",        "match": ["*://www.deezer.com/*"],    "strategy": "generic" },
+    { "id": "bandcamp",   "label": "Bandcamp",      "match": ["*://bandcamp.com/*"],      "strategy": "generic" }
+  ]
+}

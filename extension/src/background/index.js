@@ -8,6 +8,8 @@
  * allt som ska överleva ligger i chrome.storage.session.
  */
 
+import { initAiDetection, forgetTab, detectionStatus } from './ai-detector.js';
+
 const SESSION_KEY = 'flow/session';
 
 const DEFAULTS = {
@@ -212,9 +214,45 @@ async function status() {
     // därför att åtkomsten saknas — vi kan bara räkna dem.
     blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
+    detection: await detectionStatus(),
     agents: perTab,
   };
 }
+
+// ------------------------------------------------------------ AI → musik
+
+const DEBOUNCE_MS = 250;
+
+/**
+ * Regel 3: flera snabba meddelanden får inte få volymen att flimra. Vi struntar
+ * i en åtgärd som upprepar den föregående inom debounce-fönstret, men släpper
+ * alltid igenom en riktning som skiljer sig från den senaste.
+ */
+async function act(direction, fn) {
+  const state = await getState();
+  const now = Date.now();
+  if (state.lastDirection === direction && now - (state.lastActionAt ?? 0) < DEBOUNCE_MS) return;
+
+  await setState({ lastDirection: direction, lastActionAt: now });
+  await fn();
+}
+
+initAiDetection({
+  // Svar påbörjat → musiken tillbaka. Att den startar här och inte vid
+  // DOM-send är en förenkling som steg 6 rättar till: uppmätt kan det dröja
+  // upp till 4 s från Enter till att requesten går ut.
+  onGenerating: ({ providerId }) => act('restore', async () => {
+    log(`${providerId} genererar → musik tillbaka`);
+    await restore();
+  }),
+
+  onIdle: ({ providerId }) => act('duck', async () => {
+    log(`${providerId} klart → dämpar`);
+    await duck();
+  }),
+});
+
+chrome.tabs.onRemoved.addListener(tabId => forgetTab(tabId));
 
 // ------------------------------------------------------------ diagnostik
 

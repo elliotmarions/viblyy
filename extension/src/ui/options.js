@@ -42,7 +42,33 @@ async function grantedOrigins() {
   return new Set(all.origins ?? []);
 }
 
+/**
+ * webRequest ligger i optional_permissions för att hålla installationsvarningen
+ * liten. Lyssnarna registreras när service workern startar, så efter ett
+ * godkännande måste extensionen startas om — annars är behörigheten beviljad
+ * men ingen lyssnar.
+ */
+async function renderWebRequest() {
+  const button = document.getElementById('webrequest');
+  const has = await chrome.permissions.contains({ permissions: ['webRequest'] });
+
+  button.textContent = has ? 'AI-detektion påslagen' : 'Slå på AI-detektion';
+  button.className = has ? 'on' : '';
+  button.onclick = () => {
+    const action = has
+      ? chrome.permissions.remove({ permissions: ['webRequest'] })
+      : chrome.permissions.request({ permissions: ['webRequest'] });
+
+    action.then(ok => {
+      if (!ok) { say('Du avböjde behörigheten.', true); return; }
+      say('Startar om Flow så att lyssnarna registreras…');
+      setTimeout(() => chrome.runtime.reload(), 600);
+    }).catch(e => say(String(e?.message ?? e), true));
+  };
+}
+
 async function render() {
+  await renderWebRequest();
   const granted = await grantedOrigins();
 
   for (const [kind, items] of Object.entries(CATALOG)) {

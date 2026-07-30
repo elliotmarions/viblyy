@@ -40,6 +40,15 @@
   <h1>Flow</h1>
   <p class="lead">Dämpar musiken när AI:n svarat färdigt. Släpp in Flow på de tjänster du faktiskt använder — den ber aldrig om mer än så.</p>
 
+  <h2>AI-detektion</h2>
+  <p class="note">
+    För att veta när ett svar är färdigströmmat behöver Flow behörigheten
+    <code>webRequest</code>. Den används enbart observerande: Flow ser att en
+    förfrågan öppnas och stängs, aldrig vad den innehåller, och ändrar aldrig
+    något i trafiken.
+  </p>
+  <div class="row"><button id="webrequest">Läser in…</button></div>
+
   <h2>Musiktjänster</h2>
   <ul id="music"></ul>
 
