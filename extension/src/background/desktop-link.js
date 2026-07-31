@@ -63,18 +63,22 @@ async function saveConfig(patch) {
 async function connect() {
   if (connecting || socket) return;
 
-  const cfg = await config();
-  if (!cfg.enabled) return;
-  if (!cfg.token) { lastError = 'ingen token'; return; }
-
-  if (!await chrome.permissions.contains({ origins: [LOOPBACK_ORIGIN] })) {
-    lastError = 'åtkomst till 127.0.0.1 saknas';
-    return;
-  }
-
+  // Vakten måste sättas i samma tick som den lästes. Låg den efter await:en nedan
+  // hann två anrop passera den båda två — workerstarten och det förfallna
+  // återförsökslarmet fyrar i samma ögonblick — och öppnade var sin socket.
   connecting = true;
-  lastError = null;
+
   try {
+    const cfg = await config();
+    if (!cfg.enabled) return;
+    if (!cfg.token) { lastError = 'ingen token'; return; }
+
+    if (!await chrome.permissions.contains({ origins: [LOOPBACK_ORIGIN] })) {
+      lastError = 'åtkomst till 127.0.0.1 saknas';
+      return;
+    }
+
+    lastError = null;
     for (const port of PORTS) {
       if (await tryPort(port, cfg.token)) {
         attempts = 0;
@@ -150,6 +154,11 @@ function tryPort(port, token) {
 }
 
 function adopt(ws, port) {
+  // Bältet till vaktens hängslen. Skulle en andra socket ändå ta sig hit får den
+  // gamla inte bli kvar öppen hos appen — den räknas som en ansluten sensor och
+  // syns i `clients` för alltid.
+  if (socket && socket !== ws) close(socket);
+
   socket = ws;
   activePort = port;
   lastError = null;
