@@ -44,6 +44,10 @@ switch (command)
         await DemoAsync();
         break;
 
+    case "smtc":
+        await SmtcAsync();
+        break;
+
     case "serve":
         return await ServeAsync();
 
@@ -60,6 +64,7 @@ switch (command)
               flow-probe duck <pid> [vol] [fadeMs]
               flow-probe restore <pid> [fadeMs]
               flow-probe demo              Dämpa allt som spelar, vänta 5 s, återställ
+              flow-probe smtc              Lista Windows mediasessioner och hur de matchar WASAPI
               flow-probe serve             Ta emot kommandon från tillägget
               flow-probe pair              Visa token att klistra in i tilläggets inställningar
             """);
@@ -152,6 +157,44 @@ async Task DemoAsync()
 
     await Task.WhenAll(targets.Select(t => controller.RestoreAsync(t.ProcessId, 400)));
     Console.WriteLine("Återställt.");
+}
+
+// ------------------------------------------------------------ steg 3: SMTC
+
+/// Mätning, inte funktion. SMTC och WASAPI delar ingen identitet, och innan vi bygger
+/// en fallback på play/pause behöver vi se hur de två listorna faktiskt går att para
+/// ihop på en riktig maskin. Namnmatchningen nedan är den naivaste tänkbara — syftet
+/// är att få veta om den räcker eller inte.
+async Task SmtcAsync()
+{
+    var sessions = await MediaControls.ListAsync();
+    if (sessions.Count == 0)
+    {
+        Console.WriteLine("Inga mediasessioner. Starta en spelare och kör igen.");
+        return;
+    }
+
+    var audio = controller.List();
+
+    Console.WriteLine($"{"App-ID",-32} {"Status",-8} {"Paus",-5} {"Spela",-6} {"WASAPI",-14} Nu spelas");
+    Console.WriteLine(new string('-', 110));
+
+    foreach (var s in sessions)
+    {
+        var match = audio.FirstOrDefault(a =>
+            string.Equals(a.ProcessName, s.ProcessGuess, StringComparison.OrdinalIgnoreCase));
+
+        var wasapi = match is null ? "INGEN TRÄFF" : $"pid {match.ProcessId}";
+        var now = string.IsNullOrWhiteSpace(s.Title) ? "" : $"{s.Artist} — {s.Title}".Trim(' ', '—');
+
+        Console.WriteLine(
+            $"{Trim(s.AppId, 32),-32} {s.Status,-8} {(s.CanPause ? "ja" : "nej"),-5} " +
+            $"{(s.CanPlay ? "ja" : "nej"),-6} {wasapi,-14} {Trim(now, 34)}{(s.IsCurrent ? "   <- aktuell" : "")}");
+    }
+
+    Console.WriteLine();
+    Console.WriteLine("Gissningen: AppId utan .exe jämfört med WASAPI:s processnamn.");
+    Console.WriteLine("Står det INGEN TRÄFF räcker inte namnet, och kopplingen behöver byggas annorlunda.");
 }
 
 // ------------------------------------------------------------ steg 4: transporten
