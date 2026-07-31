@@ -86,6 +86,11 @@ public sealed class LinkServer : IDisposable
 
     public async Task RunAsync(CancellationToken ct)
     {
+        // Vakten håller ljudlistan varm så att en dämpning kan gå direkt i stället för
+        // att mäta först — se AudioSessionController.WatchAsync. Den lever lika länge
+        // som servern och behöver inte inväntas; dör den loggar den själv.
+        _ = _audio.WatchAsync(ct: ct);
+
         while (!ct.IsCancellationRequested)
         {
             HttpListenerContext context;
@@ -180,12 +185,17 @@ public sealed class LinkServer : IDisposable
         }
 
         Log($"sensor ansluten ({_clients} totalt)");
+
+        // Bara det vakten redan mätt, aldrig en mätning här. Handskakningen låg
+        // tidigare och räknade upp ljudenheter medan sensorn väntade — 14,7 s på en
+        // maskin med sex utenheter, mot de 5 sekunder protokollet ger. Anslutningen
+        // föll varje gång, och felet såg ut som "appen svarar inte".
         await SendAsync(socket, new
         {
             type = "welcome",
             app = "flow-probe",
             protocol = 1,
-            sources = await SnapshotAsync(ct).ConfigureAwait(false),
+            sources = _audio.Warmed?.Select(Describe).ToArray() ?? Array.Empty<object>(),
         }, ct).ConfigureAwait(false);
 
         while (socket.State == WebSocketState.Open && !ct.IsCancellationRequested)
@@ -285,7 +295,7 @@ public sealed class LinkServer : IDisposable
     /// </summary>
     private async Task<object[]> SnapshotAsync(CancellationToken ct)
     {
-        var sources = await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false);
+        var sources = _audio.Warmed ?? await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false);
         return sources.Select(Describe).ToArray();
     }
 

@@ -47,6 +47,12 @@ Klienten öppnar:
 Servern svarar `welcome`, eller `{ "type": "error", "code": "bad-token" }` följt av
 stängning.
 
+`welcome.sources` är det appens vakt hunnit mäta, aldrig en mätning gjord på plats:
+en enumerering kostar sekunder på en maskin med många utenheter, och handskakningen
+har fem att röra sig på. Listan är därför tom de första sekunderna efter att appen
+startat. Tom betyder "vet inte än", inte "inget spelar" — `status` ger hela listan
+när den behövs.
+
 ## Token
 
 Genereras vid appens första start — 32 byte ur en kryptografisk källa, base64url — och

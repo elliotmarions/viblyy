@@ -66,6 +66,42 @@ public sealed class AudioSessionController : IDisposable
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
     /// <summary>
+    /// pid → processnamn. `null` betyder att uppslaget nekades, och även det är värt
+    /// att minnas: det är den dyra vägen genom en kastad exception.
+    ///
+    /// `Process.GetProcessById` dominerar kostnaden för ett pass — ett uppslag per
+    /// session, sex pass per mätning. Namnet ändras aldrig för ett levande pid, så
+    /// en gång räcker. <see cref="WatchAsync"/> städar bort pid:n som inte längre
+    /// har en session, eftersom Windows återanvänder dem.
+    /// </summary>
+    private static readonly ConcurrentDictionary<uint, string?> NameCache = new();
+
+    /// <summary>Senaste passet från <see cref="WatchAsync"/>. Läses av dämpningen.</summary>
+    private volatile Warm? _warm;
+
+    private sealed record Warm(IReadOnlyList<AudioSource> Sources, long At);
+
+    /// <summary>
+    /// Äldre än så duger den varma listan inte att dämpa på — då mäter vi om, och får
+    /// hellre en sen dämpning än en som träffar fel process.
+    /// </summary>
+    public const int WarmMaxAgeMs = 5000;
+
+    /// <summary>
+    /// Den varma listan, om vakten hunnit mäta och mätningen fortfarande är färsk.
+    /// `null` betyder "vet inte" — aldrig "inget spelar". Skillnaden är regel 2.
+    /// </summary>
+    public IReadOnlyList<AudioSource>? Warmed
+    {
+        get
+        {
+            var warm = _warm;
+            return warm is not null && Environment.TickCount64 - warm.At <= WarmMaxAgeMs
+                ? warm.Sources : null;
+        }
+    }
+
+    /// <summary>
     /// Går igenom alla aktiva utenheter, inte bara standardenheten. Musik kan spelas
     /// på ett headset medan systemljudet ligger på högtalarna.
     /// </summary>
@@ -165,6 +201,59 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
+    /// Håller listan varm, så att en dämpning kan gå direkt.
+    ///
+    /// Skälet är uppmätt 2026-07-31: ett enumereringspass kostade ~2,4 s på en maskin
+    /// med sex utenheter, och <see cref="ListWithPeakAsync"/> gör sex — 14,7 s. Att
+    /// mäta först och dämpa sedan sköt alltså fram dämpningen ~15 s, vilket var
+    /// precis den fördröjning tier 2 finns för att slippa. Nu mäter vakten i
+    /// bakgrunden och dämpningen använder det som redan är känt.
+    ///
+    /// Vilotiden skalar med hur dyrt passet var: aldrig mer än en tredjedel av tiden
+    /// i enumerering, hur långsam maskinen än är. En bakgrundsapp som ligger och
+    /// räknar upp ljudenheter i ett kör vore ett sämre byte än en sen dämpning.
+    /// </summary>
+    public async Task WatchAsync(int intervalMs = 1000, CancellationToken ct = default)
+    {
+        var previous = new Dictionary<string, float>();
+
+        while (!ct.IsCancellationRequested)
+        {
+            var started = Stopwatch.GetTimestamp();
+            try
+            {
+                var pass = List();
+
+                // Samma skäl som i ListWithPeakAsync: ett enda peak-värde säger
+                // ingenting, vågformen passerar noll. Här är fönstret i stället två
+                // pass — föregående och det här — vilket täcker flera sekunder.
+                var merged = pass
+                    .Select(s => s with { Peak = Math.Max(s.Peak, previous.GetValueOrDefault(s.Key)) })
+                    .ToList();
+
+                previous.Clear();
+                foreach (var s in pass) previous[s.Key] = s.Peak;
+
+                _warm = new Warm(merged, Environment.TickCount64);
+
+                var live = pass.Select(s => s.ProcessId).ToHashSet();
+                foreach (var pid in NameCache.Keys)
+                    if (!live.Contains(pid)) NameCache.TryRemove(pid, out _);
+            }
+            catch (Exception ex)
+            {
+                // Regel 4: aldrig krascha. En vakt som dör tyst hade gjort dämpningen
+                // långsam igen, utan att något syntes förutom sekunderna.
+                Log($"vakten hoppade över ett pass: {ex.Message}");
+            }
+
+            var elapsed = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            try { await Task.Delay(Math.Max(intervalMs, elapsed * 2), ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    /// <summary>
     /// Sätter volymen med mjuk ramp. Till skillnad från i webbläsaren finns ingen
     /// timer-strypning här, så en vanlig await-loop räcker.
     /// </summary>
@@ -217,7 +306,10 @@ public sealed class AudioSessionController : IDisposable
     public async Task<IReadOnlyList<AudioSource>> DuckPlayingAsync(
         float targetVolume, int fadeMs, CancellationToken ct = default)
     {
-        var sources = await ListWithPeakAsync(ct: ct).ConfigureAwait(false);
+        // Vakten igång och färsk: dämpa på det den redan mätt. Annars mäts det här och
+        // nu, som förut — långsamt, men hellre sent än på fel process.
+        var sources = Warmed ?? await ListWithPeakAsync(ct: ct).ConfigureAwait(false);
+
         var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
 
         await Task.WhenAll(targets.Select(t => DuckAsync(t.ProcessId, targetVolume, fadeMs, ct)))
@@ -293,8 +385,11 @@ public sealed class AudioSessionController : IDisposable
     private static string? ProcessName(uint pid)
     {
         if (pid == 0) return null;
-        try { return Process.GetProcessById((int)pid).ProcessName; }
-        catch { return null; }
+        return NameCache.GetOrAdd(pid, static id =>
+        {
+            try { return Process.GetProcessById((int)id).ProcessName; }
+            catch { return null; }
+        });
     }
 
     /// <summary>
