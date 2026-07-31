@@ -33,6 +33,26 @@ public sealed record MediaSession
     /// </summary>
     public string ProcessGuess =>
         AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? AppId[..^4] : AppId;
+
+    /// <summary>
+    /// Tillhör sessionen en webbläsare? Då rör vi den inte: den styrs inifrån sidan
+    /// av tillägget, och två lager på samma spelare är det uteslutningen finns för.
+    ///
+    /// Processnamnet räcker inte. En webbapp installerad från Chrome får ett AppId
+    /// som <c>Chrome._crx_pjibgdaldikeohf.Use…</c> — uppmätt 2026-07-31, och det var
+    /// Spotify. Ingen `.exe`, inget processnamn, och därmed osynlig för den enkla
+    /// jämförelsen. `_crx_` är märket: det är Chromes eget id för en installerad app.
+    /// </summary>
+    public bool IsBrowserHosted => IsBrowserHostedId(AppId);
+
+    internal static bool IsBrowserHostedId(string appId)
+    {
+        var guess = appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
+        return AudioSessionController.IsBrowserProcess(guess)
+            || appId.Contains("_crx_", StringComparison.OrdinalIgnoreCase)
+            || appId.StartsWith("Chrome.", StringComparison.OrdinalIgnoreCase)
+            || appId.StartsWith("MSEdge.", StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 /// <summary>
@@ -122,8 +142,7 @@ public sealed class MediaControls
                 var appId = session.SourceAppUserModelId ?? "";
                 if (appId.Length == 0) continue;
 
-                var guess = appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
-                if (AudioSessionController.IsBrowserProcess(guess)) continue;
+                if (MediaSession.IsBrowserHostedId(appId)) continue;
 
                 var info = session.GetPlaybackInfo();
                 if (info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;

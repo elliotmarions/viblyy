@@ -185,7 +185,9 @@ async Task SmtcAsync()
         var match = audio.FirstOrDefault(a =>
             string.Equals(a.ProcessName, s.ProcessGuess, StringComparison.OrdinalIgnoreCase));
 
-        var wasapi = match is null ? "INGEN TRÄFF" : $"pid {match.ProcessId}";
+        var wasapi = s.IsBrowserHosted ? "webbläsare"
+            : match is null ? "INGEN TRÄFF"
+            : $"pid {match.ProcessId}";
         var now = string.IsNullOrWhiteSpace(s.Title) ? "" : $"{s.Artist} — {s.Title}".Trim(' ', '—');
 
         Console.WriteLine(
@@ -195,6 +197,7 @@ async Task SmtcAsync()
 
     Console.WriteLine();
     Console.WriteLine("Gissningen: AppId utan .exe jämfört med WASAPI:s processnamn.");
+    Console.WriteLine("\"webbläsare\" rörs aldrig härifrån — de styrs inifrån sidan av tillägget.");
     Console.WriteLine("Står det INGEN TRÄFF räcker inte namnet, och kopplingen behöver byggas annorlunda.");
 }
 
