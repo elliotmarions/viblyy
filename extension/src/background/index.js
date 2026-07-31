@@ -119,8 +119,22 @@ const SENSOR_ID = 'flow-ai-sensor';
  * Injicering i efterhand räcker inte: patchar vi prototyperna först när sidan
  * redan skapat sitt ljudelement fångar vi det inte förrän sidan råkar röra det
  * igen. Vid document_start finns vi på plats före allt sidan gör.
+ *
+ * Serialiserad. Funktionen anropas från fem håll — workerstart, onInstalled,
+ * onStartup och båda permissions-händelserna — och minst två av dem sammanfaller
+ * regelmässigt, eftersom att bevilja en origin väcker workern. Två samtidiga varv
+ * läser samma tomma lista och registrerar båda, varpå det andra dör på "Duplicate
+ * script ID". Kön gör att det inte kan hända. `catch` före `then` så att ett
+ * misslyckat varv inte blockerar kön för alltid.
  */
-async function syncRegisteredScripts() {
+let queue = Promise.resolve();
+
+function syncRegisteredScripts() {
+  queue = queue.catch(() => {}).then(syncNow);
+  return queue;
+}
+
+async function syncNow() {
   const { origins } = await chrome.permissions.getAll();
 
   // Loopback är beviljad för att nå desktop-appen, inte för att injiceras i. Utan

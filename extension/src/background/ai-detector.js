@@ -10,6 +10,7 @@
  */
 
 import { getRegistry } from './registry.js';
+import { LOOPBACK_ORIGIN } from './desktop-link.js';
 
 const STATE_KEY = 'flow/ai-state';
 
@@ -297,8 +298,15 @@ export function initAiDetection(callbacks) {
   const fromManifest = chrome.runtime.getManifest().host_permissions ?? [];
   addListeners(fromManifest);
 
+  // Loopback är beviljad för att nå desktop-appen, inte för att observeras. Utan
+  // filtret sitter detektionen och tittar på trafik mot användarens egen maskin —
+  // ofarligt, men i strid med det enda löftet som gör behörighetsmodellen värd
+  // något: Flow ser aldrig adresser till tjänster du inte valt.
+  const observable = origins => (origins ?? [])
+    .filter(o => !fromManifest.includes(o) && o !== LOOPBACK_ORIGIN);
+
   chrome.permissions.getAll().then(({ origins }) => {
-    const extra = (origins ?? []).filter(o => !fromManifest.includes(o));
+    const extra = observable(origins);
     if (extra.length) {
       addListeners(extra);
       log(`lyssnar även på ${extra.length} tillagd(a) origin(s)`);
@@ -306,8 +314,7 @@ export function initAiDetection(callbacks) {
   }).catch(() => { /* tyst */ });
 
   chrome.permissions.onAdded.addListener(({ origins }) => {
-    const added = (origins ?? []).filter(o => !fromManifest.includes(o));
-    addListeners(added);
+    addListeners(observable(origins));
   });
 
   initFocusTracking();
