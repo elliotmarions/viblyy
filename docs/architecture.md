@@ -144,14 +144,14 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 |---|---|---|
 | 0 | Inspektionsscript + verifierade Claude-signaler | klart |
 | 1 | Musikstyrning för webbspelare (`media-tap` i MAIN world) | **klart, verifierat mot Spotify** |
-| 2 | WASAPI: räkna upp sessioner, ducka per process | kod klar, ducking otestad |
 | 5 | Sensor: webRequest-detektion för Claude | **klart, hela slingan fungerar** |
-| — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | näst |
-| 8 | Popup | |
+| — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | klart |
+| 8 | Popup | klart |
+| 7 | Fjärruppdatering av registret | klart |
+| 2 | WASAPI: räkna upp sessioner, ducka per process | kod klar, ducking otestad |
 | 3 | SMTC: play/pause och now-playing | |
-| 4 | WebSocket-server + token-handskakning (kräver låst extension-ID) | |
+| 4 | WebSocket-server + token-handskakning | extension-ID låst, inte längre blockerad |
 | 6 | Full state-maskin i appen | |
-| 7 | Fjärruppdatering av registret | |
 | 9 | Bredda registret | |
 
 Ordningen är omkastad mot den ursprungliga planen. Steg 5 gick före 2–4 därför att
