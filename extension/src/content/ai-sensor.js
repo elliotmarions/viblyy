@@ -31,6 +31,24 @@
   let lastSentAt = 0;
   let config = null;
 
+  /**
+   * Tystnad är fel svar här.
+   *
+   * Laddas tillägget om medan sidan är öppen lever content scriptet kvar men
+   * tappar sin kanal till workern, och sendMessage kastar "Extension context
+   * invalidated". Med ett tyst catch fortsätter sensorn logga som vanligt i
+   * sidans konsol medan ingenting når fram — den ser frisk ut och är döv. Det
+   * kostade en felsökningsrunda 2026-07-31.
+   */
+  function post(message) {
+    try {
+      chrome.runtime.sendMessage({ ...message, origin: location.origin });
+    } catch (e) {
+      console.warn('[Flow/sensor] nådde inte tillägget:', e?.message ?? e,
+        '— ladda om sidan om tillägget nyss uppdaterades.');
+    }
+  }
+
   function report(reason) {
     const now = Date.now();
     if (now - lastSentAt < DEDUPE_MS) {
@@ -39,9 +57,7 @@
     }
     lastSentAt = now;
     console.log('[Flow/sensor] skickat:', reason);
-    try {
-      chrome.runtime.sendMessage({ channel: 'flow/ai-sent', reason, origin: location.origin });
-    } catch { /* workern sover — tyst enligt regel 4 */ }
+    post({ channel: 'flow/ai-sent', reason });
   }
 
   /** Sitter noden i eller under kompositionsfältet? */
@@ -84,9 +100,7 @@
     // stop_response-requesten och att strömmen stängs.
     if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) {
       console.log('[Flow/sensor] stopp-knapp klickad');
-      try {
-        chrome.runtime.sendMessage({ channel: 'flow/ai-stopped', origin: location.origin });
-      } catch { /* tyst */ }
+      post({ channel: 'flow/ai-stopped' });
       return;
     }
     if (!/\b(send|skicka|submit)\b/i.test(label) && button.type !== 'submit') return;
@@ -122,13 +136,10 @@
         visible = settled;
 
         console.log('[Flow/sensor] stopp-knappen', settled ? 'syns — genererar' : 'borta — klart');
-        try {
-          chrome.runtime.sendMessage({
-            channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
-            signal: 'dom-stopbutton',
-            origin: location.origin,
-          });
-        } catch { /* workern sover — tyst enligt regel 4 */ }
+        post({
+          channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
+          signal: 'dom-stopbutton',
+        });
       }, STOP_SETTLE_MS);
     }
 
