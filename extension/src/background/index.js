@@ -218,10 +218,36 @@ async function command(tabId, payload) {
  * — content scripten registreras numera vid document_start — och direkt kännbart
  * när volymreglaget skickar dussintals kommandon i sekunden.
  */
-async function broadcast(payload) {
+/**
+ * En pausad flik låter inte, och `audible: true` hittar den därför aldrig igen.
+ * Pausläget blir en enkelriktad väg om vi bara frågar Chrome vad som spelar just nu:
+ * musiken stannar när svaret är klart och kommer aldrig tillbaka, eftersom `resume`
+ * skickas till en lista som pausen själv gjorde tom. Dämpningen slipper det bara
+ * för att en nedskruvad flik fortfarande låter.
+ *
+ * Pausläget bär därför med sig sina egna flikar. De slås upp på nytt i stället för
+ * att vi litar på det vi sparade: en flik kan ha hunnit stängas, och `url` fylls i
+ * bara för origins vi har host permission till — samma regel som i findAudibleTabs.
+ */
+async function withPausedTabs(granted, ids) {
+  if (!ids.length) return granted;
+
+  const tabs = [...granted];
+  const seen = new Set(granted.map(t => t.id));
+  for (const id of ids) {
+    if (seen.has(id)) continue;
+    try {
+      const tab = await chrome.tabs.get(id);
+      if (tab?.url && /^https?:/.test(tab.url)) { tabs.push(tab); seen.add(id); }
+    } catch { /* fliken finns inte längre — regel 4 */ }
+  }
+  return tabs;
+}
+
+async function broadcast(payload, alsoTabs = []) {
   const { granted, blocked } = await findAudibleTabs();
   const results = [];
-  for (const tab of granted) {
+  for (const tab of await withPausedTabs(granted, alsoTabs)) {
     let res = await command(tab.id, payload);
     if (res === null && await ensureAgent(tab.id)) {
       res = await command(tab.id, payload);
@@ -267,7 +293,12 @@ async function duck() {
 
   if (s.mode === 'pause') {
     desktopPause();
-    return broadcast({ cmd: 'pause' });
+    const results = await broadcast({ cmd: 'pause' });
+
+    // Enda spåret tillbaka till flikarna — se withPausedTabs. Bara de som faktiskt
+    // hade något att pausa: en flik som redan stod stilla är inte vår att starta.
+    await setState({ pausedTabs: results.filter(r => r.affected > 0).map(r => r.tabId) });
+    return results;
   }
 
   desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
@@ -280,7 +311,14 @@ async function restore() {
 
   if (s.mode === 'pause') {
     desktopResume();
-    return broadcast({ cmd: 'resume', mode: s.resumeMode });
+
+    const { pausedTabs = [] } = await getState();
+    const results = await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
+
+    // Rensas oavsett utfall, av samma skäl som appens `_pausedByUs`: en paus vi inte
+    // kunde ta tillbaka ska inte ligga kvar som en skuld vi försöker betala för evigt.
+    if (pausedTabs.length) await setState({ pausedTabs: [] });
+    return results;
   }
 
   desktopRestore({ fadeMs: s.fadeInMs });

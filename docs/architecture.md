@@ -196,6 +196,27 @@ kommando, och den får inte sväljas.
 Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
 **B) Alltid återuppta**.
 
+### Pausläget måste minnas sina flikar
+
+Dämpningen kan fråga Chrome vem den ska prata med varje gång: en nedskruvad flik låter
+fortfarande, och `tabs.query({ audible: true })` hittar den lika bra på väg upp som på
+väg ner. Pausen förstör sin egen sökning. En pausad flik är inte `audible`, så `resume`
+gick till en lista som pausen just tömt — musiken stannade när svaret blev klart och
+kom aldrig tillbaka.
+
+Felet gick inte att läsa av förrän desktop-lagret slutade störa: före `e1eee26` dämpade
+appen även när läget var "pausa", så en körning i pausläge blandade två lager och sade
+ingenting entydigt om vilket av dem som svek.
+
+Pausläget bokför därför flikarna själv, i `storage.session`, och bara de som hade något
+att pausa — en flik som redan stod stilla är inte vår att starta. Listan slås upp på
+nytt vid `resume` i stället för att lita på det sparade: fliken kan ha stängts, och
+`url` fylls i bara för origins vi har host permission till. Den rensas oavsett utfall,
+av samma skäl som appens `_pausedByUs`.
+
+Samma fälla väntar dämpningen den dag `duckVolume` får vara 0. En flik på volym noll
+är inte heller `audible`.
+
 ## Provider-registret
 
 All sajtspecifik kunskap i en JSON-struktur, aldrig utspridd i koden. Bundlad version
