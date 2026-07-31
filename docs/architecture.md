@@ -96,11 +96,19 @@ musiken, knappen som försvinner dämpar.
 Misstanken om att stopp-knappsmeddelandena inte bokfördes var fel. Bokföringen
 fungerar; sensorn var döv — se fällorna nedan.
 
-Kvar är att dämpningen kommer ~15 s för sent, och det sitter inte i signalvägen.
-`DuckPlayingAsync` kör `ListWithPeakAsync` innan den rör volymen, och kostnaden
-ligger i enumereringen, inte i peak-fönstret: ~2,4 s per pass på en maskin med sex
-utenheter, 14,7 s för de sex pass mätningen gör (uppmätt 2026-07-31, mot ~15 s
-upplevd fördröjning). De 300 ms peak-fönstret är försumbara.
+Dämpningen kom först ~15 s för sent, och det satt aldrig i signalvägen.
+`DuckPlayingAsync` körde `ListWithPeakAsync` innan den rörde volymen, och kostnaden
+ligger i COM-uppräkningen: ~2,4 s per pass på en maskin med sex utenheter, 14,7 s för
+de sex pass mätningen gör (uppmätt 2026-07-31, mot ~15 s upplevd fördröjning).
+Peak-fönstret på 300 ms är försumbart, och en cache för processnamnen gav noll —
+14,6 mot 14,7 s — vilket utesluter `Process.GetProcessById`.
+
+Åtgärdat samma dag: en vakt håller listan varm i bakgrunden, och dämpningen använder
+det som redan är känt i stället för att mäta i det ögonblick den ska agera.
+Verifierat 2026-07-31 — musiken börjar falla när stopp-knappen försvinner.
+
+Vad de 2,4 sekunderna i uppräkningen går åt till är fortfarande outrett. Det märks
+inte längre i dämpningen, men det gör vakten dyrare än den behöver vara.
 
 ### Två fällor som kostade var sin felsökningsrunda
 
