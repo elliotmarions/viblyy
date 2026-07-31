@@ -44,6 +44,13 @@ switch (command)
         await DemoAsync();
         break;
 
+    case "serve":
+        return await ServeAsync();
+
+    case "pair":
+        Pair();
+        break;
+
     default:
         Console.WriteLine("""
             Användning:
@@ -53,6 +60,8 @@ switch (command)
               flow-probe duck <pid> [vol] [fadeMs]
               flow-probe restore <pid> [fadeMs]
               flow-probe demo              Dämpa allt som spelar, vänta 5 s, återställ
+              flow-probe serve             Ta emot kommandon från tillägget
+              flow-probe pair              Visa token att klistra in i tilläggets inställningar
             """);
         return 1;
 }
@@ -143,6 +152,54 @@ async Task DemoAsync()
 
     await Task.WhenAll(targets.Select(t => controller.RestoreAsync(t.ProcessId, 400)));
     Console.WriteLine("Återställt.");
+}
+
+// ------------------------------------------------------------ steg 4: transporten
+
+async Task<int> ServeAsync()
+{
+    var token = LinkStore.EnsureToken();
+    using var server = new LinkServer(controller, token);
+
+    if (!server.Start())
+    {
+        Console.Error.WriteLine(
+            $"Ingen ledig port bland {string.Join(", ", LinkServer.Ports)}. Stäng det som håller dem och försök igen.");
+        return 1;
+    }
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+    Console.WriteLine($"Lyssnar på ws://127.0.0.1:{server.Port}/flow — bara loopback.");
+    Console.WriteLine($"Token: {token}");
+    Console.WriteLine("Klistra in den under \"Flow Desktop\" i tilläggets inställningar.");
+    Console.WriteLine("Ctrl+C avslutar.\n");
+
+    try
+    {
+        await server.RunAsync(cts.Token);
+    }
+    catch (OperationCanceledException)
+    {
+        // Ctrl+C. Ett normalt sätt att sluta, inte ett fel.
+    }
+
+    Console.WriteLine("Avslutat.");
+    return 0;
+}
+
+void Pair()
+{
+    var token = LinkStore.EnsureToken();
+    var port = LinkStore.Read()?.Port ?? 0;
+
+    Console.WriteLine($"Token : {token}");
+    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "okänd — kör 'flow-probe serve' först")}");
+    Console.WriteLine($"Fil   : {LinkStore.Path}");
+    Console.WriteLine();
+    Console.WriteLine("Öppna tilläggets inställningar, klistra in token under \"Flow Desktop\"");
+    Console.WriteLine("och tryck Anslut. Token ligger kvar mellan omstarter.");
 }
 
 bool TryPid(out uint pid)

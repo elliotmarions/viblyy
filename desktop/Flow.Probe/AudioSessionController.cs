@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
 // AudioSessionState bor i Interfaces-namnrymden, inte i CoreAudioApi.
@@ -59,7 +60,10 @@ public sealed class AudioSessionController : IDisposable
 
     // Volymen innan VI dämpade, per källa. Nyckeln överlever inte omstart, och det
     // är avsiktligt — vid omstart ska vi inte tro oss äga någon annans dämpning.
-    private readonly Dictionary<string, float> _volumeBeforeDuck = new();
+    //
+    // Concurrent sedan steg 4: LinkServer betjänar flera sensorer, var och en på sin
+    // egen task, och de rör alla den här tabellen.
+    private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
     /// <summary>
     /// Går igenom alla aktiva utenheter, inte bara standardenheten. Musik kan spelas
@@ -189,9 +193,7 @@ public sealed class AudioSessionController : IDisposable
         if (current is null) return;
         if (current.Value <= targetVolume) return;   // dämpa aldrig uppåt
 
-        var key = processId.ToString();
-        if (!_volumeBeforeDuck.ContainsKey(key))
-            _volumeBeforeDuck[key] = current.Value;
+        _volumeBeforeDuck.TryAdd(processId, current.Value);
 
         await FadeAsync(processId, targetVolume, fadeMs, ct).ConfigureAwait(false);
     }
@@ -202,11 +204,34 @@ public sealed class AudioSessionController : IDisposable
     /// </summary>
     public async Task RestoreAsync(uint processId, int fadeMs, CancellationToken ct = default)
     {
-        var key = processId.ToString();
-        if (!_volumeBeforeDuck.TryGetValue(key, out var before)) return;
+        if (!_volumeBeforeDuck.TryRemove(processId, out var before)) return;
 
         await FadeAsync(processId, before, fadeMs, ct).ConfigureAwait(false);
-        _volumeBeforeDuck.Remove(key);
+    }
+
+    /// <summary>
+    /// Dämpar allt som faktiskt spelar utanför webbläsaren. Webbläsare hoppas över med
+    /// flit: deras fliksljud mixas i en gemensam session, så en dämpning här hade
+    /// träffat videomöten också. De styrs inifrån sidan av tillägget.
+    /// </summary>
+    public async Task<IReadOnlyList<AudioSource>> DuckPlayingAsync(
+        float targetVolume, int fadeMs, CancellationToken ct = default)
+    {
+        var sources = await ListWithPeakAsync(ct: ct).ConfigureAwait(false);
+        var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
+
+        await Task.WhenAll(targets.Select(t => DuckAsync(t.ProcessId, targetVolume, fadeMs, ct)))
+            .ConfigureAwait(false);
+
+        return targets;
+    }
+
+    /// <summary>Tar tillbaka allt vi dämpat. Returnerar hur många källor det gällde.</summary>
+    public async Task<int> RestoreAllAsync(int fadeMs, CancellationToken ct = default)
+    {
+        var pids = _volumeBeforeDuck.Keys.ToList();
+        await Task.WhenAll(pids.Select(pid => RestoreAsync(pid, fadeMs, ct))).ConfigureAwait(false);
+        return pids.Count;
     }
 
     public float? GetVolume(uint processId)
