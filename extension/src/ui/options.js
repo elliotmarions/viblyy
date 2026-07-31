@@ -9,6 +9,10 @@
  * Katalogen nedan flyttar in i provider-registret i steg 7. Tills dess bor den här.
  */
 
+// Importerad, inte kopierad: en origin som glider isär mellan sidan och workern hade
+// gett en behörighet som begärs men aldrig används.
+import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';
+
 const CATALOG = {
   music: [
     { id: 'spotify',    name: 'Spotify',       host: 'open.spotify.com' },
@@ -207,6 +211,74 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
   }
 });
 
+// ------------------------------------------------------------ desktop-appen
+
+let desktopConnected = false;
+
+function describeDesktop(info) {
+  if (!info.enabled) return 'Inte påslagen. Tillägget pratar bara med flikar.';
+  if (info.connected) {
+    const names = info.sources.map(s => s.name).join(', ');
+    return names
+      ? `Ansluten på port ${info.port}. Styr just nu: ${names}.`
+      : `Ansluten på port ${info.port}. Inget program spelar just nu.`;
+  }
+  if (info.error === 'appen avvisade token') return 'Appen avvisade din token. Kör flow-probe pair igen.';
+  if (info.error === 'åtkomst till 127.0.0.1 saknas') return 'Åtkomsten till din egen maskin togs bort. Tryck Anslut igen.';
+  if (!info.hasToken) return 'Ingen token angiven.';
+  return 'Appen svarar inte — är flow-probe serve igång? Flow fortsätter försöka.';
+}
+
+async function renderDesktop() {
+  const state = document.getElementById('desktop-state');
+  const button = document.getElementById('desktop-toggle');
+
+  let info;
+  try { info = await control('desktop-info'); } catch { info = null; }
+  if (!info) { state.textContent = 'Kunde inte läsa kopplingen.'; return; }
+
+  desktopConnected = info.enabled;
+  state.textContent = describeDesktop(info);
+  button.textContent = info.enabled ? 'Koppla från' : 'Anslut';
+  button.className = info.connected ? 'on' : '';
+}
+
+/**
+ * Samma regel som för tjänsterna ovan: permissions.request() måste ligga direkt i
+ * klickhanteraren. Ett await före anropet och Chrome räknar inte gesten som färsk.
+ */
+document.getElementById('desktop-toggle').addEventListener('click', () => {
+  const state = document.getElementById('desktop-state');
+  const input = document.getElementById('desktop-token');
+
+  if (desktopConnected) {
+    state.textContent = 'Kopplar från…';
+    control('desktop-disconnect').then(renderDesktop).catch(e => { state.textContent = String(e?.message ?? e); });
+    return;
+  }
+
+  const token = input.value.trim();
+  if (!token) {
+    state.textContent = 'Klistra in token du fick av flow-probe pair.';
+    return;
+  }
+
+  chrome.permissions.request({ origins: [LOOPBACK_ORIGIN] })
+    .then(async ok => {
+      if (!ok) {
+        state.textContent = 'Du avböjde åtkomst till din egen maskin. Kopplingen kan inte öppnas utan den.';
+        return;
+      }
+      state.textContent = 'Ansluter…';
+      await control('desktop-connect', { token });
+      // Fältet töms så att token inte blir stående i klartext på skärmen. Den
+      // ligger kvar i tilläggets lagring — det är där den ska bo.
+      input.value = '';
+      await renderDesktop();
+    })
+    .catch(e => { state.textContent = String(e?.message ?? e); });
+});
+
 // ------------------------------------------------------------ diagnostik
 
 async function renderDiagnostics() {
@@ -257,4 +329,9 @@ async function renderDiagnostics() {
 
 render();
 renderRegistry();
+renderDesktop();
+
+// Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
+// stod tomt oavsett vad som hänt.
+renderDiagnostics();
 renderDiagnostics();

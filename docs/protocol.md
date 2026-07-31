@@ -1,0 +1,120 @@
+# Protokollet mellan sensorn och appen
+
+Byggt i steg 4. Sensorn (Chrome-tillägget) är klient, desktop-appen är server.
+Transporten och skälen till valet står i [`architecture.md`](architecture.md#transport--localhost-websocket).
+
+```
+ws://127.0.0.1:<port>/flow
+```
+
+## Porten
+
+Servern binder första lediga porten i **8393–8397** och skriver ned vilken det blev.
+Sensorn provar samma portar i samma ordning, så en träff kommer normalt på första
+försöket.
+
+En fast port hade varit enklare att dokumentera och sämre att leva med: en upptagen
+port är ett normaltillstånd på en utvecklingsmaskin, och felet den ger — "appen svarar
+inte" — pekar åt fel håll.
+
+## Handskakningen
+
+Två kontroller. Ingen av dem räcker ensam, och det är hela poängen:
+
+| Kontroll | Stoppar | Stoppar inte |
+|---|---|---|
+| `Origin` = `chrome-extension://<vårt ID>` | vilken webbsida som helst — headern sätts av webbläsaren och kan inte förfalskas av en sida | ett annat **program** på maskinen, som skriver vilken header det vill |
+| Token i första meddelandet | program utan läsrätt till tokenfilen | en sida — om Origin inte kontrollerades och token läckt |
+
+Origin prövas **före** uppgraderingen: en avvisad anslutning ska aldrig ha varit en
+WebSocket ens ett ögonblick. Fel origin ger `403`, fel sökväg `404`.
+
+Token jämförs i fast tid. En jämförelse som avbryter vid första felaktiga tecknet
+läcker hur långt en gissning kom.
+
+Kommer inget `hello` inom **3 sekunder** stängs anslutningen med `1008`.
+
+Klienten öppnar:
+
+```json
+{ "type": "hello", "token": "…", "client": "chrome-extension", "version": "0.1.0" }
+```
+
+Servern svarar `welcome`, eller `{ "type": "error", "code": "bad-token" }` följt av
+stängning.
+
+## Token
+
+Genereras vid appens första start — 32 byte ur en kryptografisk källa, base64url — och
+ligger kvar mellan omstarter. En token som roterade vid varje start hade tvingat fram
+ny parkoppling varje gång appen startar om.
+
+```
+%LOCALAPPDATA%\Flow\link.json
+```
+
+Arvet från profilen bryts när filen skrivs, så varken `Administrators` eller `SYSTEM`
+står kvar i ACL:en. Token är det enda som skiljer sensorn från vilket annat program
+som helst på maskinen.
+
+Sensorn kan inte läsa filer. Användaren kör `flow-probe pair`, kopierar värdet och
+klistrar in det under **Flow Desktop** i tilläggets inställningar. Det är ett
+medvetet handgrepp — alternativet, att appen skriver token någonstans tillägget kan
+läsa, gör den läsbar för allt annat också.
+
+## Meddelanden
+
+Alla är JSON-objekt med `type`. Kommandon från sensorn bär ett `id`; svaret bär samma
+`id` tillbaka. Uteblir svaret inom 5 sekunder ger sensorn upp på just det kommandot —
+en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
+
+### Sensorn → appen
+
+| `type` | Fält | Betyder |
+|---|---|---|
+| `hello` | `token`, `client`, `version` | handskakning, alltid först |
+| `duck` | `volume` (0–1), `fadeMs` | dämpa allt som spelar utanför webbläsaren |
+| `restore` | `fadeMs` | ta tillbaka det vi själva dämpat |
+| `status` | — | ögonblicksbild av ljudkällorna |
+| `ping` | — | håller anslutningen och MV3-workern vid liv |
+
+### Appen → sensorn
+
+| `type` | Fält |
+|---|---|
+| `welcome` | `app`, `protocol`, `sources` |
+| `ack` | `of`, och `affected` respektive `restored` |
+| `status` | `port`, `clients`, `sources` |
+| `pong` | — |
+| `error` | `code` (`bad-token`, `unknown-command`) |
+
+En källa i `sources`:
+
+```json
+{ "pid": 12345, "name": "Spotify", "device": "Högtalare", "volume": 0.8,
+  "playing": true, "browser": false }
+```
+
+`browser: true` betyder att appen ser källan men aldrig rör den — webbläsare mixar
+allt fliksljud i en gemensam session, så en dämpning där hade träffat videomöten
+också. De styrs inifrån sidan i stället. Sensorn listar dem inte i gränssnittet, men
+behöver dem för att kunna skilja "ingen musik" från "musiken ligger i en flik".
+
+## Vad som *inte* ligger här
+
+Ingen state-maskin. Kommandon utförs som de kommer, och appen har inget minne av
+varför. Regel 1 — användaren vinner alltid — bevakas ännu bara i webblagret. Att
+flytta beslutet till appen är steg 6.
+
+Ingen SMTC. Pausläget i tillägget har därför ingen motsvarighet på desktop ännu; appen
+dämpar även när tilläggets läge är "pausa". Det är steg 3.
+
+## Flera klienter
+
+Servern tar emot flera anslutningar samtidigt — två webbläsare, eller en flik som just
+laddats om innan den gamla anslutningen hunnit dö. Fades serialiseras bakom en semafor:
+två samtidiga ramper mot samma process ger hackigt ljud och en förlorad ursprungsvolym.
+
+Volymen-innan-dämpning bokförs per process i appen, inte per anslutning. Två sensorer
+som dämpar samma Spotify ska inte kunna få två olika uppfattningar om vad "tillbaka"
+betyder.

@@ -106,6 +106,9 @@ skydd blir appen en fjärrkontroll för ditt ljud åt vem som helst. Krav:
 - `Origin` måste vara `chrome-extension://<vårt ID>`
 - servern lyssnar bara på loopback, aldrig på `0.0.0.0`
 
+Byggt i steg 4. Meddelanden, portval och handskakning i detalj:
+[`protocol.md`](protocol.md).
+
 ## State och regel 1 — manuell kontroll
 
 State per musikkälla:
@@ -148,9 +151,9 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | klart |
 | 8 | Popup | klart |
 | 7 | Fjärruppdatering av registret | klart |
+| 4 | WebSocket-server + token-handskakning | kod klar i båda ändar, ihopkopplingen otestad |
 | 2 | WASAPI: räkna upp sessioner, ducka per process | kod klar, ducking otestad |
 | 3 | SMTC: play/pause och now-playing | |
-| 4 | WebSocket-server + token-handskakning | extension-ID låst, inte längre blockerad |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 
@@ -158,6 +161,9 @@ Ordningen är omkastad mot den ursprungliga planen. Steg 5 gick före 2–4 där
 utvecklarens egen musik visade sig vara en Chrome-installerad webbapp, inte
 Spotifys desktop-app — hela hans uppspelning går via webblagret. Desktop-delen
 behövs fortfarande för produkten, men den kan inte dogfoodas här.
+
+Steg 2 och 4 delar därför samma status: koden kompileras i CI, men allt som rör
+faktiskt ljud och en faktisk anslutning är obevisat tills någon kör exe:n på Windows.
 
 **Verifierat i skarp körning 2026-07-30:** claude.ai → service worker → MAIN
 world-tap → frikopplat `<video>` i Spotify → dB-ramp. Musiken dämpas när svaret

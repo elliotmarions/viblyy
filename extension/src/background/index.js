@@ -12,6 +12,10 @@ import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
 } from './ai-detector.js';
 import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
+import {
+  initDesktopLink, desktopDuck, desktopRestore, desktopInfo,
+  enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
+} from './desktop-link.js';
 
 const SESSION_KEY = 'flow/session';
 
@@ -118,7 +122,11 @@ const SENSOR_ID = 'flow-ai-sensor';
  */
 async function syncRegisteredScripts() {
   const { origins } = await chrome.permissions.getAll();
-  const matches = origins ?? [];
+
+  // Loopback är beviljad för att nå desktop-appen, inte för att injiceras i. Utan
+  // filtret hade varje lokal utvecklingsserver på 127.0.0.1 fått våra content
+  // scripts — och det är inte vad användaren sa ja till.
+  const matches = (origins ?? []).filter(o => o !== LOOPBACK_ORIGIN);
 
   // Avregistrera bara det som faktiskt finns.
   //
@@ -223,9 +231,22 @@ function safeOrigin(url) {
 
 // ------------------------------------------------------------ publika operationer
 
+/**
+ * Desktop-appen får samma order som flikarna, men aldrig väntan.
+ *
+ * Den styr en annan uppsättning källor — program, inte flikar — så de två lagren
+ * krockar inte. Att inte await:a är avsiktligt: en app som startats om och håller
+ * på att svara får inte fördröja dämpningen av musiken i webbläsaren.
+ *
+ * Pausläget saknar ännu motsvarighet på desktop; SMTC play/pause är steg 3. Tills
+ * dess dämpar appen även när tilläggets läge är "pausa".
+ */
 async function duck() {
   const s = await getSettings();
   if (!s.enabled) return [];
+
+  desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
+
   if (s.mode === 'pause') return broadcast({ cmd: 'pause' });
   return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
 }
@@ -233,6 +254,9 @@ async function duck() {
 async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
+
+  desktopRestore({ fadeMs: s.fadeInMs });
+
   if (s.mode === 'pause') return broadcast({ cmd: 'resume', mode: s.resumeMode });
   return broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
 }
@@ -249,6 +273,7 @@ async function status() {
     blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
+    desktop: await desktopInfo(),
     agents: perTab,
   };
 }
@@ -345,6 +370,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'registry-info': sendResponse(await registryInfo()); break;
       case 'registry-refresh': sendResponse(await refreshNow()); break;
       case 'registry-url': await setRegistryUrl(msg.url); sendResponse(await registryInfo()); break;
+      case 'desktop-info': sendResponse(await desktopInfo()); break;
+      case 'desktop-connect': sendResponse(await enableDesktop(msg.token ?? '')); break;
+      case 'desktop-disconnect': sendResponse(await disableDesktop()); break;
       default:         sendResponse({ ok: false, error: 'okänt kommando' });
     }
   })();
@@ -371,5 +399,6 @@ Object.assign(globalThis, { flowDuck: duck, flowRestore: restore, flowStatus: st
 // när workern startas om efter att ha somnat.
 syncRegisteredScripts();
 initRegistryUpdates();
+initDesktopLink();
 
 log('service worker startad');

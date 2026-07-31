@@ -12,6 +12,7 @@ när du ska läsa och tänka, tystnaden behövs.
 |---|---|---|
 | Chrome-tillägg (MV3) | `extension/` | fungerar: Claude + webbaserade musikspelare |
 | Windows-app (WASAPI) | `desktop/` | räknar upp ljudkällor, ducking otestad |
+| Kopplingen dem emellan | WebSocket på loopback | kod klar i båda ändar, otestad ihopkopplad |
 | Provider-registret | `extension/src/registry/providers.json` | version 1, fjärruppdatering på plats |
 
 Arkitekturen och skälen bakom den finns i [`docs/architecture.md`](docs/architecture.md).
@@ -32,6 +33,25 @@ Windows-appen behövs bara om du spelar musik i ett **program** — Spotifys
 skrivbordsapp, Tidal, foobar2000, VLC. Spelar du i webbläsaren, inklusive
 Spotify installerad som webbapp, räcker tillägget. Appen byggs i GitHub Actions;
 hämta artefakten `flow-probe` från senaste körningen.
+
+## Koppla ihop tillägget med appen
+
+```
+flow-probe serve     # startar servern, skriver ut din token
+flow-probe pair      # visar token igen, utan att starta något
+```
+
+Kopiera token, öppna tilläggets inställningar, klistra in den under **Flow Desktop**
+och tryck Anslut. Chrome frågar då om åtkomst till `127.0.0.1` — det är kopplingen
+till din egen maskin, och den begärs först här just för att den inte ska stå i
+installationsdialogen för alla som bara spelar musik i webbläsaren.
+
+Anslutningen går bara över loopback. Två saker krävs för att den ska släppas in:
+`Origin` måste vara just det här tillägget, och token måste stämma. Varför båda, och
+vad som skickas fram och tillbaka, står i [`docs/protocol.md`](docs/protocol.md).
+
+Token ligger i `%LOCALAPPDATA%\Flow\link.json` och överlever omstart. Tappar du bort
+den räcker `flow-probe pair`.
 
 ## Lägga till en ny tjänst
 
@@ -133,6 +153,13 @@ med `ducking-unsupported` — då behöver tjänsten en anpassning.
 DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänta på
 bekräftelse skulle kosta de sekunder den finns för att vinna. Följer ingen
 förfrågan inom tio sekunder dämpar Flow igen.
+
+**Tillägget hittar inte appen.**
+Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det är:
+*appen svarar inte* (inget `flow-probe serve` igång, eller alla fem portar upptagna),
+*appen avvisade token* (token bytt sedan du parkopplade — kör `flow-probe pair` igen),
+eller *åtkomst till 127.0.0.1 saknas* (behörigheten togs bort). Flow fortsätter
+försöka i bakgrunden; du behöver inte trycka Anslut om igen för de två första.
 
 **Loggen säger "ignoreras (regel 5)".**
 Svaret blev klart i en annan AI-flik än den du senast använde. Bakgrundsflikar får
