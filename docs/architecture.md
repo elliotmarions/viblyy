@@ -86,15 +86,37 @@ Providern väljer signal med `completion: "dom"`. Två signaler för samma tur v
 sämre än en: de säger samma sak vid olika tidpunkter, och den sena vinner alltid
 genom att komma sist.
 
-**Status 2026-07-31: tier 2 är byggd men inte bevisad hela vägen.** Sensorn
-fyrar rätt — sidans konsol visar `syns — genererar` och `borta — klart` vid rätt
-tidpunkter — men ingen körning har ännu nått fram till att musiken faktiskt ändras,
-eftersom desktop-appen legat nere vid varje försök. Det som saknas är en körning där
-`[Flow/desktop] ansluten` och en Code-tur sammanfaller, och där service
-worker-konsolen antingen visar `claude-code → dämpar (signal: dom-stopbutton)`
-eller inte gör det. Detektorns `tabs` var tom efter försöken, vilket pekar mot att
-stopp-knappsmeddelandena inte bokförs — men ögonblicksbilden kan ha tagits före en
-tur, så det är en misstanke, inte ett fynd.
+**Status 2026-07-31: tier 2 är bevisad hela vägen.** Kedjan sluter, i båda
+riktningarna och i samma tur: sidans konsol visade `stopp-knappen borta — klart`,
+service workern `claude-code → dämpar (signal: dom-stopbutton)`, och appen
+`dämpade 1 källa/källor till 15 %` — en process utanför webbläsaren, styrd av en
+signal `chrome.webRequest` aldrig kunnat se. Knappen som dyker upp tar tillbaka
+musiken, knappen som försvinner dämpar.
+
+Misstanken om att stopp-knappsmeddelandena inte bokfördes var fel. Bokföringen
+fungerar; sensorn var döv — se fällorna nedan.
+
+Kvar är att dämpningen kommer ~15 s för sent, och det sitter inte i signalvägen.
+`DuckPlayingAsync` kör `ListWithPeakAsync` innan den rör volymen, och kostnaden
+ligger i enumereringen, inte i peak-fönstret: ~2,4 s per pass på en maskin med sex
+utenheter, 14,7 s för de sex pass mätningen gör (uppmätt 2026-07-31, mot ~15 s
+upplevd fördröjning). De 300 ms peak-fönstret är försumbara.
+
+### Två fällor som kostade var sin felsökningsrunda
+
+**Sensorns provider fryses vid injektionen.** Content scriptet frågar efter sin
+konfiguration en gång, vid sidladdning, och kopplar bara på stopp-knappsövervakaren
+om svaret säger `completion: "dom"`. claude.ai är en SPA: går man från `/chat` till
+`/code` i samma flik sker ingen ny injektion, och sensorn förblir `claude` med
+nätverkssignal resten av flikens liv. Bakgrunden slår däremot upp providern per
+meddelande ur `sender.tab.url` och är alltid färsk. De två går isär, och ingenting
+fångar bytet — det finns inga `popstate`- eller `pushState`-lyssnare, och
+`webNavigation` saknas i manifestet. Tier 2 går därför bara att mäta på en flik som
+laddats direkt på `/code`.
+
+**Tillägget omladdat efter sidan ger en döv sensor.** Varje `post()` kastar
+`Extension context invalidated` medan sensorn fortsätter logga rätt saker i sidans
+konsol. Ordningen är det enda som skiljer: ladda om tillägget först, sidan sist.
 
 ### Asymmetrin — varför "skicka" och "klart" använder olika lager
 
