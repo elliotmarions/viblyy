@@ -79,9 +79,17 @@ async function connect() {
     }
 
     lastError = null;
-    for (const port of PORTS) {
+
+    // Senast fungerande port först. Chrome loggar varje misslyckad WebSocket som ett
+    // rött fel i konsolen, oavsett att vi hanterar det, så en blind svep genom hela
+    // intervallet kostar fem rader brus varje gång appen är nere.
+    const remembered = Number(cfg.port) || null;
+    const order = remembered ? [remembered, ...PORTS.filter(p => p !== remembered)] : PORTS;
+
+    for (const port of order) {
       if (await tryPort(port, cfg.token)) {
         attempts = 0;
+        if (port !== remembered) await saveConfig({ port });
         log(`ansluten till appen på port ${port}`);
         return;
       }

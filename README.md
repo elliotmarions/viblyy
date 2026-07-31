@@ -37,9 +37,14 @@ hämta artefakten `flow-probe` från senaste körningen.
 ## Koppla ihop tillägget med appen
 
 ```
-flow-probe serve     # startar servern, skriver ut din token
-flow-probe pair      # visar token igen, utan att starta något
+flow-probe serve     # startar servern — låt fönstret stå öppet
+flow-probe pair      # visar din token, i ett ANDRA fönster
 ```
+
+`serve` skriver aldrig ut token. Att visa den i fönstret som måste förbli öppet
+bjuder in till att man markerar och trycker Ctrl+C, vilket utan markering är avbryt
+och inte kopiera — och då dör servern medan du står och undrar varför tillägget
+säger att appen inte svarar.
 
 Kopiera token, öppna tilläggets inställningar, klistra in den under **Flow Desktop**
 och tryck Anslut. Chrome frågar då om åtkomst till `127.0.0.1` — det är kopplingen

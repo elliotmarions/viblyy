@@ -158,6 +158,9 @@ async Task DemoAsync()
 
 async Task<int> ServeAsync()
 {
+    // Token genereras här om den saknas, men skrivs aldrig ut här. Att visa den i
+    // fönstret som måste förbli öppet bjuder in till att man markerar och trycker
+    // Ctrl+C — vilket utan markering är avbryt, inte kopiera, och dödar servern.
     var token = LinkStore.EnsureToken();
     using var server = new LinkServer(controller, token);
 
@@ -172,9 +175,8 @@ async Task<int> ServeAsync()
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
     Console.WriteLine($"Lyssnar på ws://127.0.0.1:{server.Port}/flow — bara loopback.");
-    Console.WriteLine($"Token: {token}");
-    Console.WriteLine("Klistra in den under \"Flow Desktop\" i tilläggets inställningar.");
-    Console.WriteLine("Ctrl+C avslutar.\n");
+    Console.WriteLine("Kör \"flow-probe pair\" i ett ANNAT fönster för att hämta din token.");
+    Console.WriteLine("Ctrl+C avslutar — låt annars det här fönstret stå.\n");
 
     try
     {

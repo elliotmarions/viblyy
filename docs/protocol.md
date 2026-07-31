@@ -10,8 +10,12 @@ ws://127.0.0.1:<port>/flow
 ## Porten
 
 Servern binder första lediga porten i **8393–8397** och skriver ned vilken det blev.
-Sensorn provar samma portar i samma ordning, så en träff kommer normalt på första
-försöket.
+Sensorn sparar den port som fungerade senast och provar den först, sedan resten av
+intervallet.
+
+Att komma ihåg porten är inte prestanda, det är läsbarhet: Chrome loggar varje
+misslyckad WebSocket som ett rött fel i konsolen oavsett att vi hanterar det, så en
+blind svep genom hela intervallet ger fem röda rader varje gång appen är nere.
 
 En fast port hade varit enklare att dokumentera och sämre att leva med: en upptagen
 port är ett normaltillstånd på en utvecklingsmaskin, och felet den ger — "appen svarar

@@ -244,6 +244,15 @@ async function renderDesktop() {
 }
 
 /**
+ * Statusraden måste kunna ändra sig utan att användaren rör något. Appen kan gå ner
+ * och komma tillbaka medan sidan står öppen, och en rad som säger "Ansluten" om en
+ * död koppling är värre än ingen rad alls.
+ */
+setInterval(() => {
+  if (document.visibilityState === 'visible') renderDesktop();
+}, 3000);
+
+/**
  * Samma regel som för tjänsterna ovan: permissions.request() måste ligga direkt i
  * klickhanteraren. Ett await före anropet och Chrome räknar inte gesten som färsk.
  */
