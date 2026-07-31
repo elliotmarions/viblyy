@@ -64,11 +64,27 @@ Lager som faller igenom, och som rapporterar vilket lager som faktiskt användes
 |---|---|---|
 | 1 | `chrome.webRequest` mot providerns completion-endpoint | primär, ground truth |
 | 1.5 | MAIN-world tap på `fetch`/`WebSocket` | för WebSocket-providers, och exaktare sentinel |
-| 2 | MutationObserver på stopp-knappen | fallback |
+| 2 | MutationObserver på stopp-knappen | fallback — och enda signalen för WebSocket-providers |
 | 3 | Tystnadsheuristik | sista utväg, tröskel ~15 s |
 
 Mätt på claude.ai 2026-07-29: nätverkssignalen ligger 0,5–8,9 s före DOM-signalen.
 Se [`providers/claude.md`](providers/claude.md).
+
+### När tier 1 inte finns alls
+
+`chrome.webRequest` ser inte WebSocket-trafik. Claude Code strömmar hela svaret
+över `wss://claude.ai/v1/sessions/ws/…/subscribe`, och för den providern finns
+därför ingen nätverkssignal att falla tillbaka på — tier 2 *är* signalen.
+
+Det gjorde en tyst bugg synlig, uppmätt 2026-07-31. DOM-sensorn matchade Code via
+claudes `*://claude.ai/*` och rapporterade skick, varpå ångerknappen i
+`noteUserSent` väntade tio sekunder på en completion-request som inte existerar.
+Musiken dämpades mitt i svaret, varje gång, i en tur som tog 29 sekunder. En
+provider som saknar bekräftande request sätter därför `confirmWithinMs: 0`.
+
+Providern väljer signal med `completion: "dom"`. Två signaler för samma tur vore
+sämre än en: de säger samma sak vid olika tidpunkter, och den sena vinner alltid
+genom att komma sist.
 
 ### Asymmetrin — varför "skicka" och "klart" använder olika lager
 

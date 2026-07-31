@@ -85,6 +85,22 @@ En AI-tjänst:
 }
 ```
 
+Saknar tjänsten användbar nätverkssignal — strömmen går över WebSocket, som
+`chrome.webRequest` inte ser — sätter posten i stället:
+
+```json
+{
+  "completion": "dom",
+  "send": { "source": "dom", "confirmWithinMs": 0 },
+  "dom": { "stopButton": "button[aria-label=\"Stop\"]", "input": "div[aria-label=\"Prompt\"]" }
+}
+```
+
+Då är stopp-knappen completion-signalen. `confirmWithinMs: 0` är inte en detalj:
+utan den väntar Flow på en request som aldrig kommer och dämpar musiken mitt i
+svaret. **Ordningen i `ai`-listan spelar roll** — första matchande posten vinner,
+så en post med snävare `match` måste ligga före den bredare.
+
 Det som gör eller stjälper posten:
 
 - **`network` måste vara snävt.** Under samma prefix ligger nästan alltid

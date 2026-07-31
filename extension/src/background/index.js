@@ -10,6 +10,7 @@
 
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
+  noteDomGenerating, noteDomIdle,
 } from './ai-detector.js';
 import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
 import {
@@ -354,8 +355,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // DOM-sensorn frågar vilken provider den sitter på och vilka selektorer som gäller.
   if (msg?.channel === 'flow/ai-config') {
     providerForTabUrl(sender.tab?.url ?? msg.origin ?? '')
-      .then(p => sendResponse(p ? { id: p.id, dom: p.dom } : null));
+      .then(p => sendResponse(p ? { id: p.id, dom: p.dom, completion: p.completion ?? 'network' } : null));
     return true;
+  }
+
+  // Tier 2. Sensorn skickar bara de här för providers vars completion-signal är
+  // DOM, så en provider med nätverkssignal kan aldrig få två bud om samma tur.
+  if (msg?.channel === 'flow/ai-generating' || msg?.channel === 'flow/ai-idle') {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        if (p?.completion !== 'dom') return;
+        if (msg.channel === 'flow/ai-generating') noteDomGenerating(tabId, p.id);
+        else noteDomIdle(tabId, p.id);
+      });
+    }
+    return;
   }
 
   if (msg?.channel === 'flow/ai-stopped') {

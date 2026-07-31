@@ -246,6 +246,12 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
 
   handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'okänd', tabId, signal: 'dom-send' });
 
+  // confirmWithinMs 0 betyder att providern inte har någon request som kan
+  // bekräfta skicket. Claude Code strömmar över WebSocket, som webRequest inte
+  // ser, och ångerknappen nedan hade då alltid löst ut — tio sekunder in i ett
+  // svar som fortfarande skrevs.
+  if (!confirmWithinMs) return;
+
   setTimeout(async () => {
     const latest = await readState();
     if (!latest.pendingSend?.[key]) return;              // requesten kom, allt väl
@@ -258,10 +264,59 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
   }, confirmWithinMs);
 }
 
-/** Vilken provider gäller för en given flik? Används av DOM-sensorn. */
+/**
+ * Vilken provider gäller för en given flik? Används av DOM-sensorn.
+ *
+ * Första träffen vinner, så ordningen i registret är betydelsebärande: den mer
+ * specifika posten måste ligga först. `claude-code` före `claude`, eftersom
+ * claudes `*://claude.ai/*` matchar även `/code/`.
+ */
 export async function providerForTabUrl(url) {
   const registry = await getRegistry();
   return (registry.ai ?? []).find(p => matches(url, p.match)) ?? null;
+}
+
+/**
+ * Tier 2: stopp-knappen dök upp. Bara för providers utan nätverkssignal — se
+ * `completion: "dom"` i registret.
+ */
+export async function noteDomGenerating(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  state.tabs[key] = { providerId, pending: ['dom'] };
+  delete state.pendingSend?.[key];
+  if (await isTabActive(tabId)) state.activeAiTabId = tabId;
+  await writeState(state);
+
+  log(`${providerId}: GENERERAR (flik ${tabId}, stopp-knappen)`);
+  handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
+}
+
+/** Tier 2: stopp-knappen försvann — turen är slut. */
+export async function noteDomIdle(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  // Försvann den utan att ha synts har vi ingen tur att avsluta. Kan hända vid
+  // sidladdning, och ska inte dämpa musiken av sig självt.
+  if (!(state.tabs[key]?.pending ?? []).length) return;
+
+  state.tabs[key] = { providerId, pending: [] };
+  delete state.pendingSend?.[key];
+  await writeState(state);
+
+  if (state.activeAiTabId !== tabId) {
+    log(`${providerId}: klart i flik ${tabId}, men styrande flik är ` +
+        `${state.activeAiTabId} — ignoreras (regel 5)`);
+    return;
+  }
+
+  // Inget extra andrum här. Det finns för att en tur kan bestå av två strömmar i
+  // följd; stopp-knappen känner inte till strömmar, den känner till turen — och
+  // sensorn har redan väntat ut sitt eget stabiliseringsfönster.
+  log(`${providerId}: KLART (flik ${tabId}, stopp-knappen)`);
+  handlers.onIdle({ providerId, tabId, signal: 'dom-stopbutton' });
 }
 
 // ------------------------------------------------------------ registrering

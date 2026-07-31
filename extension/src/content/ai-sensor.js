@@ -21,6 +21,13 @@
   // Två skick inom det här fönstret räknas som ett. Skyddar mot att både
   // knappklick och Enter fyrar för samma meddelande.
   const DEDUPE_MS = 700;
+
+  // Stopp-knappen byts ut i DOM:en, inte bara döljs, så den kan hinna försvinna
+  // och komma tillbaka inom ett par bildrutor. Vi väntar tills läget står stilla
+  // innan vi säger något. Uppmätt i Claude Code låg den kvar genom hela turen
+  // inklusive verktygsanrop, så fönstret behöver inte vara långt.
+  const STOP_SETTLE_MS = 800;
+
   let lastSentAt = 0;
   let config = null;
 
@@ -87,6 +94,47 @@
     report('send-button');
   }
 
+  /**
+   * SignalStack tier 2 — stopp-knappen som completion-signal.
+   *
+   * Bara för providers som saknar användbar nätverkssignal. Claude Code strömmar
+   * över WebSocket, och chrome.webRequest ser inte WebSocket-trafik: utan det här
+   * finns ingen signal alls om att svaret blivit klart.
+   *
+   * För providers med nätverkssignal ska den här aldrig slås på. Nätverket ligger
+   * uppmätt 0,5–8,9 s före DOM:en, och två signaler som säger samma sak vid olika
+   * tidpunkter är sämre än en.
+   */
+  function watchStopButton() {
+    let visible = !!document.querySelector(config.stopButton);
+    let timer = null;
+
+    function check() {
+      const now = !!document.querySelector(config.stopButton);
+      if (now === visible) return;
+
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        // Läs om: hann det svänga tillbaka under fönstret var det ett byte i
+        // DOM:en, inte att turen började eller slutade.
+        const settled = !!document.querySelector(config.stopButton);
+        if (settled === visible) return;
+        visible = settled;
+
+        console.log('[Flow/sensor] stopp-knappen', settled ? 'syns — genererar' : 'borta — klart');
+        try {
+          chrome.runtime.sendMessage({
+            channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
+            signal: 'dom-stopbutton',
+            origin: location.origin,
+          });
+        } catch { /* workern sover — tyst enligt regel 4 */ }
+      }, STOP_SETTLE_MS);
+    }
+
+    new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
   document.addEventListener('keydown', onKeydown, true);
   document.addEventListener('click', onClick, true);
 
@@ -102,6 +150,11 @@
       config = res?.dom ?? null;
       console.log('[Flow/sensor] aktiv på', location.origin,
         config ? `— skrivfält: ${config.input}` : '— okänd tjänst, passiv');
+
+      if (res?.completion === 'dom' && config?.stopButton) {
+        watchStopButton();
+        console.log('[Flow/sensor] stopp-knappen är completion-signal här (tier 2)');
+      }
     });
   } catch { /* tyst */ }
 })();
