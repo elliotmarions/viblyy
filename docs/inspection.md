@@ -45,6 +45,16 @@ en klon så sidan får sitt original intakt. Allt går att rulla tillbaka med `F
 ## Sekretess
 
 Rapporten innehåller URL:er, selektorer och de **sista ~400 tecknen** av varje
-svarsström (det är där avslutningsmarkören sitter). Prompttexten fångas inte, men
-svarssvansen kan innehålla delar av AI:ns svar. Skicka därför inte en rapport från
+**strömmande** svar (det är där avslutningsmarkören sitter). Prompttexten fångas inte,
+men svarssvansen kan innehålla delar av AI:ns svar. Skicka därför inte en rapport från
 en konversation med känsligt innehåll — testa med harmlösa prompter.
+
+Svansar sparades tidigare för *alla* svar, även vanliga JSON-anrop. En verklig
+rapport från 2026-07-31 innehöll därför användarens minnesanteckningar, konversations-
+text och konto-uppgifter — hämtade från `/memory`, `/chat_conversations/…` och
+`/current_user_access`, ingen av dem en ström. Nu behålls svansen bara när svaret
+faktiskt strömmade, vilket är exakt de svar markören kan sitta i.
+
+URL:er förkortas men rensas inte. Ett org- eller konversations-UUID följer med, och
+det är avsiktligt: mönstren i registret byggs av just de URL:erna. Läs igenom
+rapporten innan du skickar den vidare.

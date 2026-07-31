@@ -140,6 +140,7 @@
             } catch (e) {
               log('stream:error', { id, error: String(e) });
             }
+            const streamed = chunks > 3 || STREAM_HINT.test(ct);
             log('stream:end', {
               id,
               url: url.slice(0, 200),
@@ -151,8 +152,14 @@
               maxGapAfterChunk,
               longGaps,
               gapAfterLastChunkMs: now() - lastChunkAt,
-              streamed: chunks > 3 || STREAM_HINT.test(ct),
-              tail: tail.replace(/\s+/g, ' ').trim().slice(-400),
+              streamed,
+              // Svansen behålls bara för strömmande svar. Den finns för ett enda
+              // syfte — hitta avslutningsmarkören, `message_stop` eller `[DONE]` —
+              // och den sitter alltid i en ström. Att spara den för varje vanlig
+              // JSON-respons gav i stället en rapport full av användarens
+              // minnesanteckningar, konversationstext och kontouppgifter, i en fil
+              // vars hela poäng är att den ska skickas till någon annan.
+              tail: streamed ? tail.replace(/\s+/g, ' ').trim().slice(-400) : null,
             });
           })();
         }
