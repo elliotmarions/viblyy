@@ -56,6 +56,12 @@ public sealed class AudioSessionController : IDisposable
         "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "arc", "librewolf",
     };
 
+    /// <summary>
+    /// Samma uteslutning gäller SMTC-sidan: en webbläsares mediasession tillhör en
+    /// flik, och flikar styrs inifrån sidan av tillägget. En sanning, inte två.
+    /// </summary>
+    internal static bool IsBrowserProcess(string name) => BrowserProcesses.Contains(name);
+
     private readonly MMDeviceEnumerator _enumerator = new();
 
     // Volymen innan VI dämpade, per källa. Nyckeln överlever inte omstart, och det

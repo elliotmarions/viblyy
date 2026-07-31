@@ -4,6 +4,7 @@ using Flow.Probe;
 // WASAPI-lagret, så att musikstyrningen på desktop går att verifiera för sig.
 
 using var controller = new AudioSessionController();
+var media = new MediaControls();
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
 
 switch (command)
@@ -167,7 +168,7 @@ async Task DemoAsync()
 /// är att få veta om den räcker eller inte.
 async Task SmtcAsync()
 {
-    var sessions = await MediaControls.ListAsync();
+    var sessions = await media.ListAsync();
     if (sessions.Count == 0)
     {
         Console.WriteLine("Inga mediasessioner. Starta en spelare och kör igen.");
@@ -205,7 +206,7 @@ async Task<int> ServeAsync()
     // fönstret som måste förbli öppet bjuder in till att man markerar och trycker
     // Ctrl+C — vilket utan markering är avbryt, inte kopiera, och dödar servern.
     var token = LinkStore.EnsureToken();
-    using var server = new LinkServer(controller, token);
+    using var server = new LinkServer(controller, media, token);
 
     if (!server.Start())
     {

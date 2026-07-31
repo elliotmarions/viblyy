@@ -40,6 +40,7 @@ public sealed class LinkServer : IDisposable
     private static readonly JsonSerializerOptions Json = new();
 
     private readonly AudioSessionController _audio;
+    private readonly MediaControls _media;
     private readonly byte[] _token;
     private readonly HttpListener _listener = new();
 
@@ -51,9 +52,10 @@ public sealed class LinkServer : IDisposable
 
     private int _clients;
 
-    public LinkServer(AudioSessionController audio, string token)
+    public LinkServer(AudioSessionController audio, MediaControls media, string token)
     {
         _audio = audio;
+        _media = media;
         _token = Encoding.UTF8.GetBytes(token);
     }
 
@@ -266,6 +268,35 @@ public sealed class LinkServer : IDisposable
 
                 Log($"återställde {count} källa/källor");
                 await SendAsync(socket, new { type = "ack", id, of = "restore", restored = count }, ct)
+                    .ConfigureAwait(false);
+                break;
+            }
+
+            case "pause":
+            {
+                // Ingen fade och ingen volym att hålla ordning på, men samma semafor:
+                // en paus mitt i en pågående ramp hade lämnat volymen halvvägs nere
+                // med bokföringen i osäkert skick.
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+                IReadOnlyList<string> paused;
+                try { paused = await _media.PauseAsync(ct).ConfigureAwait(false); }
+                finally { _gate.Release(); }
+
+                Log($"pausade {paused.Count} spelare");
+                await SendAsync(socket, new { type = "ack", id, of = "pause", affected = paused }, ct)
+                    .ConfigureAwait(false);
+                break;
+            }
+
+            case "resume":
+            {
+                await _gate.WaitAsync(ct).ConfigureAwait(false);
+                IReadOnlyList<string> resumed;
+                try { resumed = await _media.ResumeAsync(ct).ConfigureAwait(false); }
+                finally { _gate.Release(); }
+
+                Log($"återupptog {resumed.Count} spelare");
+                await SendAsync(socket, new { type = "ack", id, of = "resume", resumed }, ct)
                     .ConfigureAwait(false);
                 break;
             }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Windows.Media.Control;
 
 namespace Flow.Probe;
@@ -8,8 +9,8 @@ namespace Flow.Probe;
 /// SMTC och WASAPI ser samma spelare från två håll och delar ingen identitet.
 /// WASAPI ger process-ID; SMTC ger <c>SourceAppUserModelId</c>, som för en
 /// skrivbordsapp brukar vara exe-namnet och för en Store-app ett paketfamiljenamn.
-/// Att para ihop dem är hela svårigheten i steg 3, och det här kommandot finns för
-/// att kunna se hur de faktiskt ser ut innan något byggs mot dem.
+/// Uppmätt 2026-07-31: för Spotifys skrivbordsapp räcker namnet — `Spotify.exe`
+/// utan ändelse är precis WASAPI:s processnamn. Store-varianten är oprövad.
 /// </summary>
 public sealed record MediaSession
 {
@@ -34,32 +35,30 @@ public sealed record MediaSession
         AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? AppId[..^4] : AppId;
 }
 
-public static class MediaControls
+/// <summary>
+/// Steg 3: pausläget på desktop. Trubbigare än volym, men det sviker aldrig — en
+/// spelare som skriver tillbaka sitt eget volymvärde kan ändå pausas.
+/// </summary>
+public sealed class MediaControls
 {
     /// <summary>
-    /// Räknar upp allt Windows känner till. Regel 4 gäller här som överallt: saknas
-    /// SMTC, eller vägrar en enskild session svara, blir det en tom lista eller en
-    /// session mindre — aldrig ett kastat undantag upp i anroparen.
+    /// Vad *vi* pausade, per AppId. Regel 2 i en tabell: `resume` startar aldrig
+    /// något som stod stilla när vi kom. Överlever inte omstart, precis som
+    /// volymen-innan-dämpning — vid omstart äger vi ingen annans paus.
     /// </summary>
-    public static async Task<IReadOnlyList<MediaSession>> ListAsync(CancellationToken ct = default)
+    private readonly ConcurrentDictionary<string, byte> _pausedByUs = new();
+
+    /// <summary>Räknar upp allt Windows känner till. För `flow-probe smtc`.</summary>
+    public async Task<IReadOnlyList<MediaSession>> ListAsync(CancellationToken ct = default)
     {
         var result = new List<MediaSession>();
 
-        GlobalSystemMediaTransportControlsSessionManager manager;
-        try
-        {
-            manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask(ct)
-                .ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            Log($"kunde inte nå SMTC: {ex.Message}");
-            return result;
-        }
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return result;
 
         var current = Safe(() => manager.GetCurrentSession()?.SourceAppUserModelId) ?? "";
 
-        foreach (var session in manager.GetSessions())
+        foreach (var session in Sessions(manager))
         {
             try
             {
@@ -99,6 +98,122 @@ public static class MediaControls
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Pausar det som faktiskt spelar. Webbläsare hoppas över av samma skäl som i
+    /// ljudlagret: deras mediasessioner tillhör flikar, och flikar styrs inifrån
+    /// sidan av tillägget.
+    ///
+    /// Att fråga SMTC om läget är bättre än att mäta peak: `PlaybackStatus` är
+    /// spelarens eget svar, inte en gissning ur vågformen, och den kostar inget.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> PauseAsync(CancellationToken ct = default)
+    {
+        var paused = new List<string>();
+
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return paused;
+
+        foreach (var session in Sessions(manager))
+        {
+            try
+            {
+                var appId = session.SourceAppUserModelId ?? "";
+                if (appId.Length == 0) continue;
+
+                var guess = appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
+                if (AudioSessionController.IsBrowserProcess(guess)) continue;
+
+                var info = session.GetPlaybackInfo();
+                if (info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;
+                if (!info.Controls.IsPauseEnabled) continue;
+
+                if (await session.TryPauseAsync().AsTask(ct).ConfigureAwait(false))
+                {
+                    _pausedByUs[appId] = 0;
+                    paused.Add(appId);
+                }
+                else
+                {
+                    Log($"{appId}: pausen avvisades av spelaren");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"kunde inte pausa en session: {ex.Message}");
+            }
+        }
+
+        return paused;
+    }
+
+    /// <summary>
+    /// Tar tillbaka det vi själva pausade, och bara det.
+    ///
+    /// Har du startat musiken för hand under tiden är sessionen redan igång och
+    /// `IsPlayEnabled` falsk — då rör vi den inte. Det är regel 1 utan att vi behöver
+    /// skriva någon egen logik för den: användaren vinner alltid.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ResumeAsync(CancellationToken ct = default)
+    {
+        var resumed = new List<string>();
+        if (_pausedByUs.IsEmpty) return resumed;
+
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return resumed;
+
+        foreach (var session in Sessions(manager))
+        {
+            try
+            {
+                var appId = session.SourceAppUserModelId ?? "";
+                if (!_pausedByUs.ContainsKey(appId)) continue;
+
+                var info = session.GetPlaybackInfo();
+                if (info.Controls.IsPlayEnabled &&
+                    await session.TryPlayAsync().AsTask(ct).ConfigureAwait(false))
+                {
+                    resumed.Add(appId);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log($"kunde inte återuppta en session: {ex.Message}");
+            }
+        }
+
+        // Rensas oavsett utfall. En spelare som stängts eller som användaren redan
+        // startat ska inte ligga kvar som en skuld vi försöker betala i all evighet.
+        _pausedByUs.Clear();
+        return resumed;
+    }
+
+    private static async Task<GlobalSystemMediaTransportControlsSessionManager?> ManagerAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsTask(ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // Regel 4: aldrig krascha. Ingen SMTC är ett giltigt tillstånd — då finns
+            // bara volymvägen, och den fungerar som förut.
+            Log($"kunde inte nå SMTC: {ex.Message}");
+            return null;
+        }
+    }
+
+    private static IReadOnlyList<GlobalSystemMediaTransportControlsSession> Sessions(
+        GlobalSystemMediaTransportControlsSessionManager manager)
+    {
+        try { return manager.GetSessions().ToList(); }
+        catch (Exception ex)
+        {
+            Log($"kunde inte räkna upp sessioner: {ex.Message}");
+            return Array.Empty<GlobalSystemMediaTransportControlsSession>();
+        }
     }
 
     private static T? Safe<T>(Func<T?> f)

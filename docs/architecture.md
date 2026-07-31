@@ -217,7 +217,7 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | 7 | Fjärruppdatering av registret | klart |
 | 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
 | 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
-| 3 | SMTC: play/pause och now-playing | |
+| 3 | SMTC: play/pause och now-playing | **pausläget klart**; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 

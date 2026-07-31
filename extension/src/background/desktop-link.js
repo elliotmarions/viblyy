@@ -282,6 +282,19 @@ export function desktopRestore({ fadeMs }) {
   return request({ type: 'restore', fadeMs });
 }
 
+/**
+ * Pausläget på desktop. Ingen fade — en paus är en paus, och SMTC har ingen volym
+ * att glida med. Appen pausar bara det som spelade när kommandot kom, och `resume`
+ * rör bara det appen själv pausade.
+ */
+export function desktopPause() {
+  return request({ type: 'pause' });
+}
+
+export function desktopResume() {
+  return request({ type: 'resume' });
+}
+
 export async function enableDesktop(token) {
   await saveConfig({ enabled: true, token: token.trim() });
   attempts = 0;

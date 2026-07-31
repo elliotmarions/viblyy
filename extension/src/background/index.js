@@ -14,8 +14,8 @@ import {
 } from './ai-detector.js';
 import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
 import {
-  initDesktopLink, desktopDuck, desktopRestore, desktopInfo, desktopConnected,
-  enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
+  initDesktopLink, desktopDuck, desktopRestore, desktopPause, desktopResume,
+  desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
 } from './desktop-link.js';
 
 const SESSION_KEY = 'flow/session';
@@ -258,16 +258,19 @@ function safeOrigin(url) {
  * krockar inte. Att inte await:a är avsiktligt: en app som startats om och håller
  * på att svara får inte fördröja dämpningen av musiken i webbläsaren.
  *
- * Pausläget saknar ännu motsvarighet på desktop; SMTC play/pause är steg 3. Tills
- * dess dämpar appen även när tilläggets läge är "pausa".
+ * Läget gäller nu båda lagren lika. Tidigare dämpade appen även när läget var
+ * "pausa", eftersom SMTC inte fanns.
  */
 async function duck() {
   const s = await getSettings();
   if (!s.enabled) return [];
 
-  desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
+  if (s.mode === 'pause') {
+    desktopPause();
+    return broadcast({ cmd: 'pause' });
+  }
 
-  if (s.mode === 'pause') return broadcast({ cmd: 'pause' });
+  desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
   return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
 }
 
@@ -275,9 +278,12 @@ async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
 
-  desktopRestore({ fadeMs: s.fadeInMs });
+  if (s.mode === 'pause') {
+    desktopResume();
+    return broadcast({ cmd: 'resume', mode: s.resumeMode });
+  }
 
-  if (s.mode === 'pause') return broadcast({ cmd: 'resume', mode: s.resumeMode });
+  desktopRestore({ fadeMs: s.fadeInMs });
   return broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
 }
 

@@ -85,6 +85,8 @@ en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 | `hello` | `token`, `client`, `version` | handskakning, alltid först |
 | `duck` | `volume` (0–1), `fadeMs` | dämpa allt som spelar utanför webbläsaren |
 | `restore` | `fadeMs` | ta tillbaka det vi själva dämpat |
+| `pause` | — | pausa via SMTC i stället för att dämpa — tilläggets pausläge |
+| `resume` | — | spela igen, men bara det vi själva pausade |
 | `status` | — | ögonblicksbild av ljudkällorna |
 | `ping` | — | håller anslutningen och MV3-workern vid liv |
 
@@ -93,7 +95,7 @@ en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 | `type` | Fält |
 |---|---|
 | `welcome` | `app`, `protocol`, `sources` |
-| `ack` | `of`, och `affected` respektive `restored` |
+| `ack` | `of`, och `affected`, `restored` respektive `resumed` |
 | `status` | `port`, `clients`, `sources` |
 | `pong` | — |
 | `error` | `code` (`bad-token`, `unknown-command`) |
@@ -116,8 +118,10 @@ Ingen state-maskin. Kommandon utförs som de kommer, och appen har inget minne a
 varför. Regel 1 — användaren vinner alltid — bevakas ännu bara i webblagret. Att
 flytta beslutet till appen är steg 6.
 
-Ingen SMTC. Pausläget i tillägget har därför ingen motsvarighet på desktop ännu; appen
-dämpar även när tilläggets läge är "pausa". Det är steg 3.
+Ingen fallback när dämpningen inte biter. Spelare som skriver tillbaka sitt eget
+volymvärde upptäcks bara i webblagret, via `player-restored-volume`. Appen har ingen
+motsvarande upptäckt, så den vet aldrig att den behöver falla tillbaka på `pause` —
+kommandot finns, men bara användarens val av läge når det.
 
 ## Flera klienter
 
