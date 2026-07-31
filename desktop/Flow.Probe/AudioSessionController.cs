@@ -65,39 +65,40 @@ public sealed class AudioSessionController : IDisposable
     // egen task, och de rör alla den här tabellen.
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
-    /// <summary>
-    /// pid → processnamn. `null` betyder att uppslaget nekades, och även det är värt
-    /// att minnas: det är den dyra vägen genom en kastad exception.
-    ///
-    /// `Process.GetProcessById` dominerar kostnaden för ett pass — ett uppslag per
-    /// session, sex pass per mätning. Namnet ändras aldrig för ett levande pid, så
-    /// en gång räcker. <see cref="WatchAsync"/> städar bort pid:n som inte längre
-    /// har en session, eftersom Windows återanvänder dem.
-    /// </summary>
-    private static readonly ConcurrentDictionary<uint, string?> NameCache = new();
-
     /// <summary>Senaste passet från <see cref="WatchAsync"/>. Läses av dämpningen.</summary>
     private volatile Warm? _warm;
 
-    private sealed record Warm(IReadOnlyList<AudioSource> Sources, long At);
+    private sealed record Warm(IReadOnlyList<AudioSource> Sources, long At, int CycleMs);
 
     /// <summary>
-    /// Äldre än så duger den varma listan inte att dämpa på — då mäter vi om, och får
-    /// hellre en sen dämpning än en som träffar fel process.
+    /// Golv för hur gammal den varma listan får vara. Taket sätts av vaktens egen
+    /// takt — se <see cref="Warmed"/>.
     /// </summary>
-    public const int WarmMaxAgeMs = 5000;
+    public const int WarmMinFreshMs = 5000;
 
     /// <summary>
-    /// Den varma listan, om vakten hunnit mäta och mätningen fortfarande är färsk.
+    /// Den varma listan, om vakten hunnit mäta och mätningen fortfarande duger.
     /// `null` betyder "vet inte" — aldrig "inget spelar". Skillnaden är regel 2.
+    ///
+    /// Vad "färsk" betyder kan inte vara en konstant. Ett pass kostade 2,4 s på
+    /// utvecklarmaskinen och vakten vilar dubbelt så länge, så listan är normalt upp
+    /// till ~7 s gammal. En fast femsekundersgräns hade förkastat den ungefär var
+    /// tredje gång — och då mätt om i fjorton sekunder, alltså exakt den fördröjning
+    /// vakten finns för att ta bort. Gränsen följer därför takten: två cykler, vilket
+    /// ger utrymme för ett pass som hoppats över.
+    ///
+    /// Att dämpa på en några sekunder gammal bild är en liten risk. Det värsta som
+    /// händer är att vi sänker något som nyss tystnade, och det hörs inte.
     /// </summary>
     public IReadOnlyList<AudioSource>? Warmed
     {
         get
         {
             var warm = _warm;
-            return warm is not null && Environment.TickCount64 - warm.At <= WarmMaxAgeMs
-                ? warm.Sources : null;
+            if (warm is null) return null;
+
+            var limit = Math.Max(WarmMinFreshMs, warm.CycleMs * 2);
+            return Environment.TickCount64 - warm.At <= limit ? warm.Sources : null;
         }
     }
 
@@ -223,6 +224,7 @@ public sealed class AudioSessionController : IDisposable
             try
             {
                 var pass = List();
+                var passMs = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
                 // Samma skäl som i ListWithPeakAsync: ett enda peak-värde säger
                 // ingenting, vågformen passerar noll. Här är fönstret i stället två
@@ -234,11 +236,10 @@ public sealed class AudioSessionController : IDisposable
                 previous.Clear();
                 foreach (var s in pass) previous[s.Key] = s.Peak;
 
-                _warm = new Warm(merged, Environment.TickCount64);
-
-                var live = pass.Select(s => s.ProcessId).ToHashSet();
-                foreach (var pid in NameCache.Keys)
-                    if (!live.Contains(pid)) NameCache.TryRemove(pid, out _);
+                // Takten mäts från första passet, inte gissas. Vilotiden nedan är
+                // max(intervalMs, passMs * 2), så cykeln är summan av de två.
+                _warm = new Warm(merged, Environment.TickCount64,
+                    passMs + Math.Max(intervalMs, passMs * 2));
             }
             catch (Exception ex)
             {
@@ -248,6 +249,7 @@ public sealed class AudioSessionController : IDisposable
             }
 
             var elapsed = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+
             try { await Task.Delay(Math.Max(intervalMs, elapsed * 2), ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }
         }
@@ -382,14 +384,14 @@ public sealed class AudioSessionController : IDisposable
         }
     }
 
+    // Cachades en gång på misstanken att uppslaget dominerade kostnaden för ett pass.
+    // Mätningen sa noll: 14,6 s mot 14,7 s. Kostnaden ligger i COM-uppräkningen, inte
+    // här, så cachen togs bort igen.
     private static string? ProcessName(uint pid)
     {
         if (pid == 0) return null;
-        return NameCache.GetOrAdd(pid, static id =>
-        {
-            try { return Process.GetProcessById((int)id).ProcessName; }
-            catch { return null; }
-        });
+        try { return Process.GetProcessById((int)pid).ProcessName; }
+        catch { return null; }
     }
 
     /// <summary>
