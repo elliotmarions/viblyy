@@ -112,15 +112,23 @@ inte längre i dämpningen, men det gör vakten dyrare än den behöver vara.
 
 ### Två fällor som kostade var sin felsökningsrunda
 
-**Sensorns provider fryses vid injektionen.** Content scriptet frågar efter sin
-konfiguration en gång, vid sidladdning, och kopplar bara på stopp-knappsövervakaren
-om svaret säger `completion: "dom"`. claude.ai är en SPA: går man från `/chat` till
-`/code` i samma flik sker ingen ny injektion, och sensorn förblir `claude` med
-nätverkssignal resten av flikens liv. Bakgrunden slår däremot upp providern per
-meddelande ur `sender.tab.url` och är alltid färsk. De två går isär, och ingenting
-fångar bytet — det finns inga `popstate`- eller `pushState`-lyssnare, och
-`webNavigation` saknas i manifestet. Tier 2 går därför bara att mäta på en flik som
-laddats direkt på `/code`.
+**Sensorns provider fryses vid injektionen** — en latent lucka, inte det vi gick på.
+Content scriptet frågar efter sin konfiguration en gång, vid sidladdning, och kopplar
+bara på stopp-knappsövervakaren om svaret säger `completion: "dom"`. Bakgrunden slår
+däremot upp providern per meddelande ur `sender.tab.url` och är alltid färsk. Går de
+isär fångar ingenting bytet: det finns inga `popstate`- eller `pushState`-lyssnare,
+och `webNavigation` saknas i manifestet.
+
+I dag räddas vi av att claude.ai inte har någon klientsidesnavigering alls som vi kan
+nå. Uppmätt 2026-07-31 via `tabs.onUpdated`: varje URL-byte bär `status: "loading"`,
+även att byta session inuti Code — sidan laddas om, och injektionen sätter
+identiteten. Det finns heller ingen intern länk mellan `/chat` och `/code`; man byter
+genom adressfältet eller en ny flik.
+
+Luckan står alltså öppen utan att gå att gå i. Den antogs först vara orsaken till en
+misslyckad mätning; det var fel, det var den döva sensorn nedan. Service workern
+skickar numera ut ny konfiguration vid `tabs.onUpdated` ändå, så identiteten följer
+fliken den dagen routningen flyttar till klientsidan.
 
 **Tillägget omladdat efter sidan ger en döv sensor.** Varje `post()` kastar
 `Extension context invalidated` medan sensorn fortsätter logga rätt saker i sidans

@@ -30,6 +30,8 @@
 
   let lastSentAt = 0;
   let config = null;
+  let stopObserver = null;
+  let stopTimer = null;
 
   /**
    * Tystnad är fel svar här.
@@ -120,15 +122,15 @@
    * tidpunkter är sämre än en.
    */
   function watchStopButton() {
+    if (stopObserver) return;                 // redan igång, byt inte ut den
     let visible = !!document.querySelector(config.stopButton);
-    let timer = null;
 
     function check() {
       const now = !!document.querySelector(config.stopButton);
       if (now === visible) return;
 
-      clearTimeout(timer);
-      timer = setTimeout(() => {
+      clearTimeout(stopTimer);
+      stopTimer = setTimeout(() => {
         // Läs om: hann det svänga tillbaka under fönstret var det ett byte i
         // DOM:en, inte att turen började eller slutade.
         const settled = !!document.querySelector(config.stopButton);
@@ -143,7 +145,46 @@
       }, STOP_SETTLE_MS);
     }
 
-    new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true });
+    stopObserver = new MutationObserver(check);
+    stopObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  /**
+   * Måste gå att stänga av igen. Går man från Code till vanliga Claude i samma flik
+   * har den nya providern en nätverkssignal, och en kvarglömd stopp-knappsövervakare
+   * hade då gett två bud om samma tur — det som SignalStack uttryckligen undviker.
+   */
+  function unwatchStopButton() {
+    if (!stopObserver) return;
+    stopObserver.disconnect();
+    stopObserver = null;
+    clearTimeout(stopTimer);
+    stopTimer = null;
+  }
+
+  /**
+   * Sensorns identitet är inte given en gång för alla. claude.ai är en SPA där
+   * /chat och /code är två providers på samma origin, och bytet mellan dem sker utan
+   * sidladdning — alltså utan ny injektion. Frågade vi bara vid start satt sensorn
+   * kvar som fel provider resten av flikens liv, och tier 2 kunde varken slås på
+   * eller av. Service workern ser bytet och skickar hit den nya konfigurationen.
+   */
+  function applyConfig(res) {
+    config = res?.dom ?? null;
+
+    // Alltid om från början. Den gamla övervakaren minns om knappen syntes, och det
+    // minnet gäller föregående tjänst — inte den vi just bytte till.
+    unwatchStopButton();
+
+    console.log('[Flow/sensor] aktiv på', location.pathname,
+      config ? `— skrivfält: ${config.input}` : '— okänd tjänst, passiv');
+
+    if (res?.completion === 'dom' && config?.stopButton) {
+      watchStopButton();
+      console.log('[Flow/sensor] stopp-knappen är completion-signal här (tier 2)');
+    } else {
+      unwatchStopButton();
+    }
   }
 
   document.addEventListener('keydown', onKeydown, true);
@@ -158,14 +199,14 @@
         console.log('[Flow/sensor] fick ingen konfiguration:', chrome.runtime.lastError.message);
         return;
       }
-      config = res?.dom ?? null;
-      console.log('[Flow/sensor] aktiv på', location.origin,
-        config ? `— skrivfält: ${config.input}` : '— okänd tjänst, passiv');
-
-      if (res?.completion === 'dom' && config?.stopButton) {
-        watchStopButton();
-        console.log('[Flow/sensor] stopp-knappen är completion-signal här (tier 2)');
-      }
+      applyConfig(res);
     });
   } catch { /* tyst */ }
+
+  // Bytt läge i samma flik? Service workern har redan slagit upp den nya providern.
+  chrome.runtime.onMessage.addListener(msg => {
+    if (msg?.channel !== 'flow/ai-config-changed') return;
+    console.log('[Flow/sensor] fliken bytte tjänst —', msg.config?.id ?? 'okänd');
+    applyConfig(msg.config);
+  });
 })();

@@ -333,6 +333,47 @@ initAiDetection({
 
 chrome.tabs.onRemoved.addListener(tabId => forgetTab(tabId));
 
+/**
+ * claude.ai är en SPA: `/chat` och `/code` är två providers på samma origin, och
+ * bytet mellan dem sker utan sidladdning. Content scripts injiceras bara vid
+ * laddning, så sensorn satt kvar med fel identitet resten av flikens liv — den
+ * kunde varken börja lyssna på stopp-knappen eller sluta.
+ *
+ * `changeInfo.url` kommer bara för flikar vi har host permission till. Sajter du
+ * inte släppt in ser vi alltså fortfarande inte adressen till, vilket är hela
+ * poängen med behörighetsmodellen.
+ *
+ * Uppmätt 2026-07-31: på claude.ai fyrar det här aldrig. Varje URL-byte vi kan nå
+ * bär `status: "loading"`, även att byta session inuti Code — sidan laddas om, och
+ * injektionen sköter identiteten. Lyssnaren står kvar för att asymmetrin den täcker
+ * är verklig: sensorn hämtar sin konfiguration en gång, bakgrunden slår upp per
+ * meddelande. Den dagen claude.ai börjar routa på klientsidan går de isär utan den.
+ */
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (!changeInfo.url) return;
+
+  // Bara klientsidesnavigering. En riktig sidladdning bar med sig `status` och fyrar
+  // dessutom flera gånger under vägen — bland annat på mellanliggande adresser som
+  // https://claude.ai/ innan /code är på plats. Utan den här raden slog vi upp
+  // providern på mellansteget och knuffade ut `claude` ovanpå den korrekta
+  // konfiguration content scriptet just hämtat. Sidladdningar behöver ingen push:
+  // injektionen frågar själv, och den frågar med rätt URL.
+  if (changeInfo.status) return;
+
+  providerForTabUrl(changeInfo.url).then(async provider => {
+    // Turen som pågick tillhörde den gamla providern. Låg bokföringen kvar skulle
+    // dess ångerknapp lösa ut mitt i nästa providers tur.
+    await forgetTab(tabId);
+
+    const config = provider
+      ? { id: provider.id, dom: provider.dom, completion: provider.completion ?? 'network' }
+      : null;
+
+    chrome.tabs.sendMessage(tabId, { channel: 'flow/ai-config-changed', config })
+      .catch(() => { /* ingen sensor i fliken än — normalt vid full sidladdning */ });
+  });
+});
+
 // ------------------------------------------------------------ diagnostik
 
 /**
