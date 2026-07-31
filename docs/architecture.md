@@ -86,6 +86,16 @@ Providern väljer signal med `completion: "dom"`. Två signaler för samma tur v
 sämre än en: de säger samma sak vid olika tidpunkter, och den sena vinner alltid
 genom att komma sist.
 
+**Status 2026-07-31: tier 2 är byggd men inte bevisad hela vägen.** Sensorn
+fyrar rätt — sidans konsol visar `syns — genererar` och `borta — klart` vid rätt
+tidpunkter — men ingen körning har ännu nått fram till att musiken faktiskt ändras,
+eftersom desktop-appen legat nere vid varje försök. Det som saknas är en körning där
+`[Flow/desktop] ansluten` och en Code-tur sammanfaller, och där service
+worker-konsolen antingen visar `claude-code → dämpar (signal: dom-stopbutton)`
+eller inte gör det. Detektorns `tabs` var tom efter försöken, vilket pekar mot att
+stopp-knappsmeddelandena inte bokförs — men ögonblicksbilden kan ha tagits före en
+tur, så det är en misstanke, inte ett fynd.
+
 ### Asymmetrin — varför "skicka" och "klart" använder olika lager
 
 `onBeforeRequest` är fel signal för att *återuppta*. Mätningen visar att tiden från
