@@ -261,6 +261,11 @@ export function initDesktopLink() {
   connect().catch(e => log('kunde inte ansluta', e));
 }
 
+/** Billig och synkron — för loggtexter som annars ljuger om vad Flow just gjorde. */
+export function desktopConnected() {
+  return Boolean(socket);
+}
+
 export function desktopDuck({ volume, fadeMs }) {
   return request({ type: 'duck', volume, fadeMs });
 }

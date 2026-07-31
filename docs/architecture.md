@@ -151,8 +151,8 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | klart |
 | 8 | Popup | klart |
 | 7 | Fjärruppdatering av registret | klart |
-| 4 | WebSocket-server + token-handskakning | kod klar i båda ändar, ihopkopplingen otestad |
-| 2 | WASAPI: räkna upp sessioner, ducka per process | kod klar, ducking otestad |
+| 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
+| 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
 | 3 | SMTC: play/pause och now-playing | |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
@@ -162,12 +162,20 @@ utvecklarens egen musik visade sig vara en Chrome-installerad webbapp, inte
 Spotifys desktop-app — hela hans uppspelning går via webblagret. Desktop-delen
 behövs fortfarande för produkten, men den kan inte dogfoodas här.
 
-Steg 2 och 4 delar därför samma status: koden kompileras i CI, men allt som rör
-faktiskt ljud och en faktisk anslutning är obevisat tills någon kör exe:n på Windows.
-
 **Verifierat i skarp körning 2026-07-30:** claude.ai → service worker → MAIN
 world-tap → frikopplat `<video>` i Spotify → dB-ramp. Musiken dämpas när svaret
 är färdigströmmat och kommer tillbaka vid nästa meddelande.
+
+**Verifierat i skarp körning 2026-07-31:** samma sak hela vägen ut till desktop.
+claude.ai → service worker → WebSocket på loopback → token-handskakning →
+`IAudioSessionControl2.SimpleAudioVolume` → Spotifys skrivbordsapp. Rampen glider,
+den hoppar inte, och volymen kommer tillbaka till exakt utgångsvärdet.
+
+Uppmätt fördröjning från att svaret är färdigt till hörbar dämpning: ~2 sekunder.
+Den är nästan helt avsiktlig — 1200 ms andrum (regel 3), ~250 ms peak-mätning innan
+appen vågar påstå att något spelar, och en 900 ms ramp som ska glida. Kortare vore
+lätt att ställa in och sämre att leva med: andrummet finns för att en tur med flera
+strömmar annars ger dämpa-och-återuppta i snabb följd.
 
 ## Plattform
 

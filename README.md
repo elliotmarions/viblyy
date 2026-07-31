@@ -11,8 +11,8 @@ när du ska läsa och tänka, tystnaden behövs.
 | Del | Var | Status |
 |---|---|---|
 | Chrome-tillägg (MV3) | `extension/` | fungerar: Claude + webbaserade musikspelare |
-| Windows-app (WASAPI) | `desktop/` | räknar upp ljudkällor, ducking otestad |
-| Kopplingen dem emellan | WebSocket på loopback | kod klar i båda ändar, otestad ihopkopplad |
+| Windows-app (WASAPI) | `desktop/` | fungerar: ducking per process verifierad |
+| Kopplingen dem emellan | WebSocket på loopback | fungerar: hela kedjan verifierad |
 | Provider-registret | `extension/src/registry/providers.json` | version 1, fjärruppdatering på plats |
 
 Arkitekturen och skälen bakom den finns i [`docs/architecture.md`](docs/architecture.md).

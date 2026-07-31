@@ -13,7 +13,7 @@ import {
 } from './ai-detector.js';
 import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
 import {
-  initDesktopLink, desktopDuck, desktopRestore, desktopInfo,
+  initDesktopLink, desktopDuck, desktopRestore, desktopInfo, desktopConnected,
   enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
 } from './desktop-link.js';
 
@@ -232,6 +232,11 @@ async function broadcast(payload) {
     if (blocked.length) {
       log(`${blocked.length} flik(ar) spelar ljud men Flow saknar åtkomst till dem. ` +
           `Öppna inställningarna och släpp in tjänsten: chrome-extension://${chrome.runtime.id}/src/ui/options.html`);
+    } else if (desktopConnected()) {
+      // Utan den här grenen loggar Flow "ingen flik spelar ljud" i samma stund som
+      // den dämpar Spotifys skrivbordsapp. Webblagret vet inte om desktop-lagret,
+      // och den okunskapen får inte läcka ut som ett påstående om att inget hände.
+      log('ingen flik spelar ljud — kommandot gick till desktop-appen');
     } else {
       log('ingen flik spelar ljud');
     }
