@@ -134,6 +134,22 @@ fliken den dagen routningen flyttar till klientsidan.
 `Extension context invalidated` medan sensorn fortsätter logga rätt saker i sidans
 konsol. Ordningen är det enda som skiljer: ladda om tillägget först, sidan sist.
 
+**Ingången till en tjänst är inte samma sökväg som dess sessioner.** `*://claude.ai/code/*`
+matchar inte `https://claude.ai/code` — och det är där man landar innan man valt session.
+Fliken föll då igenom till `claude`, som matchar hela domänen, och tog med sig den
+providerns hela beteende: `confirmWithinMs: 10000`, alltså en ångerknapp som dämpade tio
+sekunder in i svaret, och `completion: "network"`, som får bakgrunden att kasta sensorns
+stopp-knappsmeddelanden. Resultatet såg ut som två olika fel — musiken dämpades mitt i
+första svaret och inte alls i det andra — men var ett.
+
+Uppmätt 2026-08-01, och osynligt dagen innan därför att mätningen gjordes med sessionen
+redan öppen. Ett matchningsmönster som bara täcker det ställe man råkade stå på när man
+testade är inte verifierat, det är tursamt.
+
+Symptomet att känna igen: sensorn loggar `aktiv på /code` med `skrivfält:
+div[data-testid="chat-input"]` — `claude`-postens selektor — och raden om att
+stopp-knappen är completion-signal uteblir.
+
 ### Asymmetrin — varför "skicka" och "klart" använder olika lager
 
 `onBeforeRequest` är fel signal för att *återuppta*. Mätningen visar att tiden från
@@ -146,6 +162,11 @@ Enter.
             request-start inom 10 s → bekräftelse, annars rulla tillbaka
 Dämpa:      nätverkets stream-end   → ground truth, ingen brådska
 ```
+
+Under tier 2 kommer återupptagningen två gånger per tur: en från Enter och en från att
+stopp-knappen dyker upp, uppmätt ~260 ms senare. Debouncen på 250 ms missar dem med
+marginal. Ofarligt — det andra kommandot hittar inget att ta tillbaka — men det är två
+kommandon över loopback där ett räcker, och i loggen ser det ut som ett fel som inte finns.
 
 ### Varför tystnadsheuristiken är farlig
 
@@ -238,7 +259,7 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | 7 | Fjärruppdatering av registret | klart |
 | 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
 | 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
-| 3 | SMTC: play/pause och now-playing | **pausläget klart**; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
+| 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01** mot Spotifys skrivbordsapp; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 
