@@ -9,8 +9,13 @@ namespace Flow.Probe;
 /// SMTC och WASAPI ser samma spelare från två håll och delar ingen identitet.
 /// WASAPI ger process-ID; SMTC ger <c>SourceAppUserModelId</c>, som för en
 /// skrivbordsapp brukar vara exe-namnet och för en Store-app ett paketfamiljenamn.
-/// Uppmätt 2026-07-31: för Spotifys skrivbordsapp räcker namnet — `Spotify.exe`
-/// utan ändelse är precis WASAPI:s processnamn. Store-varianten är oprövad.
+///
+/// Uppmätt 2026-07-31: för Spotifys skrivbordsapp räcker namnet — `Spotify.exe` utan
+/// ändelse är precis WASAPI:s processnamn. Uppmätt 2026-08-01: för samma app från
+/// Microsoft Store räcker det inte alls. Där heter den `Spotify` i WASAPI och
+/// `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify` i SMTC, utan ett gemensamt tecken.
+/// Bryggan är paketfamiljen, som går att läsa ur WASAPI-sessionens sökväg — se
+/// <see cref="AudioSource.PackageFamily"/>.
 /// </summary>
 public sealed record MediaSession
 {
@@ -46,6 +51,22 @@ public sealed record MediaSession
     /// jämförelsen. `_crx_` är märket: det är Chromes eget id för en installerad app.
     /// </summary>
     public bool IsBrowserHosted => IsBrowserHostedId(AppId);
+
+    /// <summary>
+    /// Är det här sessionen som hör till en viss ljudkälla?
+    ///
+    /// Två vägar, för de två sorters app som finns. En skrivbordsinstallation heter
+    /// samma sak i båda lagren så när som på <c>.exe</c>. En Store-app delar ingenting
+    /// alls — där är paketfamiljen enda bryggan, och SMTC skriver den före
+    /// utropstecknet i sitt AppId.
+    /// </summary>
+    internal static bool MatchesSource(string appId, string processName, string? packageFamily) =>
+        string.Equals(GuessProcess(appId), processName, StringComparison.OrdinalIgnoreCase)
+        || (packageFamily is not null
+            && appId.StartsWith(packageFamily + "!", StringComparison.OrdinalIgnoreCase));
+
+    internal bool MatchesSource(AudioSource source) =>
+        MatchesSource(AppId, source.ProcessName, source.PackageFamily);
 
     internal static bool IsBrowserHostedId(string appId)
     {
@@ -176,14 +197,13 @@ public sealed class MediaControls
     /// volym går inte att sänka, men den går att pausa — det är hela skälet till att
     /// SMTC ligger under volymen i fallback-kedjan, trubbigare men aldrig sviktande.
     ///
-    /// Kopplingen mellan lagren är namnet, och namnet är en gissning: SMTC ger AppId,
-    /// WASAPI ger processnamn, och de delar ingen identitet. Uppmätt 2026-07-31 räckte
-    /// det för Spotify.exe. Träffar gissningen inte får källan ingen fallback alls —
-    /// hellre det än att pausa fel spelare.
+    /// Kopplingen mellan lagren är antingen processnamnet eller paketfamiljen — se
+    /// <see cref="MatchesSource(string, string, string?)"/>. Träffar ingen av dem får
+    /// källan ingen fallback alls; hellre det än att pausa fel spelare.
     /// </summary>
-    public async Task<bool> PauseProcessAsync(string processName, CancellationToken ct = default)
+    public async Task<bool> PauseSourceAsync(AudioSource source, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(processName)) return false;
+        if (string.IsNullOrWhiteSpace(source.ProcessName)) return false;
 
         var manager = await ManagerAsync(ct).ConfigureAwait(false);
         if (manager is null) return false;
@@ -195,8 +215,7 @@ public sealed class MediaControls
                 var appId = session.SourceAppUserModelId ?? "";
                 if (appId.Length == 0) continue;
                 if (MediaSession.IsBrowserHostedId(appId)) continue;
-                if (!string.Equals(MediaSession.GuessProcess(appId), processName,
-                        StringComparison.OrdinalIgnoreCase)) continue;
+                if (!MediaSession.MatchesSource(appId, source.ProcessName, source.PackageFamily)) continue;
 
                 var info = session.GetPlaybackInfo();
                 if (info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
@@ -215,7 +234,7 @@ public sealed class MediaControls
             }
             catch (Exception ex)
             {
-                Log($"kunde inte pausa {processName}: {ex.Message}");
+                Log($"kunde inte pausa {source.ProcessName}: {ex.Message}");
             }
         }
 

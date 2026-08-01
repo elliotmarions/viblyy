@@ -138,9 +138,17 @@ Bara spelarens eget gamla värde räknas som att den bråkar. Ligger volymen nå
 annanstans var det användarens hand, och då släpper vi källan helt — regel 1 utan egen
 logik för den.
 
-Kopplingen mellan lagren är processnamnet: WASAPI ger namnet, SMTC ger `AppId`, och de
-delar ingen identitet. Träffar gissningen inte får källan ingen fallback, och det syns i
-loggen som "gick varken att dämpa eller pausa".
+Kopplingen mellan lagren är svårare än den ser ut. WASAPI ger processnamn, SMTC ger
+`AppId`, och de delar ingen identitet. För en skrivbordsinstallation räcker namnet:
+`Spotify.exe` utan ändelse är precis WASAPI:s `Spotify`. För samma app installerad från
+Microsoft Store finns ingen likhet alls — `Spotify` mot
+`SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify`.
+
+Bryggan är paketfamiljen, och den ligger redan i data vi har: WASAPI-sessionens
+identifierare bär sökvägen till exe:n, och mappen under `WindowsApps\` heter
+`Namn_Version_Arkitektur__UtgivarId`. Paketfamiljen är `Namn_UtgivarId`, vilket är
+exakt det SMTC skriver före utropstecknet. Träffar varken namn eller familj får källan
+ingen fallback, och det syns i loggen som "gick varken att dämpa eller pausa".
 
 Webblagret gör samma sak för sin del: `ducking-unsupported` från tappen pausar fliken,
 och `restore` startar den igen. Två lager, samma steg, inget gemensamt beslut.

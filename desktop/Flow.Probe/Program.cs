@@ -213,8 +213,7 @@ async Task SmtcAsync()
 
     foreach (var s in sessions)
     {
-        var match = audio.FirstOrDefault(a =>
-            string.Equals(a.ProcessName, s.ProcessGuess, StringComparison.OrdinalIgnoreCase));
+        var match = audio.FirstOrDefault(s.MatchesSource);
 
         var wasapi = s.IsBrowserHosted ? "webbläsare"
             : match is null ? "INGEN TRÄFF"
@@ -227,7 +226,7 @@ async Task SmtcAsync()
     }
 
     Console.WriteLine();
-    Console.WriteLine("Gissningen: AppId utan .exe jämfört med WASAPI:s processnamn.");
+    Console.WriteLine("Kopplingen: AppId utan .exe mot processnamnet, eller paketfamiljen för Store-appar.");
     Console.WriteLine("\"webbläsare\" rörs aldrig härifrån — de styrs inifrån sidan av tillägget.");
     Console.WriteLine("Står det INGEN TRÄFF räcker inte namnet, och kopplingen behöver byggas annorlunda.");
 }

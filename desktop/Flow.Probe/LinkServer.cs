@@ -257,7 +257,7 @@ public sealed class LinkServer : IDisposable
                 var pausedInstead = new List<string>();
                 foreach (var source in unsupported)
                 {
-                    if (await _media.PauseProcessAsync(source.ProcessName, ct).ConfigureAwait(false))
+                    if (await _media.PauseSourceAsync(source, ct).ConfigureAwait(false))
                     {
                         pausedInstead.Add(source.ProcessName);
                         Log($"{source.ProcessName}: gick inte att dämpa — pausade i stället");

@@ -44,6 +44,51 @@ public sealed record AudioSource
     /// <summary>Spelar den faktiskt ljud just nu, inte bara "har en öppen session"?</summary>
     public bool IsPlaying => Active && !Muted && !IsSystemSounds && Peak > SilenceThreshold;
 
+    /// <summary>
+    /// Paketfamiljenamnet, för appar installerade från Microsoft Store — annars null.
+    ///
+    /// Det är den enda kopplingen till SMTC för en Store-app. Processnamnet duger inte:
+    /// uppmätt 2026-08-01 heter Spotify från Store <c>Spotify</c> i WASAPI och
+    /// <c>SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify</c> i SMTC, och de två har inget
+    /// gemensamt tecken att jämföra på. Skrivbordsinstallationen av samma app heter
+    /// <c>Spotify.exe</c> i båda, vilket är varför namnmatchningen såg tillräcklig ut.
+    /// </summary>
+    public string? PackageFamily => PackageFamilyFromIdentifier(SessionIdentifier);
+
+    /// <summary>
+    /// Plockar ut paketfamiljen ur sessionens identifierare:
+    ///
+    /// <code>
+    /// ...\WindowsApps\SpotifyAB.SpotifyMusic_1.2.63.394_x64__zpdnekdrzrea0\Spotify.exe
+    ///                 └─ namn ──────────────┘              └─ utgivare ─┘
+    /// </code>
+    ///
+    /// Mappnamnet är <c>Namn_Version_Arkitektur__UtgivarId</c>, och paketfamiljen är
+    /// <c>Namn_UtgivarId</c>. Formen är Windows egen och stabil; det är samma sträng
+    /// som SMTC sätter före utropstecknet i sitt AppId.
+    /// </summary>
+    internal static string? PackageFamilyFromIdentifier(string identifier)
+    {
+        const string marker = @"\WindowsApps\";
+        if (string.IsNullOrEmpty(identifier)) return null;
+
+        var at = identifier.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return null;
+
+        var start = at + marker.Length;
+        var end = identifier.IndexOf('\\', start);
+        if (end < 0) return null;
+
+        var folder = identifier[start..end];
+        var split = folder.IndexOf("__", StringComparison.Ordinal);
+        var underscore = folder.IndexOf('_');
+        if (split < 0 || underscore < 0 || underscore > split) return null;
+
+        var name = folder[..underscore];
+        var publisher = folder[(split + 2)..];
+        return name.Length == 0 || publisher.Length == 0 ? null : $"{name}_{publisher}";
+    }
+
     public const float SilenceThreshold = 0.0005f;
 
     public string Key => $"{ProcessId}:{DeviceName}";
