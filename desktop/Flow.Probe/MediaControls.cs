@@ -31,8 +31,10 @@ public sealed record MediaSession
     /// namnger sina källor. Gissning, inte fakta — därför skrivs den ut bredvid
     /// AppId i stället för att ersätta det.
     /// </summary>
-    public string ProcessGuess =>
-        AppId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? AppId[..^4] : AppId;
+    public string ProcessGuess => GuessProcess(AppId);
+
+    internal static string GuessProcess(string appId) =>
+        appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
 
     /// <summary>
     /// Tillhör sessionen en webbläsare? Då rör vi den inte: den styrs inifrån sidan
@@ -47,7 +49,7 @@ public sealed record MediaSession
 
     internal static bool IsBrowserHostedId(string appId)
     {
-        var guess = appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
+        var guess = GuessProcess(appId);
         return AudioSessionController.IsBrowserProcess(guess)
             || appId.Contains("_crx_", StringComparison.OrdinalIgnoreCase)
             || appId.StartsWith("Chrome.", StringComparison.OrdinalIgnoreCase)
@@ -165,6 +167,59 @@ public sealed class MediaControls
         }
 
         return paused;
+    }
+
+    /// <summary>
+    /// Pausar en enskild spelare, utpekad med WASAPI:s processnamn.
+    ///
+    /// Fallbacken när dämpningen inte biter. En spelare som skriver tillbaka sin egen
+    /// volym går inte att sänka, men den går att pausa — det är hela skälet till att
+    /// SMTC ligger under volymen i fallback-kedjan, trubbigare men aldrig sviktande.
+    ///
+    /// Kopplingen mellan lagren är namnet, och namnet är en gissning: SMTC ger AppId,
+    /// WASAPI ger processnamn, och de delar ingen identitet. Uppmätt 2026-07-31 räckte
+    /// det för Spotify.exe. Träffar gissningen inte får källan ingen fallback alls —
+    /// hellre det än att pausa fel spelare.
+    /// </summary>
+    public async Task<bool> PauseProcessAsync(string processName, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return false;
+
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return false;
+
+        foreach (var session in Sessions(manager))
+        {
+            try
+            {
+                var appId = session.SourceAppUserModelId ?? "";
+                if (appId.Length == 0) continue;
+                if (MediaSession.IsBrowserHostedId(appId)) continue;
+                if (!string.Equals(MediaSession.GuessProcess(appId), processName,
+                        StringComparison.OrdinalIgnoreCase)) continue;
+
+                var info = session.GetPlaybackInfo();
+                if (info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                    continue;
+                if (!info.Controls.IsPauseEnabled) continue;
+
+                if (await session.TryPauseAsync().AsTask(ct).ConfigureAwait(false))
+                {
+                    // Samma bokföring som PauseAsync: ResumeAsync tar tillbaka den, och
+                    // bara den. Fallbacken får inte bli en paus ingen städar undan.
+                    _pausedByUs[appId] = 0;
+                    return true;
+                }
+
+                Log($"{appId}: pausen avvisades av spelaren");
+            }
+            catch (Exception ex)
+            {
+                Log($"kunde inte pausa {processName}: {ex.Message}");
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

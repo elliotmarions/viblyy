@@ -95,7 +95,7 @@ en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 | `type` | Fält |
 |---|---|
 | `welcome` | `app`, `protocol`, `sources` |
-| `ack` | `of`, och `affected`, `restored` respektive `resumed` |
+| `ack` | `of`, och `affected`, `restored` respektive `resumed`. `duck` bär dessutom `pausedInstead`, `restore` bär `resumed` för det fallbacken pausat |
 | `status` | `port`, `clients`, `sources` |
 | `pong` | — |
 | `error` | `code` (`bad-token`, `unknown-command`) |
@@ -118,10 +118,32 @@ Ingen state-maskin. Kommandon utförs som de kommer, och appen har inget minne a
 varför. Regel 1 — användaren vinner alltid — bevakas ännu bara i webblagret. Att
 flytta beslutet till appen är steg 6.
 
-Ingen fallback när dämpningen inte biter. Spelare som skriver tillbaka sitt eget
-volymvärde upptäcks bara i webblagret, via `player-restored-volume`. Appen har ingen
-motsvarande upptäckt, så den vet aldrig att den behöver falla tillbaka på `pause` —
-kommandot finns, men bara användarens val av läge når det.
+Ingen förhandlad fallback. Att en dämpning inte bet är inget sensorn får veta i tid att
+göra något åt — se nedan, appen tar det steget själv.
+
+## Fallbacken när dämpningen inte biter
+
+En spelare som skriver tillbaka sin egen volym går inte att sänka. Efter `duck`
+kontrollerar appen därför om värdet står kvar, tar tillbaka det upp till tre gånger,
+och pausar sedan källan via SMTC i stället. Den pausen bokförs som appens egen, så
+`restore` tar tillbaka den — annars hade fallbacken lämnat musiken avstängd.
+
+Beslutet ligger i appen, inte hos sensorn, och det är inte den state-maskin som är
+steg 6. Appen får inget minne av *varför* den dämpade, bara av vad den själv gjorde —
+samma sorts bokföring som volymen-innan-dämpning redan är. Att i stället rapportera
+tillbaka och vänta på ett `pause` hade kostat en rundresa mitt i en fade, och sensorn
+hade ändå inte kunnat svara något annat.
+
+Bara spelarens eget gamla värde räknas som att den bråkar. Ligger volymen någon
+annanstans var det användarens hand, och då släpper vi källan helt — regel 1 utan egen
+logik för den.
+
+Kopplingen mellan lagren är processnamnet: WASAPI ger namnet, SMTC ger `AppId`, och de
+delar ingen identitet. Träffar gissningen inte får källan ingen fallback, och det syns i
+loggen som "gick varken att dämpa eller pausa".
+
+Webblagret gör samma sak för sin del: `ducking-unsupported` från tappen pausar fliken,
+och `restore` startar den igen. Två lager, samma steg, inget gemensamt beslut.
 
 ## Flera klienter
 

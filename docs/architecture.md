@@ -52,6 +52,11 @@ Web Audio ligger sist med flit: `createMediaElementSource` går inte att ångra 
 elementet, och på en cross-origin-källa utan CORS blir utsignalen *tyst* i stället för
 dämpad. Hellre en trubbig mute än en tyst spelare.
 
+Steget ner i kedjan tas automatiskt sedan 2026-08-01, i båda lagren och var för sig:
+tappen efter `ducking-unsupported`, appen efter tre misslyckade försök att hålla kvar
+volymen. Det som pausas bokförs som vårt, så att återställningen tar tillbaka det.
+Detaljerna i [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
+
 `IAudioMeterInformation` ger dessutom peak-mätning per process, vilket gör
 "spelas det musik just nu?" till en mätning i stället för en gissning. Det är svaret
 på regel 2 — spelade inget när meddelandet skickades, starta ingenting.

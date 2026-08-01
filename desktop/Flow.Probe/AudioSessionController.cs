@@ -71,6 +71,23 @@ public sealed class AudioSessionController : IDisposable
     // egen task, och de rör alla den här tabellen.
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
+    /// <summary>
+    /// Hur nära den gamla volymen ett värde måste ligga för att räknas som spelarens
+    /// egen återställning. Volymen går över COM och kommer inte alltid tillbaka exakt
+    /// som den sattes, så en strikt likhet hade missat de flesta fallen.
+    /// </summary>
+    private const float VolumeEpsilon = 0.02f;
+
+    /// <summary>Samma tak som webblagrets <c>MAX_REASSERTS</c>. En sanning, inte två.</summary>
+    public const int MaxReasserts = 3;
+
+    /// <summary>
+    /// Tid mellan försöken. Kort nog att hela kontrollen ryms långt innanför sensorns
+    /// femsekunderstimeout, lång nog att en spelare som synkroniserar sitt tillstånd
+    /// hinner göra det innan vi läser av.
+    /// </summary>
+    private const int ReassertDelayMs = 400;
+
     /// <summary>Senaste passet från <see cref="WatchAsync"/>. Läses av dämpningen.</summary>
     private volatile Warm? _warm;
 
@@ -324,6 +341,90 @@ public sealed class AudioSessionController : IDisposable
             .ConfigureAwait(false);
 
         return targets;
+    }
+
+    /// <summary>
+    /// Höll dämpningen? Vissa spelare skriver tillbaka sin egen volym så fort någon
+    /// annan rör den, och då är volymvägen stängd för just den källan.
+    ///
+    /// Vi tar tillbaka värdet ett par gånger innan vi ger upp — en spelare som
+    /// synkroniserar sitt tillstånd en gång ska inte kosta oss fallbacken. Samma tak
+    /// som i webblagret: tre försök, sedan är dämpningen inte vägen dit.
+    ///
+    /// **Bara spelarens eget värde räknas.** Ligger volymen någon annanstans än där
+    /// den var innan vi dämpade var det användarens hand, och då slutar källan vara
+    /// vår — regel 1, utan egen logik för den. Att missa den skillnaden vore att
+    /// dra ner volymen igen i samma stund som någon försöker höja den.
+    ///
+    /// Semaforen tas per varv, inte för hela loopen. Loopen tar drygt en sekund, och
+    /// att hålla den låst så länge hade fördröjt en `restore` som kommer in mitt i —
+    /// alltså musiken tillbaka en sekund för sent, vilket är precis det fel hela
+    /// DOM-sensorn finns för att slippa. Mellan varven kan `restore` alltså gå före,
+    /// och källan faller då ur av sig själv: dess volym-innan-dämpning är borta.
+    /// </summary>
+    public async Task<IReadOnlyList<AudioSource>> ReassertAsync(
+        IReadOnlyList<AudioSource> ducked, float targetVolume,
+        SemaphoreSlim? gate = null, CancellationToken ct = default)
+    {
+        var lost = new List<AudioSource>();
+        if (ducked.Count == 0) return lost;
+
+        var attempts = new Dictionary<uint, int>();
+        var fighting = ducked.ToList();
+
+        while (fighting.Count > 0)
+        {
+            try { await Task.Delay(ReassertDelayMs, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { return lost; }
+
+            if (gate is not null) await gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var still = new List<AudioSource>();
+                foreach (var source in fighting)
+                {
+                    // Ingen sparad volym längre: någon hann återställa källan. Då finns
+                    // ingen dämpning kvar att försvara.
+                    if (!_volumeBeforeDuck.TryGetValue(source.ProcessId, out var before)) continue;
+
+                    var now = GetVolume(source.ProcessId);
+                    if (now is null) continue;                              // källan försvann
+                    if (now.Value <= targetVolume + VolumeEpsilon) continue; // dämpningen sitter
+
+                    if (Math.Abs(now.Value - before) > VolumeEpsilon)
+                    {
+                        Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, vi släpper den");
+                        _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
+                        continue;
+                    }
+
+                    var attempt = attempts.GetValueOrDefault(source.ProcessId) + 1;
+                    attempts[source.ProcessId] = attempt;
+
+                    if (attempt > MaxReasserts)
+                    {
+                        // Vi äger den inte längre: den ligger på sin gamla volym och
+                        // stannar där. Bokföringen bort, annars skulle en senare
+                        // `restore` fada den mot ett värde den redan står på.
+                        _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
+                        Log($"{source.ProcessName}: dämpningen biter inte efter {MaxReasserts} försök");
+                        lost.Add(source);
+                        continue;
+                    }
+
+                    SetVolume(source.ProcessId, targetVolume);
+                    Log($"{source.ProcessName}: skrev tillbaka sin volym (försök {attempt}/{MaxReasserts})");
+                    still.Add(source);
+                }
+                fighting = still;
+            }
+            finally
+            {
+                gate?.Release();
+            }
+        }
+
+        return lost;
     }
 
     /// <summary>Tar tillbaka allt vi dämpat. Returnerar hur många källor det gällde.</summary>

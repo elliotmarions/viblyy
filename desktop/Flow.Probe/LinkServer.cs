@@ -247,12 +247,36 @@ public sealed class LinkServer : IDisposable
                 finally { _gate.Release(); }
 
                 Log($"dämpade {affected.Count} källa/källor till {volume:P0}");
+
+                // Kontrollen tar sin egen semafor per varv — se ReassertAsync. Den får
+                // inte ligga i blocket ovan: en `restore` som kommer in under tiden ska
+                // gå före, inte vänta ut den.
+                var unsupported = await _audio.ReassertAsync(affected, volume, _gate, ct)
+                    .ConfigureAwait(false);
+
+                var pausedInstead = new List<string>();
+                foreach (var source in unsupported)
+                {
+                    if (await _media.PauseProcessAsync(source.ProcessName, ct).ConfigureAwait(false))
+                    {
+                        pausedInstead.Add(source.ProcessName);
+                        Log($"{source.ProcessName}: gick inte att dämpa — pausade i stället");
+                    }
+                    else
+                    {
+                        // Ingen SMTC-session med det namnet, eller en som inte går att
+                        // pausa. Då är källan utom räckhåll, och det ska synas.
+                        Log($"{source.ProcessName}: gick varken att dämpa eller pausa");
+                    }
+                }
+
                 await SendAsync(socket, new
                 {
                     type = "ack",
                     id,
                     of = "duck",
                     affected = affected.Select(Describe).ToArray(),
+                    pausedInstead = pausedInstead.ToArray(),
                 }, ct).ConfigureAwait(false);
                 break;
             }
@@ -266,9 +290,22 @@ public sealed class LinkServer : IDisposable
                 try { count = await _audio.RestoreAllAsync(fade, ct).ConfigureAwait(false); }
                 finally { _gate.Release(); }
 
-                Log($"återställde {count} källa/källor");
-                await SendAsync(socket, new { type = "ack", id, of = "restore", restored = count }, ct)
-                    .ConfigureAwait(false);
+                // Fallbacken i `duck` kan ha pausat en källa i stället för att dämpa
+                // den. Volymrampen ovan når aldrig dit — en pausad spelare har rätt
+                // volym och spelar ändå inte. ResumeAsync tar bara tillbaka det vi
+                // själva pausat, så raden är verkningslös när fallbacken inte slagit.
+                var unpaused = await _media.ResumeAsync(ct).ConfigureAwait(false);
+
+                Log($"återställde {count} källa/källor" +
+                    (unpaused.Count > 0 ? $" och återupptog {unpaused.Count} pausad(e)" : ""));
+                await SendAsync(socket, new
+                {
+                    type = "ack",
+                    id,
+                    of = "restore",
+                    restored = count,
+                    resumed = unpaused,
+                }, ct).ConfigureAwait(false);
                 break;
             }
 

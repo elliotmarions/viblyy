@@ -322,7 +322,17 @@ async function restore() {
   }
 
   desktopRestore({ fadeMs: s.fadeInMs });
-  return broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
+  const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
+
+  // En flik kan ha pausats trots dämpningsläget: fallbacken nedan tar till pausen när
+  // spelaren vägrar sänkas. Volymrampen ovan når inte dit — ett pausat element har
+  // rätt volym och spelar ändå inte.
+  const { pausedTabs = [] } = await getState();
+  if (pausedTabs.length) {
+    await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
+    await setState({ pausedTabs: [] });
+  }
+  return results;
 }
 
 async function status() {
@@ -425,15 +435,41 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
  * play(). Det är underlaget för auto-degraderingen: "den här tjänsten behöver en
  * adapter". Ingen telemetri lämnar maskinen — det här är bara lokalt.
  */
-async function recordDiagnostic(entry) {
+async function recordDiagnostic(entry, tabId) {
   const state = await getState();
-  const diagnostics = [{ ...entry, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
+  const diagnostics = [{ ...entry, tabId, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
   await setState({ diagnostics });
+
+  if (entry.reason === 'ducking-unsupported' && tabId != null) await fallbackToPause(tabId);
+}
+
+/**
+ * Spelaren skriver tillbaka sin egen volym, och tappen har gett upp efter tre försök.
+ * Då är volymvägen stängd för den fliken, och det enda som återstår är att pausa —
+ * trubbigare, men det sviker aldrig. Samma steg som appen tar för en process den inte
+ * kan sänka; det här är webblagrets halva av samma fallback.
+ *
+ * Fliken bokförs som pausad, för annars finns ingen väg tillbaka till den: en pausad
+ * flik är inte `audible`. Att `restore` numera tar hand om listan är vad som gör den
+ * här raden ofarlig i dämpningsläge.
+ */
+async function fallbackToPause(tabId) {
+  const s = await getSettings();
+
+  // I pausläge är fliken redan pausad, och i avstängt läge ska vi inte röra något.
+  if (!s.enabled || s.mode === 'pause') return;
+
+  const res = await command(tabId, { cmd: 'pause' });
+  if (!res?.affected) return;
+
+  const { pausedTabs = [] } = await getState();
+  if (!pausedTabs.includes(tabId)) await setState({ pausedTabs: [...pausedTabs, tabId] });
+  log(`dämpningen bet inte i flik ${tabId} — pausade i stället`);
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.channel === 'flow/music-event') {
-    if (msg.type === 'diagnostic') recordDiagnostic(msg);
+    if (msg.type === 'diagnostic') recordDiagnostic(msg, sender.tab?.id);
     return;
   }
 
