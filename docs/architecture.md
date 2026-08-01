@@ -238,6 +238,11 @@ av samma skäl som appens `_pausedByUs`.
 Samma fälla väntar dämpningen den dag `duckVolume` får vara 0. En flik på volym noll
 är inte heller `audible`.
 
+Verifierat 2026-08-01, två turer i pausläge med musiken i en Chrome-flik: musiken
+stannade när svaret blev klart och kom tillbaka vid nästa skick, medan appen
+rapporterade "pausade 0 spelare" båda gångerna. Att den siffran är noll är halva
+provet — webbläsaren styrs inifrån sidan, och appen ska aldrig röra den.
+
 ## Provider-registret
 
 All sajtspecifik kunskap i en JSON-struktur, aldrig utspridd i koden. Bundlad version
@@ -259,7 +264,7 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | 7 | Fjärruppdatering av registret | klart |
 | 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
 | 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
-| 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01** mot Spotifys skrivbordsapp; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
+| 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01 i båda lagren** — skrivbordsapp via SMTC, flik via media-tap; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 
