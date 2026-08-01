@@ -435,6 +435,51 @@ public sealed class AudioSessionController : IDisposable
         return pids.Count;
     }
 
+    /// <summary>
+    /// Testharness: håller en process på en given volym genom att skriva om värdet i en
+    /// tät loop. Härmar en spelare som återställer sin egen volym så fort någon annan
+    /// rör den — beteendet hela fallbacken finns för.
+    ///
+    /// Ingen spelare på utvecklingsmaskinen gör det spontant, och en fallback som aldrig
+    /// utlösts är en fallback man inte vet något om. Det här är enda sättet att se den
+    /// hela vägen igenom utan att vänta på att rätt spelare ska dyka upp.
+    ///
+    /// Sessionerna slås upp en gång och behålls. Uppslaget kostar en COM-uppräkning, och
+    /// en loop som gjorde om den för varje skrivning hade varit långsammare än det den
+    /// ska härma — då hinner dämpningen se sitt eget värde ligga kvar och testet bevisar
+    /// ingenting.
+    /// </summary>
+    public async Task<int> HoldVolumeAsync(uint processId, float volume, int seconds,
+        CancellationToken ct = default)
+    {
+        var sessions = SessionsFor(processId).ToList();
+        if (sessions.Count == 0) return 0;
+
+        var until = Environment.TickCount64 + seconds * 1000L;
+        var writes = 0;
+
+        while (Environment.TickCount64 < until && !ct.IsCancellationRequested)
+        {
+            foreach (var session in sessions)
+            {
+                try
+                {
+                    if (Math.Abs(session.SimpleAudioVolume.Volume - volume) > 0.005f)
+                    {
+                        session.SimpleAudioVolume.Volume = volume;
+                        writes++;
+                    }
+                }
+                catch { /* sessionen försvann under tiden */ }
+            }
+
+            try { await Task.Delay(50, ct).ConfigureAwait(false); }
+            catch (OperationCanceledException) { break; }
+        }
+
+        return writes;
+    }
+
     public float? GetVolume(uint processId)
     {
         foreach (var session in SessionsFor(processId))

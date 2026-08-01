@@ -45,6 +45,13 @@ switch (command)
         await DemoAsync();
         break;
 
+    case "fight":
+        {
+            if (!TryPid(out var pid)) return 1;
+            await FightAsync(pid, ArgInt(2, 30));
+            break;
+        }
+
     case "smtc":
         await SmtcAsync();
         break;
@@ -65,6 +72,7 @@ switch (command)
               flow-probe duck <pid> [vol] [fadeMs]
               flow-probe restore <pid> [fadeMs]
               flow-probe demo              Dämpa allt som spelar, vänta 5 s, återställ
+              flow-probe fight <pid> [sek] Härma en spelare som skriver tillbaka sin volym
               flow-probe smtc              Lista Windows mediasessioner och hur de matchar WASAPI
               flow-probe serve             Ta emot kommandon från tillägget
               flow-probe pair              Visa token att klistra in i tilläggets inställningar
@@ -158,6 +166,29 @@ async Task DemoAsync()
 
     await Task.WhenAll(targets.Select(t => controller.RestoreAsync(t.ProcessId, 400)));
     Console.WriteLine("Återställt.");
+}
+
+/// Motparten till fallbacken. Startar du den mot en spelare och låter Flow dämpa
+/// under tiden ska serverloggen visa tre försök att hålla kvar volymen och sedan en
+/// paus i stället — hela kedjan, utan att vänta på att rätt spelare ska dyka upp.
+async Task FightAsync(uint pid, int seconds)
+{
+    var volume = controller.GetVolume(pid);
+    if (volume is null)
+    {
+        Console.Error.WriteLine($"Ingen ljudsession för pid {pid}. Kör 'flow-probe list' först.");
+        return;
+    }
+
+    Console.WriteLine($"Håller pid {pid} på {volume.Value:P0} i {seconds} s.");
+    Console.WriteLine("Låt ett AI-svar bli klart under tiden, så dämpar Flow mitt i det här.\n");
+
+    var writes = await controller.HoldVolumeAsync(pid, volume.Value, seconds);
+
+    Console.WriteLine($"Klart. Skrev tillbaka volymen {writes} gång(er).");
+    Console.WriteLine(writes == 0
+        ? "Noll betyder att ingen rörde volymen — dämpade Flow verkligen den här processen?"
+        : "Se serverloggen: tre försök att hålla kvar dämpningen, sedan paus i stället.");
 }
 
 // ------------------------------------------------------------ steg 3: SMTC

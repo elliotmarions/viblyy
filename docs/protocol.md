@@ -145,6 +145,11 @@ loggen som "gick varken att dämpa eller pausa".
 Webblagret gör samma sak för sin del: `ducking-unsupported` från tappen pausar fliken,
 och `restore` startar den igen. Två lager, samma steg, inget gemensamt beslut.
 
+Att prova den kräver en spelare som bråkar, och ingen av dem vi haft gör det spontant.
+`flow-probe fight <pid>` är motparten: den håller en process på sin volym i trettio
+sekunder. Låt ett svar bli klart under tiden, så syns hela kedjan i serverloggen —
+tre försök, sedan paus.
+
 ## Flera klienter
 
 Servern tar emot flera anslutningar samtidigt — två webbläsare, eller en flik som just
