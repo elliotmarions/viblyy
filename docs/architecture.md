@@ -57,6 +57,10 @@ tappen efter `ducking-unsupported`, appen efter tre misslyckade försök att hå
 volymen. Det som pausas bokförs som vårt, så att återställningen tar tillbaka det.
 Detaljerna i [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
 
+Appens halva är verifierad samma dag mot en spelare som höll emot på riktigt.
+Webblagrets halva är byggd men oprövad — ingen webbspelare vi haft skriver tillbaka
+sin volym, och `player-restored-volume` har aldrig setts i skarpt läge.
+
 `IAudioMeterInformation` ger dessutom peak-mätning per process, vilket gör
 "spelas det musik just nu?" till en mätning i stället för en gissning. Det är svaret
 på regel 2 — spelade inget när meddelandet skickades, starta ingenting.

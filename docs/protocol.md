@@ -158,6 +158,10 @@ Att prova den kräver en spelare som bråkar, och ingen av dem vi haft gör det 
 sekunder. Låt ett svar bli klart under tiden, så syns hela kedjan i serverloggen —
 tre försök, sedan paus.
 
+Verifierat 2026-08-01 mot Spotify från Microsoft Store, två turer i följd: dämpning,
+tre försök, uppgivande, paus via SMTC — och `återupptog 1 pausad(e)` vid nästa skick.
+Motparten rapporterade 75 återskrivningar, alltså en spelare som verkligen höll emot.
+
 ## Flera klienter
 
 Servern tar emot flera anslutningar samtidigt — två webbläsare, eller en flik som just
