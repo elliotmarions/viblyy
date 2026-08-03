@@ -110,6 +110,23 @@ Providern väljer signal med `completion: "dom"`. Två signaler för samma tur v
 sämre än en: de säger samma sak vid olika tidpunkter, och den sena vinner alltid
 genom att komma sist.
 
+Precis det hände ändå, hela tiden, fram till 2026-08-03. Under tier 2 rapporterade
+både `dom-send` och `dom-stopbutton` samma tur som påbörjad, så varje tur gav två
+`restore`. Debouncen i `act()` skulle ha fångat det men är 250 ms, och knappen är
+uppmätt till 261–262 ms efter Enter — den missade med elva millisekunder. Med
+standardinställningar var skadan bara dubblerade broadcasts och en omstartad ramp,
+eftersom `fadeInMs` är 450 ms och andra signalen då landar mitt i rampen. Men i
+det uppmätta fallet där sessionen provisioneras dröjde knappen 3639 ms: då är
+rampen klar, `volumeBeforeDuck` nollställd, och i `resumeMode: "always"` blir
+målet `?? 1` — musiken slås upp till full volym oavsett var användaren hade den.
+
+Ingen tidsgräns fångar 3,6 sekunder. Idempotensen hör till turen, inte till
+klockan, och ligger nu i `noteDomGenerating`: fanns ett registrerat skick bekräftar
+knappen den turen i stället för att annonsera en ny. Fönstret på 15 s finns bara
+för att en provider med `confirmWithinMs: 0` saknar ångertimer — utan det hade en
+kvarliggande post kunnat svälja nästa turs signal, vilket är värre än dubbleringen
+det rättar.
+
 **Status 2026-07-31: tier 2 är bevisad hela vägen.** Kedjan sluter, i båda
 riktningarna och i samma tur: sidans konsol visade `stopp-knappen borta — klart`,
 service workern `claude-code → dämpar (signal: dom-stopbutton)`, och appen

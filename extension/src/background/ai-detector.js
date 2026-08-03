@@ -27,6 +27,13 @@ const STATE_KEY = 'flow/ai-state';
  */
 const GRACE_MS = 1200;
 
+/**
+ * Hur länge ett registrerat skick får bekräftas av stopp-knappen innan det räknas
+ * som glömt. Se `noteDomGenerating` — fönstret ska rymma en trög sessionsstart
+ * (uppmätt 3639 ms) men aldrig sträcka sig in i nästa tur.
+ */
+const SEND_CONFIRM_WINDOW_MS = 15000;
+
 // ------------------------------------------------------------ mönstermatchning
 
 /**
@@ -284,10 +291,28 @@ export async function noteDomGenerating(tabId, providerId) {
   const state = await readState();
   const key = String(tabId);
 
+  // Fanns ett färskt skick bekräftar stopp-knappen samma tur, den startar ingen ny.
+  // Utan den här grenen annonseras turen två gånger och musiken återupptas två
+  // gånger. Debouncen i act() räcker inte: den är 250 ms, och knappen är uppmätt
+  // till 261–262 ms efter Enter. Och i det uppmätta fallet där miljön provisioneras
+  // dröjde den 3639 ms — ingen tidsgräns fångar det. Idempotensen hör till turen.
+  //
+  // Fönstret finns ändå, för providers med confirmWithinMs 0 har ingen ångertimer
+  // som städar pendingSend. En post som blir liggande skulle annars svälja nästa
+  // turs signal, och musiken kom aldrig tillbaka — värre än den dubblering vi
+  // rättar. Tilltaget i förhållande till 3639 ms, snålt mot en hel session.
+  const sentAt = state.pendingSend?.[key];
+  const bekräftarSkick = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
+
   state.tabs[key] = { providerId, pending: ['dom'] };
   delete state.pendingSend?.[key];
   if (await isTabActive(tabId)) state.activeAiTabId = tabId;
   await writeState(state);
+
+  if (bekräftarSkick) {
+    log(`${providerId}: stopp-knappen bekräftar skicket (flik ${tabId})`);
+    return;
+  }
 
   log(`${providerId}: GENERERAR (flik ${tabId}, stopp-knappen)`);
   handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
