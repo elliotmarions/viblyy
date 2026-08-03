@@ -316,6 +316,12 @@ async function renderDiagnostics() {
     const text = {
       'player-restored-volume': 'spelaren återställer volymen — Flow tar tillbaka den',
       'ducking-unsupported': 'spelaren vinner volymstriden — behöver en anpassning',
+      // Fördröjningen är hela poängen med den här raden: den visar att det var
+      // spelaren och inte användaren, vilket är underlaget för att sätta
+      // reassertWhileDucked på tjänstens registerpost.
+      'player-restored-volume-late': d.afterMs
+        ? `spelaren återställde volymen efter ${(d.afterMs / 1000).toFixed(1)} s — utanför fönstret, dämpningen släpptes`
+        : 'spelaren återställde volymen efter fönstret — dämpningen släpptes',
       'autoplay-blocked': 'webbläsaren blockerade automatisk uppspelning',
     }[d.reason] ?? d.reason;
     rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'okänd', text]);

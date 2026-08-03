@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "updated": "2026-08-01",
+  "version": 5,
+  "updated": "2026-08-03",
   "note": "Bundlad fallback. Fjärrversionen hämtas var 12:e timme och ersätter den här om den har högre version. Allt sajtspecifikt bor här — aldrig i koden.",
 
   "ai": [
@@ -70,8 +70,16 @@
   "music": [
     { "id": "spotify",    "label": "Spotify",       "match": ["*://open.spotify.com/*"], "strategy": "generic",
       "note": "Ljudelementet är ett frikopplat <video> (Widevine/EME). Kräver media-tap i MAIN world. Återställer inte volymen själv — ingen adapter behövs." },
-    { "id": "ytmusic",    "label": "YouTube Music", "match": ["*://music.youtube.com/*"], "strategy": "generic" },
-    { "id": "youtube",    "label": "YouTube",       "match": ["*://www.youtube.com/*"],   "strategy": "generic" },
+    { "id": "ytmusic",    "label": "YouTube Music", "match": ["*://music.youtube.com/*"], "strategy": "generic",
+      "note": "Samma spelarfamilj som youtube och skriver sannolikt tillbaka volymen likadant, men det är INTE uppmätt. Mät innan reassertWhileDucked sätts här — flaggan låter tappen ta tillbaka volymen utan att titta på värdet, och det ska ingen tjänst få på en gissning." },
+    { "id": "youtube",    "label": "YouTube",       "match": ["*://www.youtube.com/*"],   "strategy": "generic",
+      "reassertWhileDucked": true,
+      "note": "Skriver tillbaka SITT EGET sparade volymvärde efter en dämpning, inte det värde som gällde före den. Utan det här fältet matchar återskrivningen ingen känd signatur, läses som att användaren höjde volymen, och dämpningen släpps tyst. Flaggan säger åt tappen att räkna varje höjning under en pågående dämpning som spelaren, oavsett värde — skyddet för användaren ligger då helt på tempot, via RAPID_REASSERT_MS.",
+      "verified": {
+        "at": "2026-08-03",
+        "writeBackAfterMs": [1416, 5812, 7254, 14161],
+        "note": "Spridningen är hela poängen. Ett tidsfönster provades först och räckte inte: satt till 12000 ms släppte dämpningen ändå, eftersom återskrivningen den gången kom efter 14161 ms. Fördröjningen ser ut att bero på var i en periodisk avstämning på ~15 s vår ändring landar, inte på en debounce — och en cykeltid som inte är uppmätt ska inte gissas till ett tal i registret. Därför en flagga och ingen siffra. Värdet som skrivs tillbaka var 0.32 i skarp körning där dämpningen gick från 0.96; i en isolerad mätning skrevs 0.95 efter en ändring från 0.95, vilket först fick de två signaturerna att se identiska ut." }
+    },
     { "id": "soundcloud", "label": "SoundCloud",    "match": ["*://soundcloud.com/*"],    "strategy": "generic" },
     { "id": "tidal",      "label": "Tidal",         "match": ["*://listen.tidal.com/*"],  "strategy": "generic" },
     { "id": "applemusic", "label": "Apple Music",   "match": ["*://music.apple.com/*"],   "strategy": "generic" },

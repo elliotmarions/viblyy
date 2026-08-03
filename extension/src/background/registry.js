@@ -45,8 +45,54 @@ function validate(data) {
       // Ett mönster utan schema matchar bredare än avsett.
       if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} har mönstret ${pattern} utan schema`;
     }
+    // Flaggan får bara vara en äkta boolean. Kommer den in som strängen "false"
+    // är den sann i tappen, och då börjar Flow ta tillbaka volymen på en spelare
+    // som aldrig bad om det — inklusive när användaren själv drar i reglaget.
+    if (p.reassertWhileDucked != null && typeof p.reassertWhileDucked !== 'boolean') {
+      return `${p.id} har reassertWhileDucked som inte är en boolean`;
+    }
   }
   return null;
+}
+
+// ------------------------------------------------------------ mönstermatchning
+
+/**
+ * Chromes match patterns i regex-form.
+ *
+ * Bor här och inte hos konsumenterna: mönstren är registrets format, och två
+ * kopior av tolkningen hade kunnat glida isär utan att något test märkte det.
+ */
+function patternToRegex(pattern) {
+  const escaped = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '\\?');
+  return new RegExp(`^${escaped}$`);
+}
+
+const regexCache = new Map();
+
+export function matchesPatterns(url, patterns) {
+  for (const p of patterns ?? []) {
+    let re = regexCache.get(p);
+    if (!re) { re = patternToRegex(p); regexCache.set(p, re); }
+    if (re.test(url)) return true;
+  }
+  return false;
+}
+
+/**
+ * Musikprovidern för en flik-URL, eller null.
+ *
+ * Finns för att tappen ska kunna få sajtspecifika värden med i kommandot i
+ * stället för att bära konstanter som bara stämmer för vissa spelare. Första
+ * träffen vinner, precis som på AI-sidan — ordningen i registret betyder något.
+ */
+export async function musicProviderFor(url) {
+  if (!url) return null;
+  const registry = await getRegistry();
+  return (registry.music ?? []).find(p => matchesPatterns(url, p.match)) ?? null;
 }
 
 // ------------------------------------------------------------ läsning

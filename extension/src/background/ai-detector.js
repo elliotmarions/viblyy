@@ -9,7 +9,7 @@
  * modifiering — vi tittar på när strömmen öppnas och stängs, inget annat.
  */
 
-import { getRegistry } from './registry.js';
+import { getRegistry, matchesPatterns as matches } from './registry.js';
 import { LOOPBACK_ORIGIN } from './desktop-link.js';
 
 const STATE_KEY = 'flow/ai-state';
@@ -36,28 +36,9 @@ const SEND_CONFIRM_WINDOW_MS = 15000;
 
 // ------------------------------------------------------------ mönstermatchning
 
-/**
- * Chromes match patterns i regex-form. Vi matchar själva i stället för att låta
- * webRequest filtrera, eftersom lyssnaren måste registreras synkront vid start —
- * innan registret hunnit läsas in.
- */
-function patternToRegex(pattern) {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '\\?');
-  return new RegExp(`^${escaped}$`);
-}
-
-const regexCache = new Map();
-function matches(url, patterns) {
-  for (const p of patterns ?? []) {
-    let re = regexCache.get(p);
-    if (!re) { re = patternToRegex(p); regexCache.set(p, re); }
-    if (re.test(url)) return true;
-  }
-  return false;
-}
+// Matchningen ligger i registry.js. Vi matchar själva i stället för att låta
+// webRequest filtrera, eftersom lyssnaren måste registreras synkront vid start —
+// innan registret hunnit läsas in.
 
 async function providerFor(url) {
   const registry = await getRegistry();

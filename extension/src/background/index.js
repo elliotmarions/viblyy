@@ -12,7 +12,9 @@ import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
   noteDomGenerating, noteDomIdle,
 } from './ai-detector.js';
-import { initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl } from './registry.js';
+import {
+  initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl, musicProviderFor,
+} from './registry.js';
 import {
   initDesktopLink, desktopDuck, desktopRestore, desktopPause, desktopResume,
   desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
@@ -248,9 +250,10 @@ async function broadcast(payload, alsoTabs = []) {
   const { granted, blocked } = await findAudibleTabs();
   const results = [];
   for (const tab of await withPausedTabs(granted, alsoTabs)) {
-    let res = await command(tab.id, payload);
+    const forTab = await withProviderOptions(payload, tab);
+    let res = await command(tab.id, forTab);
     if (res === null && await ensureAgent(tab.id)) {
-      res = await command(tab.id, payload);
+      res = await command(tab.id, forTab);
     }
     if (res) results.push({ tabId: tab.id, origin: safeOrigin(tab.url), ...res });
   }
@@ -269,6 +272,31 @@ async function broadcast(payload, alsoTabs = []) {
     }
   }
   return results;
+}
+
+/**
+ * Lägger provider-specifika värden till ett kommando.
+ *
+ * Kunskapen om enskilda spelare hör hemma i registret, inte som konstanter i
+ * tappen. `reassertWhileDucked` finns för att www.youtube.com skriver tillbaka
+ * sitt eget sparade volymvärde efter en dämpning — se noten i registerposten —
+ * och den spärren får aldrig gälla spelare som beter sig, eftersom den innebär
+ * att tappen tar tillbaka volymen utan att titta på vilket värde den landat på.
+ *
+ * Bara `duck` bär värdet. Det är där tappen börjar bevaka elementet, och att
+ * skicka med det på restore hade satt en flagga som inget kommer att använda.
+ */
+async function withProviderOptions(payload, tab) {
+  if (payload.cmd !== 'duck') return payload;
+  try {
+    const provider = await musicProviderFor(tab.url);
+    if (provider?.reassertWhileDucked !== true) return payload;
+    return { ...payload, reassertWhileDucked: true };
+  } catch (e) {
+    // Regel 4: registret får aldrig kunna stoppa en dämpning.
+    log('kunde inte läsa provider-inställningar', e?.message ?? e);
+    return payload;
+  }
 }
 
 function safeOrigin(url) {

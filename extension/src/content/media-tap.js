@@ -23,11 +23,33 @@
   const EPSILON = 0.005;
   const MAX_REASSERTS = 3;
 
+  // Gränsen mellan "spelaren rättar oss då och då" och "spelaren för krig".
+  // Taket ovan finns för det senare: en spelare som skriver tillbaka i en tät
+  // loop ger ett fladder användaren hör, och då ska vi lägga oss. En som gör det
+  // med mellanrum kostar bara en omedelbar rättelse, och den ska vi orka göra hur
+  // länge turen än varar. Bara täta återskrivningar räknas därför mot taket —
+  // annars ger Flow upp mitt i ett svar som fortfarande läses.
+  //
+  // Tröskeln måste ligga UNDER den snabbaste uppmätta återskrivningen från en
+  // spelare, annars räknas spelarens rättelser som krig och taket löser ut ändå.
+  // Uppmätt på www.youtube.com: 1416 ms och 5812 ms. Den gör också det tunga
+  // arbetet med att skilja spelare från människa när värdet inte räcker: ett
+  // finger på reglaget ger events tiotals millisekunder isär och slår i taket
+  // snabbt, vilket är precis vad vi vill — användaren ska vinna.
+  const RAPID_REASSERT_MS = 1000;
+
   // Hur länge efter vår egen volymändring en återställning kan antas komma från
-  // spelaren. En spelare som skriver tillbaka sitt state gör det omedelbart; en
-  // människa som drar i reglaget gör det sekunder senare. Utan den här gränsen
-  // tolkas användarens egen justering som att spelaren bråkar, och vi drar ner
-  // volymen igen mitt framför näsan på hen.
+  // spelaren. Utan den här gränsen tolkas användarens egen justering som att
+  // spelaren bråkar, och vi drar ner volymen igen mitt framför näsan på hen.
+  //
+  // Gäller bara den värdebaserade signaturen — en spelare som lägger tillbaka
+  // exakt det värde vi sparade undan gör det omedelbart, och då räcker gränsen.
+  //
+  // Den håller INTE för spelare som lägger tillbaka sitt eget sparade värde.
+  // Uppmätt på www.youtube.com 2026-08-03 kom återskrivningen efter 1416, 5812,
+  // 7254 och 14161 ms — ingen gräns fångar den spridningen utan att samtidigt
+  // sluka användarens egna justeringar. De providerna markeras i stället med
+  // `reassertWhileDucked` i registret och känns igen på tempot, inte på tiden.
   const PLAYER_FIGHT_WINDOW_MS = 1500;
 
   /**
@@ -131,6 +153,7 @@
         duckingUnsupported: false,
         cancelRamp: null,
         lastSelfChangeAt: 0,
+        reassertWhileDucked: false,
       };
       states.set(el, s);
     }
@@ -175,18 +198,46 @@
       // Tidsgränsen är avgörande. Utan den läses användarens egen justering
       // tillbaka mot ursprungsvolymen som att spelaren bråkar, och vi drar ner
       // volymen igen — precis när hen försöker höja den.
-      const playerRestore = s.duckedByUs
-        && s.volumeBeforeDuck !== null
-        && Math.abs(v - s.volumeBeforeDuck) < EPSILON
-        && performance.now() - (s.lastSelfChangeAt ?? 0) < PLAYER_FIGHT_WINDOW_MS;
+      const sinceSelfChange = performance.now() - (s.lastSelfChangeAt ?? 0);
 
-      if (playerRestore && s.reasserts < MAX_REASSERTS) {
-        s.reasserts++;
-        applyVolume(el, s.expected, s);
-        emit('diagnostic', { reason: 'player-restored-volume', attempts: s.reasserts });
-        return;
-      }
+      // Två signaturer, för att spelare bråkar på två sätt.
+      //
+      // Den första är den som lägger tillbaka exakt det värde vi sparade undan.
+      // Den känns igen på värdet, och tidsgränsen räcker som skydd.
+      //
+      // Den andra är den som lägger tillbaka SITT EGET sparade värde, vilket inte
+      // är samma sak. Uppmätt på www.youtube.com 2026-08-03: dämpning från 0.96
+      // till 0.15, varpå 0.32 skrivs — varken vårt dämpade värde eller det vi
+      // dämpade från, utan spelarens eget minne. Fördröjningen mättes till 1416,
+      // 5812, 7254 och 14161 ms, alltså ingen debounce utan en periodisk
+      // avstämning. Därför finns här ingen tidsgräns: ett fönster hade behövt
+      // gissa cykeltiden, och gissar man för kort släpper dämpningen ändå.
+      //
+      // Det som skyddar användaren är i stället tempot, via RAPID_REASSERT_MS
+      // nedan. Ett finger på reglaget ger events tiotals millisekunder isär och
+      // slår i taket direkt; spelarens rättelse kommer ensam. Gäller bara
+      // providers som deklarerat beteendet i registret — för alla andra är
+      // beteendet oförändrat.
+      const restoresOurValue = s.duckedByUs
+        && s.volumeBeforeDuck !== null
+        && Math.abs(v - s.volumeBeforeDuck) < EPSILON;
+      const raisesWhileDucked = s.duckedByUs
+        && s.reassertWhileDucked
+        && v > s.expected + EPSILON;
+      const looksLikePlayer = restoresOurValue || raisesWhileDucked;
+      // Bara den värdebaserade signaturen behöver tidsgränsen. Den andra bär sin
+      // egen: den kräver att vi tror oss hålla en dämpning just nu.
+      const playerRestore = raisesWhileDucked
+        || (restoresOurValue && sinceSelfChange < PLAYER_FIGHT_WINDOW_MS);
+
       if (playerRestore) {
+        if (sinceSelfChange < RAPID_REASSERT_MS) s.reasserts++;
+
+        if (s.reasserts <= MAX_REASSERTS) {
+          applyVolume(el, s.expected, s);
+          emit('diagnostic', { reason: 'player-restored-volume', attempts: s.reasserts });
+          return;
+        }
         s.duckedByUs = false;
         s.duckingUnsupported = true;
         emit('diagnostic', { reason: 'ducking-unsupported' });
@@ -199,11 +250,30 @@
       // vid reglaget — mätt 2026-08-03 tio gånger på 600 ms, ett meddelande var
       // 60:e ms som väcker service workern för något den ändå inte hanterar.
       // Volymen följer med utan att attribueras, så nästa dämpning läser rätt.
+      //
+      // Andra ledet är värdeagnostiskt av samma skäl som spärren ovan: en spelare
+      // som lägger tillbaka sitt eget värde träffar aldrig volumeBeforeDuck, så
+      // utan det hade tystandet inte gällt just den sortens spelare — och det är
+      // den vi oftast ger upp om.
       if (s.duckingUnsupported
-        && s.volumeBeforeDuck !== null
-        && Math.abs(v - s.volumeBeforeDuck) < EPSILON) {
+        && ((s.volumeBeforeDuck !== null && Math.abs(v - s.volumeBeforeDuck) < EPSILON)
+          || (s.reassertWhileDucked && v > s.expected + EPSILON))) {
         s.expected = v;
         return;
+      }
+
+      // Rätt signatur, men efter fönstret. Vi behandlar det som användaren — att
+      // börja bråka sekunder efter en dämpning vore att slåss med den som drar i
+      // reglaget. Men vi säger ifrån: utan den här grenen försvinner exakt det
+      // felet tyst, och diagnostikvyn visar ingenting alls medan dämpningen
+      // släpper. Står tjänsten kvar här är svaret `reassertWhileDucked` på dess
+      // registerpost — men mät först att det verkligen är spelaren som skriver.
+      if (looksLikePlayer) {
+        emit('diagnostic', {
+          reason: 'player-restored-volume-late',
+          afterMs: Math.round(sinceSelfChange),
+          windowMs: PLAYER_FIGHT_WINDOW_MS,
+        });
       }
 
       s.lastActor = 'user';
@@ -280,7 +350,7 @@
 
   // ------------------------------------------------------------ kommandon
 
-  function duck(volume, fadeMs) {
+  function duck(volume, fadeMs, reassertWhileDucked) {
     scanDom();
     const targets = live().filter(isPlaying);
     if (!targets.length) return { ok: true, affected: 0, reason: 'inget element spelar' };
@@ -288,6 +358,9 @@
     let affected = 0;
     for (const el of targets) {
       const s = stateOf(el);
+      // Sätts även för element som redan är dämpade: det är en egenskap hos
+      // tjänsten, och registret kan ha uppdaterats sedan förra dämpningen.
+      s.reassertWhileDucked = reassertWhileDucked === true;
       if (s.duckedByUs) continue;
       s.cancelRamp?.();
       s.volumeBeforeDuck = el.volume;
@@ -423,7 +496,7 @@
     try {
       switch (msg.cmd) {
         case 'status':  respond(msg.id, status()); break;
-        case 'duck':    respond(msg.id, duck(msg.volume ?? 0.15, msg.fadeMs ?? 400)); break;
+        case 'duck':    respond(msg.id, duck(msg.volume ?? 0.15, msg.fadeMs ?? 400, msg.reassertWhileDucked)); break;
         case 'preview': respond(msg.id, preview(msg.volume ?? 0.15)); break;
         case 'restore': respond(msg.id, restore(msg.fadeMs ?? 400, msg.mode ?? 'respect-manual')); break;
         case 'pause':   respond(msg.id, pauseAll()); break;
