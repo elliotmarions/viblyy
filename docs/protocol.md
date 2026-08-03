@@ -138,6 +138,18 @@ Bara spelarens eget gamla värde räknas som att den bråkar. Ligger volymen nå
 annanstans var det användarens hand, och då släpper vi källan helt — regel 1 utan egen
 logik för den.
 
+Det gäller **appen**. Webblagret gjorde likadant fram till 2026-08-03, då YouTube visade
+att antagandet inte håller: den spelaren lägger tillbaka sitt eget sparade värde, inte
+det som gällde före dämpningen, och föll därför igenom som användarens hand varje gång.
+Tappen har sedan dess en värdeagnostisk gren för providers markerade
+`reassertWhileDucked` — se
+[`architecture.md`](architecture.md#när-spelaren-lägger-tillbaka-sitt-eget-värde).
+
+`ReassertAsync` är oförändrad och har samma blinda fläck kvar. Ingen mätning säger att
+någon skrivbordsspelare beter sig så, men `flow-probe fight` kan heller inte visa det:
+motparten håller processen på just dess gamla volym, alltså precis det den värdebaserade
+regeln förutsätter. Otillräckligt i ett lager, oprövat i det andra.
+
 Kopplingen mellan lagren är svårare än den ser ut. WASAPI ger processnamn, SMTC ger
 `AppId`, och de delar ingen identitet. För en skrivbordsinstallation räcker namnet:
 `Spotify.exe` utan ändelse är precis WASAPI:s `Spotify`. För samma app installerad från
@@ -152,6 +164,10 @@ ingen fallback, och det syns i loggen som "gick varken att dämpa eller pausa".
 
 Webblagret gör samma sak för sin del: `ducking-unsupported` från tappen pausar fliken,
 och `restore` startar den igen. Två lager, samma steg, inget gemensamt beslut.
+
+Undantaget är en provider med `reassertWhileDucked`. Där rättar tappen spelaren i
+stället för att ge upp, så `ducking-unsupported` uteblir och fliken pausas aldrig.
+Fallbacken finns kvar men är onåbar för just de tjänsterna.
 
 Att prova den kräver en spelare som bråkar, och ingen av dem vi haft gör det spontant.
 `flow-probe fight <pid>` är motparten: den håller en process på sin volym i trettio

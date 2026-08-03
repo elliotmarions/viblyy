@@ -123,7 +123,14 @@ public sealed class AudioSessionController : IDisposable
     /// </summary>
     private const float VolumeEpsilon = 0.02f;
 
-    /// <summary>Samma tak som webblagrets <c>MAX_REASSERTS</c>. En sanning, inte två.</summary>
+    /// <summary>
+    /// Samma tal som webblagrets <c>MAX_REASSERTS</c>, men sedan 2026-08-03 inte längre
+    /// samma regel: där räknas bara rättelser tätare än en sekund mot taket, så en
+    /// spelare som bråkar långsamt rättas hur länge som helst. Skillnaden finns för att
+    /// webblagret mötte en spelare som lägger tillbaka sitt eget värde i stället för
+    /// vårt — se architecture.md. Den här sidan gör fortfarande det värdebaserade
+    /// testet nedan och har samma blinda fläck kvar.
+    /// </summary>
     public const int MaxReasserts = 3;
 
     /// <summary>

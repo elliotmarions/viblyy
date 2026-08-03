@@ -123,6 +123,14 @@ En musiktjänst behöver oftast bara detta:
 Det generiska lagret klarar nästan allt. En anpassning behövs bara om spelaren
 skriver tillbaka sin egen volym, och det märks i diagnostikvyn.
 
+Skriver den tillbaka **sitt eget sparade värde** i stället för värdet före dämpningen
+räcker inte den generiska spärren — den letar efter fel tal och släpper dämpningen
+tyst. Då sätts `"reassertWhileDucked": true` på posten, som för `youtube` och
+`ytmusic`. Flaggan låter tappen ta tillbaka volymen utan att titta på vilket värde den
+landat på, så den ska aldrig sättas på en gissning: mät först, och läs
+`player-restored-volume-late` i diagnostikvyn som bevis på att det verkligen är
+spelaren och inte du som höjer.
+
 Lägg också till tjänsten i katalogen överst i `extension/src/ui/options.js` så den
 går att slå på i gränssnittet.
 
@@ -173,6 +181,17 @@ släpptes in; content scripts injiceras bara vid sidladdning.
 Spelaren skriver tillbaka sitt eget värde. Diagnostikvyn visar
 `player-restored-volume`. Flow tar tillbaka volymen tre gånger och ger sedan upp
 med `ducking-unsupported` — då behöver tjänsten en anpassning.
+
+**Dämpningen släpper efter några sekunder, utan att något syns i diagnostikvyn.**
+Spelaren lägger tillbaka sitt eget sparade värde, vilket inte matchar det Flow letar
+efter, så händelsen bokförs som att du höjde volymen. Står det
+`spelaren återställde volymen efter N s` i diagnostikvyn är det bekräftat, och
+tjänsten behöver `"reassertWhileDucked": true` i registret.
+
+**Volymen jag själv drar upp åker ner igen.**
+På en tjänst med `reassertWhileDucked` känns handen igen först när värdet klättrar,
+alltså vid andra höjningen. Dra i reglaget så vinner du direkt; ett enstaka tryck på
+piltangenten dras ner en gång först.
 
 **Musiken kom tillbaka fast jag inte skickade något.**
 DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänta på

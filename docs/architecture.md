@@ -57,6 +57,13 @@ tappen efter `ducking-unsupported`, appen efter tre misslyckade försök att hå
 volymen. Det som pausas bokförs som vårt, så att återställningen tar tillbaka det.
 Detaljerna i [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
 
+Sedan 2026-08-03 finns en provider som **inte** tar det steget: en tjänst markerad
+`reassertWhileDucked` i registret rättar spelaren i stället för att ge upp, och når
+därför aldrig pausen. Rätt för de två tjänster som har flaggan i dag — dämpningen
+fungerar ju där — men det betyder att kedjan har ett hål: en flaggad tjänst som ändå
+inte går att dämpa har ingen väg vidare. Se avsnittet om värdeagnostisk igenkänning
+nedan.
+
 Appens halva är verifierad samma dag mot en spelare som höll emot på riktigt.
 Webblagrets halva är verifierad 2026-08-03, och på samma sätt: ingen webbspelare vi
 haft skriver tillbaka sin volym, så motparten fick byggas. Ett `new Audio()` med en
@@ -278,13 +285,66 @@ Ett volymevent kan komma från tre håll, inte två:
 
 1. **oss själva** — ignoreras via ett eko-fönster på ~500 ms *kombinerat med*
    jämförelse mot värdet vi satte
-2. **spelaren som återställer sitt eget state** — vi tar tillbaka, max 3 gånger,
-   sedan ger vi upp och flaggar tjänsten som "behöver adapter"
+2. **spelaren som återställer sitt eget state** — vi tar tillbaka, och ger upp först
+   när det blir ett krig; se nedan om vad som räknas som krig
 3. **användaren** — vinner alltid
 
 Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fönstret som
 *inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
 kommando, och den får inte sväljas.
+
+### När spelaren lägger tillbaka sitt eget värde
+
+Punkt 2 ovan byggde fram till 2026-08-03 på ett antagande: att en spelare som bråkar
+lägger tillbaka **det värde som gällde före dämpningen**, och gör det omedelbart.
+Båda leden visade sig falska på YouTube.
+
+Uppmätt på www.youtube.com: en dämpning från 0.96 till 0.15 fick 0.32 tillbakaskrivet
+— spelarens eget sparade värde, alltså varken vårt dämpade värde eller det vi dämpade
+från. Värdejämförelsen matchade därför aldrig, händelsen föll igenom till
+användar-grenen, och dämpningen släpptes tyst efter någon sekund. Ingenting syntes i
+diagnostikvyn, eftersom ingen av de befintliga grenarna hade nåtts.
+
+Fördröjningen gick inte heller att fånga med ett fönster. Uppmätt: 1416, 5812, 7254,
+14161 och 15053 ms efter vår egen ändring. Ett fönster satt till 12000 ms släppte
+dämpningen ändå. Spridningen ser ut att bero på var i en periodisk avstämning på
+~15 s vår ändring landar, och en cykeltid som inte är uppmätt ska inte gissas till ett
+tal i registret.
+
+Signaturen är därför **att volymen går upp medan vi tror oss hålla en dämpning**,
+oavsett vilket värde den landar på. Den kan inte skiljas från en människa på värdet,
+så den gäller bara providers som uttryckligen deklarerat `reassertWhileDucked` — i dag
+`youtube` och `ytmusic`. För alla andra gäller den värdebaserade regeln oförändrad.
+
+Skyddet för användaren flyttar då till två ting i `media-tap.js`:
+
+**Tempot.** Bara rättelser tätare än `RAPID_REASSERT_MS` (1000 ms) räknas mot taket på
+tre. Tröskeln måste ligga under den snabbaste uppmätta återskrivningen, annars räknas
+spelarens rättelser som krig och taket löser ut ändå. Ett finger på reglaget ger events
+tiotals millisekunder isär och slår därför i taket direkt.
+
+**Värdets rörelse.** En spelare skriver tillbaka samma tal varje gång; en hand klättrar
+genom nya. Klättrar värdet mellan två höjningar släpper vi dämpningen och attribuerar
+till användaren — ingen uppgivning, ingen fallback, för det var aldrig en spelare vi
+förlorade mot. Utan den skillnaden hamnade en dragrörelse i uppgivningsvägen, och sedan
+fallbacken finns betyder uppgivning att fliken pausas: man drog upp volymen och fick
+tystnad. Uppmätt innan grenen fanns — tio steg på 30 ms räckte.
+
+Kostnaden är att en **enstaka** höjning dras ner en gång, eftersom en ensam ändring
+inte har något föregående värde att avvika från. Reglaget vinner direkt, piltangenten
+behöver två tryck. Medvetet val, inte förbiseende.
+
+Verifierat i skarp körning 2026-08-03 på båda tjänsterna: dämpningen håller genom
+spelarens avstämningar, rättelsen är ohörbar (0 av 4396 sampel över 18 s låg över
+dämpningsnivån), dragrörelsen vinner utan att fliken pausas, och Flow släpper taget
+efteråt.
+
+**Lagren är inte längre eniga.** Appens `ReassertAsync` gör fortfarande det rent
+värdebaserade testet — se [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
+En skrivbordsspelare som beter sig som YouTube skulle alltså läsas som användarens hand
+där. Ingen mätning säger att någon gör det, och `flow-probe fight` kan inte visa det
+eftersom motparten håller processen på just dess *gamla* volym. Antagandet är därmed
+känt otillräckligt i ett lager och oprövat i det andra.
 
 Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
 **B) Alltid återuppta**.
