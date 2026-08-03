@@ -74,9 +74,35 @@ async function renderWebRequest() {
     : 'Behörigheten saknas — ladda om tillägget på chrome://extensions.';
 }
 
+/**
+ * Vilka AI-tjänster registret faktiskt kan detektera.
+ *
+ * Katalogen ovan är en lista över vad som går att släppa in; registret avgör om
+ * något händer när man gör det. De två gick isär: katalogen erbjöd fem tjänster
+ * medan registret bara kände igen Claude, så fyra av dem kunde slås på och sedan
+ * inte göra någonting alls.
+ *
+ * Frågan går till service workern och inte till den bundlade filen, eftersom en
+ * fjärruppdatering kan ha lagt till providers sedan tillägget installerades. Då
+ * ska märkningen försvinna av sig själv, utan att någon behöver ändra här.
+ *
+ * `null` betyder "vet inte" — då märks ingenting. Att gissa åt andra hållet vore
+ * att skriva "inte stödd än" på tjänster som fungerar.
+ */
+async function supportedAiIds() {
+  try {
+    const status = await control('status');
+    const ids = (status?.detection?.providers ?? []).map(p => p.id);
+    return ids.length ? new Set(ids) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function render() {
   await renderWebRequest();
   const granted = await grantedOrigins();
+  const supported = await supportedAiIds();
 
   for (const [kind, items] of Object.entries(CATALOG)) {
     const list = document.getElementById(kind);
@@ -96,7 +122,16 @@ async function render() {
       host.textContent = item.host;
       name.append(host);
 
-      if (BUILT_IN.has(origin)) {
+      // Registret känner inte igen tjänsten än, alltså händer ingenting om man
+      // släpper in den. Säg det, i stället för att låta den se färdig ut.
+      const unmeasured = kind === 'ai' && supported && !supported.has(item.id);
+
+      if (unmeasured) {
+        const badge = document.createElement('span');
+        badge.className = 'host';
+        badge.textContent = 'inte stödd än';
+        li.append(name, badge);
+      } else if (BUILT_IN.has(origin)) {
         const badge = document.createElement('span');
         badge.className = 'host';
         badge.textContent = 'ingår';
@@ -347,6 +382,5 @@ renderRegistry();
 renderDesktop();
 
 // Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
-// stod tomt oavsett vad som hänt.
-renderDiagnostics();
+// stod tomt oavsett vad som hänt. Anropet råkade sedan bli inlagt två gånger.
 renderDiagnostics();
