@@ -128,6 +128,7 @@
         pausedByUs: false,
         lastActor: 'user',
         reasserts: 0,
+        duckingUnsupported: false,
         cancelRamp: null,
         lastSelfChangeAt: 0,
       };
@@ -187,7 +188,21 @@
       }
       if (playerRestore) {
         s.duckedByUs = false;
+        s.duckingUnsupported = true;
         emit('diagnostic', { reason: 'ducking-unsupported' });
+        return;
+      }
+
+      // Spelaren vi redan gett upp om skriver vidare. `duckedByUs` är släckt av
+      // uppgivningen, så utan den här grenen faller varje sådan skrivning igenom
+      // till användar-grenen nedanför och en envis spelare bokförs som en människa
+      // vid reglaget — mätt 2026-08-03 tio gånger på 600 ms, ett meddelande var
+      // 60:e ms som väcker service workern för något den ändå inte hanterar.
+      // Volymen följer med utan att attribueras, så nästa dämpning läser rätt.
+      if (s.duckingUnsupported
+        && s.volumeBeforeDuck !== null
+        && Math.abs(v - s.volumeBeforeDuck) < EPSILON) {
+        s.expected = v;
         return;
       }
 
@@ -279,6 +294,8 @@
       s.duckedByUs = true;
       s.lastActor = 'extension';
       s.reasserts = 0;
+      // Ny omgång, ny chans: en spelare kan ha bytt spår eller state sedan sist.
+      s.duckingUnsupported = false;
       const from = el.volume;
       const to = Math.min(volume, from);
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, to, ease(p)), s));
