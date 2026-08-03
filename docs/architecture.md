@@ -127,6 +127,37 @@ för att en provider med `confirmWithinMs: 0` saknar ångertimer — utan det ha
 kvarliggande post kunnat svälja nästa turs signal, vilket är värre än dubbleringen
 det rättar.
 
+Verifierat 2026-08-03 i en Code-session som dessutom fick återupptas, alltså det
+tröga fallet. Loggen för en hel tur:
+
+```
+okänd → musik tillbaka (signal: dom-send)
+claude-code: stopp-knappen bekräftar skicket (flik …)
+claude-code: KLART (flik …, stopp-knappen)
+claude-code → dämpar (signal: dom-stopbutton)
+```
+
+En återupptagning, en dämpning. `okänd` i första raden är en egen liten skavank:
+vid `dom-send` är provider-id ännu inte satt, eftersom `noteUserSent` läser
+`state.tabs[key]?.providerId` som skrivs först av `noteDomGenerating`.
+
+### Två fällor när det här ska mätas
+
+Service worker-konsolen är rätt instrument. Att räkna `flow:cmd` i musikfliken ser
+mer exakt ut men mäter fel sak, av två skäl som båda kostade en eftermiddag:
+
+**Ett omladdat tillägg lämnar öppna flikar föräldralösa.** Content scripts
+återinjiceras inte av Chrome. Sensorn fortsätter detektera och logga korrekt medan
+varje `sendMessage` dör med `Extension context invalidated` — synligt bara i sidans
+konsol, där ingen tittar. Flikarna måste laddas om efter varje omladdning av
+tillägget. Det gäller användare vid varje uppdatering, inte bara oss vid testning.
+
+**Spotify Web är inte nödvändigtvis ljudkällan.** Styr fliken uppspelningen på en
+annan enhet via Connect räknas den upp i UI:t utan att vara `audible`, och då
+loggar Flow `ingen flik spelar ljud — kommandot gick till desktop-appen`. Det är
+rätt beteende. Tappens register innehåller i det läget bara ett frikopplat element
+med `readyState: 0`.
+
 **Status 2026-07-31: tier 2 är bevisad hela vägen.** Kedjan sluter, i båda
 riktningarna och i samma tur: sidans konsol visade `stopp-knappen borta — klart`,
 service workern `claude-code → dämpar (signal: dom-stopbutton)`, och appen
