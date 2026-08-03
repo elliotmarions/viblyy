@@ -134,8 +134,12 @@ Tre källor, högsta versionsnummer vinner:
 2. **cache** — senast hämtade fjärrversion, i `storage.local`
 3. **fjärr** — hämtas var tolfte timme
 
-För att publicera en ändring: höj `version`, lägg filen på den publika URL:en, klart.
-Användarna får den inom tolv timmar utan att installera om.
+För att publicera en ändring: höj `version`, pusha filen till
+[`elliotmarions/flow-registry`](https://github.com/elliotmarions/flow-registry) — som
+serveras på `https://elliotmarions.github.io/flow-registry/providers.json` — klart.
+Användarna får den inom tolv timmar utan att installera om. Glöm inte höjningen: en
+fjärrfil med samma eller lägre version än den bundlade räknas som redan känd och
+ignoreras utan att det ser ut som ett fel.
 
 Fjärrfilen valideras innan den accepteras — saknade mönster, fel typer eller tom
 provider-lista avvisas och den gamla versionen ligger kvar. **Registret innehåller

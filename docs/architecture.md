@@ -273,6 +273,17 @@ All sajtspecifik kunskap i en JSON-struktur, aldrig utspridd i koden. Bundlad ve
 som fallback, cachad i appen, hämtad var 12:e timme från fjärr. När en sajt ändrar
 markup pushas ny JSON — ingen ominstallation.
 
+Fjärradressen är `https://elliotmarions.github.io/flow-registry/providers.json`, och
+den ligger i ett eget publikt repo (`elliotmarions/flow-registry`) sedan 2026-08-03.
+Fram till dess svarade den 404 — målet hade aldrig skapats. Eget repo och inte Pages
+på det här repot, eftersom `flow` är privat och Pages från ett privat repo kräver
+Pro. Uppdelningen är ändå den rimliga: registret innehåller per definition bara
+data, så det är det enda som behöver vara offentligt.
+
+Att hämtningen misslyckas är ofarligt med flit — `refreshNow()` returnerar ett
+resultatobjekt i stället för att kasta, och det som redan finns ligger kvar. Registret
+är en uppdateringsväg, aldrig ett beroende.
+
 Auto-degradering: tappar en provider sin primärsignal upprepade gånger loggas det
 lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 
