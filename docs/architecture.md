@@ -58,8 +58,23 @@ volymen. Det som pausas bokförs som vårt, så att återställningen tar tillba
 Detaljerna i [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
 
 Appens halva är verifierad samma dag mot en spelare som höll emot på riktigt.
-Webblagrets halva är byggd men oprövad — ingen webbspelare vi haft skriver tillbaka
-sin volym, och `player-restored-volume` har aldrig setts i skarpt läge.
+Webblagrets halva är verifierad 2026-08-03, och på samma sätt: ingen webbspelare vi
+haft skriver tillbaka sin volym, så motparten fick byggas. Ett `new Audio()` med en
+ström från en oscillator på gain 0,001 är ett riktigt `HTMLMediaElement` som tappen
+registrerar via konstruktor-patchen, hörs inte, och skriver tillbaka `volume = 1` var
+60:e ms. Utfallet: tre `player-restored-volume` 60 ms isär, `ducking-unsupported`,
+och fliken pausad.
+
+Två saker gör motparten beroende av en riktig spelare bredvid sig. Uppräkningen är
+`chrome.tabs.query({ audible: true })`, och tonen är för tyst för att flagga fliken
+själv — den måste alltså ligga i en flik som redan låter. Och `isPlaying()` kräver
+`currentTime > 0`, vilket en `srcObject`-ström når först en stund efter `play()`.
+
+Testet visade också att uppgivningen läckte: `duckedByUs` släcks, och därefter föll
+spelarens fortsatta skrivningar igenom till användar-attributionen — tio `actor: user`
+på 600 ms, var och en ett meddelande till en service worker som bara hanterar
+`diagnostic`. Elementet bär sedan `duckingUnsupported` tills nästa dämpning, och
+skrivningar som matchar volymen före dämpningen tystas.
 
 `IAudioMeterInformation` ger dessutom peak-mätning per process, vilket gör
 "spelas det musik just nu?" till en mätning i stället för en gissning. Det är svaret
