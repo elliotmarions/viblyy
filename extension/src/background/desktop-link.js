@@ -28,6 +28,9 @@ const REPLY_TIMEOUT_MS = 5_000;
 const RETRY_ALARM = 'flow/desktop-retry';
 const BACKOFF_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 
+/** Hur ofta ett återförsök får svepa hela intervallet i stället för bara den ihågkomna porten. */
+const SWEEP_EVERY = 5;
+
 // Modulvariabler, alltså borta när workern somnar — och det är rätt här. En död
 // worker har ingen socket, så det finns inget tillstånd värt att spara: allt som
 // behövs för att komma tillbaka ligger i storage.
@@ -83,8 +86,22 @@ async function connect() {
     // Senast fungerande port först. Chrome loggar varje misslyckad WebSocket som ett
     // rött fel i konsolen, oavsett att vi hanterar det, så en blind svep genom hela
     // intervallet kostar fem rader brus varje gång appen är nere.
+    //
+    // Att komma ihåg porten räckte inte: den hjälper bara när appen svarar. Är den
+    // nere sveptes intervallet ändå, varje återförsök, för alltid — fem röda rader i
+    // minuten när backoffen nått taket, i ett läge koden själv kallar ett
+    // normaltillstånd. Riktiga fel drunknar i det. Därför bara den ihågkomna porten
+    // mellan svepen: appen tar lägsta lediga port, så den ligger kvar mellan
+    // körningar om inget annat hunnit lägga beslag på den.
+    //
+    // Priset är att en port som *har* flyttat inte hittas förrän nästa svep, vilket
+    // med backoffen på taket är omkring fem minuter. Det gäller bara flytten — startar
+    // appen på sin vanliga port ansluter vi inom en minut som förut.
     const remembered = Number(cfg.port) || null;
-    const order = remembered ? [remembered, ...PORTS.filter(p => p !== remembered)] : PORTS;
+    const sweep = attempts % SWEEP_EVERY === 0;
+    const order = remembered
+      ? (sweep ? [remembered, ...PORTS.filter(p => p !== remembered)] : [remembered])
+      : PORTS;
 
     for (const port of order) {
       if (await tryPort(port, cfg.token)) {

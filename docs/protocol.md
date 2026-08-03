@@ -10,8 +10,7 @@ ws://127.0.0.1:<port>/flow
 ## Porten
 
 Servern binder första lediga porten i **8393–8397** och skriver ned vilken det blev.
-Sensorn sparar den port som fungerade senast och provar den först, sedan resten av
-intervallet.
+Sensorn sparar den port som fungerade senast och provar den först.
 
 Att komma ihåg porten är inte prestanda, det är läsbarhet: Chrome loggar varje
 misslyckad WebSocket som ett rött fel i konsolen oavsett att vi hanterar det, så en
@@ -20,6 +19,27 @@ blind svep genom hela intervallet ger fem röda rader varje gång appen är nere
 En fast port hade varit enklare att dokumentera och sämre att leva med: en upptagen
 port är ett normaltillstånd på en utvecklingsmaskin, och felet den ger — "appen svarar
 inte" — pekar åt fel håll.
+
+### Svepet, och varför det inte sker varje gång
+
+Sedan 2026-08-03 sveper sensorn resten av intervallet bara vid **var femte**
+återförsök. Däremellan provas enbart den ihågkomna porten.
+
+Minnet av porten hjälper nämligen bara när appen svarar. Är den nere sveptes hela
+intervallet ändå, varje återförsök, för alltid — med backoffen på sitt tak blev det
+fem röda rader i minuten i ett läge koden själv beskriver som normalt. Riktiga fel
+drunknar i den mängden, vilket är hela kostnaden; ingen funktion var trasig.
+
+Utfallet i vila: **1,8 rader i minuten i stället för 5** — fyra enkelförsök och ett
+svep per femminutersperiod.
+
+Priset ligger i ett enda fall. Har appen flyttat till en annan port hittas den inte
+förrän nästa svep, alltså upp till ungefär fem minuter. Startar den på sin vanliga
+port ansluter sensorn inom en minut precis som förut, och porten flyttar bara om
+något annat hunnit ta den.
+
+Hela intervallet sveps alltid vid workerstart och när kopplingen slås på, så en
+nyparad app märker ingenting av detta.
 
 ## Handskakningen
 
