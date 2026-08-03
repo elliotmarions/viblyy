@@ -151,6 +151,7 @@
         lastActor: 'user',
         reasserts: 0,
         duckingUnsupported: false,
+        lastRaiseValue: null,
         cancelRamp: null,
         lastSelfChangeAt: 0,
         reassertWhileDucked: false,
@@ -230,18 +231,40 @@
       const playerRestore = raisesWhileDucked
         || (restoresOurValue && sinceSelfChange < PLAYER_FIGHT_WINDOW_MS);
 
+      // Klättrar värdet mellan två höjningar är det en hand på reglaget. En spelare
+      // skriver tillbaka samma värde varje gång — sitt eget minne — och landar
+      // därför på samma tal om och om igen.
+      //
+      // Skillnaden måste göras här, för taket kan bara slås i av täta ändringar,
+      // och en dragrörelse är tät. Utan den hamnar användarens egen höjning i
+      // uppgivningsvägen, och sedan fallbacken finns betyder uppgivning att fliken
+      // pausas: man drar upp volymen och får tystnad. Uppmätt 2026-08-03 innan den
+      // här grenen fanns — tio steg på 30 ms räckte för att pausa musiken.
+      let userClimbed = false;
       if (playerRestore) {
-        if (sinceSelfChange < RAPID_REASSERT_MS) s.reasserts++;
+        const climbing = s.lastRaiseValue !== null
+          && Math.abs(v - s.lastRaiseValue) > EPSILON;
+        s.lastRaiseValue = v;
 
-        if (s.reasserts <= MAX_REASSERTS) {
-          applyVolume(el, s.expected, s);
-          emit('diagnostic', { reason: 'player-restored-volume', attempts: s.reasserts });
+        if (!climbing) {
+          if (sinceSelfChange < RAPID_REASSERT_MS) s.reasserts++;
+
+          if (s.reasserts <= MAX_REASSERTS) {
+            applyVolume(el, s.expected, s);
+            emit('diagnostic', { reason: 'player-restored-volume', attempts: s.reasserts });
+            return;
+          }
+          s.duckedByUs = false;
+          s.duckingUnsupported = true;
+          emit('diagnostic', { reason: 'ducking-unsupported' });
           return;
         }
-        s.duckedByUs = false;
-        s.duckingUnsupported = true;
-        emit('diagnostic', { reason: 'ducking-unsupported' });
-        return;
+
+        // Handen vinner. Ingen uppgivning och ingen fallback — det var aldrig en
+        // spelare vi förlorade mot.
+        userClimbed = true;
+        s.reasserts = 0;
+        s.lastRaiseValue = null;
       }
 
       // Spelaren vi redan gett upp om skriver vidare. `duckedByUs` är släckt av
@@ -268,7 +291,7 @@
       // felet tyst, och diagnostikvyn visar ingenting alls medan dämpningen
       // släpper. Står tjänsten kvar här är svaret `reassertWhileDucked` på dess
       // registerpost — men mät först att det verkligen är spelaren som skriver.
-      if (looksLikePlayer) {
+      if (looksLikePlayer && !userClimbed) {
         emit('diagnostic', {
           reason: 'player-restored-volume-late',
           afterMs: Math.round(sinceSelfChange),
@@ -369,6 +392,7 @@
       s.reasserts = 0;
       // Ny omgång, ny chans: en spelare kan ha bytt spår eller state sedan sist.
       s.duckingUnsupported = false;
+      s.lastRaiseValue = null;
       const from = el.volume;
       const to = Math.min(volume, from);
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, to, ease(p)), s));
