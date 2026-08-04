@@ -408,7 +408,7 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
 | 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
 | 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01 i båda lagren** — skrivbordsapp via SMTC, flik via media-tap; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
-| — | macOS: mät om process taps räcker till dämpning per program | probe i CI klar, hårdvarumätning kvar — se [Plattform](#plattform) |
+| — | macOS: mät om process taps räcker till dämpning per program | tappen går att skapa (uppmätt 2026-08-04), men TCC och ljudflöde kräver hårdvara — se [Plattform](#plattform) |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 
@@ -511,12 +511,44 @@ har för providers: mät, gissa aldrig. Den byggs och körs i CI
 (`.github/workflows/macos-probe.yml`), eftersom det inte finns någon Mac i projektet
 — exakt samma skäl som gör att Windows-delen bara kompileras i CI.
 
-Proben svarar på: finns API:et i runnerns SDK, kompilerar och länkar koden, vad
-returnerar `AudioHardwareCreateProcessTap` på den här OS-versionen, och går
-processlistan att läsa.
+### Vad proben mätte — 2026-08-04
 
-Proben svarar **inte** på: om rampen glider eller hackar, om DRM-skyddat ljud ger
-tystnad, eller om TCC-dialogen går att komma förbi på ett rimligt sätt. Runners är
-VM:er utan riktig ljudutgång. Det som återstår efter proben är en kort session på
-hyrd hårdvara, och proben finns delvis för att den sessionen ska gå åt till att mäta
-i stället för att leta.
+Första körningen, på macOS 26.5.2 arm64 (SDK 26.5):
+
+| | Utfall |
+|---|---|
+| `kAudioHardwarePropertyProcessObjectList` | finns, läsbar — 12 processer |
+| `AudioHardwareCreateProcessTap`, global | **noErr** |
+| `AudioHardwareCreateProcessTap`, per process | **noErr** |
+| Standardutgång | `Apple Virtual Sound Device` |
+
+Tappen går alltså att skapa, och API:et beter sig som dokumentationen påstår. Det
+är golvet under hela macOS-tiern och det var inte givet.
+
+**Men grönt är inte ja, och det gäller särskilt TCC.** Två skäl att inte läsa in
+mer i raderna ovan än de bär:
+
+En CI-runner är ingen representativ TCC-miljö. Jobbet kör utan inloggad
+GUI-session, och att ingen dialog kom och inget nekades säger ingenting om vad som
+händer på en riktig användares maskin. TCC-frågan är fortfarande helt öppen.
+
+Proben testar dessutom bara att tappen *skapas*, aldrig att ljud kommer ut ur den.
+En tap som skapas utan fel men levererar tystnad utan behörighet ser exakt likadan
+ut härifrån. Det är den mätningen som ska göras först på hårdvara, före allt annat
+— faller den finns ingen tier att bygga.
+
+**En rättelse mot vad som stod här tidigare:** runnern *har* en utgång, en
+`Apple Virtual Sound Device`. Påståendet att aggregerad enhet vore meningslöst att
+mäta i CI stämmer alltså inte rakt av — själva skapandet går att pröva där, även om
+ingenting om hur det låter går att mäta på en virtuell enhet. Det är nästa steg att
+lägga till i proben.
+
+En bieffekt värd att notera för steg 6: **två av tolv processer hade tomt
+bundle-ID.** Windows-sidan matchar musikkällor på processnamn, och motsvarigheten på
+macOS kan alltså inte förutsätta att bundle-ID finns. Identifieringen behöver en
+väg via pid.
+
+Proben svarar fortfarande **inte** på: om rampen glider eller hackar, om
+DRM-skyddat ljud ger tystnad, och hur TCC beter sig mot en riktig användare. Det som
+återstår är en kort session på hyrd hårdvara, och proben finns delvis för att den
+sessionen ska gå åt till att mäta i stället för att leta.

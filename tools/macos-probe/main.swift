@@ -188,14 +188,21 @@ if let first = processes.first {
 section("vad proben inte svarar på")
 
 print("""
-Nästa steg kräver riktig hårdvara och ligger avsiktligt inte här:
+Att tappen skapas utan fel är inte samma sak som att ljud kommer ut ur den. En
+tap som nekas behörighet kan se likadan ut härifrån, och en CI-runner är ingen
+representativ TCC-miljö — jobbet kör utan inloggad GUI-session.
 
-  • aggregerad enhet med tappen i kanaluppsättningen — meningslöst att mäta
-    utan en riktig utgång att aggregera mot
+Kräver hårdvara:
+
+  • om ljud faktiskt flödar genom tappen, och vad TCC frågar användaren om.
+    Mät den först — faller den finns ingen tier att bygga
   • om rampen glider eller hackar när ljudet går genom en egen IO-callback
   • om DRM-skyddat ljud (Apple Music) kommer ut som tystnad i tappen
-  • hur TCC-dialogen ser ut och när den dyker upp
 
-Utfallet ovan avgör om den sessionen är värd att boka. Skriv in svaret i
-docs/architecture.md#plattform — inte i en överlämning som skrivs över.
+Går att lägga till här: aggregerad enhet med tappen i kanaluppsättningen. Runnern
+har en utgång — en virtuell, så ingenting om hur det låter går att mäta, men
+skapandet går att pröva.
+
+Skriv in svaret i docs/architecture.md#plattform — inte i en överlämning som
+skrivs över.
 """)
