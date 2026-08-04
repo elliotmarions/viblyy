@@ -333,23 +333,24 @@
 
   // ---------------------------------------------------------------- rapport
 
+  /** Rå JSON att skicka vidare. Kör copy(FLOW.report()). */
+  function buildReport() {
+    return JSON.stringify({
+      site: location.origin,
+      path: location.pathname.replace(/[0-9a-f]{8,}/gi, '<id>'),
+      userAgent: navigator.userAgent,
+      capturedAt: new Date().toISOString(),
+      durationMs: now(),
+      stopButtonCandidates: [...seenStop.entries()].map(([selector, info]) => ({ selector, ...info })),
+      composerCandidates: [...composers.entries()].map(([selector, info]) => ({ selector, ...info })),
+      timeline,
+    }, null, 2);
+  }
+
   window.FLOW = {
     mark,
     timeline,
-
-    /** Rå JSON att skicka vidare. Kör copy(FLOW.report()). */
-    report() {
-      return JSON.stringify({
-        site: location.origin,
-        path: location.pathname.replace(/[0-9a-f]{8,}/gi, '<id>'),
-        userAgent: navigator.userAgent,
-        capturedAt: new Date().toISOString(),
-        durationMs: now(),
-        stopButtonCandidates: [...seenStop.entries()].map(([selector, info]) => ({ selector, ...info })),
-        composerCandidates: [...composers.entries()].map(([selector, info]) => ({ selector, ...info })),
-        timeline,
-      }, null, 2);
-    },
+    report: buildReport,
 
     /** Kort textöversikt i konsolen — bra för att se om fångsten blev vettig. */
     summary() {
@@ -373,8 +374,15 @@
       observer.disconnect();
       document.removeEventListener('keydown', onKeydown, true);
       document.removeEventListener('click', onClick, true);
+
+      // Rapporten läggs undan innan FLOW försvinner. Utan det här tog stop() med sig
+      // enda referensen till mätningen: timeline och seenStop lever kvar i closuren
+      // men blir onåbara, och hela sessionen måste göras om. Det hände skarpt på
+      // Gemini 2026-08-04 — åtta meddelanden och 193 events, borta i ett anrop.
+      window.FLOW_REPORT = buildReport();
+
       delete window.FLOW;
-      console.log('[Flow] Avinstallerat.');
+      console.log('[Flow] Avinstallerat. Rapporten ligger kvar — kör: copy(FLOW_REPORT)');
     },
   };
 
