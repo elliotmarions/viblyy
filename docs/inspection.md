@@ -20,6 +20,19 @@ Inget i registret får komma från gissningar.
 7. Kör `copy(FLOW.report())` — rapporten hamnar i urklipp. Klistra in den till mig.
 8. `FLOW.stop()` när du är klar.
 
+`summary()` är inte rapporten. Den skriver en översikt i konsolen för att du ska se
+att fångsten blev vettig, men den innehåller varken URL:er eller tidslinje — alltså
+inget av det registerposten byggs av. En skärmbild av `summary()` går inte att göra
+en provider av.
+
+Kör du `stop()` utan att ha kört `report()` läggs rapporten undan i `FLOW_REPORT`, så
+`copy(FLOW_REPORT)` fungerar efteråt. Det gällde inte före 2026-08-04: då tog `stop()`
+med sig enda referensen till mätningen, och en session på åtta meddelanden gick
+förlorad i ett anrop.
+
+Det som *inte* går att rädda är en omladdad sida. Scriptet lever bara i den laddade
+sidan.
+
 Ladda inte om sidan mellan meddelandena; scriptet lever bara i den laddade sidan.
 
 ## Vad scriptet gör
