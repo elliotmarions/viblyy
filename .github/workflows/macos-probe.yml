@@ -1,0 +1,54 @@
+name: macos-probe
+
+# Steg 0 för macOS. Projektet har ingen Mac, så CI är enda stället koden
+# kompileras — samma skäl som för desktop.yml, och samma upplägg: artefakten
+# här är den som körs för hand när hårdvara finns.
+#
+# Jobbet är grönt så länge proben bygger. Svaret den ger står i loggen och ska
+# läsas, inte förutsättas: en tap som nekas är ett giltigt mätresultat, inte ett
+# trasigt bygge. Bakgrunden finns i docs/architecture.md#plattform.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/macos-probe/**'
+      - '.github/workflows/macos-probe.yml'
+  pull_request:
+    paths:
+      - 'tools/macos-probe/**'
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runnerns version
+        # Process taps kräver macOS 14.4 och SDK:n därefter. Går bygget nedan
+        # inte igenom är det första stället att titta.
+        run: |
+          sw_vers
+          xcodebuild -version
+          echo "SDK: $(xcrun --show-sdk-version)"
+
+      - name: Bygg
+        run: |
+          swiftc -O tools/macos-probe/main.swift \
+            -o flow-audio-probe \
+            -framework CoreAudio
+
+      - name: Kör
+        # Proben avslutar alltid med 0 — den mäter, den underkänner inte. Utan
+        # continue-on-error skulle en krasch ändå dölja stegen som hann skriva ut
+        # något, och det är just de raderna som är resultatet.
+        continue-on-error: true
+        run: ./flow-audio-probe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flow-audio-probe
+          path: flow-audio-probe
+          if-no-files-found: error
