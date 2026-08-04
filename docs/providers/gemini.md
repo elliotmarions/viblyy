@@ -1,7 +1,8 @@
 # Provider: Gemini (gemini.google.com)
 
 Verifierat 2026-08-04 med `tools/inspect-ai-provider.js`, inloggat konto, **svenskt
-gränssnitt**, 4 meddelanden (kort, långt, långt, resonemang).
+gränssnitt**. Två sessioner: först 4 meddelanden (kort, långt, långt, resonemang), sedan
+en avbrottssession — se [Avbrott](#avbrott).
 
 Att gränssnittet var svenskt är inte en detalj — det är det som avslöjade att Gemini
 saknar språkoberoende DOM-handtag. Se [DOM](#sekundärsignal--dom).
@@ -31,6 +32,7 @@ Requests i samma fönster som INTE är completions:
 | `/_/BardChatUi/data/batchexecute?rpcids=ESY5D` | POST | fyrar under och efter strömmen |
 | `/_/BardChatUi/data/batchexecute?rpcids=VxUbXb` | POST | flera gånger per tur |
 | `/_/BardChatUi/data/batchexecute?rpcids=aPya6c` | POST | flera gånger per tur |
+| `/_/BardChatUi/data/batchexecute?rpcids=NkpXw` | POST | **inte brus** — det är avbrottet, se [Avbrott](#avbrott) |
 | `gemini.gstatic.com/_/boq-bard-web/_/r/*.json` | GET | annan värd, bundle |
 | `play.google.com/log` | POST | telemetri, ~40 anrop per session |
 | `region1.google-analytics.com/g/collect` | POST | telemetri |
@@ -92,27 +94,62 @@ fungera för alla utom svenska användare.
 `ql-editor ql-blank textarea new-input-ui`, och syskonnoden `div.ql-clipboard` saknar
 `ql-editor` — så `.ql-editor` träffar bara det riktiga fältet.
 
-## Avbrott — OMÄTT
+## Avbrott
 
-Posten saknar `abort`. Inget stopp trycktes under sessionen; tidslinjen innehåller
-inget `stopbutton:click`.
+Gemini **skickar** ett avbrottskommando. Det ligger på `batchexecute` med
+`rpcids=NkpXw` — en RPC som förekom exakt en gång i hela fångsten.
 
-Följden är begränsad men verklig: ett användaravbrott får det vanliga andrummet på
-1200 ms i stället för tystnad direkt. Strömmen stänger ändå, så detektionen håller —
-bara skärpan saknas.
+```
+abort: *://gemini.google.com/_/BardChatUi/data/batchexecute*rpcids=NkpXw*
+```
 
-**Så här mäts det**, och det är det enda som återstår för den här providern:
+Tidslinjen kring klicket:
 
-1. Öppna `gemini.google.com` inloggad, devtools → Console, `allow pasting` om Chrome frågar
-2. Klistra in hela `tools/inspect-ai-provider.js`
-3. Skicka `skriv 500 ord om Östersjöns historia` och **tryck stopp efter ett par sekunder**
-4. Upprepa en gång till, så det finns två mätpunkter
-5. `copy(FLOW.report())` — kör den *före* `FLOW.stop()`, eller använd `copy(FLOW_REPORT)` efteråt
+| t (ms) | Händelse |
+|---|---|
+| 9311 | `StreamGenerate` startar |
+| 12263 | `stopbutton:click` |
+| **12266** | **`batchexecute?rpcids=NkpXw`** — 3 ms efter klicket |
+| 12791 | avbrottet svarar 200 |
+| 14006 | `StreamGenerate` stänger, 16 chunks |
 
-Leta i tidslinjen efter en request som fyrar strax efter `stopbutton:click`. Finns
-en sådan blir den `abort`-mönstret. Gör det inte — alltså om Gemini bara stänger XHR:en
-klientsidan — är det också ett svar: då finns inget avbrottskommando att lyssna på, och
-den här sektionen ska säga det i stället för att stå kvar som en öppen punkt.
+**Signalen är värd sin egen post.** Strömmen levde 1740 ms efter klicket. Utan `abort`
+går Flow till IDLE först när strömmen stängt plus andrummet på 1200 ms — alltså
+2940 ms efter att användaren tryckte. Med `abort` hoppas andrummet över helt
+([`noteAborted`](../../extension/src/background/ai-detector.js)), och musiken kommer
+tillbaka i samma stund som knappen trycks.
+
+Mönstret pinnar inte parameterordningen, så det håller även om `rpcids` flyttas i
+query-strängen eller batchas ihop med andra anrop. RPC-id:t är däremot Googles: det kan
+ändras med en serverutrullning. Slutar det matcha blir följden bara det gamla andrummet
+på 1200 ms — inte trasig detektion.
+
+### Bara en mätpunkt — och varför
+
+Sessionen skulle ge två avbrott. Den gav ett.
+
+Efter det första stoppet **slutade Geminis gränssnitt skicka `StreamGenerate`**. De två
+följande sändningarna registrerades som `SEND` (Enter i fältet fångades) men gav noll
+requests på 20 sekunder. Stopp-knappen försvann heller aldrig ur DOM:en — det finns
+inget enda `stopbutton:disappear` i hela fångsten. Andra stoppklicket träffade alltså en
+knapp utan ström bakom sig, och fyrade bara `ESY5D`.
+
+Två följder, och de drar åt olika håll:
+
+1. **`abortRpcId` vilar på n=1** och tål att bekräftas nästa gång någon mäter Gemini.
+   Publicerat ändå: RPC-id:t är distinkt, förekom aldrig annars i fångsten, och
+   avståndet till klicket är 3 ms.
+
+2. **Det stärker beslutet att inte skriva någon `stopButton`.** En knapp som ligger kvar
+   i DOM:en efter att turen tagit slut skulle, med `completion: "dom"`, läsas som att
+   Gemini genererar för alltid — och musiken vore dämpad tills fliken stängdes. Skälet
+   var tidigare att selektorn är språkberoende; nu finns ett andra, oberoende skäl.
+
+Flow tar ingen skada av det låsta läget: `noteAborted` returnerar utan åtgärd när inga
+requests är pågående, så ett avbrott utan ström är en no-op.
+
+Om läget är en Gemini-bugg eller avsiktligt är inte utrett, och det behöver det inte
+vara — Flow reagerar på strömmar, inte på att gränssnittet mår bra.
 
 ## Registerpost
 
@@ -122,17 +159,25 @@ den här sektionen ska säga det i stället för att stå kvar som en öppen pun
   "label": "Gemini",
   "match": ["*://gemini.google.com/*"],
   "network": ["*://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate*"],
+  "abort": ["*://gemini.google.com/_/BardChatUi/data/batchexecute*rpcids=NkpXw*"],
   "send": { "source": "dom", "confirmWithinMs": 10000 },
   "dom": { "input": "div.ql-editor" },
   "heuristic": { "enabled": false }
 }
 ```
 
-Publicerad i registret som **version 8**, 2026-08-04.
+Publicerad i registret som **version 9**, 2026-08-04. (Version 8 var samma post utan
+`abort`.)
 
-Mönstret är prövat mot registrets egen `matchesPatterns` med de exakta URL:erna ur
-rapporten: strömmen träffar (även med `hl=en-US`), allt brus faller utanför, och en
-Gemini-flik landar på rätt provider.
+Båda mönstren är prövade mot registrets egen `patternToRegex` — extraherad ur
+[`registry.js`](../../extension/src/background/registry.js) i testet, så tolkningen inte
+kan glida isär från koden — med de exakta URL:erna ur rapporten:
+
+- strömmen träffar `network`, även med `hl=en-US`
+- avbrottet träffar `abort`, även med omkastad parameterordning och i en batch med flera `rpcids`
+- allt brus (`ESY5D`, `aPya6c`, `VxUbXb`, bundle, telemetri) faller utanför båda
+- `abort` och `network` överlappar inte
+- en Gemini-flik landar på rätt provider
 
 ## Otestat
 

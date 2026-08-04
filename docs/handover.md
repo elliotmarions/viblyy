@@ -7,28 +7,32 @@ Skrivs över vid nästa överlämning; det som ska överleva hör hemma i
 
 **Allt som behövs finns i git.** Klona, läs vidare här, kör.
 
-## Det du sa att du skulle göra: stopp-knappen på Gemini
+## Gemini är klar — men inte publicerad
 
-Gemini är uppmätt och publicerad i registret som version 8. Det som saknas är
-**avbrottsmönstret** — inget stopp trycktes under mätningen.
+Avbrottet är mätt. Det ligger på `batchexecute` med `rpcids=NkpXw`, 3 ms efter
+stoppklicket, och är inskrivet i registret som **version 9**. Detaljerna och tidslinjen
+står i [`providers/gemini.md`](providers/gemini.md#avbrott).
 
-Hela receptet står i [`providers/gemini.md`](providers/gemini.md#avbrott--omätt).
-Kort version:
-
-1. `gemini.google.com` inloggad, devtools → Console, `allow pasting` om Chrome frågar
-2. Klistra in hela [`../tools/inspect-ai-provider.js`](../tools/inspect-ai-provider.js)
-3. Skicka något långt och **tryck stopp** efter ett par sekunder. Gör det två gånger
-4. `copy(FLOW.report())`
-
-Leta efter en request strax efter `stopbutton:click`. Finns den blir den `abort`.
-Finns den inte stänger Gemini bara XHR:en klientsidan — och **det är också ett svar**,
-som ska skrivas in i stället för att lämnas öppet.
-
-Publicera sedan enligt [`../README.md`](../README.md#hur-registret-uppdateras): höj
-`version` i `extension/src/registry/providers.json`, kopiera filen till
-[`flow-registry`](https://github.com/elliotmarions/flow-registry), pusha. Glöm inte
-höjningen — en fjärrfil med samma version som den bundlade räknas som redan känd och
+**Det som återstår är publiceringen**, enligt
+[`../README.md`](../README.md#hur-registret-uppdateras): kopiera
+`extension/src/registry/providers.json` till
+[`flow-registry`](https://github.com/elliotmarions/flow-registry), pusha. Versionen är
+redan höjd till 9 här — höj den inte igen, men kontrollera att fjärrfilen verkligen
+säger 9. En fjärrfil med samma version som den bundlade räknas som redan känd och
 ignoreras tyst.
+
+Två saker ur mätningen som är värda att bära vidare:
+
+**Avbrottet vilar på n=1.** Sessionen skulle ge två mätpunkter men gav en: efter det
+första stoppet slutade Geminis gränssnitt skicka `StreamGenerate` helt, och de två
+följande sändningarna gav noll requests. Bekräfta RPC-id:t nästa gång någon ändå mäter
+Gemini. Faller det är följden bara det gamla andrummet på 1200 ms, inte trasig
+detektion.
+
+**Stopp-knappen försvann aldrig ur DOM:en** under hela fångsten. Det är ett andra,
+oberoende skäl att aldrig skriva in en `stopButton` för Gemini — med
+`completion: "dom"` hade en kvarliggande knapp lästs som att Gemini genererar för
+alltid.
 
 **Mät på det språk maskinen har.** Byt inte till engelska för mätningens skull. Att
 gränssnittet var svenskt är precis det som avslöjade att Gemini saknar
@@ -64,7 +68,7 @@ Utan ihågkommen port blir `remembered` null, och då sveps hela portintervallet
 runda. Brusminskningen från `61f0c91` syns först efter första lyckade anslutningen.
 Ser det ut som att ändringen inte gör något är det förmodligen det.
 
-Ladda om tillägget på `chrome://extensions` för att få den bundlade version 8. Vill du
+Ladda om tillägget på `chrome://extensions` för att få den bundlade version 9. Vill du
 inte vänta på tolvtimmarshämtningen finns en knapp längst ned på inställningssidan som
 hämtar registret direkt.
 
@@ -91,10 +95,12 @@ avgöras innan något lämnas in.
 
 ## Nästa steg
 
-**Gemini-avbrottet** enligt ovan, sedan Perplexity och Copilot med samma metod. Båda
-ligger redan i katalogen i `options.js` och i manifestets host permissions, och märks
-"inte stödd än" tills registret känner igen dem. Det enda som fattas är
-registerposten — ingen kodändring.
+**Publicera version 9** enligt ovan — Gemini-avbrottet når ingen användare förrän
+filen ligger i `flow-registry`.
+
+Sedan **Perplexity och Copilot** med samma metod. Båda ligger redan i katalogen i
+`options.js` och i manifestets host permissions, och märks "inte stödd än" tills
+registret känner igen dem. Det enda som fattas är registerposten — ingen kodändring.
 
 Ny AI-tjänst är den enda sortens förbättring som når användarna **utan** en
 butikslansering: höj registerversionen, pusha, klart inom tolv timmar.
