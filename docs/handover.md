@@ -19,10 +19,12 @@ Nu provas bara den ihågkomna porten mellan svepen. Uppmätt med appen stoppad o
 och 1,8 rader i minuten mot 5,0 i vila. Kadensen står i
 [`protocol.md`](protocol.md#svepet-och-varför-det-inte-sker-varje-gång).
 
-**Öppen punkt:** att kadensen återvänder till svep vid runda 5 är uträknat men
-aldrig sett med egna ögon. `attempts` räknas upp villkorslöst i `scheduleRetry`,
-så räknaren kan inte fastna, men mätt är det inte. Stämmer det inte hittas en
-flyttad port aldrig igen förrän tillägget laddas om.
+**Stängd 2026-08-04.** Kadensen var uträknad men aldrig sedd. Nu prövad med
+`tools/verify-sweep-cadence.mjs`, som kör den riktiga `portOrder` och `retryDelayMs`:
+svep vid runda 1, 6, 11, 16 — jämnt var femte — och exakt fem minuter mellan svepen
+när backoffen ligger på taket. Verktyget reproducerar dessutom handmätningens 9 rader
+över 104 sekunder och 1,8 rader/min i vila. Det som överlever ligger i
+[`protocol.md`](protocol.md#svepet-och-varför-det-inte-sker-varje-gång).
 
 ## Vad du behöver göra på den andra maskinen
 
