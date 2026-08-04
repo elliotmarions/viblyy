@@ -7,19 +7,16 @@ Skrivs över vid nästa överlämning; det som ska överleva hör hemma i
 
 **Allt som behövs finns i git.** Klona, läs vidare här, kör.
 
-## Gemini är klar — men inte publicerad
+## Gemini är klar och publicerad
 
 Avbrottet är mätt. Det ligger på `batchexecute` med `rpcids=NkpXw`, 3 ms efter
 stoppklicket, och är inskrivet i registret som **version 9**. Detaljerna och tidslinjen
 står i [`providers/gemini.md`](providers/gemini.md#avbrott).
 
-**Det som återstår är publiceringen**, enligt
-[`../README.md`](../README.md#hur-registret-uppdateras): kopiera
-`extension/src/registry/providers.json` till
-[`flow-registry`](https://github.com/elliotmarions/flow-registry), pusha. Versionen är
-redan höjd till 9 här — höj den inte igen, men kontrollera att fjärrfilen verkligen
-säger 9. En fjärrfil med samma version som den bundlade räknas som redan känd och
-ignoreras tyst.
+Version 9 är publicerad i
+[`flow-registry`](https://github.com/elliotmarions/flow-registry) och byte-för-byte
+identisk med den bundlade filen här. Användarna får den inom tolv timmar; den som inte
+vill vänta hämtar direkt med knappen längst ned på inställningssidan.
 
 Två saker ur mätningen som är värda att bära vidare:
 
@@ -95,10 +92,7 @@ avgöras innan något lämnas in.
 
 ## Nästa steg
 
-**Publicera version 9** enligt ovan — Gemini-avbrottet når ingen användare förrän
-filen ligger i `flow-registry`.
-
-Sedan **Perplexity och Copilot** med samma metod. Båda ligger redan i katalogen i
+**Perplexity och Copilot** med samma metod som Gemini. Båda ligger redan i katalogen i
 `options.js` och i manifestets host permissions, och märks "inte stödd än" tills
 registret känner igen dem. Det enda som fattas är registerposten — ingen kodändring.
 
