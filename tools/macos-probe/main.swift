@@ -26,9 +26,10 @@ let systemObject = AudioObjectID(kAudioObjectSystemObject)
 
 // ------------------------------------------------------------ hjälpare
 
-func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+func address(_ selector: AudioObjectPropertySelector,
+             scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
     AudioObjectPropertyAddress(mSelector: selector,
-                               mScope: kAudioObjectPropertyScopeGlobal,
+                               mScope: scope,
                                mElement: kAudioObjectPropertyElementMain)
 }
 
@@ -183,6 +184,108 @@ if let first = processes.first {
     print("tap på process: hoppas över — ingen process att rikta mot")
 }
 
+// ------------------------------------------------------------ 5. aggregerad enhet
+
+section("aggregerad enhet")
+
+/// Konstruktionen dämpningen faktiskt skulle använda: tappen läggs i en privat
+/// aggregerad enhet tillsammans med utgången, och Flow renderar vidare med gain i
+/// enhetens IO-callback. Sista biten som går att mäta utan hårdvara — att den går
+/// att skapa. Hur den låter går inte att avgöra mot en virtuell utgång.
+func inputChannels(of device: AudioObjectID) -> Int? {
+    var addr = address(kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeInput)
+
+    var size: UInt32 = 0
+    guard AudioObjectGetPropertyDataSize(device, &addr, 0, nil, &size) == noErr, size > 0 else { return nil }
+
+    let buffer = UnsafeMutableRawPointer.allocate(
+        byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+    defer { buffer.deallocate() }
+
+    guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, buffer) == noErr else { return nil }
+
+    let list = UnsafeMutableAudioBufferListPointer(buffer.assumingMemoryBound(to: AudioBufferList.self))
+    return list.reduce(0) { $0 + Int($1.mNumberChannels) }
+}
+
+func probeAggregate(output: AudioObjectID) {
+    guard let outputUID = stringProperty(output, kAudioDevicePropertyDeviceUID) else {
+        print("utgångens UID gick inte att läsa — hoppar över")
+        return
+    }
+    print("utgångens UID    \(outputUID)")
+
+    // Tappen måste leva medan enheten byggs, så den här skapas separat från
+    // försöken ovan och städas sist.
+    let description = processes.isEmpty
+        ? CATapDescription(monoGlobalTapButExcludeProcesses: [])
+        : CATapDescription(stereoMixdownOfProcesses: processes)
+    description.name = "Flow-probe-aggregate"
+    description.isPrivate = true
+    description.muteBehavior = .unmuted
+
+    var tapID = AudioObjectID(kAudioObjectUnknown)
+    let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
+    guard tapStatus == noErr else {
+        print("tappen kunde inte skapas — \(describe(tapStatus))")
+        return
+    }
+    defer {
+        let status = AudioHardwareDestroyProcessTap(tapID)
+        if status != noErr { print("tappen kunde inte städas — \(describe(status))") }
+    }
+
+    let tapUID = description.uuid.uuidString
+    print("tappens UID      \(tapUID)")
+
+    let settings: [String: Any] = [
+        kAudioAggregateDeviceNameKey: "Flow probe",
+        kAudioAggregateDeviceUIDKey: UUID().uuidString,
+        kAudioAggregateDeviceMainSubDeviceKey: outputUID,
+        // Privat: enheten ska aldrig dyka upp i Ljud-inställningarna för
+        // användaren. En kvarlämnad synlig enhet vore ett fotavtryck att städa.
+        kAudioAggregateDeviceIsPrivateKey: true,
+        kAudioAggregateDeviceIsStackedKey: false,
+        kAudioAggregateDeviceTapAutoStartKey: true,
+        kAudioAggregateDeviceSubDeviceListKey: [
+            [kAudioSubDeviceUIDKey: outputUID]
+        ],
+        kAudioAggregateDeviceTapListKey: [
+            [kAudioSubTapUIDKey: tapUID,
+             kAudioSubTapDriftCompensationKey: true]
+        ],
+    ]
+
+    var aggregateID = AudioObjectID(kAudioObjectUnknown)
+    let status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &aggregateID)
+
+    guard status == noErr else {
+        print("aggregerad enhet: NEKAD — \(describe(status))")
+        return
+    }
+    print("aggregerad enhet: OK (id \(aggregateID))")
+
+    // Att enheten finns säger inte att tappen kom med i den. Kanalerna gör det:
+    // utan tap i listan har enheten inga ingångskanaler att läsa ljudet ur, och
+    // då finns ingenting att rendera vidare med gain.
+    if let channels = inputChannels(of: aggregateID) {
+        print("ingångskanaler   \(channels)\(channels == 0 ? "  — tappen kom INTE med" : "")")
+    } else {
+        print("ingångskanaler   kunde inte läsas")
+    }
+
+    let destroyed = AudioHardwareDestroyAggregateDevice(aggregateID)
+    if destroyed != noErr {
+        print("enheten kunde inte städas — \(describe(destroyed))")
+    }
+}
+
+if defaultOutput != AudioObjectID(kAudioObjectUnknown) {
+    probeAggregate(output: defaultOutput)
+} else {
+    print("hoppas över — ingen utgång att aggregera mot")
+}
+
 // ------------------------------------------------------------ vad som återstår
 
 section("vad proben inte svarar på")
@@ -192,16 +295,15 @@ Att tappen skapas utan fel är inte samma sak som att ljud kommer ut ur den. En
 tap som nekas behörighet kan se likadan ut härifrån, och en CI-runner är ingen
 representativ TCC-miljö — jobbet kör utan inloggad GUI-session.
 
-Kräver hårdvara:
+Kräver hårdvara, och ligger avsiktligt inte här:
 
   • om ljud faktiskt flödar genom tappen, och vad TCC frågar användaren om.
     Mät den först — faller den finns ingen tier att bygga
   • om rampen glider eller hackar när ljudet går genom en egen IO-callback
   • om DRM-skyddat ljud (Apple Music) kommer ut som tystnad i tappen
 
-Går att lägga till här: aggregerad enhet med tappen i kanaluppsättningen. Runnern
-har en utgång — en virtuell, så ingenting om hur det låter går att mäta, men
-skapandet går att pröva.
+Det som mäts ovan är att konstruktionen går att bygga, aldrig att den låter bra.
+Utgången i CI är virtuell.
 
 Skriv in svaret i docs/architecture.md#plattform — inte i en överlämning som
 skrivs över.
