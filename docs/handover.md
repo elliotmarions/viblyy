@@ -7,6 +7,18 @@ Skrivs över vid nästa överlämning; det som ska överleva hör hemma i
 
 **Allt som behövs finns i git.** Klona, läs vidare här, kör.
 
+## Perplexity är klar
+
+Uppmätt och inskriven som **version 10**. Strömmen är `/rest/sse/perplexity_ask`,
+avbrottet `/rest/sse/perplexity_terminate` (18 ms efter klicket), composern `#ask-input`.
+Detaljerna står i [`providers/perplexity.md`](providers/perplexity.md).
+
+**Det viktiga att inte glömma:** mönstret får aldrig breddas till `/rest/sse/*`. Under
+samma prefix ligger `recent_thread_updates`, en avisering som låg öppen i 47 sekunder
+över tre turer. Matchar den network hålls musiken dämpad kontinuerligt.
+
+Pro saknades, så resonemangsläget är omätt — det är det enda som kan ändra posten.
+
 ## Gemini är klar och publicerad
 
 Avbrottet är mätt. Det ligger på `batchexecute` med `rpcids=NkpXw`, 3 ms efter
@@ -80,8 +92,8 @@ origin-kontrollen i `LinkServer.cs` går igenom utan justering.
 ## Kvar att avgöra
 
 **Per-provider-filer är nu regeln, i praktiken.** `providers/` har filer för Claude,
-ChatGPT, Spotify Web och sedan idag Gemini — men fortfarande inte för YouTube och YT
-Music, trots att båda är uppmätta. Frågan från förra överlämningen är alltså besvarad
+ChatGPT, Spotify Web och sedan idag Gemini och Perplexity — men fortfarande inte för
+YouTube och YT Music, trots att båda är uppmätta. Frågan från förra överlämningen är alltså besvarad
 åt ena hållet utan att någon sagt det högt. Antingen skrivs de två som saknas, eller
 så sägs det uttryckligen att musikproviders inte behöver egna filer.
 
@@ -92,9 +104,13 @@ avgöras innan något lämnas in.
 
 ## Nästa steg
 
-**Perplexity och Copilot** med samma metod som Gemini. Båda ligger redan i katalogen i
+**Copilot** med samma metod som Gemini och Perplexity. Den ligger redan i katalogen i
 `options.js` och i manifestets host permissions, och märks "inte stödd än" tills
-registret känner igen dem. Det enda som fattas är registerposten — ingen kodändring.
+registret känner igen den. Det enda som fattas är registerposten — ingen kodändring.
+
+Ta med lärdomen från de två mätningarna: **lägg stoppet sist**. På Gemini låste sig
+gränssnittet efter avbrottet och tog med sig halva sessionen; på Perplexity låg stoppet
+sist och allt kom med.
 
 Ny AI-tjänst är den enda sortens förbättring som når användarna **utan** en
 butikslansering: höj registerversionen, pusha, klart inom tolv timmar.

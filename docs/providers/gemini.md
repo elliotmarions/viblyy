@@ -169,7 +169,9 @@ vara — Flow reagerar på strömmar, inte på att gränssnittet mår bra.
 Publicerad i registret som **version 9**, 2026-08-04. (Version 8 var samma post utan
 `abort`.)
 
-Båda mönstren är prövade mot registrets egen `patternToRegex` — extraherad ur
+Båda mönstren är prövade av
+[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) mot
+registrets egen `patternToRegex` — extraherad ur
 [`registry.js`](../../extension/src/background/registry.js) i testet, så tolkningen inte
 kan glida isär från koden — med de exakta URL:erna ur rapporten:
 
