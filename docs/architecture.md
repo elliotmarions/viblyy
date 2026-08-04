@@ -520,10 +520,16 @@ Första körningen, på macOS 26.5.2 arm64 (SDK 26.5):
 | `kAudioHardwarePropertyProcessObjectList` | finns, läsbar — 12 processer |
 | `AudioHardwareCreateProcessTap`, global | **noErr** |
 | `AudioHardwareCreateProcessTap`, per process | **noErr** |
-| Standardutgång | `Apple Virtual Sound Device` |
+| Standardutgång | `Apple Virtual Sound Device` (UID `AVIODevice`) |
+| `AudioHardwareCreateAggregateDevice` med tappen | **noErr** |
+| Enhetens ingångskanaler | **2** |
 
-Tappen går alltså att skapa, och API:et beter sig som dokumentationen påstår. Det
-är golvet under hela macOS-tiern och det var inte givet.
+Hela konstruktionen går alltså att bygga. Sista raden är den som betyder något:
+enheten skapas inte bara, den får **två ingångskanaler ur tappen** — stereo, precis
+det dämpningen skulle rendera vidare med gain. Hade tappen fallit ur listan vore
+enheten lika grön och lika tom, och det finns nu ett tal som skiljer de fallen åt.
+
+Det är golvet under hela macOS-tiern, och det var inte givet.
 
 **Men grönt är inte ja, och det gäller särskilt TCC.** Två skäl att inte läsa in
 mer i raderna ovan än de bär:
@@ -537,11 +543,9 @@ En tap som skapas utan fel men levererar tystnad utan behörighet ser exakt lika
 ut härifrån. Det är den mätningen som ska göras först på hårdvara, före allt annat
 — faller den finns ingen tier att bygga.
 
-**En rättelse mot vad som stod här tidigare:** runnern *har* en utgång, en
-`Apple Virtual Sound Device`. Påståendet att aggregerad enhet vore meningslöst att
-mäta i CI stämmer alltså inte rakt av — själva skapandet går att pröva där, även om
-ingenting om hur det låter går att mäta på en virtuell enhet. Det är nästa steg att
-lägga till i proben.
+Och aggregatet är byggt mot en **virtuell** utgång. Att det går att konstruera säger
+ingenting om hur det låter genom riktig hårdvara — att rampen glider i stället för
+att hacka är fortfarande omätt.
 
 En bieffekt värd att notera för steg 6: **två av tolv processer hade tomt
 bundle-ID.** Windows-sidan matchar musikkällor på processnamn, och motsvarigheten på
