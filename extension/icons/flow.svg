@@ -1,0 +1,21 @@
+<!--
+  Flow — ikonens källa. PNG:erna bredvid genereras ur den här filen med
+  tools/build-icons.sh; ändra aldrig en PNG för hand.
+
+  Märket är tre staplar där den mittersta är kort: volymen som dyker och kommer
+  tillbaka, alltså precis det produkten gör. Tre staplar och inte fem för att
+  16 px är den storlek som avgör — vid åtta gångers nedskalning blir smalare
+  staplar gröt, och toolbar-ikonen är den användaren faktiskt ser.
+
+  Vit form på fylld platta, inte en fristående form. En toolbar kan vara ljus
+  eller mörk och ikonen måste hålla i båda; plattan garanterar kontrasten i
+  stället för att hoppas på den.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="28" fill="#4F46E5"/>
+  <g fill="#ffffff">
+    <rect x="12" y="34" width="24" height="60" rx="12"/>
+    <rect x="52" y="51" width="24" height="26" rx="12"/>
+    <rect x="92" y="34" width="24" height="60" rx="12"/>
+  </g>
+</svg>
