@@ -547,10 +547,19 @@ Och aggregatet är byggt mot en **virtuell** utgång. Att det går att konstruer
 ingenting om hur det låter genom riktig hårdvara — att rampen glider i stället för
 att hacka är fortfarande omätt.
 
-En bieffekt värd att notera för steg 6: **två av tolv processer hade tomt
-bundle-ID.** Windows-sidan matchar musikkällor på processnamn, och motsvarigheten på
-macOS kan alltså inte förutsätta att bundle-ID finns. Identifieringen behöver en
-väg via pid.
+Två bieffekter värda att notera för steg 6, båda hittade i probens utskrift snarare
+än sökta:
+
+**Två av tolv processer hade tomt bundle-ID.** Windows-sidan matchar musikkällor på
+processnamn, och motsvarigheten på macOS kan alltså inte förutsätta att bundle-ID
+finns. Identifieringen behöver en väg via pid.
+
+**Utgångens UID är inte stabil.** Över sex körningar hette standardutgången omväxlande
+`AVIODevice` och `AVIODevice 2`. Aggregatet byggs mot just den UID:n, så den måste
+slås upp vid varje dämpning och aldrig cachas. En cachad UID mot en enhet som bytt
+namn — hörlurar i, hörlurar ur — ger ett aggregat byggt mot något som inte finns, och
+dämpningen misslyckas tyst. Tyst är det värsta utfallet: regel 1 kan inte rädda en
+användare från något de inte märker.
 
 Proben svarar fortfarande **inte** på: om rampen glider eller hackar, om
 DRM-skyddat ljud ger tystnad, och hur TCC beter sig mot en riktig användare. Det som
