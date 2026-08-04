@@ -408,6 +408,7 @@ lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 | 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
 | 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
 | 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01 i båda lagren** — skrivbordsapp via SMTC, flik via media-tap; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
+| — | macOS: mät om process taps räcker till dämpning per program | probe i CI klar, hårdvarumätning kvar — se [Plattform](#plattform) |
 | 6 | Full state-maskin i appen | |
 | 9 | Bredda registret | |
 
@@ -433,6 +434,89 @@ strömmar annars ger dämpa-och-återuppta i snabb följd.
 
 ## Plattform
 
-Windows först, och det är inte tillfälligt. macOS saknar API för per-process-volym —
-motsvarande funktion kräver en virtuell ljudenhet, vilket är ett eget projekt. På
-macOS skulle Flow bara kunna styra webbspelare.
+Windows först, och det är inte tillfälligt. Men skälet är mer preciserat sedan
+2026-08-04, och formuleringen "kräver en virtuell ljudenhet, vilket är ett eget
+projekt" stämmer inte längre rakt av.
+
+### Golvet kräver ingen Mac
+
+Webbspelare styrs av tillägget, och tillägget är samma JavaScript på alla
+plattformar. Flow på macOS *utan* desktop-delen fungerar alltså redan — Spotify i
+en flik, YouTube, allt som `media-tap` täcker. Det behöver verifieras i Chrome på
+macOS, men det behöver inte byggas.
+
+Det är den delen som är säljbar idag, och skälet till att Chrome Web Store väger
+tyngre än byggordningen antyder: tillägget är den enda delen som fungerar på båda
+plattformarna.
+
+Resten av det här avsnittet handlar bara om taket — desktop-tiern, motsvarigheten
+till `AudioSessionController.cs`.
+
+### Vad macOS saknar
+
+Det finns ingen motsvarighet till `IAudioSessionControl2.SimpleAudioVolume`. Inget
+volymreglage per process, alltså ingenting att anropa på den plats där Windows-appen
+anropar WASAPI. Den delen står fast och kommer inte att lösas av ett nyare API.
+
+### Vad macOS 14.4 lade till
+
+CoreAudio fick process taps: `AudioHardwareCreateProcessTap` med en `CATapDescription`,
+och en processlista via `kAudioHardwarePropertyProcessObjectList`. Det är första
+gången en app kommer åt en annan apps ljud utan att installera en virtuell ljudenhet
+i systemet.
+
+Men **en tap fångar ljud, den reglerar det inte.** Det finns ingen gain att sätta på
+tappen. Dämpning per program byggs i stället som en omdirigering:
+
+```
+tap på musikprocessen, med mute-läge som tystar processens normala utgång
+   ↓
+aggregerad enhet som har tappen i sin kanaluppsättning
+   ↓
+egen IO-callback som skriver vidare till riktiga utgången — med gain
+```
+
+Flow blir alltså mixer för den processen så länge dämpningen varar. Det är fullt
+möjligt, och det är billigare än en installerad virtuell enhet eftersom ingenting
+läggs i `/Library` och ingen drivrutin ska godkännas. Men det är en annan sorts
+konstruktion än Windows-sidans enda anrop, och det ska räknas in i tidsuppskattningen
+för steg 6 på macOS.
+
+### Tre saker som kan sänka tiern
+
+Ingen av dem är avgjord. De två första kräver hårdvara, den tredje är resonemang.
+
+**TCC-samtycke.** En tap kräver att användaren godkänner ljudinspelning. Det är en
+helt annan förtroendefråga än "sänk volymen på Spotify", och den dyker upp som en
+systemdialog om mikrofon-liknande åtkomst. Produkten måste kunna förklara den innan
+den visas, annars tappas installationer just där. Det påverkar också texten i
+Produktform: på Windows begär Flow ingenting som ser ut som avlyssning.
+
+**DRM-skyddat ljud kan komma ut som tystnad i en tap.** Apple Music är den uppenbara
+måltjänsten där det spelar roll. Stämmer det går den tjänsten inte att dämpa alls på
+den här vägen, och fallbacken — paus via SMTC-motsvarigheten — får bära mer på macOS
+än på Windows. Mät det tidigt; det avgör hur tiern får beskrivas.
+
+**Flow hamnar i ljudvägen.** På Windows lämnar en krasch mitt i en dämpning volymen
+där den står: hörbart fel, men musiken spelar och användaren kan dra upp den själv.
+På macOS är processens normala utgång tystad så länge tappen lever, och ljudet går
+genom Flows egen callback. Hänger appen där blir det tyst, inte lågt. Regel 1 —
+användaren vinner alltid — måste alltså ha en väg ut som inte förutsätter att Flow
+svarar.
+
+### Vad som går att mäta utan Mac, och vad som inte gör det
+
+`tools/macos-probe/` är steg 0 för macOS, samma roll som `tools/inspect-ai-provider.js`
+har för providers: mät, gissa aldrig. Den byggs och körs i CI
+(`.github/workflows/macos-probe.yml`), eftersom det inte finns någon Mac i projektet
+— exakt samma skäl som gör att Windows-delen bara kompileras i CI.
+
+Proben svarar på: finns API:et i runnerns SDK, kompilerar och länkar koden, vad
+returnerar `AudioHardwareCreateProcessTap` på den här OS-versionen, och går
+processlistan att läsa.
+
+Proben svarar **inte** på: om rampen glider eller hackar, om DRM-skyddat ljud ger
+tystnad, eller om TCC-dialogen går att komma förbi på ett rimligt sätt. Runners är
+VM:er utan riktig ljudutgång. Det som återstår efter proben är en kort session på
+hyrd hårdvara, och proben finns delvis för att den sessionen ska gå åt till att mäta
+i stället för att leta.
