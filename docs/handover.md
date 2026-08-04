@@ -9,9 +9,11 @@ Skrivs över vid nästa överlämning; det som ska överleva hör hemma i
 
 ## Perplexity är klar
 
-Uppmätt och inskriven som **version 10**. Strömmen är `/rest/sse/perplexity_ask`,
-avbrottet `/rest/sse/perplexity_terminate` (18 ms efter klicket), composern `#ask-input`.
-Detaljerna står i [`providers/perplexity.md`](providers/perplexity.md).
+Uppmätt, inskriven och **publicerad som version 10** i
+[`flow-registry`](https://github.com/elliotmarions/flow-registry). Strömmen är
+`/rest/sse/perplexity_ask`, avbrottet `/rest/sse/perplexity_terminate` (18 ms efter
+klicket), composern `#ask-input`. Detaljerna står i
+[`providers/perplexity.md`](providers/perplexity.md).
 
 **Det viktiga att inte glömma:** mönstret får aldrig breddas till `/rest/sse/*`. Under
 samma prefix ligger `recent_thread_updates`, en avisering som låg öppen i 47 sekunder
