@@ -41,6 +41,24 @@ något annat hunnit ta den.
 Hela intervallet sveps alltid vid workerstart och när kopplingen slås på, så en
 nyparad app märker ingenting av detta.
 
+**Verifierat 2026-08-04.** Att kadensen återvänder till svep var femte runda var
+uträknat men aldrig sett — och stämde det inte hade en flyttad port aldrig hittats
+igen förrän tillägget laddades om, ett fel som ser ut som att kopplingen bara slutat
+fungera. `tools/verify-sweep-cadence.mjs` importerar `portOrder` och `retryDelayMs`
+ur `desktop-link.js` och kör dem, alltså koden som faktiskt körs och inte en kopia av
+resonemanget:
+
+| | Utfall |
+|---|---|
+| Svep vid runda | 1, 6, 11, 16 — jämnt var femte |
+| Väggklocka mellan svep, insvängt | 300 s, alltså **exakt** fem minuter |
+| Första fönstret | 9 röda rader över 104 s |
+| I vila | 1,8 rader/min mot 5,0 för gamla koden |
+
+De två sista raderna är samma tal som mättes för hand med appen stoppad när
+ändringen gjordes. Att modellen träffar handmätningen på pricken är det som gör de
+uträknade talen ovan trovärdiga.
+
 ## Handskakningen
 
 Två kontroller. Ingen av dem räcker ensam, och det är hela poängen:

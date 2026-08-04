@@ -60,6 +60,36 @@ async function saveConfig(patch) {
 // ------------------------------------------------------------ anslutning
 
 /**
+ * Vilka portar ett återförsök får prova, och i vilken ordning.
+ *
+ * Senast fungerande port först. Chrome loggar varje misslyckad WebSocket som ett
+ * rött fel i konsolen, oavsett att vi hanterar det, så en blind svep genom hela
+ * intervallet kostar fem rader brus varje gång appen är nere.
+ *
+ * Att komma ihåg porten räckte inte: den hjälper bara när appen svarar. Är den nere
+ * sveptes intervallet ändå, varje återförsök, för alltid — fem röda rader i minuten
+ * när backoffen nått taket, i ett läge koden själv kallar ett normaltillstånd.
+ * Riktiga fel drunknar i det. Därför bara den ihågkomna porten mellan svepen: appen
+ * tar lägsta lediga port, så den ligger kvar mellan körningar om inget annat hunnit
+ * lägga beslag på den.
+ *
+ * Priset är att en port som *har* flyttat inte hittas förrän nästa svep, vilket med
+ * backoffen på taket är omkring fem minuter. Det gäller bara flytten — startar appen
+ * på sin vanliga port ansluter vi inom en minut som förut.
+ *
+ * Utan ihågkommen port sveper varje runda. Det är avsiktligt: har vi inget att gissa
+ * på finns inget brus att spara in, och en ny installation ska hitta appen direkt.
+ *
+ * Exporterad för att kadensen ska gå att pröva mot den här koden i stället för mot en
+ * kopia av den — se `tools/verify-sweep-cadence.mjs`.
+ */
+export function portOrder(attempts, remembered) {
+  if (!remembered) return PORTS;
+  const sweep = attempts % SWEEP_EVERY === 0;
+  return sweep ? [remembered, ...PORTS.filter(p => p !== remembered)] : [remembered];
+}
+
+/**
  * Provar portarna i tur och ordning. Servern tar första lediga porten i samma
  * intervall, så en träff kommer normalt på första försöket — men bara normalt.
  */
@@ -83,27 +113,9 @@ async function connect() {
 
     lastError = null;
 
-    // Senast fungerande port först. Chrome loggar varje misslyckad WebSocket som ett
-    // rött fel i konsolen, oavsett att vi hanterar det, så en blind svep genom hela
-    // intervallet kostar fem rader brus varje gång appen är nere.
-    //
-    // Att komma ihåg porten räckte inte: den hjälper bara när appen svarar. Är den
-    // nere sveptes intervallet ändå, varje återförsök, för alltid — fem röda rader i
-    // minuten när backoffen nått taket, i ett läge koden själv kallar ett
-    // normaltillstånd. Riktiga fel drunknar i det. Därför bara den ihågkomna porten
-    // mellan svepen: appen tar lägsta lediga port, så den ligger kvar mellan
-    // körningar om inget annat hunnit lägga beslag på den.
-    //
-    // Priset är att en port som *har* flyttat inte hittas förrän nästa svep, vilket
-    // med backoffen på taket är omkring fem minuter. Det gäller bara flytten — startar
-    // appen på sin vanliga port ansluter vi inom en minut som förut.
     const remembered = Number(cfg.port) || null;
-    const sweep = attempts % SWEEP_EVERY === 0;
-    const order = remembered
-      ? (sweep ? [remembered, ...PORTS.filter(p => p !== remembered)] : [remembered])
-      : PORTS;
 
-    for (const port of order) {
+    for (const port of portOrder(attempts, remembered)) {
       if (await tryPort(port, cfg.token)) {
         attempts = 0;
         if (port !== remembered) await saveConfig({ port });
@@ -208,13 +220,20 @@ function drop(reason) {
   scheduleRetry();
 }
 
+/** Fördröjningen före återförsök nummer `attempts`, i millisekunder. */
+export function retryDelayMs(attempts) {
+  return BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)];
+}
+
 /**
  * Två klockor med olika uppgift. Timern tar snabba fall — appen startade om, porten
  * flyttade — så länge workern lever. Larmet är backstoppen: minsta intervall är en
  * minut, men det är det enda som överlever att workern somnar.
  */
 function scheduleRetry() {
-  const delay = BACKOFF_MS[Math.min(attempts++, BACKOFF_MS.length - 1)];
+  // Post-increment med flit: fördröjningen räknas på det gamla värdet, larmet nedan
+  // på det nya. Att slå ihop dem hade flyttat backoffen ett steg.
+  const delay = retryDelayMs(attempts++);
 
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => { connect().catch(e => log('återanslutning misslyckades', e)); }, delay);
