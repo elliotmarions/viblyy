@@ -445,8 +445,22 @@ plattformar. Flow på macOS *utan* desktop-delen fungerar alltså redan — Spot
 en flik, YouTube, allt som `media-tap` täcker. Det behöver verifieras i Chrome på
 macOS, men det behöver inte byggas. Körningen står i
 [`macos-measurement.md`](macos-measurement.md#golvet--tillägget-i-chrome-på-macos)
-och tar tio minuter; den är fortfarande ogjord, och tills den är gjord är "fungerar
-redan" ett antagande och inte en mätning.
+och tar tio minuter.
+
+**Halva den körningen är gjord — på Linux, 2026-08-09.** Tillägget laddades i
+Chromium under xvfb, och det som är plattformsoberoende höll: service workern
+startade, extension-ID:t blev `fkfinomohnahlbcnpfaehlhpmelkhdgo` som väntat,
+inställningssidan och popupen renderade utan undantag, registret rapporterade
+version 8, och diagnostikvyn ritade fyra rader. Plattformskollen tog rätt gren och
+visade Windows-texten — vilket bara kan hända om `getPlatformInfo()` svarade, för
+fallbacken antar Windows.
+
+macOS och Linux är samma gren i den koden, så det svaret bär över. Det som **inte**
+prövades är allt som skiljer plattformarna åt: att `Option+Shift+F` inte krockar med
+något i macOS, och hur Chrome på macOS beter sig i övrigt. Och ingenting av det
+ovan rör dämpningen — `media-tap` mot en riktig musikflik kräver en host permission
+som testet inte kan bevilja åt sig själv, så att musiken faktiskt sjunker när ett
+AI-svar tar slut är fortfarande omätt på båda plattformarna utanför Windows.
 
 En sak som hörde till golvet är däremot åtgärdad. Inställningssidan erbjöd
 desktop-kopplingen på alla plattformar och svarade "Appen svarar inte — är
