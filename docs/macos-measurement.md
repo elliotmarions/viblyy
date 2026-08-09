@@ -23,6 +23,16 @@ i [`architecture.md`](architecture.md#plattform). Den här filen är bara körni
 `architecture.md` säger att det här redan fungerar. Det är ett rimligt antagande, inte
 en mätning: tillägget har aldrig laddats i Chrome på macOS.
 
+0. Har du ingen Chrome: `brew install --cask google-chrome`, eller hämta från
+   [google.com/chrome](https://www.google.com/chrome/). Vilken Chromium-webbläsare
+   som helst duger — Edge (`edge://extensions`), Brave (`brave://extensions`),
+   Vivaldi, Chromium — men bara Chrome är mätt, så en avvikelse i någon av de andra
+   är i sig ett fynd värt att skriva ner.
+
+   **Safari går inte.** Ett MV3-tillägg måste konverteras med Xcodes
+   `safari-web-extension-converter` och signeras för att laddas där. Det är ett eget
+   projekt, och det står utanför den här körningen.
+
 1. `chrome://extensions` → Utvecklarläge → **Läs in okompakterat** → välj
    `extension/`.
 2. Kontrollera att ID:t blir `fkfinomohnahlbcnpfaehlhpmelkhdgo`. Blir det något annat
