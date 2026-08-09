@@ -58,18 +58,18 @@ jobs:
         run: ./flow-audio-probe
 
       - name: Kör live-proben kort
-        # Runnern kan inte svara på någon av de tre frågorna — utgången är
-        # virtuell, ingen är inloggad, ingenting spelar. Det som prövas här är att
-        # IO-proc:en går att skapa, starta och riva utan att hänga, för det är den
-        # vägen som skiljer live-proben från main.swift.
+        # `rig` och inte `flow`, och det är ett mätresultat som avgjorde det:
+        # AudioDeviceStart mot ett aggregat byggt på Apple Virtual Sound Device
+        # returnerar aldrig (2026-08-09, hela steget dog på timeout). En runner
+        # har ingen annan utgång, så IO-vägen går inte att pröva här.
         #
-        # `flow` och inte `ramp`: ingenting tystas, så steget kan aldrig lämna en
-        # runner i ett läge där ljudet är borta.
-        continue-on-error: true
+        # Kvar att pröva blir tap, aggregat, formatläsning och rivning. Det som
+        # står utanför — IO-proc, sampelläsning, rapport — verifieras först på
+        # hårdvara, och det är värt att veta när något går sönder där.
         timeout-minutes: 2
         run: |
           ./flow-audio-live list
-          ./flow-audio-live flow --global --seconds 5
+          ./flow-audio-live rig --global
 
       - uses: actions/upload-artifact@v4
         with:

@@ -271,16 +271,23 @@ final class Rig {
     }
 
     func start(_ block: @escaping AudioDeviceIOBlock) -> Bool {
+        // De två anropen skrivs ut var för sig. Blockerar något av dem är sista
+        // raden i utskriften hela diagnosen, och det är inte hypotetiskt:
+        // AudioDeviceStart mot ett aggregat byggt på Apple Virtual Sound Device
+        // returnerar aldrig (mätt i CI 2026-08-09).
+        print("skapar IO-proc…")
         let created = AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, nil, block)
         guard created == noErr, procID != nil else {
             print("IO-proc kunde inte skapas — \(describe(created))")
             return false
         }
+        print("startar enheten…")
         let started = AudioDeviceStart(aggregateID, procID)
         guard started == noErr else {
             print("IO-proc kunde inte startas — \(describe(started))")
             return false
         }
+        print("igång.")
         lock.lock(); running = true; lock.unlock()
         return true
     }
@@ -443,6 +450,28 @@ func gain(at elapsed: Double, _ plan: RampPlan) -> Float {
 var timebase = mach_timebase_info_data_t()
 mach_timebase_info(&timebase)
 let hostToMs = Double(timebase.numer) / Double(timebase.denom) / 1_000_000
+
+/// Bygger riggen, läser formatet och river den — utan att starta IO.
+///
+/// Det är allt en CI-runner kan pröva deterministiskt, och `rig` finns för att
+/// det ska gå att göra utan att låtsas mäta något. IO-vägen står utanför: den
+/// enda utgång en runner har är virtuell, och `AudioDeviceStart` mot ett
+/// aggregat byggt på den returnerar aldrig.
+func inspectRig(target: Target) {
+    armInterrupt()
+    armHardDeadline(15)
+
+    guard let rig = Rig(target: target, mute: false) else {
+        print("\nriggen kom inte upp")
+        exit(1)
+    }
+    activeRig = rig
+
+    section("rivning")
+    tearDownActiveRig()
+    print("riggen byggd och riven utan att starta IO.")
+    print("Det säger ingenting om ljud — kör `flow` på hårdvara för det.")
+}
 
 func run(target: Target, seconds: Double, plan: RampPlan?) {
     let mute = plan != nil
@@ -689,6 +718,10 @@ func printUsage() {
       flow-audio-live list
           Processer med ljud just nu, med bundle-ID och pid.
 
+      flow-audio-live rig [mål]
+          Bygger tap och aggregerad enhet, läser formatet, river. Startar
+          ingen IO och mäter inget ljud. Det är det CI kan pröva.
+
       flow-audio-live flow [mål] [--seconds N]
           Mäter om ljud faktiskt flödar genom tappen. Tystar ingenting.
           DRM-frågan är samma kommando mot Apple Music:
@@ -732,7 +765,7 @@ if command == "list" {
     exit(0)
 }
 
-guard command == "flow" || command == "ramp" else {
+guard command == "flow" || command == "ramp" || command == "rig" else {
     printUsage()
     exit(command == "--help" || command == "-h" ? 0 : 1)
 }
@@ -793,6 +826,11 @@ if let bundle = value(for: "--bundle") {
     } else {
         print("inget mål angivet och ingen process spelar — faller tillbaka på global tap")
     }
+}
+
+if command == "rig" {
+    inspectRig(target: target)
+    exit(0)
 }
 
 let seconds = Double(value(for: "--seconds") ?? "") ?? 12

@@ -25,6 +25,18 @@ swiftc -O tools/macos-probe/live.swift \
 bygger den i `dist/`. Bygg den var du vill och radera den efteråt — den ska inte
 committas.
 
+## Om något hänger
+
+Proben har en absolut tidsgräns som räknas från innan tappen skapas. Löser den ut
+skriver den ut det, river riggen och avslutar — och blockerar även rivningen dör
+processen efter tre sekunder till, varpå `coreaudiod` städar tappen. Ljudet ska alltså
+komma tillbaka av sig självt. Behöver du ändå avbryta: Ctrl-C.
+
+**Sista raden i utskriften är då diagnosen.** Stannar den på `startar enheten…` är det
+`AudioDeviceStart` som inte returnerar — det gör den aldrig mot en virtuell utgång
+(mätt i CI 2026-08-09), och skulle den göra det mot din riktiga utgång är *det* ett
+fynd som hör hemma i arkitekturen.
+
 ## Ordningen är inte godtycklig
 
 Fråga 1 kan sänka hela tiern. Fråga 3 tystar ljud. Kör dem i den här ordningen och

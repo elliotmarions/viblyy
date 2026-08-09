@@ -589,6 +589,30 @@ nollor. Och `GLIDER` i rampens utskrift betyder att callbackavstånd och gain-ho
 sig jämna, vilket är bokföring. Om det *lät* jämnt finns bara i örat på den som körde,
 och utfallet är båda.
 
-CI bygger den och kör `flow --global` i fem sekunder. Det steget prövar att IO-vägen
-går att starta och riva utan att hänga — inte något av det ovan. En runner har virtuell
-utgång, ingen inloggad session och ingenting som spelar.
+### Vad live-proben mätte innan den nådde hårdvara — 2026-08-09
+
+Två saker föll ut ur att bara få den att köra i CI, och båda är mätvärden.
+
+**Tappens format är 48 000 Hz, 2 kanaler, 32 bitars float.** Läst ur det aggregerade
+enhetens ingång. Det är formatet dämpningen ska rendera vidare, och det bekräftar att
+sampelläsningen får förutsätta Float32 — men det är läst mot en virtuell utgång, så
+det är inte visat att formatet är detsamma mot riktig hårdvara.
+
+**`AudioDeviceStart` mot ett aggregat byggt på `Apple Virtual Sound Device`
+returnerar aldrig.** Tappen skapas, aggregatet skapas, formatet läses — och sedan
+står anropet still tills något dödar processen. Det gör IO-vägen omöjlig att pröva i
+CI, och `rig` finns för det: bygg, läs, riv, utan att starta.
+
+Det säger ingenting om riktig hårdvara, där en utgång har en klocka. Men det säger
+något om vad som är värt att misstänka först om `flow` hänger på en Mac: det är
+`AudioDeviceStart`, och proben skriver ut raden före anropet just därför.
+
+**Vakthunden fanns redan, och räckte inte.** Den armerades efter starten och
+förutsatte alltså att starten returnerar. I `ramp`-läge hade tappen redan tystat
+målets ljud när anropet fastnade, och då fanns ingen väg tillbaka alls — precis det
+regel 1 förbjuder, hittat i CI i stället för på någons maskin. Gränsen räknas nu från
+innan riggen byggs, och river även när CoreAudio aldrig svarar.
+
+CI bygger den och kör `list` och `rig --global`. Det prövar tap, aggregat,
+formatläsning och rivning. IO-proc, sampelläsning och rapport står utanför och
+verifieras först på hårdvara — det är värt att veta när något går sönder där.
