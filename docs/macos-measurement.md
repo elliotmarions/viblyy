@@ -37,10 +37,16 @@ Det mesta går att köra i stället för att klickas. Bara sista steget kräver 
 
 ## Automatiskt — ett kommando
 
-Senaste Chrome kräver en nyare macOS än 12. Hämta i stället en **Chrome for
-Testing** från [googlechromelabs.github.io/chrome-for-testing](https://googlechromelabs.github.io/chrome-for-testing/)
-— välj `mac-arm64` eller `mac-x64` efter vad `uname -m` säger, packa upp den i
-repo-roten, och peka verifieringen dit:
+Verifieringen kräver en **Chrome for Testing**, och det gäller på alla plattformar.
+Vanliga Chrome duger inte: `--load-extension` togs bort ur branded Chrome i version
+137, så flaggan ignoreras tyst — webbläsaren startar, `chrome://extensions` är tom,
+och verktyget säger `service workern startade inte`. Det ser ut som ett trasigt
+tillägg och är en webbläsare som vägrar. Mätt på Chrome 151 den 2026-08-09.
+
+På macOS 12 löser samma nedladdning dessutom att senaste Chrome inte installeras
+där. Hämta från [googlechromelabs.github.io/chrome-for-testing](https://googlechromelabs.github.io/chrome-for-testing/)
+— välj `mac-arm64` eller `mac-x64` efter vad `uname -m` säger, packa upp den utanför
+repot, och peka verifieringen dit:
 
 ```sh
 npm ci && npx playwright install chromium
@@ -56,7 +62,9 @@ Option+Shift+F med något i macOS vägrar Chrome tyst och `shortcut` blir tom �
 musiken sjunker till `duckVolume` och kommer tillbaka.
 
 Utan `FLOW_CHROME` körs Playwrights egen Chromium, vilket är samma sak som CI gör och
-alltså inte säger något nytt om macOS.
+alltså inte säger något nytt om macOS. Den byggen kräver dessutom MSVC-runtimen på
+Windows — saknas den startar den inte alls, och Windows svarar "sida vid sida-
+konfiguration är felaktig" i stället för något som pekar på en webbläsare.
 
 **Safari går inte alls.** Ett MV3-tillägg måste konverteras med Xcodes
 `safari-web-extension-converter` och signeras. Eget projekt, utanför den här körningen.
@@ -66,9 +74,10 @@ alltså inte säger något nytt om macOS.
 Två saker återstår, och båda kräver en människa.
 
 1. **Att det låter rätt.** Verktyget läser volymen före och efter. Att rampen glider i
-   stället för att klicka hör bara du. Ladda `extension/` okompakterat i Chrome
-   (`chrome://extensions` → utvecklarläge), spela musik i Spotify Web, och tryck
-   Option+Shift+F fram och tillbaka.
+   stället för att klicka hör bara du. Ladda `extension/` okompakterat i vanliga
+   Chrome (`chrome://extensions` → utvecklarläge) — den vägen in är opåverkad av det
+   som står ovan, det är bara kommandoradsflaggan som är borta. Spela musik i Spotify
+   Web och tryck Option+Shift+F fram och tillbaka.
 
 2. **Att det händer vid rätt tillfälle.** Verktyget ger duck-kommandot för hand — det
    finns ingen AI-detektion inblandad. Öppna `claude.ai` i en flik med musiken igång

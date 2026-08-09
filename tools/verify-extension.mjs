@@ -80,13 +80,16 @@ const profile = mkdtempSync(path.join(tmpdir(), 'flow-verify-'));
 /**
  * Utan `FLOW_CHROME` körs Playwrights egen Chromium, vilket är vad CI gör.
  *
- * Variabeln finns för macOS. Senaste Chrome kräver en nyare macOS än den maskin
- * projektet har, och Playwrights Chromium är inte Chrome — vill man veta att det
- * fungerar i den webbläsare användarna faktiskt kör pekar man hit på en uppackad
- * Chrome for Testing:
+ * Variabeln pekar på en uppackad **Chrome for Testing**, och inget annat duger.
+ * Vanliga Chrome ignorerar `--load-extension` sedan version 137 — tyst, så
+ * webbläsaren startar med tom tilläggslista och det första som säger ifrån är
+ * "service workern startade inte" här nedan. Symptomet pekar på tillägget och
+ * orsaken är webbläsaren; mätt på Chrome 151 den 2026-08-09.
  *
  *   FLOW_CHROME="$PWD/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
  *     npm run verify:extension
+ *
+ * På macOS 12 finns skälet dubbelt: senaste Chrome installeras inte där alls.
  */
 const executablePath = process.env.FLOW_CHROME || undefined;
 if (executablePath) console.log(`kör mot ${executablePath}\n`);

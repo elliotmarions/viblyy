@@ -486,6 +486,34 @@ prövat, av samma skäl som på macOS-sidan: en volymsiffra är inte ett ljud.
 Mätningen går att göra om: `tools/verify-extension.mjs`, och den körs i CI vid varje
 ändring i `extension/`.
 
+### Samma verifiering på Windows — 2026-08-09
+
+Kördes mot Chrome for Testing 151 på Windows 10, och allt gick igenom. Två saker
+är värda att spara.
+
+**Windows-grenen av plattformskollen är prövad nu.** CI kör på Linux och kan bara ta
+den andra grenen; den här körningen tog `os === 'win'` och fick desktop-raden att
+säga "Inte påslagen. Tillägget pratar bara med flikar." i stället för
+Windows-only-texten. Grenarna är alltså prövade var för sig, på var sin plattform.
+
+**Dämpningen landar exakt.** `1 → 0.150` och `0.150 → 1.000`, samma siffror som på
+Linux. Assertionen jämför numera mot `duckVolume` läst ur inställningarna med
+toleransen 0.01 — tidigare räckte det att volymen hamnade under 90 procent, vilket
+hade släppt igenom en dämpning till 0.85.
+
+**Genvägen rapporteras lokaliserad.** `chrome.commands.getAll()` svarade
+`Alt+Skift+F` på ett svenskt Chrome, inte `Alt+Shift+F`. Verifieringen kräver bara
+att strängen inte är tom, vilket är rätt — en kontroll mot den engelska stavningen
+hade fallit här utan att något var fel.
+
+Vägen dit kostade två webbläsare, och det är därför runbooken kräver just Chrome for
+Testing. **Vanliga Chrome ignorerar `--load-extension` sedan version 137** — den
+startar, tilläggslistan är tom, och det enda som säger ifrån är "service workern
+startade inte". Symptomet pekar på produkten och orsaken är webbläsaren, vilket är
+den sortens felsökning som kostar en session. Playwrights egen Chromium startade
+inte alls på maskinen; den byggen kräver MSVC-runtimen, och Windows svarar med ett
+sida-vid-sida-fel som inte nämner någon webbläsare.
+
 ### Repots enda JS-beroende
 
 Verifieringen ovan kräver Playwright, och därmed fick repot en `package.json` det
