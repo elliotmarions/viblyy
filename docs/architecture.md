@@ -456,11 +456,32 @@ visade Windows-texten — vilket bara kan hända om `getPlatformInfo()` svarade,
 fallbacken antar Windows.
 
 macOS och Linux är samma gren i den koden, så det svaret bär över. Det som **inte**
-prövades är allt som skiljer plattformarna åt: att `Option+Shift+F` inte krockar med
-något i macOS, och hur Chrome på macOS beter sig i övrigt. Och ingenting av det
-ovan rör dämpningen — `media-tap` mot en riktig musikflik kräver en host permission
-som testet inte kan bevilja åt sig själv, så att musiken faktiskt sjunker när ett
-AI-svar tar slut är fortfarande omätt på båda plattformarna utanför Windows.
+prövades är det som skiljer plattformarna åt: att `Option+Shift+F` inte krockar med
+något i macOS, och hur Chrome på macOS beter sig i övrigt.
+
+### Dämpningen är mätt utanför Windows — 2026-08-09
+
+Kärnan i produkten, och den var aldrig prövad någon annanstans än på Windows.
+
+En flik som webbläsaren tror är `open.spotify.com` fick ett riktigt
+`<audio>`-element att spela. Kommandot gick hela produktionsvägen — `flow/control`
+→ `broadcast` → `music-agent` → `media-tap` — utan desktop-app inblandad:
+
+| | Utfall |
+|---|---|
+| `cmd: 'duck'` | `ok: true`, `affected: 1` |
+| Volymen efter dämpning | **1.0 → 0.150**, exakt `duckVolume` |
+| `cmd: 'restore'` | `ok: true`, `affected: 1` |
+| Volymen efter återgång | **0.150 → 1.000** |
+
+Tappen hittade alltså elementet, dämpade det till rätt nivå och lämnade tillbaka
+det. Det är golvet under hela produkten på plattformar utan desktop-tier, och det
+var ett antagande fram till nu.
+
+Två saker det inte visar. **Ingen AI-detektion var inblandad** — kommandot gavs för
+hand, så att rätt sak händer vid rätt tillfälle är fortfarande bara mätt på Windows.
+Och rampen mättes bara i sina ändpunkter; att den *låter* jämn på 900 ms är inte
+prövat, av samma skäl som på macOS-sidan: en volymsiffra är inte ett ljud.
 
 En sak som hörde till golvet är däremot åtgärdad. Inställningssidan erbjöd
 desktop-kopplingen på alla plattformar och svarade "Appen svarar inte — är
