@@ -38,6 +38,7 @@ const providerFor = id => {
 const G = 'https://gemini.google.com/_/BardChatUi/data';
 const gq = 'source-path=%2Fapp%2F9bb04422b19cebb4&bl=boq_assistant-bard-web-server_20260802.16_p0&f.sid=-7580703027364369474&hl=sv&_reqid=3355834&rt=c';
 const P = 'https://www.perplexity.ai';
+const C = 'https://copilot.microsoft.com';
 
 const suites = [
   {
@@ -75,6 +76,20 @@ const suites = [
       ['suggest-websocket (annan värd)', 'wss://suggest.perplexity.ai/suggest/ws',                                   {}],
     ],
   },
+  {
+    // Copilot har varken network eller abort, och det är hela poängen: svaret går
+    // över WebSocket som webRequest inte ser. Varje fall nedan ska därför falla
+    // utanför båda mönstren — sviten är en spärr mot att någon "fixar" den
+    // saknade nätverkssignalen genom att lägga till ett mönster på origin.
+    id: 'copilot',
+    tabUrl: 'https://copilot.microsoft.com/chats/wFSZGT5iasB3KcWPPfxtV',
+    cases: [
+      ['FÄLLA telemetri /cl/collect', `${C}/cl/eus-b/collect`,                                                    {}],
+      ['FÄLLA autosuggest vid skrift', `${C}/c/api/conversations/<id>/autosuggest?query=hej&features=x`,           {}],
+      ['chat-socket (ej synlig för webRequest)', `wss://copilot.microsoft.com/c/api/chat?api-version=2&clientSessionId=x`, {}],
+      ['telemetri OneCollector',      'https://browser.events.data.microsoft.com/OneCollector/1.0/?cors=true',     {}],
+    ],
+  },
 ];
 
 // ---------------------------------------------------------------- körning
@@ -83,7 +98,7 @@ let fail = 0;
 
 for (const suite of suites) {
   const p = providerFor(suite.id);
-  console.log(`\n${'='.repeat(74)}\n${p.label}  —  network: ${p.network?.join(', ')}\n${' '.repeat(p.label.length)}     abort:   ${p.abort?.join(', ') ?? '(ingen)'}\n${'='.repeat(74)}`);
+  console.log(`\n${'='.repeat(74)}\n${p.label}  —  network: ${p.network?.join(', ') ?? '(ingen)'}\n${' '.repeat(p.label.length)}     abort:   ${p.abort?.join(', ') ?? '(ingen)'}\n${'='.repeat(74)}`);
 
   for (const [name, url, exp] of suite.cases) {
     const got = { net: matches(url, p.network), abort: matches(url, p.abort) };
