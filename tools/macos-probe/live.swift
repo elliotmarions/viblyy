@@ -37,6 +37,11 @@ import Foundation
 
 let systemObject = AudioObjectID(kAudioObjectSystemObject)
 
+// Radbuffrad utskrift. Går utskriften till en pipe — CI, `tee`, en fil du sparar
+// undan — buffrar den annars i block, och en probe som dödas av en timeout tar då
+// med sig precis de rader som visade var den fastnade.
+setvbuf(stdout, nil, _IOLBF, 0)
+
 // ------------------------------------------------------------ hjälpare
 
 func address(_ selector: AudioObjectPropertySelector,
@@ -312,10 +317,49 @@ enum Target {
 // Riven från tre håll. `nonisolated(unsafe)` för att signalkällan och atexit ska
 // nå den; åtkomsten är serialiserad av riggens egen lock.
 nonisolated(unsafe) var activeRig: Rig?
+nonisolated(unsafe) var interruptSource: DispatchSourceSignal?
+let finished = DispatchSemaphore(value: 0)
 
 func tearDownActiveRig() {
     activeRig?.teardown()
     activeRig = nil
+}
+
+/// Ctrl-C. Källan ligger på en global kö med flit: mätningen blockerar
+/// huvudtråden, och en handler på .main hade köats bakom den och aldrig körts —
+/// alltså ingen väg ut i just det läge där målets ljud går genom oss.
+func armInterrupt() {
+    signal(SIGINT, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
+    source.setEventHandler {
+        print("\navbrutet — river riggen")
+        finished.signal()
+    }
+    source.resume()
+    interruptSource = source
+}
+
+/// Absolut tidsgräns, räknad från innan riggen ens byggs.
+///
+/// Den tidigare vakthunden armerades efter `AudioDeviceStart`, vilket förutsatte
+/// att starten returnerar. Den förutsättningen höll inte: på en runner utan
+/// riktig klocka blockerade den för alltid, och då fanns ingen väg ut — i
+/// ramp-läge med målets ljud redan tystat. Tystnad utan väg tillbaka är precis
+/// det regel 1 förbjuder, så gränsen ska gälla även när CoreAudio aldrig svarar.
+func armHardDeadline(_ seconds: Double) {
+    DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+        print("""
+
+        VAKTHUNDEN LÖSTE UT efter \(Int(seconds)) sekunder. Ett CoreAudio-anrop
+        returnerade aldrig. Där utskriften ovan slutar är det som fastnade — skriv
+        ner den raden, den är mätresultatet den här gången.
+        """)
+        // Sista utvägen om även rivningen blockerar. Processen dör, och coreaudiod
+        // städar tappen och det privata aggregatet som ägdes av den.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3) { _exit(2) }
+        tearDownActiveRig()
+        exit(2)
+    }
 }
 
 // ------------------------------------------------------------ sampelåtkomst
@@ -402,6 +446,10 @@ let hostToMs = Double(timebase.numer) / Double(timebase.denom) / 1_000_000
 
 func run(target: Target, seconds: Double, plan: RampPlan?) {
     let mute = plan != nil
+
+    // Före riggen, inte efter. Allt nedan kan blockera, och tappen skapas tidigt.
+    armInterrupt()
+    armHardDeadline(seconds + 10)
 
     guard let rig = Rig(target: target, mute: mute) else {
         print("\nriggen kom inte upp — ingenting mättes")
@@ -515,22 +563,12 @@ func run(target: Target, seconds: Double, plan: RampPlan?) {
         exit(1)
     }
 
-    // Vakthunden. Även om mätningen fastnar tas ljudet tillbaka.
-    let deadline = DispatchTime.now() + seconds
-    let done = DispatchSemaphore(value: 0)
-    DispatchQueue.global().asyncAfter(deadline: deadline) { done.signal() }
+    // Mätningens egen längd. Den hårda gränsen ligger tio sekunder senare och
+    // gäller även om vi aldrig kommer hit.
+    DispatchQueue.global().asyncAfter(deadline: .now() + seconds) { finished.signal() }
 
-    // Signalkällan måste ligga på en annan kö än den vi blockerar. Låg den på
-    // .main skulle Ctrl-C aldrig nå fram — handlern köas bakom `wait()` som
-    // aldrig släpper, och riggen vore omöjlig att avbryta i just det läge där
-    // målets ljud går genom oss.
-    signal(SIGINT, SIG_IGN)
-    let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
-    interrupt.setEventHandler { done.signal() }
-    interrupt.resume()
-
-    done.wait()
-    interrupt.cancel()
+    finished.wait()
+    interruptSource?.cancel()
     tearDownActiveRig()
 
     report(meter.pointee, plan: plan)
