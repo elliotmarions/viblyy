@@ -1,0 +1,16 @@
+{
+  "name": "flow",
+  "private": true,
+  "type": "module",
+  "description": "Verktyg och verifieringar. Tillägget självt har inga beroenden och byggs inte — det laddas som det ligger.",
+  "scripts": {
+    "verify:sweep": "node tools/verify-sweep-cadence.mjs",
+    "verify:extension": "node tools/verify-extension.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.56.1"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

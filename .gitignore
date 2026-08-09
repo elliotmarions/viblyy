@@ -1,5 +1,8 @@
 # Node / bygg
-node_modules/
+# Utan snedstreck med flit: monstret matchar da aven en symlank som pekar pa
+# nagon annans node_modules, vilket ar hur verifieringen korts pa en maskin dar
+# beroendena redan finns. Med snedstreck slapptes symlanken igenom.
+node_modules
 dist/
 *.zip
 

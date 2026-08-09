@@ -1,0 +1,55 @@
+name: extension
+
+# Laddar tillägget i en riktig Chromium och prövar två saker: att det kommer upp,
+# och att musiken sjunker när kommandot kommer. Det andra är kärnan i produkten och
+# var ett antagande fram till 2026-08-09 — se docs/architecture.md#plattform.
+#
+# Jobbet kör på Linux. Det som mäts är plattformsoberoende: media-tap är samma
+# JavaScript överallt, och plattformskollen har bara två grenar — Windows och allt
+# annat, där Linux och macOS ligger tillsammans. Det som *inte* täcks är
+# tangentbordsgenvägen och Chromes eget beteende per plattform.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'extension/**'
+      - 'tools/verify-extension.mjs'
+      - '.github/workflows/extension.yml'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+    paths:
+      - 'extension/**'
+      - 'tools/verify-extension.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Beroenden
+        run: npm ci
+
+      - name: Chromium
+        # Bara chromium. Tillägget är MV3 och körs inte i något annat.
+        run: npx playwright install --with-deps chromium
+
+      - name: Verifiera
+        # xvfb eftersom ett tillägg inte laddas i headless_shell. Chromium kör
+        # alltså med fönster, mot en skärm som inte finns.
+        #
+        # Ingen continue-on-error: till skillnad från macos-probe, som mäter något
+        # okänt, prövar det här sådant vi redan vet ska fungera. Går det sönder är
+        # det en regression.
+        run: xvfb-run -a node tools/verify-extension.mjs

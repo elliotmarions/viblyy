@@ -483,6 +483,23 @@ hand, så att rätt sak händer vid rätt tillfälle är fortfarande bara mätt 
 Och rampen mättes bara i sina ändpunkter; att den *låter* jämn på 900 ms är inte
 prövat, av samma skäl som på macOS-sidan: en volymsiffra är inte ett ljud.
 
+Mätningen går att göra om: `tools/verify-extension.mjs`, och den körs i CI vid varje
+ändring i `extension/`.
+
+### Repots enda JS-beroende
+
+Verifieringen ovan kräver Playwright, och därmed fick repot en `package.json` det
+klarat sig utan i alla andra delar. Tillägget självt har fortfarande noll beroenden
+och byggs inte — det laddas som det ligger, och det ska det fortsätta göra.
+
+Skälet att ändå ta beroendet: dämpningen går inte att pröva utan en webbläsare som
+kör tillägget på riktigt. Alternativet var att låta produktens kärna vila på ett
+antagande utanför Windows, eller på en mätning som gjordes en gång i någons terminal
+och aldrig gick att upprepa. Ingen av dem är billigare än en devDependency.
+
+Gränsen är värd att hålla: beroendet tillhör verifieringen, inte produkten. Ett paket
+som skulle behöva följa med in i `extension/` är ett annat beslut än det här.
+
 En sak som hörde till golvet är däremot åtgärdad. Inställningssidan erbjöd
 desktop-kopplingen på alla plattformar och svarade "Appen svarar inte — är
 flow-probe serve igång?" på macOS, där ingen app finns att starta. Sidan frågar nu

@@ -214,6 +214,22 @@ inte styra musiken.
 Windows-delen byggs i GitHub Actions — det finns ingen lokal .NET-kedja. Se
 `.github/workflows/desktop.yml`.
 
+### Verifieringar
+
+```
+node tools/verify-sweep-cadence.mjs     # portsvepets kadens, inga beroenden
+npm ci && npx playwright install chromium
+npm run verify:extension                # laddar tillägget och dämpar på riktigt
+```
+
+`verify-extension` startar en Chromium med tillägget laddat, ger `flow/control` ett
+duck-kommando mot ett riktigt `<audio>`-element och läser volymen före och efter. Den
+kör i CI vid varje ändring i `extension/`. På en maskin utan skärm: `xvfb-run -a node
+tools/verify-extension.mjs` — ett tillägg laddas inte i headless.
+
+Playwright är repots enda beroende och tillhör verifieringen, inte produkten.
+Tillägget byggs inte och har inga beroenden alls; det laddas som det ligger.
+
 ### Tilläggets identitet
 
 `key`-fältet i `extension/manifest.json` låser tilläggets ID till
