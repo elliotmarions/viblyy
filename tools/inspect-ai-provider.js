@@ -20,6 +20,13 @@
   const timeline = [];
   const MAX_EVENTS = 2000;
 
+  /**
+   * Sammanfattning per WebSocket, vid sidan av tidslinjen. Fetch-strömmar får sin
+   * i `stream:end`; sockets hade ingen alls, och en socket som lever genom hela
+   * sessionen stänger aldrig — då kommer sammanfattningen aldrig.
+   */
+  const sockets = [];
+
   // Senaste tidpunkt då användaren verkade skicka ett meddelande. Allt i
   // rapporten redovisas relativt denna, för det är den som gör tidsstämplarna läsbara.
   let lastSendAt = null;
@@ -204,21 +211,56 @@
     const id = `w${++reqSeq}`;
     const started = now();
     let inbound = 0, outbound = 0, lastInboundAt = null;
+
+    /**
+     * Gapen räknas på VARJE frame, inte bara de loggade. Copilot mättes
+     * 2026-08-09 med bara var 25:e frame i rapporten, och då gick två frågor
+     * obesvarade som socketen hade svaret på hela tiden: vad som avslutar en tur,
+     * och om det finns långa pauser mitt i ett svar. Stickprov kan inte svara på
+     * någondera — ett maxvärde är per definition det man inte råkade prova.
+     */
+    let maxGapMs = 0, prevSample = null;
+    const longGaps = [];
+
+    /** Tystnad som skiljer turer åt. Under den är det strömmens normala hackighet. */
+    const IDLE_MS = 1000;
+
+    const socket = { id, url: String(url).slice(0, 300), inbound: 0, outbound: 0, maxGapMs: 0, longGaps, lastSample: null };
+    sockets.push(socket);
+
     log('ws:open', { id, url: String(url).slice(0, 300) });
     ws.addEventListener('message', ev => {
       inbound++;
       const gap = lastInboundAt === null ? null : now() - lastInboundAt;
       lastInboundAt = now();
-      // Bara de första och var 25:e frame loggas, annars dränks rapporten.
+
+      let sample = '';
+      try { sample = typeof ev.data === 'string' ? ev.data.slice(0, 200) : `[binary ${ev.data?.size ?? '?'}B]`; } catch {}
+      sample = sample.replace(/\s+/g, ' ');
+
+      if (gap !== null && gap > maxGapMs) maxGapMs = gap;
+
+      /**
+       * Ramen FÖRE tystnaden är turens sista, och därmed enda sentinel-kandidaten.
+       * Den loggas oavsett om den råkar vara ett stickprov — det är hela poängen.
+       */
+      if (gap !== null && gap >= IDLE_MS) {
+        longGaps.push({ afterFrame: inbound - 1, gapMs: gap });
+        log('ws:idle', { id, afterFrame: inbound - 1, gapMs: gap, lastFrameBeforeGap: prevSample });
+      }
+
+      prevSample = sample;
+      Object.assign(socket, { inbound, maxGapMs, lastSample: sample });
+
+      // Bara de första och var 25:e frame loggas i tidslinjen, annars dränks rapporten.
       if (inbound <= 5 || inbound % 25 === 0) {
-        let sample = '';
-        try { sample = typeof ev.data === 'string' ? ev.data.slice(0, 200) : `[binary ${ev.data?.size ?? '?'}B]`; } catch {}
-        log('ws:message', { id, n: inbound, gapMs: gap, sample: sample.replace(/\s+/g, ' ') });
+        log('ws:message', { id, n: inbound, gapMs: gap, sample });
       }
     });
     const origWsSend = ws.send.bind(ws);
     ws.send = function (data) {
       outbound++;
+      socket.outbound = outbound;
       let sample = '';
       try { sample = typeof data === 'string' ? data.slice(0, 200) : `[binary]`; } catch {}
       log('ws:send', { id, n: outbound, sample: sample.replace(/\s+/g, ' ') });
@@ -343,6 +385,7 @@
       durationMs: now(),
       stopButtonCandidates: [...seenStop.entries()].map(([selector, info]) => ({ selector, ...info })),
       composerCandidates: [...composers.entries()].map(([selector, info]) => ({ selector, ...info })),
+      sockets,
       timeline,
     }, null, 2);
   }
@@ -359,6 +402,14 @@
       console.table(streams.map(e => ({
         url: e.detail.url, chunks: e.detail.chunks, totalMs: e.detail.totalMs, sinceSend: e.sinceSend,
       })));
+      if (sockets.length) {
+        console.log('%c[Flow] WebSockets:', 'font-weight:bold');
+        console.table(sockets.map(s => ({
+          id: s.id, frames: s.inbound, skickade: s.outbound, maxGapMs: s.maxGapMs, längreGap: s.longGaps.length,
+        })));
+        console.log('%c[Flow] Sista ramen före varje tystnad — sentinel-kandidater:', 'font-weight:bold');
+        for (const s of sockets) for (const g of s.longGaps) console.log(`  ${s.id} frame ${g.afterFrame}, sedan ${g.gapMs} ms tyst`);
+      }
       console.log('%c[Flow] Stopp-knappskandidater:', 'font-weight:bold');
       console.table([...seenStop.values()]);
       const sends = timeline.filter(e => e.type === 'SEND').length;

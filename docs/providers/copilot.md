@@ -133,8 +133,13 @@ stängning är alltså **inte** turgränser — samma sorts fälla som Perplexit
 `recent_thread_updates`, fast på WebSocket.
 
 Turen börjar med `startMessage` och byggs av `appendText`. **Vilket event som avslutar
-den är omätt**: inspektionsscriptet loggar var 25:e meddelande, och slutet föll mellan
-proverna. Mät det innan någon skriver en sentinel.
+den är omätt**: vid mätningen loggade inspektionsscriptet var 25:e meddelande, och
+slutet föll mellan proverna. Mät det innan någon skriver en sentinel.
+
+Verktyget kan svara nu. `inspect-ai-provider.js` räknar sedan 2026-08-09 gapen på
+varje frame och loggar ett `ws:idle` med ramen som låg **före** varje tystnad över
+1000 ms — alltså turens sista event, oavsett om det råkar vara ett stickprov. Kör om
+körningen nedan och läs `sockets[0]` och `ws:idle` i rapporten.
 
 ## Vad som inte mättes
 
@@ -143,6 +148,9 @@ proverna. Mät det innan någon skriver en sentinel.
 det betyder att vi inte vet om Copilot går tyst i flera sekunder mitt i ett svar.
 Samma lucka som Gemini har, och den måste stängas innan heuristiken någonsin slås på
 här.
+
+Också det går att svara på nu: `sockets[].maxGapMs` i rapporten är räknat på varje
+frame, inte på stickproven.
 
 **Andra lägen än `smart`.** Alla tre turerna gick i `"mode":"smart"`. Om ett
 resonemangsläge ändrar strömmens form är okänt.
