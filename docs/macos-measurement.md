@@ -13,6 +13,16 @@ ljudutgång och en inloggad användare. Tjugo minuter, mest musik som ska spela.
 Kör golvet först. Det är snabbare, det kan inte tysta något, och faller det spelar
 taket ingen roll.
 
+**Kolla `sw_vers` innan du planerar taket.** Process taps kom i macOS 14.4, och under
+den versionen finns ingenting att mäta — proben säger ifrån, men först efter att du
+byggt den. Maskinen den här filen skrevs för hade macOS 12 och kunde alltså bara köra
+golvet. Det är inte en inställning; det är en annan dator.
+
+Är macOS för gammal för att installera senaste Chrome betyder det inte att golvet är
+stängt. Manifestet kräver Chrome 116, och äldre versioner går att hämta från
+[Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/) — ingen
+installer, packa upp och kör.
+
 Bakgrunden — varför konstruktionen ser ut som den gör, och vad svaren betyder — står
 i [`architecture.md`](architecture.md#plattform). Den här filen är bara körningen.
 
