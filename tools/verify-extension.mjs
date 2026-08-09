@@ -77,8 +77,23 @@ const MUSIC_PAGE = `<!doctype html><meta charset="utf-8"><title>musik</title>
 
 const profile = mkdtempSync(path.join(tmpdir(), 'flow-verify-'));
 
+/**
+ * Utan `FLOW_CHROME` körs Playwrights egen Chromium, vilket är vad CI gör.
+ *
+ * Variabeln finns för macOS. Senaste Chrome kräver en nyare macOS än den maskin
+ * projektet har, och Playwrights Chromium är inte Chrome — vill man veta att det
+ * fungerar i den webbläsare användarna faktiskt kör pekar man hit på en uppackad
+ * Chrome for Testing:
+ *
+ *   FLOW_CHROME="$PWD/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
+ *     npm run verify:extension
+ */
+const executablePath = process.env.FLOW_CHROME || undefined;
+if (executablePath) console.log(`kör mot ${executablePath}\n`);
+
 const context = await chromium.launchPersistentContext(profile, {
   headless: false,
+  executablePath,
   args: [
     `--disable-extensions-except=${EXTENSION}`,
     `--load-extension=${EXTENSION}`,
@@ -126,6 +141,22 @@ try {
 
   const os = await onExtensionPage(() => chrome.runtime.getPlatformInfo().then(i => i.os));
   ok('plattform', os);
+
+  /**
+   * Tangentbordsgenvägen är det enda i tillägget som är genuint plattformsspecifikt.
+   * `Alt+Shift+F` blir Option+Shift+F på macOS, och krockar den med något redan
+   * taget vägrar Chrome tilldela den — tyst, och `shortcut` blir tom sträng.
+   * Kommandot finns då kvar i listan och ser friskt ut, men ingen tangent når det.
+   */
+  const commands = await onExtensionPage(() => chrome.commands.getAll());
+  const toggle = commands.find(c => c.name === 'toggle-enabled');
+  if (!toggle) {
+    bad('kommandot toggle-enabled saknas', 'deklarerat i manifestet men inte registrerat');
+  } else if (!toggle.shortcut) {
+    bad('genvägen tilldelades inte', 'Chrome vägrade — troligen krock med en redan tagen genväg');
+  } else {
+    ok('genvägen tilldelad', toggle.shortcut);
+  }
 
   // ---------------------------------------------------------- inställningssidan
 

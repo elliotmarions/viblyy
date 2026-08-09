@@ -33,40 +33,53 @@ i [`architecture.md`](architecture.md#plattform). Den här filen är bara körni
 `architecture.md` säger att det här redan fungerar. Det är ett rimligt antagande, inte
 en mätning: tillägget har aldrig laddats i Chrome på macOS.
 
-0. Har du ingen Chrome: `brew install --cask google-chrome`, eller hämta från
-   [google.com/chrome](https://www.google.com/chrome/). Vilken Chromium-webbläsare
-   som helst duger — Edge (`edge://extensions`), Brave (`brave://extensions`),
-   Vivaldi, Chromium — men bara Chrome är mätt, så en avvikelse i någon av de andra
-   är i sig ett fynd värt att skriva ner.
+Det mesta går att köra i stället för att klickas. Bara sista steget kräver öron.
 
-   **Safari går inte.** Ett MV3-tillägg måste konverteras med Xcodes
-   `safari-web-extension-converter` och signeras för att laddas där. Det är ett eget
-   projekt, och det står utanför den här körningen.
+## Automatiskt — ett kommando
 
-1. `chrome://extensions` → Utvecklarläge → **Läs in okompakterat** → välj
-   `extension/`.
-2. Kontrollera att ID:t blir `fkfinomohnahlbcnpfaehlhpmelkhdgo`. Blir det något annat
-   är `key`-fältet i manifestet inte med, och då stämmer inte origin-kontrollen i
-   `LinkServer.cs` — det spelar ingen roll på macOS, men det betyder att du kör något
-   annat än det som ligger i repot.
-3. Öppna Spotify Web i en flik och spela musik. Öppna `claude.ai` i en annan.
-4. Skicka ett meddelande. **Musiken ska sjunka när svaret är färdigskrivet**, inte när
-   du skickar. Skicka nästa meddelande — den ska komma tillbaka.
-5. Prova `Alt+Shift+F`. På macOS blir det Option+Shift+F, och Chrome mappar den
-   själv; det är inte prövat att den inte krockar med något i systemet. Gör den det,
-   skriv ner vad som tog den.
-6. Titta på **Diagnostik** längst ned på inställningssidan. Den ska säga vilken signal
-   som bar — inte stå tom.
+Senaste Chrome kräver en nyare macOS än 12. Hämta i stället en **Chrome for
+Testing** från [googlechromelabs.github.io/chrome-for-testing](https://googlechromelabs.github.io/chrome-for-testing/)
+— välj `mac-arm64` eller `mac-x64` efter vad `uname -m` säger, packa upp den i
+repo-roten, och peka verifieringen dit:
 
-Under Flow Desktop ska det stå att appen bara finns för Windows. Står det i stället
-"Appen svarar inte" är plattformskollen trasig, och det är ett fynd.
+```sh
+npm ci && npx playwright install chromium
 
-Fungerar allt ovan är golvet verifierat, och det är den enda delen av Flow som är
-sann på båda plattformarna. Skriv in det i
-[`architecture.md`](architecture.md#plattform) — raden där som säger att det "behöver
-verifieras" ska då ersättas med vad du såg.
+FLOW_CHROME="$PWD/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
+  npm run verify:extension
+```
 
-Fungerar det *inte* är det en viktigare nyhet än allt nedan.
+Samma verktyg som CI kör, men mot den webbläsare användarna faktiskt har. Det prövar
+att tillägget laddar, att ID:t blir `fkfinomohnahlbcnpfaehlhpmelkhdgo`, att
+desktop-raden säger rätt sak på macOS, att **genvägen faktiskt tilldelas** — krockar
+Option+Shift+F med något i macOS vägrar Chrome tyst och `shortcut` blir tom — och att
+musiken sjunker till `duckVolume` och kommer tillbaka.
+
+Utan `FLOW_CHROME` körs Playwrights egen Chromium, vilket är samma sak som CI gör och
+alltså inte säger något nytt om macOS.
+
+**Safari går inte alls.** Ett MV3-tillägg måste konverteras med Xcodes
+`safari-web-extension-converter` och signeras. Eget projekt, utanför den här körningen.
+
+## För hand — det verktyget inte kan
+
+Två saker återstår, och båda kräver en människa.
+
+1. **Att det låter rätt.** Verktyget läser volymen före och efter. Att rampen glider i
+   stället för att klicka hör bara du. Ladda `extension/` okompakterat i Chrome
+   (`chrome://extensions` → utvecklarläge), spela musik i Spotify Web, och tryck
+   Option+Shift+F fram och tillbaka.
+
+2. **Att det händer vid rätt tillfälle.** Verktyget ger duck-kommandot för hand — det
+   finns ingen AI-detektion inblandad. Öppna `claude.ai` i en flik med musiken igång
+   och skicka ett meddelande. **Musiken ska sjunka när svaret är färdigskrivet**, inte
+   när du skickar. Skicka nästa — den ska komma tillbaka.
+
+   Det här är den enda kvarvarande delen av kärnan som bara är mätt på Windows.
+
+Skriv in utfallet i [`architecture.md`](architecture.md#plattform) — raden som säger
+att golvet "behöver verifieras" ska ersättas med vad du såg. Blev det fel är det en
+viktigare nyhet än allt nedan.
 
 ---
 
