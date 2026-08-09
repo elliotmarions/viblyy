@@ -40,6 +40,16 @@ jobs:
             -o flow-audio-probe \
             -framework CoreAudio
 
+      - name: Bygg live-proben
+        # Den här körs för hand på hårdvara, inte här. CI:s enda jobb är att den
+        # kompilerar och länkar — annars upptäcks ett skrivfel först i den korta
+        # session där någon faktiskt har en Mac framme, och då är sessionen borta.
+        run: |
+          swiftc -O tools/macos-probe/live.swift \
+            -o flow-audio-live \
+            -framework CoreAudio \
+            -framework AVFoundation
+
       - name: Kör
         # Proben avslutar alltid med 0 — den mäter, den underkänner inte. Utan
         # continue-on-error skulle en krasch ändå dölja stegen som hann skriva ut
@@ -47,8 +57,24 @@ jobs:
         continue-on-error: true
         run: ./flow-audio-probe
 
+      - name: Kör live-proben kort
+        # Runnern kan inte svara på någon av de tre frågorna — utgången är
+        # virtuell, ingen är inloggad, ingenting spelar. Det som prövas här är att
+        # IO-proc:en går att skapa, starta och riva utan att hänga, för det är den
+        # vägen som skiljer live-proben från main.swift.
+        #
+        # `flow` och inte `ramp`: ingenting tystas, så steget kan aldrig lämna en
+        # runner i ett läge där ljudet är borta.
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          ./flow-audio-live list
+          ./flow-audio-live flow --global --seconds 5
+
       - uses: actions/upload-artifact@v4
         with:
           name: flow-audio-probe
-          path: flow-audio-probe
+          path: |
+            flow-audio-probe
+            flow-audio-live
           if-no-files-found: error

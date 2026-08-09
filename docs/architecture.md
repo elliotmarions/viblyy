@@ -565,3 +565,30 @@ Proben svarar fortfarande **inte** på: om rampen glider eller hackar, om
 DRM-skyddat ljud ger tystnad, och hur TCC beter sig mot en riktig användare. Det som
 återstår är en kort session på hyrd hårdvara, och proben finns delvis för att den
 sessionen ska gå åt till att mäta i stället för att leta.
+
+### Verktyget för de tre som återstår
+
+`tools/macos-probe/live.swift` är skrivet för just den sessionen. Där `main.swift`
+stannar vid att skapa tappen startar den en IO-proc på det aggregerade och läser vad
+som faktiskt kommer ut:
+
+| Kommando | Frågan den stänger |
+|---|---|
+| `flow --bundle com.spotify.client` | flödar ljud genom tappen, eller kommer nollor |
+| `flow --bundle com.apple.Music` | ger DRM-skyddat ljud tystnad — skillnaden mot raden ovan är svaret |
+| `ramp --bundle com.spotify.client` | glider rampen genom en egen callback, eller tar den steg |
+
+Ordningen är inte godtycklig: den första kan sänka hela tiern, och den sista är den
+enda som tystar något. Körningen står i
+[`macos-measurement.md`](macos-measurement.md).
+
+Två saker proben med flit **inte** avgör själv. TCC-statusen den skriver ut kommer
+från `AVCaptureDevice` och är en signal, inte ett svar — det är inte visat att taps
+gäts av samma tjänst som mikrofonen, och det som avgör är om framen bär signal eller
+nollor. Och `GLIDER` i rampens utskrift betyder att callbackavstånd och gain-hopp höll
+sig jämna, vilket är bokföring. Om det *lät* jämnt finns bara i örat på den som körde,
+och utfallet är båda.
+
+CI bygger den och kör `flow --global` i fem sekunder. Det steget prövar att IO-vägen
+går att starta och riva utan att hänga — inte något av det ovan. En runner har virtuell
+utgång, ingen inloggad session och ingenting som spelar.
