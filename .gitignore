@@ -1,7 +1,7 @@
 # Node / bygg
-# Utan snedstreck med flit: monstret matchar da aven en symlank som pekar pa
-# nagon annans node_modules, vilket ar hur verifieringen korts pa en maskin dar
-# beroendena redan finns. Med snedstreck slapptes symlanken igenom.
+# Utan snedstreck med flit: mönstret matchar då även en symlänk som pekar på
+# någon annans node_modules, vilket är hur verifieringen körs på en maskin där
+# beroendena redan finns. Med snedstreck släpptes symlänken igenom.
 node_modules
 dist/
 *.zip

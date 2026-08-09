@@ -235,26 +235,52 @@ try {
       payload,
     );
 
+    /**
+     * Nivån läses ur inställningarna i stället för att stå som en siffra här.
+     * Det är produktens värde som ska mätas, inte testets kopia av det — ändras
+     * `duckVolume` i DEFAULTS ska mätningen följa med i stället för att börja
+     * mäta fel sak. `settings` utan patch svarar med de gällande värdena.
+     */
+    const settings = await control({ cmd: 'settings' }) ?? {};
+    const target = typeof settings.duckVolume === 'number' ? settings.duckVolume : null;
+    if (target === null) bad('kunde inte läsa duckVolume', JSON.stringify(settings));
+    else ok('duckVolume enligt inställningarna', String(target));
+
+    /**
+     * Glidningen ska landa *på* duckVolume. Toleransen finns för
+     * interpolationens sista steg och inget annat — en dämpning som stannar på
+     * 0.85 är trasig och ska vara röd, vilket ett relativt tröskelvärde inte
+     * hade fångat.
+     */
+    const LANDED = 0.01;
+
+    // Fade-out är 900 ms som standard, fade-in 450. Vänta ut hela glidningen —
+    // mätt tidigare mäter vi mitt i den. Golvet är den väntan som varit
+    // beprövad; längre fades skalar upp den.
+    const settle = ms => music.waitForTimeout(Math.max((ms ?? 0) + 600, 1500));
+
     const duckReply = await control({ cmd: 'duck' });
     const duckedTabs = Array.isArray(duckReply) ? duckReply.filter(r => r?.ok) : [];
     if (duckedTabs.length) ok('duck togs emot', JSON.stringify(duckedTabs[0]));
     else bad('duck gav inget svar från någon flik', JSON.stringify(duckReply));
 
-    // Fade-out är 900 ms som standard. Mätt tidigare mäter vi mitt i glidningen.
-    await music.waitForTimeout(1500);
+    await settle(settings.fadeOutMs);
     const ducked = await music.evaluate(() => document.getElementById('m').volume);
 
-    if (ducked < before.volume * 0.9) ok('musiken sjönk', `${before.volume} → ${ducked.toFixed(3)}`);
-    else bad('musiken sjönk inte', `volymen står kvar på ${ducked.toFixed(3)}`);
+    if (target !== null && Math.abs(ducked - target) <= LANDED) {
+      ok('musiken sjönk till duckVolume', `${before.volume} → ${ducked.toFixed(3)}`);
+    } else {
+      bad('musiken landade inte på duckVolume', `${ducked.toFixed(3)}, väntat ${target ?? 'okänt'}`);
+    }
 
     const restoreReply = await control({ cmd: 'restore' });
     if (Array.isArray(restoreReply) && restoreReply.some(r => r?.ok)) ok('restore togs emot');
     else bad('restore gav inget svar från någon flik', JSON.stringify(restoreReply));
 
-    await music.waitForTimeout(1500);
+    await settle(settings.fadeInMs);
     const after = await music.evaluate(() => document.getElementById('m').volume);
 
-    if (after > before.volume * 0.9) ok('musiken kom tillbaka', `${ducked.toFixed(3)} → ${after.toFixed(3)}`);
+    if (Math.abs(after - before.volume) <= LANDED) ok('musiken kom tillbaka', `${ducked.toFixed(3)} → ${after.toFixed(3)}`);
     else bad('musiken kom inte tillbaka', `står på ${after.toFixed(3)}, väntat ${before.volume}`);
   }
 } catch (e) {
