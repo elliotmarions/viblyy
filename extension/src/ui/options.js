@@ -250,6 +250,34 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
 
 let desktopConnected = false;
 
+/**
+ * Desktop-appen finns bara för Windows. Den styr musik via
+ * `IAudioSessionControl2.SimpleAudioVolume`, och det API:t har ingen motsvarighet
+ * på macOS — se docs/architecture.md#plattform. Ingen app är alltså på väg att
+ * svara på någon annan plattform.
+ *
+ * Utan det här ser en macOS-användare "Appen svarar inte — är flow-probe serve
+ * igång?" och letar efter en app som inte finns. Sant att appen inte svarar, men
+ * det är inte det som är fel, och en felsökning som skickas åt fel håll är värre
+ * än ingen felsökning.
+ *
+ * Golvet fungerar ändå: webbspelare styrs av tillägget och är samma JavaScript
+ * överallt. Det är därför texten säger vad som *går*, inte bara vad som saknas.
+ */
+let platformOs = null;
+
+async function currentOs() {
+  if (platformOs) return platformOs;
+  try {
+    platformOs = (await chrome.runtime.getPlatformInfo()).os;
+  } catch {
+    // Går den inte att läsa antar vi Windows och låter kopplingen bete sig som
+    // förut. Att gissa "inte Windows" hade stängt dörren för någon som har appen.
+    platformOs = 'win';
+  }
+  return platformOs;
+}
+
 function describeDesktop(info) {
   if (!info.enabled) return 'Inte påslagen. Tillägget pratar bara med flikar.';
   if (info.connected) {
@@ -267,6 +295,16 @@ function describeDesktop(info) {
 async function renderDesktop() {
   const state = document.getElementById('desktop-state');
   const button = document.getElementById('desktop-toggle');
+  const input = document.getElementById('desktop-token');
+
+  if (await currentOs() !== 'win') {
+    state.textContent =
+      'Flow Desktop finns bara för Windows. Musik i webbläsaren dämpas som vanligt '
+      + 'här — det är program utanför webbläsaren som kräver appen.';
+    button.disabled = true;
+    input.disabled = true;
+    return;
+  }
 
   let info;
   try { info = await control('desktop-info'); } catch { info = null; }

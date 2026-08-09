@@ -443,7 +443,17 @@ projekt" stämmer inte längre rakt av.
 Webbspelare styrs av tillägget, och tillägget är samma JavaScript på alla
 plattformar. Flow på macOS *utan* desktop-delen fungerar alltså redan — Spotify i
 en flik, YouTube, allt som `media-tap` täcker. Det behöver verifieras i Chrome på
-macOS, men det behöver inte byggas.
+macOS, men det behöver inte byggas. Körningen står i
+[`macos-measurement.md`](macos-measurement.md#golvet--tillägget-i-chrome-på-macos)
+och tar tio minuter; den är fortfarande ogjord, och tills den är gjord är "fungerar
+redan" ett antagande och inte en mätning.
+
+En sak som hörde till golvet är däremot åtgärdad. Inställningssidan erbjöd
+desktop-kopplingen på alla plattformar och svarade "Appen svarar inte — är
+flow-probe serve igång?" på macOS, där ingen app finns att starta. Sidan frågar nu
+efter plattform och säger att Flow Desktop bara finns för Windows. Sant att appen
+inte svarar, men felsökningen pekade åt fel håll, och det är värre än ingen
+felsökning.
 
 Det är den delen som är säljbar idag, och skälet till att Chrome Web Store väger
 tyngre än byggordningen antyder: tillägget är den enda delen som fungerar på båda

@@ -1,13 +1,60 @@
-# Steg 0 — mätning på macOS-hårdvara
+# macOS — vad som ska köras på en Mac
 
-Syftet är att avgöra om macOS får en desktop-tier eller stannar vid webbläsare plus
-paus. Tre frågor är öppna, och ingen av dem går att svara på utan en Mac med riktig
-ljudutgång och en inloggad användare.
+Två olika saker, och de blandas lätt ihop.
+
+**Golvet** är tillägget ensamt: musik i en flik, AI i en annan. Det är samma
+JavaScript som på Windows och behöver inget bygge — men det är aldrig kört på macOS,
+och det är det som faktiskt är säljbart där idag. Tio minuter.
+
+**Taket** är desktop-tiern, motsvarigheten till `AudioSessionController.cs`. Den
+finns inte, och frågan är om den kan finnas. Tre mätningar, och de kräver riktig
+ljudutgång och en inloggad användare. Tjugo minuter, mest musik som ska spela.
+
+Kör golvet först. Det är snabbare, det kan inte tysta något, och faller det spelar
+taket ingen roll.
 
 Bakgrunden — varför konstruktionen ser ut som den gör, och vad svaren betyder — står
 i [`architecture.md`](architecture.md#plattform). Den här filen är bara körningen.
 
-Räkna med tjugo minuter. Det mesta av tiden är musik som ska spela.
+---
+
+# Golvet — tillägget i Chrome på macOS
+
+`architecture.md` säger att det här redan fungerar. Det är ett rimligt antagande, inte
+en mätning: tillägget har aldrig laddats i Chrome på macOS.
+
+1. `chrome://extensions` → Utvecklarläge → **Läs in okompakterat** → välj
+   `extension/`.
+2. Kontrollera att ID:t blir `fkfinomohnahlbcnpfaehlhpmelkhdgo`. Blir det något annat
+   är `key`-fältet i manifestet inte med, och då stämmer inte origin-kontrollen i
+   `LinkServer.cs` — det spelar ingen roll på macOS, men det betyder att du kör något
+   annat än det som ligger i repot.
+3. Öppna Spotify Web i en flik och spela musik. Öppna `claude.ai` i en annan.
+4. Skicka ett meddelande. **Musiken ska sjunka när svaret är färdigskrivet**, inte när
+   du skickar. Skicka nästa meddelande — den ska komma tillbaka.
+5. Prova `Alt+Shift+F`. På macOS blir det Option+Shift+F, och Chrome mappar den
+   själv; det är inte prövat att den inte krockar med något i systemet. Gör den det,
+   skriv ner vad som tog den.
+6. Titta på **Diagnostik** längst ned på inställningssidan. Den ska säga vilken signal
+   som bar — inte stå tom.
+
+Under Flow Desktop ska det stå att appen bara finns för Windows. Står det i stället
+"Appen svarar inte" är plattformskollen trasig, och det är ett fynd.
+
+Fungerar allt ovan är golvet verifierat, och det är den enda delen av Flow som är
+sann på båda plattformarna. Skriv in det i
+[`architecture.md`](architecture.md#plattform) — raden där som säger att det "behöver
+verifieras" ska då ersättas med vad du såg.
+
+Fungerar det *inte* är det en viktigare nyhet än allt nedan.
+
+---
+
+# Taket — mätning på hårdvara
+
+Syftet är att avgöra om macOS får en desktop-tier eller stannar vid webbläsare plus
+paus. Tre frågor är öppna, och ingen av dem går att svara på utan en Mac med riktig
+ljudutgång och en inloggad användare.
 
 ## Innan du börjar
 
