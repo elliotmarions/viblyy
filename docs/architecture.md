@@ -395,6 +395,30 @@ resultatobjekt i stället för att kasta, och det som redan finns ligger kvar. R
 Auto-degradering: tappar en provider sin primärsignal upprepade gånger loggas det
 lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
 
+### Varje uppmätt provider har en egen fil
+
+Regeln gäller alla, **också musikprovidrarna** — avgjort 2026-08-09, när YouTube och
+YT Music fick sina filer och `providers/` blev komplett. Frågan hade legat öppen sedan
+2026-08-03 med de två som enda undantag.
+
+Registret bär vad Flow gör; filen bär varför, och vad som mättes för att komma dit.
+Skillnaden är inte akademisk. Innan filerna fanns låg YouTubes mätning i
+kodkommentarer kring `RAPID_REASSERT_MS` — rätt plats för att förklara raden
+nedanför, fel plats för att förklara varför flaggan blev en boolean i stället för en
+siffra, och osynlig för den som letar efter vad vi vet om en tjänst.
+
+En provider utan mätning behöver ingen fil. De fem musiktjänster som bara har
+`strategy: "generic"` och ingen `verified` är just sådana: de fungerar, och det finns
+inget att skriva.
+
+**Ett undantag återstår: `claude-code`.** Den har ett `verified`-block men ingen fil.
+Mätningen finns i stället i [När tier 1 inte finns alls](#när-tier-1-inte-finns-alls)
+ovan, som är utförligare än en providerfil hade varit — hela dubbel-restore-buggen och
+idempotensen i `noteDomGenerating` hör hemma där, eftersom de handlar om SignalStack
+och inte om en sajt. Antingen flyttas sajtdelen ut till `providers/claude-code.md` med
+en hänvisning kvar, eller så sägs det uttryckligen att den här providern dokumenteras
+i arkitekturen. Inte avgjort.
+
 ## Byggordning
 
 | Steg | Innehåll | Status |
