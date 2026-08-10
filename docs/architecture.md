@@ -107,6 +107,11 @@ Se [`providers/claude.md`](providers/claude.md).
 över `wss://claude.ai/v1/sessions/ws/…/subscribe`, och för den providern finns
 därför ingen nätverkssignal att falla tillbaka på — tier 2 *är* signalen.
 
+Avsnittet handlar om mekanismen och gäller alla providers i det läget — Copilot är den
+andra sedan 2026-08-09. Sajtfakta för de två ligger i
+[`providers/claude-code.md`](providers/claude-code.md) respektive
+[`providers/copilot.md`](providers/copilot.md).
+
 Det gjorde en tyst bugg synlig, uppmätt 2026-07-31. DOM-sensorn matchade Code via
 claudes `*://claude.ai/*` och rapporterade skick, varpå ångerknappen i
 `noteUserSent` väntade tio sekunder på en completion-request som inte existerar.
@@ -411,13 +416,14 @@ En provider utan mätning behöver ingen fil. De fem musiktjänster som bara har
 `strategy: "generic"` och ingen `verified` är just sådana: de fungerar, och det finns
 inget att skriva.
 
-**Ett undantag återstår: `claude-code`.** Den har ett `verified`-block men ingen fil.
-Mätningen finns i stället i [När tier 1 inte finns alls](#när-tier-1-inte-finns-alls)
-ovan, som är utförligare än en providerfil hade varit — hela dubbel-restore-buggen och
-idempotensen i `noteDomGenerating` hör hemma där, eftersom de handlar om SignalStack
-och inte om en sajt. Antingen flyttas sajtdelen ut till `providers/claude-code.md` med
-en hänvisning kvar, eller så sägs det uttryckligen att den här providern dokumenteras
-i arkitekturen. Inte avgjort.
+**Inga undantag kvar.** `claude-code` var det sista — den hade ett `verified`-block men
+ingen fil, eftersom mätningen låg i
+[När tier 1 inte finns alls](#när-tier-1-inte-finns-alls) ovan. Delningen gjordes
+2026-08-09 i stället för att flytta hela avsnittet:
+[`providers/claude-code.md`](providers/claude-code.md) bär sajtfakta — mönsterordning,
+transport, selektorer, mätvärden — och avsnittet ovan behåller mekanismen, för den
+handlar om SignalStack och inte om claude.ai. Att Copilot ärvde hela den formen utan
+att vara samma sajt är beviset på att den ligger rätt.
 
 ## Byggordning
 
