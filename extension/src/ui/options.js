@@ -265,12 +265,20 @@ function describeDesktop(info) {
 }
 
 async function renderDesktop() {
+  const section = document.getElementById('desktop-section');
   const state = document.getElementById('desktop-state');
   const button = document.getElementById('desktop-toggle');
 
   let info;
   try { info = await control('desktop-info'); } catch { info = null; }
-  if (!info) { state.textContent = 'Kunde inte läsa kopplingen.'; return; }
+
+  // Registret avgör om kopplingen ens finns att erbjuda — se `desktop.available`
+  // i providers.json. Uteblir svaret vet vi inte, och då är dolt rätt gissning:
+  // en parkopplingsruta mot en app som inte går att ladda ner är det enda av de
+  // två felen användaren märker. Intervallet nedan ritar om var tredje sekund, så
+  // ett tillfälligt bortfall rättar sig självt.
+  section.hidden = !info?.available;
+  if (!info?.available) return;
 
   desktopConnected = info.enabled;
   state.textContent = describeDesktop(info);

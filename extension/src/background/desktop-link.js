@@ -11,6 +11,8 @@
  * tar larmet upp tråden igen.
  */
 
+import { desktopAvailable } from './registry.js';
+
 const KEY = 'flow/desktop';
 
 /** Samma intervall, samma ordning, som `LinkServer.Ports` i appen. */
@@ -102,6 +104,17 @@ async function connect() {
   connecting = true;
 
   try {
+    // Registret stänger av hela transporten, inte bara gränssnittet. Att gömma
+    // parkopplingen men låta connect() löpa vidare vore det sämsta av två världar:
+    // den som redan parkopplat får portsvepet och fem röda ERR_CONNECTION_REFUSED
+    // per försök, utan en knapp att stänga av dem med. Ingen scheduleRetry() här —
+    // det finns inget att komma tillbaka till förrän fältet ändras, och nästa
+    // registerhämtning väcker ändå workern.
+    if (!await desktopAvailable()) {
+      lastError = 'desktop-kopplingen är avstängd i registret';
+      return;
+    }
+
     const cfg = await config();
     if (!cfg.enabled) return;
     if (!cfg.token) { lastError = 'ingen token'; return; }
@@ -332,6 +345,13 @@ export function desktopResume() {
 }
 
 export async function enableDesktop(token) {
+  // Gränssnittet är dolt när fältet är falskt, så det här är bältet till hängslena:
+  // kommandot går över runtime-meddelanden och ska inte gå att nå runt UI:t.
+  if (!await desktopAvailable()) {
+    lastError = 'desktop-kopplingen är avstängd i registret';
+    return desktopInfo();
+  }
+
   await saveConfig({ enabled: true, token: token.trim() });
   attempts = 0;
   if (socket) close(socket);
@@ -355,6 +375,10 @@ export async function desktopInfo() {
   const status = socket ? await request({ type: 'status' }) : null;
 
   return {
+    // Gränssnittet läser samma sanning som transporten gör, via ett anrop det ändå
+    // gjorde. Att låta inställningssidan slå upp registret på egen hand hade gett
+    // två vägar till samma fält, och de kan glida isär.
+    available: await desktopAvailable(),
     enabled: cfg.enabled,
     hasToken: Boolean(cfg.token),
     connected: Boolean(socket),

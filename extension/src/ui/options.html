@@ -78,21 +78,28 @@
     <button id="registry-refresh">Uppdatera nu</button>
   </div>
 
-  <h2>Flow Desktop</h2>
-  <p class="note">
-    Spelar du musik i ett <em>program</em> — Spotifys skrivbordsapp, Tidal, foobar2000,
-    VLC — kan tillägget inte nå den. Windows-appen kan, och den här kopplingen är vägen
-    dit. Spelar du bara i webbläsaren behöver du inte det här.
-  </p>
-  <p class="note">
-    Starta appen med <code>flow-probe serve</code> och kör <code>flow-probe pair</code>
-    för att få din token. Anslutningen går bara till din egen maskin.
-  </p>
-  <p class="note" id="desktop-state">Läser in…</p>
-  <div class="row">
-    <input id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token från flow-probe pair">
-    <button id="desktop-toggle">Anslut</button>
-  </div>
+  <!--
+    Dold tills registret säger att appen går att ladda ner (desktop.available).
+    Hidden från start, inte synlig i väntan på svar: en parkopplingsruta som hinner
+    blinka förbi vid varje sidladdning erbjuder något som inte finns.
+  -->
+  <section id="desktop-section" hidden>
+    <h2>Flow Desktop</h2>
+    <p class="note">
+      Spelar du musik i ett <em>program</em> — Spotifys skrivbordsapp, Tidal, foobar2000,
+      VLC — kan tillägget inte nå den. Windows-appen kan, och den här kopplingen är vägen
+      dit. Spelar du bara i webbläsaren behöver du inte det här.
+    </p>
+    <p class="note">
+      Starta appen med <code>flow-probe serve</code> och kör <code>flow-probe pair</code>
+      för att få din token. Anslutningen går bara till din egen maskin.
+    </p>
+    <p class="note" id="desktop-state">Läser in…</p>
+    <div class="row">
+      <input id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token från flow-probe pair">
+      <button id="desktop-toggle">Anslut</button>
+    </div>
+  </section>
 
   <h2>Diagnostik</h2>
   <p class="note">Vilken signal som bär just nu, och vad som gått fel den senaste tiden.</p>

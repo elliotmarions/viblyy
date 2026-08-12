@@ -37,6 +37,15 @@ function validate(data) {
   if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai eller music är inte listor';
   if (!data.ai.length) return 'inga AI-providers';
 
+  // Fältet får saknas — en äldre fjärrfil känner inte till det, och då gäller
+  // "inte tillgänglig". Men finns det måste det vara en äkta boolean, av samma
+  // skäl som reassertWhileDucked nedan: strängen "false" är sann, och då erbjuds
+  // en parkoppling mot en app som ännu inte går att ladda ner.
+  if (data.desktop != null) {
+    if (typeof data.desktop !== 'object' || Array.isArray(data.desktop)) return 'desktop är inte ett objekt';
+    if (typeof data.desktop.available !== 'boolean') return 'desktop.available är inte en boolean';
+  }
+
   for (const p of [...data.ai, ...data.music]) {
     if (typeof p?.id !== 'string' || !p.id) return 'en provider saknar id';
     if (!Array.isArray(p.match) || !p.match.length) return `${p.id} saknar match-mönster`;
@@ -93,6 +102,21 @@ export async function musicProviderFor(url) {
   if (!url) return null;
   const registry = await getRegistry();
   return (registry.music ?? []).find(p => matchesPatterns(url, p.match)) ?? null;
+}
+
+/**
+ * Får parkopplingen mot Flow Desktop erbjudas, och får tillägget ansluta?
+ *
+ * Ligger i registret och inte som en konstant i koden för att den ska kunna tändas
+ * den dag appen går att ladda ner, utan en ny butiksinlämning. Se
+ * `architecture.md#distributionen-ligger-i-tillägget`.
+ *
+ * Strikt `=== true`: saknas fältet — en äldre fjärrfil känner inte till det — är
+ * svaret nej. Att gissa åt andra hållet vore att erbjuda en app som inte finns.
+ */
+export async function desktopAvailable() {
+  const registry = await getRegistry();
+  return registry.desktop?.available === true;
 }
 
 // ------------------------------------------------------------ läsning

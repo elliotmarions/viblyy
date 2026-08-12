@@ -36,6 +36,14 @@ hämta artefakten `flow-probe` från senaste körningen.
 
 ## Koppla ihop tillägget med appen
 
+**Parkopplingen är dold tills appen går att ladda ner.** Registret bär fältet
+`desktop.available`, och är det falskt visas ingen parkopplingsruta på
+inställningssidan — tillägget försöker då inte heller ansluta. Skälet är att en ruta
+som ber om en token till en app som ännu inte finns bara kan sluta i "appen svarar
+inte". Utvecklar du lokalt pekar du registeradressen längst ned på inställningssidan
+på en fil där fältet är sant. Bakgrunden står i
+[`docs/architecture.md`](docs/architecture.md#distributionen-ligger-i-tillägget).
+
 ```
 flow-probe serve     # startar servern — låt fönstret stå öppet
 flow-probe pair      # visar din token, i ett ANDRA fönster

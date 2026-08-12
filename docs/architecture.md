@@ -65,6 +65,21 @@ direkt — men parkopplingen ska inte heller *erbjudas* i en butiksbyggd version
 appen går att ladda ner. Ett gränssnitt som erbjuder anslutning till något som inte
 finns producerar bara felläget "appen svarar inte".
 
+Grinden är `desktop.available` i registret, inte en konstant i koden. Den styr två
+saker: om sektionen visas på inställningssidan, och om `connect()` över huvud taget
+försöker. Båda behövs — att bara dölja gränssnittet hade lämnat den som redan
+parkopplat med portsvepet igång och ingen knapp att stänga av det med.
+
+Att den ligger i registret är hela poängen med valet: den dag produktsidan är live
+höjs registerversionen och fältet blir sant, och alla har det inom tolv timmar utan en
+ny butiksinlämning. En boolean ska inte vara gisslan hos en granskningskö. Priset är
+en valideringsregel — strängen `"false"` är sann, så `validate()` avvisar en fjärrfil
+där fältet inte är en äkta boolean, av samma skäl som för `reassertWhileDucked`.
+
+Befintliga parkopplingar rörs inte när fältet är falskt. Token och `enabled` ligger
+kvar i `storage.local`, så den som redan parkopplat är ansluten igen i samma stund
+fältet blir sant — utan att köra `flow-probe pair` på nytt.
+
 ## Musikstyrning — två generiska lager
 
 Målet är att slippa en katalog av tjänstespecifika adaptrar. Två mekanismer täcker
