@@ -10,6 +10,12 @@
  * mönstren läses ur den bundlade providers.json. En kopia av något av dem hade
  * bara bevisat att kopian stämmer med sig själv.
  *
+ * Utfallet räknas ut mot HELA registret, inte mot en provider i taget. Det är så
+ * `ai-detector.js` gör, och skillnaden är inte kosmetisk: en post vars mönster
+ * svalde en annan providers trafik hade sett grön ut i en test som bara frågade
+ * "matchar gemini det här?" — felet uppstår ju hos grannen. Abort testas före
+ * network av samma skäl som i `onRequestStart`.
+ *
  * Kör:  node tools/verify-provider-patterns.mjs
  */
 
@@ -26,21 +32,105 @@ const patternToRegex = eval(`(${fnSrc[0].replace('function patternToRegex', 'fun
 const matches = (url, pats) => (pats ?? []).some(p => patternToRegex(p).test(url));
 
 const registry = JSON.parse(readFileSync(join(here, '../extension/src/registry/providers.json'), 'utf8'));
+const ai = registry.ai ?? [];
 const providerFor = id => {
-  const p = (registry.ai ?? []).find(x => x.id === id);
+  const p = ai.find(x => x.id === id);
   if (!p) { console.error(`ingen ${id}-post i registret`); process.exit(1); }
   return p;
 };
 
-// ---------------------------------------------------------------- fall
-// net/abort: förväntat utfall. Allt annat ska falla utanför båda mönstren.
+// ---------------------------------------------------------------- registrets logik
+// Speglar ai-detector.js. Ändras den där måste den ändras här, och det är
+// avsiktligt billigare än att låta testet tro något annat än produktionskoden.
 
+/** `providerFor(url)` i ai-detector.js: första network-träffen som inte utesluts. */
+function networkOwner(url) {
+  for (const p of ai) {
+    if (!matches(url, p.network)) continue;
+    if (matches(url, p.networkExclude)) return null;
+    return p.id;
+  }
+  return null;
+}
+
+/** `onRequestStart`: abort prövas över alla providers, före completion. */
+function abortOwner(url) {
+  for (const p of ai) if (p.abort?.length && matches(url, p.abort)) return p.id;
+  return null;
+}
+
+/** `providerForTabUrl`: första match-träffen vinner — ordningen är betydelsebärande. */
+function tabOwner(url) {
+  return ai.find(p => matches(url, p.match))?.id ?? null;
+}
+
+// ---------------------------------------------------------------- fall
+// net/abort: förväntat utfall, `true` = suitens egen provider. Allt annat ska
+// falla utanför båda mönstren, hos varenda provider i registret.
+
+const A = 'https://claude.ai/api/organizations/11111111-2222-3333-4444-555555555555';
+const CONV = `${A}/chat_conversations/66666666-7777-8888-9999-000000000000`;
+const O = 'https://chatgpt.com/backend-api';
 const G = 'https://gemini.google.com/_/BardChatUi/data';
 const gq = 'source-path=%2Fapp%2F9bb04422b19cebb4&bl=boq_assistant-bard-web-server_20260802.16_p0&f.sid=-7580703027364369474&hl=sv&_reqid=3355834&rt=c';
 const P = 'https://www.perplexity.ai';
 const C = 'https://copilot.microsoft.com';
 
 const suites = [
+  {
+    id: 'claude',
+    tabUrl: 'https://claude.ai/chat/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['ström (completion)',             `${CONV}/completion`,                                        { net: true }],
+      ['ström med query',                `${CONV}/completion?rendering_mode=messages`,                 { net: true }],
+      ['AVBROTT (stop_response)',        `${CONV}/stop_response`,                                     { abort: true }],
+      // Fällan: POST under samma prefix som completion, fyrar ~1,4 s efter send.
+      // Utan networkExclude läses den som en ny generering och musiken kommer
+      // tillbaka i samma stund som den skulle dämpas.
+      ['FÄLLA titelgenerering',          `${CONV}/title`,                                             {}],
+      ['omhämtning av tråden',           `${CONV}?tree=True&rendering_mode=messages`,                 {}],
+      ['bootstrap organisationen',       A,                                                           {}],
+      ['bootstrap memory',               `${A}/memory/settings`,                                      {}],
+      ['bootstrap notifieringar',        `${A}/notification/preferences`,                             {}],
+      ['bootstrap skills',               `${A}/skills/list-skills`,                                   {}],
+      ['artifacts',                      `${A}/artifacts/12345678-90ab-cdef-1234-567890abcdef/versions`, {}],
+      ['telemetri event_logging',        'https://claude.ai/api/event_logging/v2/batch',               {}],
+      ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser', {}],
+      ['telemetri a-api',                'https://a-api.anthropic.com/v1/m',                          {}],
+    ],
+  },
+  {
+    // Claude Code har varken network eller abort: svaret går över WebSocket som
+    // webRequest aldrig ser, och stopp-knappen är completion-signalen. Sviten är
+    // en spärr mot att någon "fixar" den saknade signalen med ett mönster på
+    // claude.ai — ett sådant hade svalt hela claudes trafik på köpet.
+    id: 'claude-code',
+    tabUrl: 'https://claude.ai/code/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['ström (ej synlig för webRequest)', 'wss://claude.ai/v1/sessions/ws/66666666/subscribe',        {}],
+      // Claudes completion tillhör claude, inte claude-code. Faller den hit har
+      // någon gett claude-code ett network-mönster, och tier 2 slutar gälla.
+      ['claudes completion tillhör claude', `${CONV}/completion`,                                      { net: 'claude' }],
+    ],
+  },
+  {
+    id: 'chatgpt',
+    tabUrl: 'https://chatgpt.com/c/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['ström (/f/conversation)',        `${O}/f/conversation`,                                       { net: true }],
+      ['AVBROTT (stop_conversation)',    `${O}/stop_conversation`,                                    { abort: true }],
+      // Den farliga: fyrar inom en sekund från att strömmen stänger. Utan
+      // uteslutningen på ytterligare ett snedstreck läses den som ny generering.
+      ['FÄLLA /f/conversation/prepare',  `${O}/f/conversation/prepare`,                               {}],
+      ['stream_status',                  `${O}/conversation/66666666/stream_status`,                  {}],
+      ['textdocs',                       `${O}/conversation/66666666/textdocs`,                       {}],
+      ['bot-kontroll sentinel',          `${O}/sentinel/ping`,                                        {}],
+      ['bot-kontroll chat-requirements', `${O}/chat-requirements/prepare`,                            {}],
+      ['bootstrap sources_dropdown',     `${O}/apps/sources_dropdown`,                                {}],
+      ['telemetri ces',                  'https://chatgpt.com/ces/v1/t',                              {}],
+      ['telemetri ces flush',            'https://chatgpt.com/ces/statsc/flush',                      {}],
+    ],
+  },
   {
     id: 'gemini',
     tabUrl: 'https://gemini.google.com/app/9bb04422b19cebb4',
@@ -92,22 +182,56 @@ const suites = [
   },
 ];
 
+/**
+ * Providerval per flik-URL. Första match-träffen vinner, så ordningen i registret
+ * är betydelsebärande: `claude-code` måste ligga före `claude`, eftersom claudes
+ * `*://claude.ai/*` matchar även `/code/`. Går de om varandra får Code-fliken
+ * claudes nätverkssignal — som aldrig fyrar, eftersom svaret går över WebSocket —
+ * och tier 2 slutar gälla utan att något ser trasigt ut.
+ */
+const tabCases = [
+  ['claude.ai/code (utan session)',   'https://claude.ai/code',                              'claude-code'],
+  ['claude.ai/code?query',            'https://claude.ai/code?onboarding=1',                 'claude-code'],
+  ['claude.ai/code/<session>',        'https://claude.ai/code/66666666-7777-8888-9999-0000', 'claude-code'],
+  ['claude.ai/chat/<id>',             'https://claude.ai/chat/66666666-7777-8888-9999-0000', 'claude'],
+  ['claude.ai/ (rot)',                'https://claude.ai/',                                  'claude'],
+  ['claude.ai/new',                   'https://claude.ai/new',                               'claude'],
+  ['claude.ai/projects/<id>',         'https://claude.ai/project/66666666-7777',             'claude'],
+  ['chatgpt.com/c/<id>',              'https://chatgpt.com/c/66666666-7777',                 'chatgpt'],
+  ['gemini.google.com/app/<id>',      'https://gemini.google.com/app/9bb04422b19cebb4',      'gemini'],
+  ['perplexity.ai/search/<slug>',     'https://www.perplexity.ai/search/nagot-d100',         'perplexity'],
+  ['copilot.microsoft.com/chats/<id>', 'https://copilot.microsoft.com/chats/wFSZGT5iasB3',   'copilot'],
+  ['okänd sajt',                      'https://example.com/chat',                            null],
+  // Musikflikar får aldrig läsas som AI-tjänster: en musikflik som råkade matcha
+  // skulle bli styrande AI-flik i regel 5 och kunna dämpa sig själv.
+  ['musikflik open.spotify.com',      'https://open.spotify.com/track/abc',                  null],
+  ['musikflik music.youtube.com',     'https://music.youtube.com/watch?v=abc',               null],
+];
+
 // ---------------------------------------------------------------- körning
 
 let fail = 0;
 
 for (const suite of suites) {
   const p = providerFor(suite.id);
-  console.log(`\n${'='.repeat(74)}\n${p.label}  —  network: ${p.network?.join(', ') ?? '(ingen)'}\n${' '.repeat(p.label.length)}     abort:   ${p.abort?.join(', ') ?? '(ingen)'}\n${'='.repeat(74)}`);
+  const head = `${p.label}  —  network: ${p.network?.join(', ') ?? '(ingen)'}`;
+  console.log(`\n${'='.repeat(78)}\n${head}\n${' '.repeat(p.label.length)}     abort:   ${p.abort?.join(', ') ?? '(ingen)'}`);
+  if (p.networkExclude?.length) console.log(`${' '.repeat(p.label.length)}     utesluter: ${p.networkExclude.join(', ')}`);
+  console.log('='.repeat(78));
 
   for (const [name, url, exp] of suite.cases) {
-    const got = { net: matches(url, p.network), abort: matches(url, p.abort) };
-    const want = { net: !!exp.net, abort: !!exp.abort };
+    const want = {
+      net: exp.net === true ? suite.id : (exp.net ?? null),
+      abort: exp.abort === true ? suite.id : (exp.abort ?? null),
+    };
+    const got = { abort: abortOwner(url), net: null };
+    // Abort vinner, precis som i onRequestStart — den prövas före completion.
+    if (!got.abort) got.net = networkOwner(url);
+
     const ok = got.net === want.net && got.abort === want.abort;
     if (!ok) fail++;
-    const label = want.net ? 'network' : want.abort ? 'abort' : 'ingen';
-    const utfall = got.net ? 'network' : got.abort ? 'abort' : 'ingen';
-    console.log(`  ${ok ? '✓' : '✗ FEL'}  ${name.padEnd(34)} vill: ${label.padEnd(8)} fick: ${utfall}`);
+    const show = o => o.abort ? `abort:${o.abort}` : o.net ? `network:${o.net}` : 'ingen';
+    console.log(`  ${ok ? '✓' : '✗ FEL'}  ${name.padEnd(36)} vill: ${show(want).padEnd(18)} fick: ${show(got)}`);
   }
 
   // Flikens URL måste träffa match-mönstret, annars hittas providern aldrig.
@@ -119,6 +243,35 @@ for (const suite of suites) {
   const overlap = (p.abort ?? []).some(a => matches(a.replace(/\*/g, 'x'), p.network));
   if (overlap) { fail++; console.log('  ✗ FEL  abort överlappar network'); }
   else console.log('  ✓  abort överlappar inte network');
+}
+
+console.log(`\n${'='.repeat(78)}\nProviderval per flik-URL  —  första match-träffen vinner\n${'='.repeat(78)}`);
+
+for (const [name, url, want] of tabCases) {
+  const got = tabOwner(url);
+  const ok = got === want;
+  if (!ok) fail++;
+  console.log(`  ${ok ? '✓' : '✗ FEL'}  ${name.padEnd(36)} vill: ${String(want).padEnd(14)} fick: ${String(got)}`);
+}
+
+// Varje AI-provider måste ha en signal som kan avsluta en tur. Utan network och
+// utan stopButton finns ingen — musiken dämpas aldrig, och posten ser ändå hel ut.
+console.log(`\n${'='.repeat(78)}\nVarje provider har en completion-signal\n${'='.repeat(78)}`);
+
+for (const p of ai) {
+  const viaNetwork = (p.network?.length ?? 0) > 0 && p.completion !== 'dom';
+  const viaDom = p.completion === 'dom' && !!p.dom?.stopButton;
+  const ok = viaNetwork || viaDom;
+  if (!ok) fail++;
+  const how = viaNetwork ? 'network' : viaDom ? 'dom (stopp-knappen)' : 'INGEN';
+  console.log(`  ${ok ? '✓' : '✗ FEL'}  ${p.id.padEnd(14)} completion: ${how}`);
+
+  // completion "dom" utan confirmWithinMs: 0 betyder att ångerknappen i
+  // noteUserSent väntar på en request som aldrig kommer, och dämpar mitt i svaret.
+  if (p.completion === 'dom' && p.send?.confirmWithinMs !== 0) {
+    fail++;
+    console.log(`  ✗ FEL  ${p.id}: completion "dom" kräver confirmWithinMs: 0`);
+  }
 }
 
 console.log(fail ? `\n${fail} FEL` : `\nAlla fall gröna (register version ${registry.version}).`);
