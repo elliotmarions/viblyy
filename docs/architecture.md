@@ -18,16 +18,52 @@ En extern app som dämpar "Chrome" dämpar också ditt videomöte.
 
 Alltså:
 
-| | Flow Desktop | Flow Sensor |
+| | Flow (tillägget) | Flow Desktop |
 |---|---|---|
-| Form | Windows tray-app, C# / .NET 8 | Chrome-extension, MV3 |
-| Roll | produkten | följeslagare, gratis |
-| Äger | state-maskin, inställningar, UI, provider-registret | inget eget state |
-| Musik | WASAPI per process — Spotify, Tidal, foobar, VLC, allt | bara webbspelare i egen flik |
-| AI | — | webRequest + MAIN-world tap |
+| Form | Chrome-extension, MV3 | Windows tray-app, C# / .NET 8 |
+| Roll | produkten | tillval, hämtas separat |
+| Äger | state-maskin, inställningar, UI, provider-registret | token och port, inget annat |
+| Musik | webbspelare i egen flik | WASAPI per process — Spotify, Tidal, foobar, VLC, allt |
+| AI | webRequest + MAIN-world tap | — |
 
-Distributionen ligger i appen, inte i Chrome Web Store. Extensionen är liten nog att
-granskas snabbt och innehåller inget som är värt att kopiera.
+### Distributionen ligger i tillägget
+
+Beslutat 2026-08-12, och det är en vändning: fram till dess sade det här avsnittet att
+appen var produkten, att tillägget var en gratis följeslagare, och att distributionen
+låg i appen och inte i Chrome Web Store.
+
+Tillägget lämnas in till Chrome Web Store och är hela produkten för den som spelar
+musik i webbläsaren. Flow Desktop hämtas separat från produktsidan av den som spelar
+musik i ett *program*, och lägger bara till den källan.
+
+Tre skäl, och inget av dem är smak:
+
+**Tillägget är den enda delen som fungerar på båda plattformarna.** Det stod redan i
+[Golvet kräver ingen Mac](#golvet-kräver-ingen-mac) nedan — analysen drog åt det här
+hållet innan produktformen gjorde det. Att låta distributionen hänga på Windows-appen
+är att låta den hänga på den del som inte finns på macOS.
+
+**Den delen är också den enda som går att bygga utan hårdvara vi inte har.**
+Windows-appen byggs bara i GitHub Actions, och macOS-desktop är fortfarande obesvarad
+och kräver en Mac. En lansering som förutsätter appen förutsätter det mest osäkra vi
+har.
+
+**Tabellens `Äger`-rad var redan fel åt andra hållet.** Registret ligger i
+`extension/src/registry/providers.json` och hämtas av `registry.js`; inställningarna i
+`chrome.storage.local`; gränssnittet i popup och inställningssida; turtillståndet i
+`chrome.storage.session`. Appen är en CLI plus en WebSocket-server som äger token och
+port — se `LinkStore.cs` — och därutöver per-process-volymen. Koden hade alltså redan
+valt, och dokumentet beskrev en avsikt som aldrig blev av.
+
+Priset är att vi lanserar utan vallgraven. Att dämpa ett `<video>`-element kan vem som
+helst göra; det svåra är WASAPI per process. Tillägget först betyder att produktsidan
+får bära berättelsen om taket tills appen finns att hämta.
+
+Följden för tillägget är att det aldrig får förutsätta appen. Det gör det inte i dag —
+`enabled` är `false` som standard i `desktop-link.js`, och `connect()` returnerar
+direkt — men parkopplingen ska inte heller *erbjudas* i en butiksbyggd version förrän
+appen går att ladda ner. Ett gränssnitt som erbjuder anslutning till något som inte
+finns producerar bara felläget "appen svarar inte".
 
 ## Musikstyrning — två generiska lager
 
@@ -475,7 +511,12 @@ att vara samma sajt är beviset på att den ligger rätt.
 Ordningen är omkastad mot den ursprungliga planen. Steg 5 gick före 2–4 därför att
 utvecklarens egen musik visade sig vara en Chrome-installerad webbapp, inte
 Spotifys desktop-app — hela hans uppspelning går via webblagret. Desktop-delen
-behövs fortfarande för produkten, men den kan inte dogfoodas här.
+behövs fortfarande som tillval, men den kan inte dogfoodas här.
+
+**Steg 6 är skrivet under den gamla produktformen.** "Full state-maskin i appen" följde
+av att appen var produkten. Med vändningen 2026-08-12 äger tillägget state-maskinen, och
+steget behöver avgöras på nytt innan det påbörjas — det är inte längre självklart att det
+ska finnas.
 
 **Verifierat i skarp körning 2026-07-30:** claude.ai → service worker → MAIN
 world-tap → frikopplat `<video>` i Spotify → dB-ramp. Musiken dämpas när svaret
@@ -505,9 +546,9 @@ plattformar. Flow på macOS *utan* desktop-delen fungerar alltså redan — Spot
 en flik, YouTube, allt som `media-tap` täcker. Det behöver verifieras i Chrome på
 macOS, men det behöver inte byggas.
 
-Det är den delen som är säljbar idag, och skälet till att Chrome Web Store väger
-tyngre än byggordningen antyder: tillägget är den enda delen som fungerar på båda
-plattformarna.
+Det är den delen som är säljbar idag, och argumentet som avgjorde produktformen
+2026-08-12: tillägget är den enda delen som fungerar på båda plattformarna. Se
+[Distributionen ligger i tillägget](#distributionen-ligger-i-tillägget).
 
 Resten av det här avsnittet handlar bara om taket — desktop-tiern, motsvarigheten
 till `AudioSessionController.cs`.

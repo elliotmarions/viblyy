@@ -91,18 +91,22 @@ Det som *inte* är ett problem: `key`-fältet ligger i det spårade manifestet, 
 extension-ID:t är `fkfinomohnahlbcnpfaehlhpmelkhdgo` på båda maskinerna och
 origin-kontrollen i `LinkServer.cs` går igenom utan justering.
 
-## Kvar att avgöra
+## Avgjort sedan förra överlämningen
 
-**Per-provider-filer är nu regeln, i praktiken.** `providers/` har filer för Claude,
-ChatGPT, Spotify Web och sedan idag Gemini och Perplexity — men fortfarande inte för
-YouTube och YT Music, trots att båda är uppmätta. Frågan från förra överlämningen är alltså besvarad
-åt ena hållet utan att någon sagt det högt. Antingen skrivs de två som saknas, eller
-så sägs det uttryckligen att musikproviders inte behöver egna filer.
+Båda frågorna som stod öppna här är stängda, och svaren bor i `architecture.md`. Det
+här är bara pekare — läs dem inte härifrån.
 
-**Web Store kontra distribution i appen.** `architecture.md` säger att distributionen
-ligger i appen, inte i Chrome Web Store. Förra överlämningen drog åt andra hållet.
-Ikonerna är på plats, så den rena kodblockeraren är borta — men motsättningen behöver
-avgöras innan något lämnas in.
+**Per-provider-filer — avgjord 2026-08-09.** Regeln gäller alla uppmätta providers,
+också musikprovidrarna, och `providers/` blev komplett när YouTube och YT Music fick
+sina filer. En provider utan mätning behöver ingen fil. Se
+[`architecture.md`](architecture.md#varje-uppmätt-provider-har-en-egen-fil).
+
+**Web Store kontra distribution i appen — avgjord 2026-08-12.** Tillägget är produkten
+och lämnas in till Chrome Web Store; Flow Desktop blir ett tillval som hämtas från
+produktsidan. Skälen står i
+[`architecture.md`](architecture.md#distributionen-ligger-i-tillägget) och ska läsas
+därifrån, inte härifrån. Det som återstår är utförandet: parkopplingen ska inte
+erbjudas i en butiksbyggd version förrän appen går att ladda ner.
 
 ## Nästa steg
 
