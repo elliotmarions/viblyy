@@ -373,6 +373,20 @@
 
   // ------------------------------------------------------------ kommandon
 
+  /**
+   * `volume` är en ANDEL av det som spelar, inte en nivå att sänka till.
+   *
+   * Var ett absolut golv fram till 2026-08-12, med `to = Math.min(volume, from)` för
+   * att aldrig dämpa uppåt. Den formen faller sönder mot varje spelare som lägger en
+   * perceptuell kurva mellan sitt eget reglage och `element.volume`. Uppmätt på
+   * open.spotify.com: reglaget kring 40 % ger `element.volume` 0.086, alltså redan
+   * under golvet på 0.15. `Math.min` valde då 0.086, elementet fick det värde det
+   * redan hade, och `affected` räknades upp för en dämpning som inte fanns. Tyst
+   * nollanrop — det svåraste felet att se, eftersom allt rapporterar lyckat.
+   *
+   * Som faktor bär formen sitt eget skydd: faktorn är aldrig över 1, så `Math.min`
+   * behövs inte längre för att hålla löftet om att aldrig höja.
+   */
   function duck(volume, fadeMs, reassertWhileDucked) {
     scanDom();
     const targets = live().filter(isPlaying);
@@ -394,7 +408,7 @@
       s.duckingUnsupported = false;
       s.lastRaiseValue = null;
       const from = el.volume;
-      const to = Math.min(volume, from);
+      const to = from * volume;
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, to, ease(p)), s));
       affected++;
     }
@@ -407,6 +421,10 @@
    * Skiljer sig från duck() på två sätt: den hoppar inte över redan dämpade
    * element — annars skulle bara första reglagerörelsen höras — och den rampar
    * inte, eftersom fingret på reglaget redan är rampen.
+   *
+   * Faktorn räknas mot `volumeBeforeDuck` och aldrig mot `el.volume`. Med en andel
+   * i stället för ett golv hade den senare formen multiplicerat varje reglagesteg
+   * med det föregående, och musiken hade sjunkit mot noll medan siffran stod still.
    */
   function preview(volume) {
     scanDom();
@@ -417,7 +435,7 @@
       s.duckedByUs = true;
       s.lastActor = 'extension';
       s.cancelRamp?.();
-      applyVolume(el, Math.min(volume, s.volumeBeforeDuck), s);
+      applyVolume(el, s.volumeBeforeDuck * volume, s);
     }
     return { ok: true, affected: targets.length };
   }

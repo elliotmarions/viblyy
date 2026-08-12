@@ -25,6 +25,10 @@ const SESSION_KEY = 'flow/session';
 const DEFAULTS = {
   enabled: true,
   mode: 'duck',              // 'duck' | 'pause'
+
+  // Andel av den volym som spelar, inte en nivå att sänka till: 0.15 betyder
+  // "dämpa till 15 % av nuvarande volym". Se `duck()` i media-tap.js om varför ett
+  // absolut golv inte fungerar mot spelare med perceptuellt volymreglage.
   duckVolume: 0.15,
 
   // Asymmetriskt med flit. Ner i tystnad är något man sjunker in i, så den får
@@ -329,6 +333,12 @@ async function duck() {
     return results;
   }
 
+  // Lagren tolkar samma tal olika sedan 2026-08-12. Webblagret läser det som en
+  // andel av nuvarande volym; appens `DuckAsync` läser det fortfarande som ett
+  // absolut golv och returnerar utan åtgärd när processen redan ligger under det.
+  // Följden är att en nedskruvad skrivbordsspelare inte dämpas — samma tysta
+  // nollanrop som webblagret just lämnat. Att skicka två olika tal härifrån vore
+  // att gömma skillnaden på fel sida av protokollet; den hör hemma i appen.
   desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
   return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
 }

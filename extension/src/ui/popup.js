@@ -94,7 +94,7 @@ function paint() {
   document.getElementById('duckVolume').value = String(pct);
   document.getElementById('duckVolumeOut').textContent = `${pct} %`;
 
-  // Dämpad volym är meningslös i pausläge.
+  // Dämpningsnivån är meningslös i pausläge.
   document.getElementById('volume-section').hidden = settings.mode === 'pause';
   document.getElementById('resumeHelp').textContent = RESUME_HELP[settings.resumeMode] ?? '';
 }

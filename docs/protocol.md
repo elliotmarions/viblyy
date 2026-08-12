@@ -128,6 +128,14 @@ en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 | `status` | — | ögonblicksbild av ljudkällorna |
 | `ping` | — | håller anslutningen och MV3-workern vid liv |
 
+**`volume` betyder inte samma sak i båda ändarna, och det är en känd skuld.** Sensorn
+skickar användarens inställning rakt av. Webblagret läser den sedan 2026-08-12 som en
+*andel* av den volym som spelar; appens `DuckAsync` läser den fortfarande som ett
+absolut golv och returnerar utan åtgärd när processen redan ligger under det. En
+nedskruvad skrivbordsspelare dämpas därför inte. Skälen står i
+[`architecture.md`](architecture.md#dämpningsnivån-är-en-andel-inte-ett-golv);
+rättelsen hör hemma i appen, inte i det som skickas här.
+
 ### Appen → sensorn
 
 | `type` | Fält |

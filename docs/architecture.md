@@ -298,6 +298,36 @@ Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fö
 *inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
 kommando, och den får inte sväljas.
 
+### Dämpningsnivån är en andel, inte ett golv
+
+`duckVolume` är en faktor på den volym som spelar: 0.15 betyder "dämpa till 15 % av
+nuvarande volym". Fram till 2026-08-12 var den ett absolut golv, med
+`to = Math.min(volume, from)` för att hålla löftet om att aldrig dämpa uppåt.
+
+Den formen förutsätter att `element.volume` är den volym användaren upplever. Det är
+den inte hos spelare som lägger en perceptuell kurva mellan sitt eget reglage och
+elementet. Uppmätt på open.spotify.com 2026-08-12: reglaget kring 40 % ger
+`element.volume` 0.086 — redan under golvet på 0.15. `Math.min` valde då 0.086,
+elementet sattes till det värde det redan hade, `affected` räknades upp och
+`duckedByUs` sattes. Flow rapporterade en lyckad dämpning som aldrig ägde rum.
+
+Det tysta nollanropet är felets värsta egenskap. Ingen diagnostikpost skrevs, ingen
+gren i attributionen nåddes, och statusvyn visade `duckedByUs: true` — den enda
+avvikelsen var att `volume` låg *under* den inställda nivån, vilket är omöjligt för en
+ramp som går nedåt mot ett golv. Det är också det som gör felet läsbart i efterhand:
+ett dämpat element vars volym understiger `duckVolume` kan bara ha dämpats till sitt
+eget utgångsvärde.
+
+Som faktor bär formen sitt eget skydd. Faktorn är aldrig över 1, så `Math.min` behövs
+inte längre för att aldrig höja, och nivån blir oberoende av var spelarens eget
+reglage råkar stå.
+
+**Lagren är inte eniga om det här.** Appens `DuckAsync` läser fortfarande talet som ett
+absolut golv och returnerar utan åtgärd när processen redan ligger under det — samma
+tysta nollanrop, mot en nedskruvad skrivbordsspelare. Ändringen hör hemma i appen och
+inte i det som skickas över protokollet; `ReassertAsync` jämför dessutom mot
+`targetVolume` som en absolut nivå på två ställen och måste räkna per process.
+
 ### När spelaren lägger tillbaka sitt eget värde
 
 Punkt 2 ovan byggde fram till 2026-08-03 på ett antagande: att en spelare som bråkar
