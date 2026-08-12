@@ -3,107 +3,191 @@
 <head>
   <meta charset="utf-8">
   <title>Flow — inställningar</title>
+  <link rel="stylesheet" href="theme.css">
   <style>
-    :root { color-scheme: light dark; }
-    body {
-      font: 14px/1.5 system-ui, sans-serif;
-      max-width: 640px;
-      margin: 2rem auto;
-      padding: 0 1.5rem 3rem;
+    /*
+      En kolumn, kort under varandra. Sidan är en referens man scrollar i, inte
+      en instrumentpanel — två kolumner hade bara gett ögat två ställen att leta på.
+    */
+    body { font-size: 14px; }
+
+    .page { max-width: 660px; margin: 0 auto; padding: 40px 24px 80px; }
+
+    .page-head { margin-bottom: 28px; }
+    .page-head .brand { margin-bottom: 12px; }
+    .brand-name { font-size: 20px; }
+    .lead {
+      margin: 0;
+      max-width: 58ch;
+      color: var(--text-2);
+      font-size: 14px;
     }
-    h1 { font-size: 1.4rem; margin-bottom: .25rem; }
-    h2 { font-size: 1rem; margin-top: 2rem; }
-    .lead { opacity: .75; margin-top: 0; }
-    ul { list-style: none; padding: 0; margin: 0; }
-    li {
-      display: flex; align-items: center; gap: .75rem;
-      padding: .6rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+      padding: 18px 20px;
+      margin-bottom: 14px;
     }
-    li .name { flex: 1; }
-    li .host { opacity: .55; font-size: .85em; }
-    button {
-      font: inherit; padding: .35rem .9rem; border-radius: 6px; cursor: pointer;
-      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-      background: transparent; color: inherit;
+    .card[hidden] { display: none; }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      color: var(--text-2);
     }
-    button.on { background: #1a7f37; border-color: #1a7f37; color: #fff; }
-    .row { display: flex; gap: .5rem; margin-top: .75rem; }
-    .row input { flex: 1; font: inherit; padding: .4rem .6rem; border-radius: 6px;
-      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
-      background: transparent; color: inherit; }
-    .note { opacity: .7; font-size: .9em; }
-    #msg { min-height: 1.4em; margin-top: .75rem; }
-    .err { color: #b3261e; }
+    .card > .note + .note { margin-top: 8px; }
+    .card > * + .row { margin-top: 12px; }
+    .card > * + .list { margin-top: 4px; }
+
+    .divider { height: 1px; background: var(--line); margin: 18px -20px; }
+
+    /* ---------------------------------------------------------- rader */
+
+    .list { list-style: none; padding: 0; margin: 0; }
+    .list li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 0;
+      border-top: 1px solid var(--line);
+    }
+    .list li:first-child { border-top: 0; }
+
+    .name {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      font-weight: 500;
+    }
+    .host {
+      font-weight: 400;
+      font-size: 12px;
+      color: var(--text-3);
+    }
+    /* Diagnostikens högerkolumn — den ligger som eget barn, inte inuti namnet. */
+    .list li > .host { flex: 1; text-align: right; max-width: 60%; }
+
+    /* ---------------------------------------------------------- meddelanden */
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    /* Adressmönster, inte namn — de läses tecken för tecken och hör hemma i monospace. */
+    #granted .chip {
+      padding-left: 9px;
+      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-2);
+    }
+
+    #msg { min-height: 1.4em; margin-top: 10px; font-size: 12.5px; color: var(--brand-ink); }
+    #msg.err { color: var(--danger); }
+
+    #registry-state, #desktop-state, #webrequest { color: var(--text); }
   </style>
 </head>
 <body>
-  <h1>Flow</h1>
-  <p class="lead">Dämpar musiken när AI:n svarat färdigt. Tjänsterna nedan fungerar direkt — du behöver inte ställa in någonting. Lägg bara till om du använder något som inte står med.</p>
+  <div class="page">
+    <header class="page-head">
+      <div class="brand">
+        <svg class="brand-mark" width="30" height="30" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
+          <rect width="128" height="128" rx="28" fill="#4F46E5"/>
+          <g fill="#fff">
+            <rect x="12" y="34" width="24" height="60" rx="12"/>
+            <rect x="52" y="51" width="24" height="26" rx="12"/>
+            <rect x="92" y="34" width="24" height="60" rx="12"/>
+          </g>
+        </svg>
+        <h1 class="brand-name">Flow</h1>
+      </div>
+      <p class="lead">
+        Dämpar musiken när AI:n svarat färdigt. Tjänsterna nedan fungerar direkt — du
+        behöver inte ställa in någonting. Lägg bara till om du använder något som inte
+        står med.
+      </p>
+    </header>
 
-  <h2>AI-detektion</h2>
-  <p class="note">
-    Flow ser när ett svar är färdigströmmat genom att observera förfrågan till
-    AI-tjänsten — att den öppnas och stängs, aldrig vad den innehåller. Inget i
-    trafiken ändras, och det sker bara på tjänsterna nedan.
-  </p>
-  <p class="note" id="webrequest"></p>
+    <section class="card">
+      <h2>AI-detektion</h2>
+      <p class="note">
+        Flow ser när ett svar är färdigströmmat genom att observera förfrågan till
+        AI-tjänsten — att den öppnas och stängs, aldrig vad den innehåller. Inget i
+        trafiken ändras, och det sker bara på tjänsterna nedan.
+      </p>
+      <p class="note" id="webrequest"></p>
+    </section>
 
-  <h2>Musiktjänster</h2>
-  <ul id="music"></ul>
+    <section class="card">
+      <h2>Musiktjänster</h2>
+      <ul class="list" id="music"></ul>
+    </section>
 
-  <h2>AI-tjänster</h2>
-  <ul id="ai"></ul>
+    <section class="card">
+      <h2>AI-tjänster</h2>
+      <ul class="list" id="ai"></ul>
+    </section>
 
-  <h2>Egen sajt</h2>
-  <p class="note">För tjänster som inte finns i listan. Ange domänen, till exempel <code>music.example.com</code>.</p>
-  <div class="row">
-    <input id="custom" type="text" placeholder="exempel.se" spellcheck="false">
-    <button id="add">Lägg till</button>
+    <section class="card">
+      <h2>Egen sajt</h2>
+      <p class="note">För tjänster som inte finns i listan. Ange domänen, till exempel <code>music.example.com</code>.</p>
+      <div class="row">
+        <input class="input" id="custom" type="text" placeholder="exempel.se" spellcheck="false">
+        <button class="btn" id="add">Lägg till</button>
+      </div>
+      <div id="msg"></div>
+
+      <div class="divider"></div>
+
+      <h2>Beviljad åtkomst</h2>
+      <div class="chips" id="granted"></div>
+    </section>
+
+    <section class="card">
+      <h2>Registret</h2>
+      <p class="note">
+        Allt Flow vet om enskilda tjänster ligger i en datafil — adressmönster och
+        selektorer, aldrig kod. Ändrar en tjänst sitt gränssnitt räcker en ny fil;
+        du behöver inte installera om något.
+      </p>
+      <p class="note" id="registry-state">Läser in…</p>
+      <div class="row">
+        <input class="input" id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
+        <button class="btn" id="registry-refresh">Uppdatera nu</button>
+      </div>
+    </section>
+
+    <!--
+      Dold tills registret säger att appen går att ladda ner (desktop.available).
+      Hidden från start, inte synlig i väntan på svar: en parkopplingsruta som hinner
+      blinka förbi vid varje sidladdning erbjuder något som inte finns.
+    -->
+    <section class="card" id="desktop-section" hidden>
+      <h2>Flow Desktop</h2>
+      <p class="note">
+        Spelar du musik i ett <em>program</em> — Spotifys skrivbordsapp, Tidal, foobar2000,
+        VLC — kan tillägget inte nå den. Windows-appen kan, och den här kopplingen är vägen
+        dit. Spelar du bara i webbläsaren behöver du inte det här.
+      </p>
+      <p class="note">
+        Starta appen med <code>flow-probe serve</code> och kör <code>flow-probe pair</code>
+        för att få din token. Anslutningen går bara till din egen maskin.
+      </p>
+      <p class="note" id="desktop-state">Läser in…</p>
+      <div class="row">
+        <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token från flow-probe pair">
+        <button class="btn" id="desktop-toggle">Anslut</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Diagnostik</h2>
+      <p class="note">Vilken signal som bär just nu, och vad som gått fel den senaste tiden.</p>
+      <ul class="list" id="diagnostics"></ul>
+    </section>
   </div>
-
-  <div id="msg"></div>
-
-  <h2>Beviljad åtkomst</h2>
-  <p class="note" id="granted"></p>
-
-  <h2>Registret</h2>
-  <p class="note">
-    Allt Flow vet om enskilda tjänster ligger i en datafil — adressmönster och
-    selektorer, aldrig kod. Ändrar en tjänst sitt gränssnitt räcker en ny fil;
-    du behöver inte installera om något.
-  </p>
-  <p class="note" id="registry-state">Läser in…</p>
-  <div class="row">
-    <input id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
-    <button id="registry-refresh">Uppdatera nu</button>
-  </div>
-
-  <!--
-    Dold tills registret säger att appen går att ladda ner (desktop.available).
-    Hidden från start, inte synlig i väntan på svar: en parkopplingsruta som hinner
-    blinka förbi vid varje sidladdning erbjuder något som inte finns.
-  -->
-  <section id="desktop-section" hidden>
-    <h2>Flow Desktop</h2>
-    <p class="note">
-      Spelar du musik i ett <em>program</em> — Spotifys skrivbordsapp, Tidal, foobar2000,
-      VLC — kan tillägget inte nå den. Windows-appen kan, och den här kopplingen är vägen
-      dit. Spelar du bara i webbläsaren behöver du inte det här.
-    </p>
-    <p class="note">
-      Starta appen med <code>flow-probe serve</code> och kör <code>flow-probe pair</code>
-      för att få din token. Anslutningen går bara till din egen maskin.
-    </p>
-    <p class="note" id="desktop-state">Läser in…</p>
-    <div class="row">
-      <input id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token från flow-probe pair">
-      <button id="desktop-toggle">Anslut</button>
-    </div>
-  </section>
-
-  <h2>Diagnostik</h2>
-  <p class="note">Vilken signal som bär just nu, och vad som gått fel den senaste tiden.</p>
-  <ul id="diagnostics"></ul>
 
   <script src="options.js" type="module"></script>
 </body>

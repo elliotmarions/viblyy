@@ -1,0 +1,298 @@
+/*
+  Flow — gränssnittets tokenlager.
+
+  Delas av popupen och inställningssidan. Ingen av dem får hitta på egna färger:
+  en knapp som är grön på ett ställe och indigo på ett annat läser som två olika
+  produkter. Accenten är märkets indigo (#4F46E5 i `icons/flow.svg`), inte den
+  gröna som låg här tidigare.
+
+  Bara mörkt läge. `color-scheme: dark` är inte kosmetik — den gör att Chromes
+  egna delar (rullister, reglage, fokusringar, autofyll) ritas mörka. Utan den
+  lyser en vit rullist mitt i en mörk panel.
+
+  Kontrasten mot `--bg`: --text 15:1, --text-2 7.3:1, --text-3 4.9:1. Under den
+  sista finns inget som bär betydelse.
+*/
+
+:root {
+  color-scheme: dark;
+
+  /* ytor, från botten och uppåt */
+  --bg: #0b0f17;
+  --surface: #121826;
+  --surface-2: #171f30;
+  --line: #222b3d;
+  --line-strong: #2f3a51;
+
+  /* text i tre steg: bärande, stödjande, sekundärt */
+  --text: #e9edf5;
+  --text-2: #98a3b8;
+  --text-3: #7d879b;
+
+  /* märket */
+  --brand: #4f46e5;
+  --brand-hi: #6366f1;
+  --brand-ink: #a5b4fc;
+  --brand-soft: rgb(99 102 241 / 16%);
+
+  /* tillstånd — alltid tillsammans med text, aldrig färgen ensam */
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -18px rgb(0 0 0 / 90%);
+
+  /* En enda rytm. Allt som rör sig gör det lika fort. */
+  --t: 150ms cubic-bezier(.2, .6, .3, 1);
+
+  --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fokus ska synas — men bara när man tabbar, annars ringar den runt varje klick. */
+:focus-visible {
+  outline: 2px solid var(--brand-hi);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* ------------------------------------------------------------ märket */
+
+.brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.brand-mark { flex: none; display: block; border-radius: 5px; }
+.brand-name { font-weight: 600; letter-spacing: -.01em; margin: 0; }
+
+/* ------------------------------------------------------------ ikoner */
+
+/*
+  Alla ikoner är streck med samma tjocklek och rundade ändar. Blandade
+  streckbredder är det som får ett gränssnitt att se hopplockat ut.
+*/
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ text */
+
+.eyebrow {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin: 0 0 7px;
+}
+
+.note {
+  color: var(--text-2);
+  font-size: 12px;
+  margin: 0;
+}
+
+.note code, code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: .92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--brand-ink);
+}
+
+/* ------------------------------------------------------------ knappar */
+
+.btn {
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 7px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.btn:hover { background: #1d263a; border-color: #3a4763; }
+.btn:active { background: #161d2d; }
+
+/* Påslagen: fylld i märkets färg. Vitt på #4F46E5 ger 6.2:1. */
+.btn.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.btn.on:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
+
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* ------------------------------------------------------------ segment */
+
+/*
+  Två lägen som utesluter varandra. Markören är en fylld platta som glider —
+  fyllningen bakom texten, aldrig en ram runt hela gruppen som ändrar bredd.
+*/
+.seg {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.seg button {
+  flex: 1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+.seg button:hover { color: var(--text); background: rgb(255 255 255 / 4%); }
+.seg button[aria-pressed="true"] {
+  background: var(--brand);
+  color: #fff;
+}
+.seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
+
+/* ------------------------------------------------------------ chips och märkningar */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 3px 9px 3px 7px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip .icon { width: 12px; height: 12px; color: var(--brand-ink); }
+.chip.ai .icon { color: var(--text-2); }
+
+.badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.badge.included { color: var(--brand-ink); border-color: rgb(99 102 241 / 35%); background: var(--brand-soft); }
+
+/* ------------------------------------------------------------ tillståndsprick */
+
+.dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.dot.on { background: var(--ok); box-shadow: 0 0 0 3px rgb(52 211 153 / 15%); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgb(251 191 36 / 15%); }
+.dot.err { background: var(--danger); box-shadow: 0 0 0 3px rgb(248 113 113 / 15%); }
+
+/* ------------------------------------------------------------ fält */
+
+.input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 7px 11px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+.input::placeholder { color: var(--text-3); }
+.input:focus {
+  outline: none;
+  border-color: var(--brand-hi);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+
+/* ------------------------------------------------------------ reglage */
+
+/*
+  Fyllningen till vänster om greppet ritas ur `--pct`, som skrivs av JS. Utan den
+  ser reglaget likadant ut vid 5 % och 55 % tills man hittar greppet.
+*/
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background:
+    linear-gradient(var(--brand), var(--brand)) 0 / var(--pct, 0%) 100% no-repeat,
+    var(--line-strong);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+  transition: transform var(--t), box-shadow var(--t);
+}
+.range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 6px var(--brand-soft), 0 1px 3px rgb(0 0 0 / 60%); }
+.range:active::-webkit-slider-thumb { transform: scale(1.12); }
+
+/* ------------------------------------------------------------ rörelse */
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}

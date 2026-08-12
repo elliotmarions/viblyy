@@ -30,14 +30,46 @@ function labelFor(origin, kind) {
   return entry?.label ?? origin.replace(/^https?:\/\//, '');
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * En tjänst som chip med ikon ur spriten i popup.html.
+ *
+ * Ikonen är ett `<use>` och inte en emoji: emojin ritas av systemets teckensnitt,
+ * går inte att färga med tokens och står utanför resten av ikonspråket.
+ */
+function chip(kind, label) {
+  const el = document.createElement('span');
+  el.className = kind === 'ai' ? 'chip ai' : 'chip';
+
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', kind === 'ai' ? '#i-ai' : '#i-music');
+  svg.append(use);
+
+  el.append(svg, document.createTextNode(label));
+  return el;
+}
+
+/**
+ * Prick, mening, chips. Pricken bär aldrig betydelsen ensam — meningen säger
+ * samma sak i klartext, annars är raden obrukbar för den som inte ser färg.
+ */
+function showStatus(line, state, chips = []) {
+  document.getElementById('status').className = state === 'on' ? 'status' : 'status idle';
+  document.getElementById('status-dot').className = state === 'idle' ? 'dot' : `dot ${state}`;
+  document.getElementById('status-line').textContent = line;
+  document.getElementById('status-chips').replaceChildren(...chips);
+}
+
 async function renderStatus() {
-  const el = document.getElementById('status');
   let s;
   try { s = await send('status'); } catch { s = null; }
 
   if (!s) {
-    el.textContent = 'Kunde inte nå Flow.';
-    el.className = 'idle';
+    showStatus('Kunde inte nå Flow.', 'err');
     return;
   }
 
@@ -53,28 +85,36 @@ async function renderStatus() {
     .filter(p => (p.match ?? []).some(m => origins.includes(m)))
     .map(p => p.label);
 
-  const parts = [];
-  if (music.length) parts.push(`🎵 ${[...new Set(music)].join(', ')}`);
-  if (ai.length) parts.push(`🤖 ${ai.join(', ')}`);
+  // Alla fem AI-tjänsterna ligger i manifestet och är alltså insläppta från
+  // start. Radas de upp vid varje öppning fyller de statusrutan med något som
+  // aldrig ändrar sig och skymmer det som gör det: vilken musik som spelar.
+  const aiChips = ai.length > 2
+    ? [chip('ai', `${ai.length} AI-tjänster`)]
+    : ai.map(label => chip('ai', label));
 
   if (!music.length && blocked) {
     // Viktig skillnad: något spelar, men Flow får inte röra det. Utan den här
     // texten ser det ut som att musiken inte hittas alls.
-    el.textContent = `Något spelar, men Flow saknar åtkomst till fliken. Öppna Tjänster nedan.`;
-    el.className = '';
+    showStatus('Något spelar, men Flow saknar åtkomst till fliken.', 'warn', aiChips);
     return;
   }
 
   if (!music.length) {
-    el.textContent = ai.length
-      ? `Ingen musik spelar · 🤖 ${ai.join(', ')}`
-      : 'Ingen musik hittad, inga tjänster insläppta än.';
-    el.className = 'idle';
+    showStatus(
+      ai.length ? 'Ingen musik spelar just nu.' : 'Ingen musik hittad, inga tjänster insläppta än.',
+      'idle',
+      aiChips,
+    );
     return;
   }
 
-  el.textContent = parts.join('  ·  ');
-  el.className = '';
+  const playing = [...new Set(music)].map(label => chip('music', label));
+
+  showStatus(
+    ai.length ? 'Redo — dämpar när svaret är färdigt.' : 'Musik hittad, men ingen AI-tjänst är insläppt.',
+    ai.length ? 'on' : 'idle',
+    [...playing, ...aiChips],
+  );
 }
 
 // ------------------------------------------------------------ kontroller
@@ -85,6 +125,16 @@ function paintSegment(id, value) {
   }
 }
 
+/**
+ * Siffran och den fyllda delen av reglaget kommer ur samma värde. Låg man dem
+ * på var sitt ställe hann de glida isär medan man drog.
+ */
+function paintVolume() {
+  const slider = document.getElementById('duckVolume');
+  document.getElementById('duckVolumeOut').textContent = `${slider.value} %`;
+  slider.style.setProperty('--pct', `${(Number(slider.value) / Number(slider.max)) * 100}%`);
+}
+
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
@@ -92,7 +142,7 @@ function paint() {
 
   const pct = Math.round(settings.duckVolume * 100);
   document.getElementById('duckVolume').value = String(pct);
-  document.getElementById('duckVolumeOut').textContent = `${pct} %`;
+  paintVolume();
 
   // Dämpningsnivån är meningslös i pausläge.
   document.getElementById('volume-section').hidden = settings.mode === 'pause';
@@ -122,7 +172,7 @@ let wasDuckedBefore = null;
 let previewQueued = false;
 
 slider.addEventListener('input', () => {
-  document.getElementById('duckVolumeOut').textContent = `${slider.value} %`;
+  paintVolume();
 
   // Reglaget fyrar snabbare än ett meddelande hinner tur och retur. Utan
   // strypning köas de på hög och siffran springer ifrån ljudet — det låter som

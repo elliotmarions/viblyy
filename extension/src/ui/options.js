@@ -128,18 +128,18 @@ async function render() {
 
       if (unmeasured) {
         const badge = document.createElement('span');
-        badge.className = 'host';
+        badge.className = 'badge';
         badge.textContent = 'inte stödd än';
         li.append(name, badge);
       } else if (BUILT_IN.has(origin)) {
         const badge = document.createElement('span');
-        badge.className = 'host';
+        badge.className = 'badge included';
         badge.textContent = 'ingår';
         li.append(name, badge);
       } else {
         const button = document.createElement('button');
         button.textContent = on ? 'Påslagen' : 'Slå på';
-        if (on) button.className = 'on';
+        button.className = on ? 'btn on' : 'btn';
         button.addEventListener('click', () => toggle(origin, on, item.name));
         li.append(name, button);
       }
@@ -150,11 +150,20 @@ async function render() {
 
   // Egna sajter som inte finns i katalogen visas ändå, annars ser det ut som om
   // de försvunnit efter att man lagt till dem.
-  const known = new Set(Object.values(CATALOG).flat().map(i => pattern(i.host)));
-  const extra = [...granted].filter(o => !known.has(o));
-  document.getElementById('granted').textContent = granted.size
-    ? [...granted].join('  ·  ') + (extra.length ? '' : '')
-    : 'Inga tjänster insläppta än.';
+  const el = document.getElementById('granted');
+  if (!granted.size) {
+    const empty = document.createElement('p');
+    empty.className = 'note';
+    empty.textContent = 'Inga tjänster insläppta än.';
+    el.replaceChildren(empty);
+    return;
+  }
+  el.replaceChildren(...[...granted].map(origin => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    chip.textContent = origin;
+    return chip;
+  }));
 }
 
 /**
@@ -283,7 +292,7 @@ async function renderDesktop() {
   desktopConnected = info.enabled;
   state.textContent = describeDesktop(info);
   button.textContent = info.enabled ? 'Koppla från' : 'Anslut';
-  button.className = info.connected ? 'on' : '';
+  button.className = info.connected ? 'btn on' : 'btn';
 }
 
 /**

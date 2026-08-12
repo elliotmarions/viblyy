@@ -80,6 +80,33 @@ Befintliga parkopplingar rörs inte när fältet är falskt. Token och `enabled`
 kvar i `storage.local`, så den som redan parkopplat är ansluten igen i samma stund
 fältet blir sant — utan att köra `flow-probe pair` på nytt.
 
+### Gränssnittet har ett tokenlager
+
+Följden av beslutet ovan: är tillägget produkten är popupen det första man ser av den,
+och då räcker det inte att den fungerar.
+
+Färger, radier, rörelsetid och typsnitt bor i `extension/src/ui/theme.css` och ingen
+annanstans. Popupen och inställningssidan hittar aldrig på egna värden — de får bara
+lägga till *layout*. Regeln finns för att det motsatta redan hänt: knapparna var gröna
+(`#1a7f37`) medan märket i `icons/flow.svg` är indigo, och två färger som inte är
+släkt läser som två produkter.
+
+Accenten är därför märkets `#4F46E5`, inte den gröna. Vit text på den ger 6.2:1;
+`--brand-hi` (`#6366F1`) är ljusare och används till hovring och fokusringar, där
+kontrastkravet är lägre.
+
+Bara mörkt läge, och `color-scheme: dark` är inte kosmetik — utan den ritar Chrome sina
+egna delar ljusa och en vit rullist lyser mitt i en mörk panel.
+
+Inga emojier. De ritas av systemets teckensnitt, går inte att färga med tokens och står
+utanför resten av ikonspråket; ikonerna är streck i en `<symbol>`-sprite i popupens
+markup, alla med samma streckbredd. Musikikonen är samma tre staplar som märket.
+
+Två fällor vid mätning i webbläsare: en flik som inte komposerar ramar (dold panel)
+fryser alla `transition`, och då rapporterar `getComputedStyle` startvärdet — det ser
+ut som att regeln inte gäller. `getComputedStyle` på `::-webkit-slider-runnable-track`
+svarar inte heller om reglagets fyllnad; den måste ses.
+
 ## Musikstyrning — två generiska lager
 
 Målet är att slippa en katalog av tjänstespecifika adaptrar. Två mekanismer täcker
