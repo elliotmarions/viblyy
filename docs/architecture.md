@@ -269,21 +269,33 @@ Peak-fönstret på 300 ms är försumbart, och en cache för processnamnen gav n
 det som redan är känt i stället för att mäta i det ögonblick den ska agera.
 Verifierat 2026-07-31 — musiken börjar falla när stopp-knappen försvinner.
 
-**Kostnaden är per aktiv utenhet — mätt 2026-08-13.** Tre kommandon på hemmadatorn,
-median av tre körningar: `pair` 0,10 s, `smtc` 0,58 s, `list` 2,10 s. Det första läser
-bara en fil, så processtarten för den self-contained exe:n är ~0,1 s och alltså inte
-kostnaden. Drar man bort den och de 250 ms `ListWithPeakAsync` sover blir det **~0,29 s
-per pass** — mot 2,4 s på maskinen som mättes 31 juli.
+**Kostnaden är per session — mätt 2026-08-13.** Först isolerades processtarten: `pair`
+läser bara en fil och tar 0,10 s, så den self-contained exe:ns uppstart är inte
+kostnaden. `smtc` 0,58 s, `list` 2,10 s.
 
-Skillnaden mellan maskinerna är antalet utenheter, inte hastigheten. `List()` räknar upp
-`DeviceState.Active`: den maskinen hade sex, hemmadatorn har en (74 endpoints i
-registret, 73 frånkopplade). Ungefär 0,3–0,4 s per aktiv utenhet, och därmed inget
-mysterium kvar — bara COM-anrop mot en enhet i taget.
+Sedan mättes `list` i två olika maskintillstånd, vilket är det som ger modellen. Med
+**en** utenhet hela tiden:
 
-**Åtgärdat samma dag.** `ListWithPeakAsync` räknade upp *enheterna* sex gånger fast bara
-mätarvärdena ändras. Nu görs ett pass, och `MasterPeakValue` läses om på de sessioner
-passet redan håller — sex pass blev ett pass plus fem billiga avläsningar, alltså 14,7 s
-ned mot ~2,5 s på en maskin med sex enheter.
+| ljudsessioner | före | efter |
+|---|---|---|
+| 2 (inget spelar) | 1338 ms | 598 ms |
+| 4 (musik igång)  | 2133 ms | 757 ms |
+
+En enda session till kostade ~400 ms i den gamla koden, fördelat på sex pass. Räknar man
+bort start och de 250 ms mätningen sover går ekvationen ihop på **~66 ms per session och
+pass**, plus en fast kostnad kring 33 ms per enhet. Det är alltså per-session-avläsningarna
+som dominerar — inte enheterna, som första gissningen sade. Att maskinen 31 juli hade sex
+utenheter förklarar ändå sina 2,4 s: varje enhet bär sin egen sessionslista, så fler
+enheter betyder fler sessioner att gå igenom.
+
+Måtten är inte jämförbara över tid, bara inom samma tillstånd — antalet sessioner ändrar
+sig med vad som råkar vara öppet. Därför är raderna ovan parvisa körningar minuter isär,
+inte siffror hämtade från olika tillfällen.
+
+**Åtgärdat samma dag.** `ListWithPeakAsync` gjorde om hela passet en gång per sampel fast
+bara mätarvärdet ändras. Nu görs ett pass, och `MasterPeakValue` läses om på de sessioner
+passet redan håller. En omläsning kostar ~5–8 ms mot ~66 ms för att räkna upp sessionen
+på nytt, alltså en tiondel — det är hela vinsten, och den växer med antalet sessioner.
 
 Två saker följer med, båda avsiktliga. Sessionsobjektet behålls i stället för mätaren:
 NAudios `AudioSessionControl` städar sina gränssnitt i sin finalizer, och en mätare vars
@@ -294,8 +306,11 @@ om varje sekund, `Warmed` är redan en sekund gammal, och `DuckAsync` läser vol
 färskt med `GetVolume` i samma ögonblick den dämpar. Listan väljer vem, aldrig vilket
 värde.
 
-Kompilerat i CI, men **inte kört på hårdvara** — vinsten är räknad ur mätningen ovan,
-inte uppmätt efteråt, och hemmadatorn har bara en utenhet att mäta den på.
+**Prövat på hårdvara 2026-08-13**, båda binärerna mot varandra i samma maskintillstånd:
+2133 → 757 ms med fyra sessioner, 1338 → 598 ms med två. Peak-detektionen är kontrollerad
+i samma körning och lever — Spotify rapporteras `Spelar: ja` med peak 0.84 mot den gamlas
+0.78, vilket var det som måste bevisas: ett peak-fönster som alltid gav noll hade betytt
+att Flow tror att ingenting spelar.
 
 ### Två fällor som kostade var sin felsökningsrunda
 
