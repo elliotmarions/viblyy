@@ -205,7 +205,7 @@ både `dom-send` och `dom-stopbutton` samma tur som påbörjad, så varje tur ga
 `restore`. Debouncen i `act()` skulle ha fångat det men är 250 ms, och knappen är
 uppmätt till 261–262 ms efter Enter — den missade med elva millisekunder. Med
 standardinställningar var skadan bara dubblerade broadcasts och en omstartad ramp,
-eftersom `fadeInMs` är 450 ms och andra signalen då landar mitt i rampen. Men i
+eftersom `fadeInMs` var 450 ms då och andra signalen landade mitt i rampen. Men i
 det uppmätta fallet där sessionen provisioneras dröjde knappen 3639 ms: då är
 rampen klar, `volumeBeforeDuck` nollställd, och i `resumeMode: "always"` blir
 målet `?? 1` — musiken slås upp till full volym oavsett var användaren hade den.
@@ -405,6 +405,34 @@ absolut golv och returnerar utan åtgärd när processen redan ligger under det 
 tysta nollanrop, mot en nedskruvad skrivbordsspelare. Ändringen hör hemma i appen och
 inte i det som skickas över protokollet; `ReassertAsync` jämför dessutom mot
 `targetVolume` som en absolut nivå på två ställen och måste räkna per process.
+
+### Ramperna mäts i dB i båda lagren
+
+Uppgången lät som ett påslag och inte som en fade — påpekat 2026-08-13, och två fel
+låg bakom.
+
+**Kurvan.** `element.volume` och `ISimpleAudioVolume` tar amplitud, men örat hör
+logaritmiskt. Webblagret interpolerar därför i dB (`gainAt`), medan appens `FadeAsync`
+låg kvar i rak amplitud. Rakt i amplitud lägger nästan hela den upplevda förändringen i
+rampens första ögonblick, och det hörs mest på vägen upp: musiken tycks slås på och
+kryper sedan sista biten. Samma fade lät alltså olika beroende på om musiken spelade i
+en flik eller i en app. Appen använder nu samma exponentialkurva med samma smoothstep
+och samma golv på −80 dB.
+
+**Längden.** `fadeInMs` gick från 450 till 800 ms. Asymmetrin mot nedgångens 900 ms är
+fortfarande avsiktlig, men mindre: örat märker att ljud *kommer* långt tidigare än att
+ljud försvinner, så en uppgång behöver nästan lika lång tid för att uppfattas som
+lika mjuk.
+
+**Fällan som gjorde ändringen osynlig.** `fadeInMs` går inte att ställa in i något
+gränssnitt, men `settings`-patchen skrev tillbaka hela det DEFAULTS-fyllda objektet.
+Första knapptrycket i popupen frös alltså en kopia av ramplängderna i
+`chrome.storage.local`, och därefter vann kopian över koden för alltid. Ett tyst
+nollanrop av samma sort som golvet ovan: allt rapporterar lyckat, musiken beter sig
+bara som förut. `CODE_OWNED` i service workern rensar de nycklarna både vid läsning —
+så gamla installationer tinar utan migrering — och före skrivning.
+`tools/verify-settings-persistence.mjs` kör den riktiga workern mot ett stubbat
+`chrome.*` och faller om någon av dem hamnar i lagret igen.
 
 ### När spelaren lägger tillbaka sitt eget värde
 

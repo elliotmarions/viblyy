@@ -31,11 +31,13 @@ const DEFAULTS = {
   // absolut golv inte fungerar mot spelare med perceptuellt volymreglage.
   duckVolume: 0.15,
 
-  // Asymmetriskt med flit. Ner i tystnad är något man sjunker in i, så den får
-  // ta tid. Tillbaka upp sker för att du precis skickat ett meddelande och vill
-  // ha musiken igen — där är trögheten bara irriterande.
+  // Asymmetriskt med flit, men mindre än förr. Ner i tystnad är något man sjunker
+  // in i, så den får ta tid. Tillbaka upp sker för att du precis skickat ett
+  // meddelande och vill ha musiken igen — men 450 ms lät som ett påslag och inte
+  // som en fade, särskilt bredvid nedgången på 900. Uppgången är den man hör
+  // tydligast: örat märker att ljud kommer långt före att ljud försvinner.
   fadeOutMs: 900,
-  fadeInMs: 450,
+  fadeInMs: 800,
   resumeMode: 'respect-manual',   // 'respect-manual' | 'always'
   target: 'all',             // 'all' | 'active-only'
 };
@@ -53,9 +55,36 @@ async function setState(patch) {
   return next;
 }
 
-async function getSettings() {
+/**
+ * Nycklar som koden äger och som inget gränssnitt kan ställa in.
+ *
+ * De hamnade i lagret ändå: `settings`-patchen skriver tillbaka hela det
+ * DEFAULTS-fyllda objektet, så första gången någon rörde en knapp i popupen
+ * frös en kopia av rampernas längd i chrome.storage.local. Efter det vinner
+ * kopian över DEFAULTS för alltid, och en ändring här hade inte hörts — ett
+ * tyst nollanrop av samma sort som `Math.min`-dämpningen 2026-08-12.
+ *
+ * De rensas därför både vid läsning (så gamla installationer tinar) och före
+ * skrivning (så nya inte fryser igen).
+ */
+const CODE_OWNED = ['fadeOutMs', 'fadeInMs'];
+
+async function readStoredSettings() {
   const stored = await chrome.storage.local.get('flow/settings');
-  return { ...DEFAULTS, ...(stored['flow/settings'] ?? {}) };
+  const settings = { ...(stored['flow/settings'] ?? {}) };
+  for (const key of CODE_OWNED) delete settings[key];
+  return settings;
+}
+
+async function persistSettings(next) {
+  const clean = { ...next };
+  for (const key of CODE_OWNED) delete clean[key];
+  await chrome.storage.local.set({ 'flow/settings': clean });
+  return { ...DEFAULTS, ...clean };
+}
+
+async function getSettings() {
+  return { ...DEFAULTS, ...(await readStoredSettings()) };
 }
 
 // ------------------------------------------------------------ musikflikar
@@ -554,9 +583,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
       case 'settings': {
-        const next = { ...(await getSettings()), ...msg.patch };
-        await chrome.storage.local.set({ 'flow/settings': next });
-        sendResponse(next);
+        sendResponse(await persistSettings({ ...(await getSettings()), ...msg.patch }));
         break;
       }
       case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
@@ -575,7 +602,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.commands?.onCommand.addListener(async cmd => {
   if (cmd !== 'toggle-enabled') return;
   const s = await getSettings();
-  await chrome.storage.local.set({ 'flow/settings': { ...s, enabled: !s.enabled } });
+  await persistSettings({ ...s, enabled: !s.enabled });
   log(`Flow ${!s.enabled ? 'på' : 'av'}`);
 });
 

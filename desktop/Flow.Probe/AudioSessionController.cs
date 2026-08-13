@@ -331,8 +331,21 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
+    /// -80 dB. Under den nivån hör ingen skillnad, och det ger exponentialkurvan ett
+    /// golv att arbeta mot i stället för att gå mot minus oändligheten.
+    /// </summary>
+    private const float MinGain = 0.0001f;
+
+    /// <summary>
     /// Sätter volymen med mjuk ramp. Till skillnad från i webbläsaren finns ingen
     /// timer-strypning här, så en vanlig await-loop räcker.
+    ///
+    /// Interpolerar i dB och inte i amplitud, av samma skäl som <c>gainAt</c> i
+    /// media-tap.js: ISimpleAudioVolume tar amplitud, men örat hör logaritmiskt.
+    /// Rakt i amplitud lägger nästan hela den upplevda förändringen i rampens första
+    /// ögonblick — vilket hörs tydligast på vägen upp, där musiken tycks slås på och
+    /// sedan bara kryper sista biten. Låg kvar här efter att webblagret bytt kurva,
+    /// så samma fade lät olika beroende på om musiken spelade i en flik eller i en app.
     /// </summary>
     public async Task FadeAsync(uint processId, float target, int fadeMs, CancellationToken ct = default)
     {
@@ -343,12 +356,18 @@ public sealed class AudioSessionController : IDisposable
         var start = GetVolume(processId);
         if (start is null) return;
 
+        float a = Math.Max(start.Value, MinGain);
+        float b = Math.Max(target, MinGain);
+
         for (int i = 1; i <= steps; i++)
         {
             if (ct.IsCancellationRequested) return;
             float p = (float)i / steps;
             float eased = p * p * (3 - 2 * p);   // smoothstep, samma kurva som i webblagret
-            SetVolume(processId, start.Value + (target - start.Value) * eased);
+
+            // Är målet tystnad ska sista steget bli äkta tystnad, inte -80 dB.
+            float v = (i == steps && target <= MinGain) ? 0f : a * MathF.Pow(b / a, eased);
+            SetVolume(processId, v);
             if (i < steps) await Task.Delay(stepMs, ct).ConfigureAwait(false);
         }
     }
