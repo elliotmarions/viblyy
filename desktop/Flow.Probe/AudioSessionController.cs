@@ -181,9 +181,28 @@ public sealed class AudioSessionController : IDisposable
     /// Går igenom alla aktiva utenheter, inte bara standardenheten. Musik kan spelas
     /// på ett headset medan systemljudet ligger på högtalarna.
     /// </summary>
-    public IReadOnlyList<AudioSource> List(DeviceState deviceStates = DeviceState.Active)
+    public IReadOnlyList<AudioSource> List(DeviceState deviceStates = DeviceState.Active) =>
+        ListWithMeters(deviceStates).Select(p => p.Source).ToList();
+
+    /// <summary>
+    /// Samma pass som <see cref="List"/>, men behåller sessionsobjektet per källa.
+    ///
+    /// Det är hela skillnaden mellan ett dyrt och ett billigt peak-fönster: peak är det
+    /// enda som ändrar sig under fönstret, och mätaren går att läsa om utan att gå
+    /// igenom enheterna en gång till. Se <see cref="ListWithPeakAsync"/>.
+    ///
+    /// Det är sessionen som behålls och inte mätaren, fast det bara är
+    /// <c>MasterPeakValue</c> som läses. Skälet är livslängd: NAudios
+    /// <c>AudioSessionControl</c> städar sina gränssnitt i sin finalizer, och en mätare
+    /// vars session hunnit samlas in under fönstret är en fråga jag hellre konstruerar
+    /// bort än testar — den hade yttrat sig som enstaka nollor i peak, alltså "inget
+    /// spelar" för en källa som spelar. Att hålla sessionen kostar en referens och
+    /// stänger frågan.
+    /// </summary>
+    private List<(AudioSource Source, AudioSessionControl Session)> ListWithMeters(
+        DeviceState deviceStates = DeviceState.Active)
     {
-        var result = new List<AudioSource>();
+        var result = new List<(AudioSource, AudioSessionControl)>();
 
         MMDeviceCollection devices;
         try
@@ -219,15 +238,16 @@ public sealed class AudioSessionController : IDisposable
                         // sessionens identifierare, som innehåller sökvägen till exe:n.
                         var resolved = ProcessName(pid);
                         var name = resolved ?? NameFromIdentifier(identifier) ?? $"pid:{pid}";
+                        var meter = session.AudioMeterInformation;
 
-                        result.Add(new AudioSource
+                        result.Add((new AudioSource
                         {
                             ProcessId = pid,
                             ProcessName = name,
                             DeviceName = device.FriendlyName,
                             Volume = session.SimpleAudioVolume.Volume,
                             Muted = session.SimpleAudioVolume.Mute,
-                            Peak = session.AudioMeterInformation.MasterPeakValue,
+                            Peak = meter.MasterPeakValue,
                             Active = session.State == AudioSessionState.AudioSessionStateActive,
                             DisplayName = Safe(() => session.DisplayName),
                             SessionIdentifier = identifier,
@@ -235,7 +255,7 @@ public sealed class AudioSessionController : IDisposable
                             IsSystemSounds = Safe(() => session.IsSystemSoundsSession.ToString()) == "True",
                             NameResolved = resolved is not null,
                             IsBrowser = BrowserProcesses.Contains(name),
-                        });
+                        }, session));
                     }
                     catch (Exception ex)
                     {
@@ -256,24 +276,56 @@ public sealed class AudioSessionController : IDisposable
     /// Ett enda peak-värde säger ingenting — vågformen passerar noll hela tiden.
     /// Vi samplar under ett kort fönster och tar högsta värdet per källa.
     /// Det här är svaret på regel 2: spelade inget, starta ingenting.
+    ///
+    /// Räknade fram till 2026-08-13 upp enheterna en gång per sampel, alltså sex gånger,
+    /// fast det enda som ändrar sig under fönstret är mätarvärdet. Uppräkningen kostar
+    /// ~0,3–0,4 s per aktiv utenhet och sampelavläsningen nästan ingenting, så priset låg
+    /// helt i det som inte behövde göras om: 14,7 s blev ~2,5 s på en maskin med sex
+    /// enheter. Nu görs ett pass, och sedan läses mätaren om på de sessioner passet
+    /// redan håller.
+    ///
+    /// Följden att känna till: allt utom peak — volym, `Muted`, `State` — kommer nu från
+    /// passets början i stället för dess slut, alltså upp till fönstret gammalt. Det är
+    /// ofarligt för de tre som läser listan. Vakten kör om varje sekund, `Warmed` är
+    /// redan per definition en sekund gammal, och `DuckAsync` läser volymen färskt med
+    /// <see cref="GetVolume"/> i samma ögonblick den dämpar — listan väljer vem, aldrig
+    /// vilket värde.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> ListWithPeakAsync(
         int windowMs = 300, int samples = 6, CancellationToken ct = default)
     {
+        var pass = ListWithMeters();
+        if (pass.Count == 0) return Array.Empty<AudioSource>();
+
         var peaks = new Dictionary<string, float>();
-        IReadOnlyList<AudioSource> last = Array.Empty<AudioSource>();
+        foreach (var (source, _) in pass)
+            peaks[source.Key] = Math.Max(peaks.GetValueOrDefault(source.Key), source.Peak);
 
-        for (int i = 0; i < samples; i++)
+        for (int i = 1; i < samples; i++)
         {
-            last = List();
-            foreach (var s in last)
-                peaks[s.Key] = Math.Max(peaks.GetValueOrDefault(s.Key), s.Peak);
+            await Task.Delay(windowMs / samples, ct).ConfigureAwait(false);
 
-            if (i < samples - 1)
-                await Task.Delay(windowMs / samples, ct).ConfigureAwait(false);
+            foreach (var (source, session) in pass)
+            {
+                try
+                {
+                    var peak = session.AudioMeterInformation.MasterPeakValue;
+                    peaks[source.Key] = Math.Max(peaks.GetValueOrDefault(source.Key), peak);
+                }
+                catch
+                {
+                    // Regel 4: en session som försvinner mitt i fönstret är ett giltigt
+                    // tillstånd — spelaren stängdes, enheten kopplades ur. Det vi redan
+                    // sett står kvar, och de andra källorna mäts färdigt. Att kasta här
+                    // hade gjort hela passet värdelöst för en källa som inte fanns kvar
+                    // att rapportera ändå.
+                }
+            }
         }
 
-        return last.Select(s => s with { Peak = peaks.GetValueOrDefault(s.Key, s.Peak) }).ToList();
+        return pass
+            .Select(p => p.Source with { Peak = peaks.GetValueOrDefault(p.Source.Key, p.Source.Peak) })
+            .ToList();
     }
 
     /// <summary>

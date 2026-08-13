@@ -280,11 +280,22 @@ Skillnaden mellan maskinerna är antalet utenheter, inte hastigheten. `List()` r
 registret, 73 frånkopplade). Ungefär 0,3–0,4 s per aktiv utenhet, och därmed inget
 mysterium kvar — bara COM-anrop mot en enhet i taget.
 
-Det som återstår är inte en fråga utan en möjlig åtgärd: `ListWithPeakAsync` räknar upp
-**enheterna** sex gånger fast bara mätarvärdena ändras. Enumerera en gång och läs
-`MasterPeakValue` på de sessioner man redan håller, så blir sex pass ett pass plus fem
-billiga avläsningar — 14,7 s ned mot ~2,5 s på en maskin med sex enheter. Priset är att
-sessionsobjekten måste överleva fönstret, och en session kan försvinna mitt i.
+**Åtgärdat samma dag.** `ListWithPeakAsync` räknade upp *enheterna* sex gånger fast bara
+mätarvärdena ändras. Nu görs ett pass, och `MasterPeakValue` läses om på de sessioner
+passet redan håller — sex pass blev ett pass plus fem billiga avläsningar, alltså 14,7 s
+ned mot ~2,5 s på en maskin med sex enheter.
+
+Två saker följer med, båda avsiktliga. Sessionsobjektet behålls i stället för mätaren:
+NAudios `AudioSessionControl` städar sina gränssnitt i sin finalizer, och en mätare vars
+session hunnit samlas in mitt i fönstret hade yttrat sig som enstaka nollor i peak — det
+vill säga "inget spelar" om något som spelar. Och allt utom peak kommer nu från passets
+början i stället för dess slut. Det är ofarligt för de tre som läser listan: vakten kör
+om varje sekund, `Warmed` är redan en sekund gammal, och `DuckAsync` läser volymen
+färskt med `GetVolume` i samma ögonblick den dämpar. Listan väljer vem, aldrig vilket
+värde.
+
+Kompilerat i CI, men **inte kört på hårdvara** — vinsten är räknad ur mätningen ovan,
+inte uppmätt efteråt, och hemmadatorn har bara en utenhet att mäta den på.
 
 ### Två fällor som kostade var sin felsökningsrunda
 
