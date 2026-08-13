@@ -269,8 +269,22 @@ Peak-fönstret på 300 ms är försumbart, och en cache för processnamnen gav n
 det som redan är känt i stället för att mäta i det ögonblick den ska agera.
 Verifierat 2026-07-31 — musiken börjar falla när stopp-knappen försvinner.
 
-Vad de 2,4 sekunderna i uppräkningen går åt till är fortfarande outrett. Det märks
-inte längre i dämpningen, men det gör vakten dyrare än den behöver vara.
+**Kostnaden är per aktiv utenhet — mätt 2026-08-13.** Tre kommandon på hemmadatorn,
+median av tre körningar: `pair` 0,10 s, `smtc` 0,58 s, `list` 2,10 s. Det första läser
+bara en fil, så processtarten för den self-contained exe:n är ~0,1 s och alltså inte
+kostnaden. Drar man bort den och de 250 ms `ListWithPeakAsync` sover blir det **~0,29 s
+per pass** — mot 2,4 s på maskinen som mättes 31 juli.
+
+Skillnaden mellan maskinerna är antalet utenheter, inte hastigheten. `List()` räknar upp
+`DeviceState.Active`: den maskinen hade sex, hemmadatorn har en (74 endpoints i
+registret, 73 frånkopplade). Ungefär 0,3–0,4 s per aktiv utenhet, och därmed inget
+mysterium kvar — bara COM-anrop mot en enhet i taget.
+
+Det som återstår är inte en fråga utan en möjlig åtgärd: `ListWithPeakAsync` räknar upp
+**enheterna** sex gånger fast bara mätarvärdena ändras. Enumerera en gång och läs
+`MasterPeakValue` på de sessioner man redan håller, så blir sex pass ett pass plus fem
+billiga avläsningar — 14,7 s ned mot ~2,5 s på en maskin med sex enheter. Priset är att
+sessionsobjekten måste överleva fönstret, och en session kan försvinna mitt i.
 
 ### Två fällor som kostade var sin felsökningsrunda
 
@@ -507,6 +521,44 @@ att pausa — en flik som redan stod stilla är inte vår att starta. Listan sl�
 nytt vid `resume` i stället för att lita på det sparade: fliken kan ha stängts, och
 `url` fylls i bara för origins vi har host permission till. Den rensas oavsett utfall,
 av samma skäl som appens `_pausedByUs`.
+
+### Spotify Connect gör två sessioner av en uppspelning
+
+Uppmätt 2026-08-13, med musik på `open.spotify.com` och skrivbordsappen öppen men tyst.
+SMTC visar då **två** sessioner för samma låt:
+
+```
+SpotifyAB.SpotifyMusic_zpdnekdr.   Playing   Paus: ja   pid 28628
+Chrome                             Playing   Paus: ja   webbläsare   <- aktuell
+```
+
+Skrivbordsappen påstår `Playing` utan att låta. WASAPI säger sanningen om samma process:
+`Peak 0.0000`, `Spelar: nej`. Lagren är alltså oense om vad "spelar" betyder, och det är
+Connect som speglar tillståndet till appen som inte har ljudet.
+
+**Dämpningen berörs inte.** `DuckPlayingAsync` filtrerar på `IsPlaying`, och peak är noll,
+så spegelsessionen hoppas över.
+
+**Pausen ser den däremot**, för `PauseAsync` läser `PlaybackStatus` och inte peak, och en
+spegelsession är ingen webbläsare — uteslutningen kan inte fånga den. Det såg ut som ett
+hål: två lager som pausar samma uppspelning, appen via Connect och tillägget via
+elementet i fliken.
+
+**Prövat skarpt 2026-08-13, och det håller.** En hel tur i pausläge med Connect igång:
+musiken pausas rent och kommer tillbaka rent, ingen studs och ingen utebliven återstart.
+Skyddet ligger i att båda lagren bara rör sitt eget — `_pausedByUs` respektive
+`pausedTabs` — så en dubbel paus är idempotent och en dubbel återstart likaså. Att det
+var idempotensen och inte uteslutningen som bar är värt att veta den dag någon frestas
+att förenkla någondera.
+
+### `_crx_`-grenen är fortfarande oprövad
+
+Försöket gjordes 2026-08-13 och gav fel form. En Spotify-**flik** ger AppId exakt
+`Chrome`, som fångas av processnamnsgrenen (`BrowserProcesses`, `OrdinalIgnoreCase`).
+Uteslutningen fungerade, men `_crx_` var aldrig inblandad. Formen
+`Chrome._crx_pjibgdaldikeohf…` kräver Spotify **installerad som Chrome-app**, vilket är
+vad som mättes 31 juli. Att en flik inte räcker är i sig värt att veta — nästa försök
+måste börja med att installera sidan som app.
 
 Samma fälla väntar dämpningen den dag `duckVolume` får vara 0. En flik på volym noll
 är inte heller `audible`.
