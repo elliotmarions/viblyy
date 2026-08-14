@@ -236,11 +236,19 @@ klart utan att det hörs. Står det `(regel 5, låst)` i loggen är det låsning
 stoppar en signal, inte fokus.
 
 **Väljaren "Vilken flik styr musiken" syns inte.**
-Den döljs bara när Flow inte ser någon AI-flik alls. Kör `(await flowStatus()).aiTabs`
-i service workerns konsol — är `tabs` tom ser Flow inga AI-flikar, och då är antingen
-tjänsten inte insläppt eller fliken öppnad på en adress som inte matchar providern.
-Är listan full men sektionen ändå borta är popupen gammal: ladda om tillägget på
-`chrome://extensions`, och flikarna efter det.
+Den döljs bara när Flow inte ser någon AI-flik alls. Kör `await flowTabs()` i service
+workerns konsol. Musik behöver inte spela — väljaren listar AI-flikar och tittar aldrig
+på ljud.
+
+- `flowTabs is not defined` → tillägget kör äldre kod än den här. Ladda om det på
+  `chrome://extensions`, och flikarna efter det.
+- `tabs: []` → Flow ser inga AI-flikar. Antingen är tjänsten inte insläppt, eller så
+  står fliken på en adress som inte matchar providerns mönster.
+- full lista men ingen sektion i popupen → popupen är gammal, ladda om som ovan.
+
+Kör inte `chrome.runtime.sendMessage` från workerns konsol för att fråga samma sak: ett
+meddelande från workern levereras aldrig till workerns egen lyssnare, så det ser ut som
+att tillägget är trasigt fast det bara är fel väg att fråga.
 
 **Musiken slås upp till full volym när jag skickar.**
 Fanns i `resumeMode: "always"` fram till 2026-08-14: `restore` gick till volym 1.0 på

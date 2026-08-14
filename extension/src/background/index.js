@@ -291,7 +291,12 @@ async function broadcast(payload, alsoTabs = []) {
     if (res) results.push({ tabId: tab.id, origin: safeOrigin(tab.url), ...res });
   }
 
-  if (!results.length) {
+  // En statusförfrågan är en fråga, inte en handling. Att den loggade "ingen flik
+  // spelar ljud" gjorde en avläsning oskiljbar från en misslyckad dämpning — och
+  // eftersom `flowStatus()` går genom samma väg såg felsökningen av något helt annat
+  // ut som ett musikfel. Tystnaden här är alltså inte kosmetik: raden påstod något
+  // om ett kommando som aldrig gavs.
+  if (!results.length && payload.cmd !== 'status') {
     if (blocked.length) {
       log(`${blocked.length} flik(ar) spelar ljud men Flow saknar åtkomst till dem. ` +
           `Öppna inställningarna och släpp in tjänsten: chrome-extension://${chrome.runtime.id}/src/ui/options.html`);
@@ -629,9 +634,19 @@ chrome.commands?.onCommand.addListener(async cmd => {
 
 function log(...a) { console.log('[Flow/bg]', ...a); }
 
-// Exponeras för handtestning i workerns devtools-konsol under steg 1.
-// Tas bort när popupen finns.
-Object.assign(globalThis, { flowDuck: duck, flowRestore: restore, flowStatus: status });
+/**
+ * Exponeras för handtestning i workerns devtools-konsol.
+ *
+ * `flowTabs` är felsökningsvägen för flikväljaren, och den finns som eget anrop av
+ * två skäl. `flowStatus()` pratar med varje musikflik på vägen, så svaret drunknar i
+ * annat och frågan "vilka AI-flikar ser Flow?" får ett svar om musik. Och
+ * `chrome.runtime.sendMessage` duger inte: ett meddelande från workern levereras
+ * aldrig till workerns egen lyssnare, så det anropet ser ut som att tillägget är
+ * trasigt när det i själva verket är fel väg att fråga.
+ */
+Object.assign(globalThis, {
+  flowDuck: duck, flowRestore: restore, flowStatus: status, flowTabs: listAiTabs,
+});
 
 // Körs varje gång workern vaknar, inte bara vid installation. Registreringen är
 // idempotent, och att förlita sig på onInstalled räcker inte — den fyrar inte

@@ -257,9 +257,15 @@ if (info.tabs.length !== 1) {
   problems.push(`med en AI-flik öppen listade workern ${info.tabs.length}`);
 }
 
-// `flowStatus().aiTabs` är felsökningsvägen som README hänvisar till, och samtidigt
-// det enda som skiljer den här versionen från en äldre i konsolen. Försvinner fältet
-// finns inget sätt att svara på "kör jag ens den nya koden?".
+// `flowTabs()` är felsökningsvägen som README hänvisar till, och samtidigt det enda
+// som skiljer den här versionen från en äldre i konsolen. Försvinner den finns inget
+// sätt att svara på "kör jag ens den nya koden?".
+if (typeof globalThis.flowTabs !== 'function') {
+  problems.push('flowTabs() saknas i workern — felsökningsvägen i README fungerar inte');
+} else if (!Array.isArray((await globalThis.flowTabs())?.tabs)) {
+  problems.push('flowTabs() svarade inte med en fliklista');
+}
+
 const status = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'status' });
 if (!Array.isArray(status?.aiTabs?.tabs)) {
   problems.push('flowStatus().aiTabs saknas — felsökningsvägen i README fungerar inte');
