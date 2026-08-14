@@ -206,6 +206,17 @@ DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänt
 bekräftelse skulle kosta de sekunder den finns för att vinna. Följer ingen
 förfrågan inom tio sekunder dämpar Flow igen.
 
+**Musiken sänks fast ingen AI-tur pågår.**
+Enter i skrivfältet är det enda som ska kunna ge det, via ångerknappen ovan — och
+dämpningen kommer då tio sekunder senare, vilket är långt nog efter tangenttrycket
+för att inte läsa som en följd av det. Sker det utan att du rört ett skrivfält på en
+AI-tjänst är det ett fel: sensorn körde tidigare på varje insläppt origin och
+räknade Enter i vilket textfält som helst — och klick på vilken knapp som helst
+märkt "Avbryt" — som AI-signaler. Rättat 2026-08-14. Sidans konsol ska säga
+`[Flow/sensor] passiv — ingen känd AI-tjänst på den här sajten` på en musiksajt.
+Gör den inte det är fliken inte omladdad sedan uppdateringen; content scripts
+återinjiceras inte av Chrome.
+
 **Tillägget hittar inte appen.**
 Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det är:
 *appen svarar inte* (inget `flow-probe serve` igång, eller alla fem portar upptagna),

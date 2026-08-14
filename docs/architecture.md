@@ -231,6 +231,68 @@ En återupptagning, en dämpning. `okänd` i första raden är en egen liten ska
 vid `dom-send` är provider-id ännu inte satt, eftersom `noteUserSent` läser
 `state.tabs[key]?.providerId` som skrivs först av `noteDomGenerating`.
 
+### Sensorn körde överallt, och dess signaler räknades överallt
+
+Rättat 2026-08-14, efter en rapport om att musiken dämpades av sig självt: man satte
+igång en låt, skrev i en kladdflik, och musiken sjönk utan att någon AI-tur var
+inblandad.
+
+`ai-sensor.js` registreras på **varje origin Flow har host permission till** — se
+`syncNow()`, som tar hela `permissions.getAll()`. Det är rätt, för `media-tap` och
+bron måste ligga där musiken spelas. Men sensorn följde med till musiksajterna i
+manifestet och till varje origin användaren själv släppt in, och där skulle den
+enligt sin egen kommentar vara passiv: *"Uteblir den är sajten ingen känd AI-tjänst,
+och sensorn förblir passiv — lyssnarna ligger kvar men matchar ingenting."*
+
+Kommentaren var falsk, och på tre nivåer:
+
+**Enter-grenen faller tillbaka på "vilket redigerbart fält som helst"** när
+registrets selektor missar. Fallbacken finns för att en sajt kan ändra sin markup,
+och den är rätt i det syftet — men den var inte villkorad av att det fanns en
+provider över huvud taget. Varje `<textarea>` och varje `contentEditable` på varje
+insläppt origin räknades alltså som kompositionsfält.
+
+**Klickgrenen matchar `stop|stoppa|avbryt|cancel`** i en knapps `aria-label`,
+`data-testid` eller `title`. Sådana knappar finns i var och varannan dialog på vilken
+sajt som helst.
+
+**Service workern kontrollerade inte heller.** Av de fyra sensormeddelandena slog
+`flow/ai-generating` och `flow/ai-idle` upp providern och returnerade tidigt
+(`if (p?.completion !== 'dom') return`), medan `flow/ai-sent` slog upp providern och
+använde svaret bara för att läsa `confirmWithinMs` — `p?.send?.confirmWithinMs ?? 10000`
+gick vidare även när `p` var `null`. `flow/ai-stopped` slog inte upp någon provider alls.
+
+Två hörbara följder, båda reproducerade mot den riktiga koden:
+
+| handling i en flik utan provider | vad Flow gjorde |
+|---|---|
+| Enter i ett textfält | `dom-send` → musiken tillbaka, och ~10 s senare `dom-send-rollback` → **dämpning** |
+| klick på en knapp märkt "Avbryt" | `abort-dom` → **dämpning direkt, utan andrum** |
+
+Den första är den som förklarar rapporten. Ångerknappen i `noteUserSent` annonserar
+skicket direkt och dämpar när ingen completion-request kommit inom `confirmWithinMs`,
+och en dämpning tio sekunder efter ett tangenttryck läser inte som en följd av
+tangenttrycket — den läser som att musiken sjunker av sig självt. Att den också körde
+`state.activeAiTabId = tabId` betyder att en kladdflik dessutom tog över styrningen
+enligt regel 5, från en riktig AI-flik som kunde ha en tur igång.
+
+Spärren ligger nu i båda ändar, och det är avsiktligt och inte dubbelarbete. Sensorn
+håller reda på `providerId` och rör sig inte utan en; workern släpper båda meddelandena
+när `providerForTabUrl` ger `null`. Content scripts återinjiceras inte av Chrome vid en
+uppdatering — se fällan nedan — så ett gammalt content script lever kvar i öppna flikar
+tills de laddas om, och då är det workerns spärr som bär.
+
+**Fallbacken är kvar, men bara i sitt syfte.** Den förutsätter att selektorn är
+föråldrad, och det går att fråga: hittas `config.input` på sidan är den inte det. Enter
+i en annan ruta på en AI-sajt — döpa om en chatt, ett sökfält, ett anteckningsfält — är
+alltså inte längre ett skick, medan en sajt som faktiskt bytt markup fortfarande fångas
+av det trubbiga testet. Det är samma kladdflik i sin trängre form, och den var kvar
+efter att origin-spärren satt.
+
+`tools/verify-sensor-scope.mjs` kör båda halvorna av det här — sensorn i en vm-kontext
+med stubbat DOM, workern mot ett stubbat `chrome.*` — och håller isär de två fall som
+måste förbli olika: en missad selektor ska falla tillbaka, ett annat fält ska inte.
+
 ### Två fällor när det här ska mätas
 
 Service worker-konsolen är rätt instrument. Att räkna `flow:cmd` i musikfliken ser

@@ -561,8 +561,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
+  // Bägge de här kommer från `ai-sensor.js`, som körs på varje insläppt origin och
+  // inte bara på AI-tjänsterna. Provideruppslaget är därför inte till för att hämta
+  // `confirmWithinMs` — det är spärren: `null` betyder att fliken inte är någon
+  // känd AI-tjänst, och då har den ingenting med musiken att göra. Sensorn har
+  // samma spärr sedan samma dag; den här är den som håller även om ett content
+  // script blir kvar från en äldre version efter en uppdatering.
   if (msg?.channel === 'flow/ai-stopped') {
-    if (sender.tab?.id != null) noteAborted(sender.tab.id, 'dom');
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        if (!p) return;
+        noteAborted(tabId, 'dom');
+      });
+    }
     return;
   }
 
@@ -570,7 +582,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
-        noteUserSent(tabId, p?.send?.confirmWithinMs ?? 10000);
+        if (!p) return;
+        noteUserSent(tabId, p.send?.confirmWithinMs ?? 10000);
       });
     }
     return;
