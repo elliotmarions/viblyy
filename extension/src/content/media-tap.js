@@ -440,12 +440,41 @@
     return { ok: true, affected: targets.length };
   }
 
+  /**
+   * `mode` styr VEM vi tar tillbaka åt, aldrig VILKET värde vi tar tillbaka till.
+   *
+   * Skillnaden satt i ett `?? 1` här. `volumeBeforeDuck` är null för allt Flow inte
+   * dämpat — en låt som startade efter dämpningen, eller ett element där användaren
+   * själv tagit över reglaget — och i `resumeMode: "always"` betydde det att rampen
+   * gick mot 1.0. Alltså full volym på musik som stod på 30 %, vid varje skickat
+   * meddelande, för att inställningen hette "alltid".
+   *
+   * Att den heter så handlar om paus: hjälptexten i popupen säger "oavsett vem som
+   * pausade senast", och `resumeAll` nedan är där lägena mest skiljer sig. Att höja
+   * volymen till max var aldrig ett designat beteende, bara vad `?? 1` råkade göra
+   * när minnet var tomt.
+   *
+   * Utan ett uppmätt utgångsvärde finns ingenting att gå tillbaka till, och då är
+   * rätt handling att låta elementet vara. Löftet är att Flow aldrig höjer musik
+   * över den nivå den själv sänkte den från — ett värde vi aldrig mätt kan per
+   * definition inte uppfylla det.
+   *
+   * FÖLJDEN ÄR ATT LÄGENA SAMMANFALLER I DÄMPNINGSLÄGE. Det såg först ut att finnas
+   * ett undantag — uppgivningen släcker `duckedByUs` men behåller `volumeBeforeDuck`,
+   * så "alltid" skulle kunna ta tillbaka en spelare som vann volymstriden. Mätt i
+   * `tools/verify-restore-target.mjs`: nej. Ger tappen upp står volymen redan på
+   * `volumeBeforeDuck`, eftersom det var spelarens egna återskrivningar av just det
+   * värdet som fällde den — och rör spelaren volymen därefter faller händelsen till
+   * användar-grenen, som nollar minnet. Skillnaden mellan lägena lever alltså i
+   * `resumeAll` nedan, och bara där.
+   */
   function restore(fadeMs, mode) {
     let affected = 0;
     for (const el of live()) {
       const s = stateOf(el);
       if (mode === 'respect-manual' && !s.duckedByUs) continue;
-      const target = s.volumeBeforeDuck ?? 1;
+      if (s.volumeBeforeDuck === null) continue;
+      const target = s.volumeBeforeDuck;
       s.cancelRamp?.();
       s.lastActor = 'extension';
       const from = el.volume;

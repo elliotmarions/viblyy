@@ -117,6 +117,107 @@ async function renderStatus() {
   );
 }
 
+// ------------------------------------------------------------ styrande flik
+
+const CONTROL_HELP = {
+  auto: 'Flow följer den AI-flik du senast använde. Låser du en flik rör de andra ' +
+        'aldrig musiken, hur mycket de än skriver.',
+  pinned: 'Låst. Bara den här fliken dämpar och tar tillbaka musiken — andra AI-flikar ' +
+          'kan skriva klart utan att det hörs.',
+};
+
+/** En rad i väljaren. `tag` är den lilla texten till höger, eller null. */
+function pickerRow({ icon, name, tag, pressed, onPick }) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-pressed', String(pressed));
+
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', icon);
+  svg.append(use);
+
+  const label = document.createElement('span');
+  label.className = 'name';
+  label.textContent = name;
+  // Titeln kapas i layouten, så hela namnet får bo i tooltipen.
+  button.title = name;
+
+  button.append(svg, label);
+  if (tag) {
+    const badge = document.createElement('span');
+    badge.className = 'tag';
+    badge.textContent = tag;
+    button.append(badge);
+  }
+
+  button.addEventListener('click', onPick);
+  return button;
+}
+
+/**
+ * Namnet på en flik. Sidans titel först — den är det enda som skiljer två flikar
+ * på samma tjänst åt, och det är precis det fallet väljaren finns för. Chrome
+ * hänger på tjänstens namn i titeln, så det tas bort igen för att inte stå två
+ * gånger på en rad som ändå är för smal.
+ */
+function tabName(tab) {
+  const title = (tab.title ?? '').trim();
+  if (!title) return tab.label;
+  const trimmed = title.replace(new RegExp(`\\s*[-–—|]\\s*${tab.label}\\s*$`, 'i'), '').trim();
+  return trimmed || tab.label;
+}
+
+let pinnedTabId = null;
+
+async function renderTabs(info) {
+  const section = document.getElementById('control-section');
+  info ??= await send('ai-tabs').catch(() => null);
+
+  if (!info || (info.tabs ?? []).length < 2) {
+    section.hidden = true;
+    return;
+  }
+  section.hidden = false;
+
+  const pinned = info.pinnedTabId;
+  pinnedTabId = pinned;
+  const rows = [
+    pickerRow({
+      icon: '#i-auto',
+      name: 'Automatiskt',
+      tag: 'följer fokus',
+      pressed: pinned === null,
+      onPick: () => pick(null),
+    }),
+    ...info.tabs.map(tab => pickerRow({
+      icon: '#i-lock',
+      name: tabName(tab),
+      tag: tab.label,
+      pressed: pinned === tab.id,
+      onPick: () => pick(tab.id),
+    })),
+  ];
+
+  document.getElementById('aiTabs').replaceChildren(...rows);
+  document.getElementById('controlHelp').textContent =
+    CONTROL_HELP[pinned === null ? 'auto' : 'pinned'];
+}
+
+/**
+ * Väljer man den redan låsta fliken igen släpps låsningen — raden är en växel.
+ *
+ * Svaret från `pin-ai-tab` är samma form som `ai-tabs`, så ritningen görs på det i
+ * stället för på ett nytt anrop. Två anrop hade kunnat visa två olika sanningar.
+ */
+async function pick(tabId) {
+  const next = tabId === pinnedTabId ? null : tabId;
+  const info = await send('pin-ai-tab', { tabId: next }).catch(() => null);
+  await renderTabs(info);
+}
+
 // ------------------------------------------------------------ kontroller
 
 function paintSegment(id, value) {
@@ -211,5 +312,5 @@ document.getElementById('openOptions').addEventListener('click', ev => {
   wasDuckedBefore = !!s?.agents?.some(a => a.elements?.some(e => e.duckedByUs));
 
   paint();
-  await renderStatus();
+  await Promise.all([renderStatus(), renderTabs()]);
 })();

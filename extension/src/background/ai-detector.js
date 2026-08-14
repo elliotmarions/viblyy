@@ -64,11 +64,80 @@ async function providerFor(url) {
  */
 async function readState() {
   const stored = await chrome.storage.session.get(STATE_KEY);
-  return stored[STATE_KEY] ?? { tabs: {}, activeAiTabId: null, lastTransition: 0 };
+  return stored[STATE_KEY] ?? { tabs: {}, activeAiTabId: null, pinnedAiTabId: null, lastTransition: 0 };
 }
 
 async function writeState(state) {
   await chrome.storage.session.set({ [STATE_KEY]: state });
+}
+
+// ------------------------------------------------------------ regel 5: vem styr
+
+/**
+ * Vilken flik får röra musiken just nu?
+ *
+ * En låsning slår alltid fokus. `?? null` för att ett tillstånd som skrevs innan
+ * fältet fanns har `undefined` där, och `undefined !== tabId` hade sett ut som en
+ * låsning till ingenting — alltså tystnad i stället för automatik.
+ */
+function controllingTab(state) {
+  return state.pinnedAiTabId ?? state.activeAiTabId ?? null;
+}
+
+/**
+ * Ingen styrande flik alls — slå upp den användaren faktiskt tittar på.
+ *
+ * Läget uppstår vid webbläsarstart och efter att den styrande fliken stängts:
+ * varken `onActivated` eller `onFocusChanged` fyrar för ett tillstånd som inte
+ * ändrat sig, så sitter man redan i en AI-flik när Flow vaknar vet Flow det inte.
+ *
+ * Frestelsen är att låta den första signalen ta kontrollen i stället. Det ser ut att
+ * fungera och gör fel sak precis när det spelar roll: den första signalen kommer
+ * lika gärna från bakgrundsfliken som skriver för sig själv, och då är kontrollen
+ * given till fliken man inte tittar på. Här slås fokus upp i stället för att gissas.
+ */
+async function adoptFocusedAiTab(state) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id == null || !tab.url) return;
+    const registry = await getRegistry();
+    if (!(registry.ai ?? []).some(p => matches(tab.url, p.match))) return;
+    state.activeAiTabId = tab.id;
+    log(`ingen styrande flik — tar den fokuserade AI-fliken ${tab.id}`);
+  } catch { /* regel 4 */ }
+}
+
+/**
+ * Låt en flik ta över styrningen, om den får.
+ *
+ * Har användaren låst en flik tar ingen över, punkt. Annars krävs att fliken
+ * faktiskt är den man tittar på — en bakgrundsflik som råkar generera ska inte
+ * rycka kontrollen från fliken man sitter i.
+ *
+ * Att ingen tar över är ett giltigt utfall. Är ingen AI-flik fokuserad heller rör
+ * Flow inte musiken den turen, och det är rätt: hellre en utebliven dämpning än en
+ * dämpning som kommer ur en flik användaren inte ens tittar på. Nästa tur i en
+ * fokuserad flik sätter styrningen.
+ */
+async function claimControl(state, tabId) {
+  if ((state.pinnedAiTabId ?? null) !== null) return;
+  if (await isTabActive(tabId)) { state.activeAiTabId = tabId; return; }
+  if (state.activeAiTabId == null) await adoptFocusedAiTab(state);
+}
+
+/**
+ * Får den här fliken agera, eller ska signalen bara bokföras?
+ *
+ * Bokföringen sker alltid — turen pågår oavsett vem som tittar, och tappar vi den
+ * står fliken kvar som genererande för alltid. Det är bara musiken som är
+ * förbehållen den styrande fliken.
+ */
+function mayAct(state, tabId, providerId, what) {
+  const styrande = controllingTab(state);
+  if (styrande === tabId) return true;
+  log(`${providerId}: ${what} i flik ${tabId}, men styrande flik är ${styrande} — ` +
+      `musiken rörs inte (regel 5${(state.pinnedAiTabId ?? null) !== null ? ', låst' : ''})`);
+  return false;
 }
 
 // ------------------------------------------------------------ händelser
@@ -91,6 +160,10 @@ export async function noteAborted(tabId, source) {
   state.tabs[key] = { providerId, pending: [] };
   delete state.pendingSend?.[key];
   await writeState(state);
+
+  // Bokföringen ovan gäller oavsett vem som styr — turen är slut i den fliken. Men
+  // ett avbrott i en flik som inte styr musiken är inte heller ett skäl att dämpa.
+  if (!mayAct(state, tabId, providerId, 'avbrutet')) return;
 
   log(`${providerId}: AVBRUTET av användaren (${source}) — dämpar utan andrum`);
   handlers.onIdle({ providerId, tabId, signal: `abort-${source}` });
@@ -121,17 +194,24 @@ async function onRequestStart(details) {
   // Bara en flik som användaren faktiskt tittar på får ta över styrningen.
   // Tidigare sattes den här av varje request, vilket lät en bakgrundsflik som
   // råkade generera rycka kontrollen från fliken man satt i.
-  if (await isTabActive(details.tabId)) state.activeAiTabId = details.tabId;
+  await claimControl(state, details.tabId);
 
   // Requesten kom — den väntande ångerknappen från DOM-sensorn behövs inte.
   delete state.pendingSend?.[key];
 
   await writeState(state);
 
-  if (wasIdle) {
-    log(`${provider.id}: GENERERAR (flik ${details.tabId})`);
-    handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
-  }
+  if (!wasIdle) return;
+
+  // Regel 5 gäller åt BÅDA hållen, sedan 2026-08-14. Den satt bara på dämpningen
+  // förr, och asymmetrin var det som förstörde flowet med två AI-flikar öppna: en
+  // bakgrundsflik som började skriva tog tillbaka musiken mitt i ditt läsande, och
+  // när samma flik blev klar stoppades dämpningen av regeln — så musiken låg kvar
+  // uppe till nästa gång DIN flik gjorde en hel tur.
+  if (!mayAct(state, details.tabId, provider.id, 'genererar')) return;
+
+  log(`${provider.id}: GENERERAR (flik ${details.tabId})`);
+  handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
 }
 
 async function onRequestEnd(details) {
@@ -153,15 +233,9 @@ async function onRequestEnd(details) {
     const latest = await readState();
     if ((latest.tabs[key]?.pending ?? []).length > 0) return;
 
-    // Regel 5: bara den senast använda AI-fliken styr musiken. En bakgrundsflik
-    // som blir klar med ett gammalt svar får inte dämpa medan du jobbar i en annan.
-    if (latest.activeAiTabId !== details.tabId) {
-      log(`${provider.id}: klart i flik ${details.tabId}, men styrande flik är ` +
-          `${latest.activeAiTabId} — ignoreras (regel 5)`);
-      return;
-    }
-    log(`${provider.id}: klart i flik ${details.tabId}, styrande flik är ` +
-        `${latest.activeAiTabId} — agerar`);
+    // Regel 5: bara den styrande AI-fliken rör musiken. En bakgrundsflik som blir
+    // klar med ett gammalt svar får inte dämpa medan du jobbar i en annan.
+    if (!mayAct(latest, details.tabId, provider.id, 'klart')) return;
 
     log(`${provider.id}: KLART (flik ${details.tabId})`);
     handlers.onIdle({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
@@ -196,6 +270,12 @@ async function noteFocusedTab(tabId) {
   if (!isAi) return;
 
   const state = await readState();
+
+  // Låsningen är hela poängen: att titta på en annan AI-flik ska inte flytta
+  // styrningen. Utan den här raden hade valet i popupen släppt så fort man
+  // klickade sig över för att läsa vad den andra fliken kommit fram till.
+  if ((state.pinnedAiTabId ?? null) !== null) return;
+
   if (state.activeAiTabId === tabId) return;
   log(`styrande AI-flik: ${state.activeAiTabId} → ${tabId}`);
   state.activeAiTabId = tabId;
@@ -228,6 +308,15 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
   const state = await readState();
   const key = String(tabId);
 
+  // Ett skick är den starkaste viljeyttringen som finns — användaren skrev i den
+  // här fliken, just nu — och tar därför över styrningen utan att fliken behöver
+  // vara `active`. Utom när en annan flik är låst: då är valet redan gjort, och
+  // det ska inte gå att köra runt genom att skriva någon annanstans.
+  const pinned = state.pinnedAiTabId ?? null;
+  if (pinned !== null && pinned !== tabId) {
+    log(`skick i flik ${tabId}, men flik ${pinned} är låst — musiken rörs inte`);
+    return;
+  }
   state.activeAiTabId = tabId;
   state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
   await writeState(state);
@@ -247,6 +336,11 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
 
     delete latest.pendingSend[key];
     await writeState(latest);
+
+    // Tio sekunder är gott om tid för att byta flik eller låsa en annan. Ångrar vi
+    // ett skick som inte längre styr musiken dämpar vi något som inte är vårt.
+    if (!mayAct(latest, tabId, 'okänd', 'ånger')) return;
+
     log(`ingen request efter ${confirmWithinMs} ms — det var inget skick, dämpar igen`);
     handlers.onIdle({ providerId: 'okänd', tabId, signal: 'dom-send-rollback' });
   }, confirmWithinMs);
@@ -287,13 +381,15 @@ export async function noteDomGenerating(tabId, providerId) {
 
   state.tabs[key] = { providerId, pending: ['dom'] };
   delete state.pendingSend?.[key];
-  if (await isTabActive(tabId)) state.activeAiTabId = tabId;
+  await claimControl(state, tabId);
   await writeState(state);
 
   if (bekräftarSkick) {
     log(`${providerId}: stopp-knappen bekräftar skicket (flik ${tabId})`);
     return;
   }
+
+  if (!mayAct(state, tabId, providerId, 'genererar')) return;
 
   log(`${providerId}: GENERERAR (flik ${tabId}, stopp-knappen)`);
   handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
@@ -312,11 +408,7 @@ export async function noteDomIdle(tabId, providerId) {
   delete state.pendingSend?.[key];
   await writeState(state);
 
-  if (state.activeAiTabId !== tabId) {
-    log(`${providerId}: klart i flik ${tabId}, men styrande flik är ` +
-        `${state.activeAiTabId} — ignoreras (regel 5)`);
-    return;
-  }
+  if (!mayAct(state, tabId, providerId, 'klart')) return;
 
   // Inget extra andrum här. Det finns för att en tur kan bestå av två strömmar i
   // följd; stopp-knappen känner inte till strömmar, den känner till turen — och
@@ -389,7 +481,79 @@ export async function forgetTab(tabId) {
   const state = await readState();
   delete state.tabs[String(tabId)];
   if (state.activeAiTabId === tabId) state.activeAiTabId = null;
+
+  // En låsning till en stängd flik är värre än ingen låsning: `controllingTab`
+  // svarar med ett id som aldrig kan matcha, och då rör Flow aldrig musiken igen.
+  // Tyst, och utan något i gränssnittet som förklarar varför.
+  if ((state.pinnedAiTabId ?? null) === tabId) {
+    state.pinnedAiTabId = null;
+    log(`den låsta fliken ${tabId} stängdes — styrningen följer fokus igen`);
+  }
   await writeState(state);
+}
+
+// ------------------------------------------------------------ välj styrande flik
+
+/**
+ * Öppna AI-flikar, för väljaren i popupen.
+ *
+ * `chrome.tabs.query({})` räknar upp allt, men `url` och `title` fylls bara i för
+ * origins vi har host permission till — samma regel som i `findAudibleTabs`. Vi
+ * filtrerar dessutom på att fliken matchar en provider, så det som lämnar den här
+ * funktionen är aldrig något annat än AI-flikar.
+ *
+ * Titeln följer med för att den är det enda som skiljer två flikar på samma tjänst
+ * åt. "Claude" och "Claude" är obrukbart när valet är hela poängen.
+ */
+export async function listAiTabs() {
+  const [registry, state] = await Promise.all([getRegistry(), readState()]);
+
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({}); } catch { /* regel 4 */ }
+
+  const out = [];
+  for (const tab of tabs) {
+    if (tab.id == null || !tab.url) continue;
+    const provider = (registry.ai ?? []).find(p => matches(tab.url, p.match));
+    if (!provider) continue;
+    out.push({
+      id: tab.id,
+      providerId: provider.id,
+      label: provider.label ?? provider.id,
+      title: tab.title ?? '',
+      active: !!tab.active,
+    });
+  }
+
+  return {
+    tabs: out,
+    pinnedTabId: state.pinnedAiTabId ?? null,
+    controllingTabId: controllingTab(state),
+  };
+}
+
+/**
+ * Lås styrningen till en flik, eller släpp den med `null`.
+ *
+ * Ligger i `storage.session` och inte i `storage.local` med flit. Ett flik-id
+ * betyder ingenting efter en omstart av webbläsaren — det pekar då på någon annans
+ * flik, eller på ingen — och en låsning som överlever sitt eget föremål är exakt
+ * den sortens tysta fel som är svårast att förstå.
+ */
+export async function setPinnedAiTab(tabId) {
+  const state = await readState();
+  state.pinnedAiTabId = tabId ?? null;
+
+  // Låsningen sätter också fokusspåret. Släpper man den efteråt ska styrningen
+  // ligga kvar där man valde, inte hoppa tillbaka till någon flik man råkade
+  // titta på för en halvtimme sedan.
+  if (tabId != null) state.activeAiTabId = tabId;
+
+  await writeState(state);
+  log(tabId == null
+    ? 'låsningen släppt — styrningen följer den flik du senast använde'
+    : `flik ${tabId} styr musiken tills låsningen släpps`);
+  return listAiTabs();
 }
 
 /** Används av popupen för att visa vilken signal som faktiskt bär just nu. */
@@ -399,6 +563,8 @@ export async function detectionStatus() {
     hasWebRequest: !!chrome.webRequest,
     registryVersion: registry.version,
     activeAiTabId: state.activeAiTabId,
+    pinnedAiTabId: state.pinnedAiTabId ?? null,
+    controllingTabId: controllingTab(state),
     tabs: state.tabs,
     providers: (registry.ai ?? []).map(p => ({ id: p.id, label: p.label, signal: 'network' })),
   };

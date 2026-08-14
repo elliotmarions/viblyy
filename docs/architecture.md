@@ -293,6 +293,77 @@ efter att origin-spärren satt.
 med stubbat DOM, workern mot ett stubbat `chrome.*` — och håller isär de två fall som
 måste förbli olika: en missad selektor ska falla tillbaka, ett annat fält ska inte.
 
+### Regel 5 gällde bara åt ena hållet
+
+Rättat 2026-08-14, efter en rapport om att flowet höll ihop med en AI-flik öppen och
+föll sönder med två: *"när den andra skrev någonting, då förstördes hela flowet"*.
+
+Regel 5 säger att bara den senast använda AI-fliken styr musiken. Den var byggd på
+dämpningssidan — `onRequestEnd` och `noteDomIdle` jämförde mot `activeAiTabId` och
+returnerade tidigt — men **inte på återupptagningssidan**. `onRequestStart` och
+`noteDomGenerating` satte `activeAiTabId` villkorat och fyrade sedan `onGenerating`
+oavsett vem som styrde.
+
+Följden är värre än en missad dämpning, för asymmetrin lämnar tillståndet fel:
+
+```
+du läser i flik A, musiken är dämpad
+flik B börjar skriva      → onGenerating passerar  → MUSIKEN KOMMER TILLBAKA
+flik B blir klar          → onIdle stoppas av regel 5 → ingen dämpning
+```
+
+Musiken ligger alltså uppe tills *din* flik gör en hel tur. En signal som bara
+fungerar åt ena hållet är inte hälften så bra som en som fungerar åt båda — den är
+sämre än ingen, eftersom den lämnar systemet i ett läge det inte kan ta sig ur själv.
+
+Regeln ligger nu i `mayAct()` och gäller varje väg till musiken: nätverkets båda
+kanter, stopp-knappens båda kanter, avbrottet, och ångerknappen i `noteUserSent`.
+Bokföringen är kvar oberoende av regeln — turen pågår i den fliken oavsett vem som
+tittar, och tappar vi den står fliken kvar som genererande för alltid. Det är bara
+musiken som är förbehållen den styrande fliken.
+
+**Kallstarten är en egen fälla.** Med en spärr på `activeAiTabId` blir Flow stumt när
+fältet är null, och varken `onActivated` eller `onFocusChanged` fyrar för ett tillstånd
+som inte ändrat sig — sitter man redan i en AI-flik när webbläsaren startar vet Flow
+det inte. Den frestande lösningen är att låta första signalen ta kontrollen. Den ser ut
+att fungera och gör fel sak precis när det spelar roll: första signalen kommer lika
+gärna från bakgrundsfliken som skriver för sig själv. `adoptFocusedAiTab()` slår därför
+upp den fokuserade fliken i stället för att gissa, och att ingen tar över är ett
+giltigt utfall — hellre en utebliven dämpning än en som kommer ur en flik användaren
+inte tittar på.
+
+### Låst flik — när regel 5 inte räcker
+
+Regel 5 följer fokus, och det är rätt förvalt men fel så fort man arbetar i två
+tjänster samtidigt: att klicka över till den andra fliken för att läsa flyttar
+styrningen dit. Sedan 2026-08-14 går det därför att **låsa** styrningen till en flik i
+popupen.
+
+`pinnedAiTabId` slår `activeAiTabId` i `controllingTab()`, och låsningen håller mot
+allt som annars flyttar styrningen: fokusbyten, requests i andra flikar,
+stopp-knappar, och skick. Särskilt skick — `noteUserSent` sätter `activeAiTabId` utan
+att kräva att fliken är `active`, eftersom ett skick är den starkaste viljeyttring som
+finns, och utan en uttrycklig spärr hade ett Enter i den andra fliken kringgått valet.
+
+Väljaren visas bara när det finns mer än en AI-flik. Med en enda flik är valet redan
+gjort, och en rad som aldrig ändrar sig skymmer dem som gör det — samma skäl som håller
+de fem AI-tjänsterna hopslagna till ett chip i statusrutan.
+
+Två saker som inte är godtyckliga:
+
+**Låsningen bor i `storage.session`.** Ett flik-id betyder ingenting efter en omstart
+av webbläsaren — det pekar då på någon annans flik, eller på ingen — och en låsning som
+överlever sitt eget föremål är just den sortens tysta fel som är svårast att förstå.
+
+**Stängs den låsta fliken släpps låsningen.** `forgetTab` gör det, och utan den raden
+svarar `controllingTab()` med ett id som aldrig kan matcha: Flow rör aldrig musiken
+igen, tyst, utan något i gränssnittet som förklarar varför.
+
+`tools/verify-tab-control.mjs` kör den riktiga workern med två AI-flikar och en
+musikflik, och håller isär de fyra fallen: bakgrundsflik rör ingenting, den man sitter i
+ger `restore` + `duck`, låsningen vinner över både fokus och skick, och en stängd låst
+flik lämnar styrningen brukbar.
+
 ### Två fällor när det här ska mätas
 
 Service worker-konsolen är rätt instrument. Att räkna `flow:cmd` i musikfliken ser
@@ -507,6 +578,40 @@ absolut golv och returnerar utan åtgärd när processen redan ligger under det 
 tysta nollanrop, mot en nedskruvad skrivbordsspelare. Ändringen hör hemma i appen och
 inte i det som skickas över protokollet; `ReassertAsync` jämför dessutom mot
 `targetVolume` som en absolut nivå på två ställen och måste räkna per process.
+
+### `resumeMode: "always"` slog upp musiken till max
+
+Rättat 2026-08-14. `restore()` i tappen läste `const target = s.volumeBeforeDuck ?? 1`.
+
+`volumeBeforeDuck` är null för allt Flow inte dämpat — en låt som startade efter
+dämpningen, eller ett element där användaren själv tagit över reglaget. I
+`respect-manual` spelade det ingen roll, för `if (!s.duckedByUs) continue` hann före.
+I `always` fanns ingen sådan spärr, och `?? 1` betydde då **full volym vid varje
+skickat meddelande**, på musik användaren kanske hade på 30 %.
+
+Att det är fel syns tydligast mot löftet i [Dämpningsnivån är en andel](#dämpningsnivån-är-en-andel-inte-ett-golv):
+Flow höjer aldrig musik över den nivå den själv sänkte den från. Ett värde vi aldrig
+mätt kan per definition inte uppfylla det löftet, så `?? 1` var inte en försiktig
+gissning utan ett sätt att gå runt regeln.
+
+Inställningen handlar dessutom om **paus**, inte om volym. Popupens hjälptext säger
+"oavsett vem som pausade senast", och `resumeAll` är där lägena faktiskt skiljer sig.
+Uppgången till 1.0 var aldrig ett designat beteende, bara vad `?? 1` råkade göra när
+minnet var tomt.
+
+Utan uppmätt utgångsvärde hoppas elementet nu över, i båda lägena.
+
+**Följden är att lägena sammanfaller i dämpningsläge**, och det är värt att skriva ut,
+för det såg först ut att finnas ett undantag. Uppgivningen (`ducking-unsupported`)
+släcker `duckedByUs` men behåller `volumeBeforeDuck`, så `always` borde kunna ta
+tillbaka en spelare som vann volymstriden. Mätt: nej. Ger tappen upp står volymen redan
+på `volumeBeforeDuck` — det var spelarens återskrivningar av just det värdet som fällde
+den — och rör spelaren volymen därefter faller händelsen till användar-grenen, som
+nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
+
+`tools/verify-restore-target.mjs` kör den riktiga tappen i en vm-kontext mot ett
+påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
+0.30 → 1.00.
 
 ### Ramperna mäts i dB i båda lagren
 

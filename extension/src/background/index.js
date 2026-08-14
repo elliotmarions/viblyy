@@ -10,7 +10,7 @@
 
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
-  noteDomGenerating, noteDomIdle,
+  noteDomGenerating, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
   initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl, musicProviderFor,
@@ -600,6 +600,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
       case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
+      case 'ai-tabs': sendResponse(await listAiTabs()); break;
+      case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
       case 'registry-info': sendResponse(await registryInfo()); break;
       case 'registry-refresh': sendResponse(await refreshNow()); break;
       case 'registry-url': await setRegistryUrl(msg.url); sendResponse(await registryInfo()); break;

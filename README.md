@@ -224,9 +224,21 @@ Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det
 eller *åtkomst till 127.0.0.1 saknas* (behörigheten togs bort). Flow fortsätter
 försöka i bakgrunden; du behöver inte trycka Anslut om igen för de två första.
 
-**Loggen säger "ignoreras (regel 5)".**
-Svaret blev klart i en annan AI-flik än den du senast använde. Bakgrundsflikar får
-inte styra musiken.
+**Loggen säger "musiken rörs inte (regel 5)".**
+Signalen kom från en annan AI-flik än den som styr. Bakgrundsflikar får inte röra
+musiken — varken dämpa den eller ta tillbaka den.
+
+**Med två AI-flikar öppna hoppar musiken upp och ner.**
+Regel 5 följer den flik du senast använde, så att klicka över till den andra fliken
+flyttar styrningen dit. Öppna popupen och välj flik under **Vilken flik styr musiken**
+— den låsta fliken styr tills du släpper låsningen, och andra AI-flikar kan skriva
+klart utan att det hörs. Väljaren visas bara när mer än en AI-flik är öppen. Står det
+`(regel 5, låst)` i loggen är det låsningen som stoppar en signal, inte fokus.
+
+**Musiken slås upp till full volym när jag skickar.**
+Fanns i `resumeMode: "always"` fram till 2026-08-14: `restore` gick till volym 1.0 på
+allt Flow inte själv dämpat. Rättat — utan en uppmätt utgångsvolym rörs elementet inte
+alls. Händer det ändå är tillägget inte omladdat.
 
 ## Utveckling
 

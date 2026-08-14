@@ -83,6 +83,41 @@
       text-align: right;
     }
 
+    /*
+      Flikväljaren. En lodrät lista och inte en `.seg`: namnen är olika långa och
+      kommer från sidornas titlar, så de kan inte dela bredd med varandra.
+    */
+    .picker { display: flex; flex-direction: column; gap: 4px; }
+    .picker button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      font: inherit;
+      font-size: 12px;
+      text-align: left;
+      padding: 7px 9px;
+      color: var(--text-2);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--r-sm);
+      cursor: pointer;
+      transition: background var(--t), border-color var(--t), color var(--t);
+    }
+    .picker button:hover { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
+    .picker button[aria-pressed="true"] {
+      color: #fff;
+      background: var(--brand);
+      border-color: var(--brand);
+    }
+    .picker button[aria-pressed="true"]:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
+    .picker .icon { flex: none; width: 12px; height: 12px; }
+
+    /* Titeln får krympa och kapas; taggen till höger får aldrig göra det. */
+    .picker .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .picker .tag { flex: none; font-size: 10px; color: var(--text-3); }
+    .picker button[aria-pressed="true"] .tag { color: rgb(255 255 255 / 72%); }
+
     /* ---------------------------------------------------------- fot */
 
     footer {
@@ -136,6 +171,16 @@
     <symbol id="i-arrow" viewBox="0 0 16 16">
       <path d="M6 3.5 10.5 8 6 12.5"/>
     </symbol>
+    <!-- Lås: den låsta fliken. Bygel och kropp, samma streckbredd som resten. -->
+    <symbol id="i-lock" viewBox="0 0 16 16">
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.75"/>
+      <path d="M5.75 7V5.4a2.25 2.25 0 0 1 4.5 0V7"/>
+    </symbol>
+    <!-- Automatik: pilen som följer med. -->
+    <symbol id="i-auto" viewBox="0 0 16 16">
+      <path d="M2.8 8a5.2 5.2 0 0 1 8.9-3.7L13.2 5.8M13.2 8a5.2 5.2 0 0 1-8.9 3.7L2.8 10.2"/>
+      <path d="M13.2 2.9v2.9h-2.9M2.8 13.1v-2.9h2.9"/>
+    </symbol>
   </svg>
 
   <header class="top">
@@ -180,6 +225,16 @@
       <output class="value" id="duckVolumeOut"></output>
     </div>
     <p class="help">Andel av volymen som spelar. Dra för att höra nivån direkt.</p>
+  </section>
+
+  <!--
+    Visas bara när det finns mer än en AI-flik att välja mellan. Med en enda flik
+    är valet redan gjort, och en rad som aldrig ändrar sig skymmer dem som gör det.
+  -->
+  <section class="group" id="control-section" hidden>
+    <span class="eyebrow">Vilken flik styr musiken</span>
+    <div class="picker" id="aiTabs"></div>
+    <p class="help" id="controlHelp"></p>
   </section>
 
   <section class="group">
