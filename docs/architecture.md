@@ -549,7 +549,9 @@ Ett volymevent kan komma från tre håll, inte två:
    jämförelse mot värdet vi satte
 2. **spelaren som återställer sitt eget state** — vi tar tillbaka, och ger upp först
    när det blir ett krig; se nedan om vad som räknas som krig
-3. **användaren** — vinner alltid
+3. **användaren** — vinner alltid, och sedan 2026-08-14 flyttar handen mitt i en
+   dämpning grunden i stället för att avsluta dämpningen; se
+   [Handen flyttar grunden](#handen-flyttar-grunden-inte-dämpningen)
 
 Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fönstret som
 *inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
@@ -618,6 +620,89 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 `tools/verify-restore-target.mjs` kör den riktiga tappen i en vm-kontext mot ett
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
+
+### Handen flyttar grunden, inte dämpningen
+
+Ändrat 2026-08-14, efter en rapport om att en höjning mitt i en session inte betedde
+sig som en höjning: *"om jag höjer volymen under en session ska det fortsatt
+höja/dämpa som vanligt"*.
+
+Fram till dess nollade varje användarändring `volumeBeforeDuck` och släckte
+`duckedByUs`. Det var regel 1 läst som att handen avslutar Flows ärende med
+elementet — vilket är rätt för en paus, men fel för volymen, eftersom volymen inte är
+ett tillstånd utan ett **förhållande**: dämpningen är en andel av en grund, och
+handen rör bara den ena av de två.
+
+Följden var att den enda gång man faktiskt vill röra reglaget — musiken är för svag
+mitt under en AI-tur — kostade en både grunden och dämpningen:
+
+| | gammalt | nytt |
+|---|---|---|
+| nivån man drog till | står kvar efter turen, som ny grund | den dämpade nivån, precis som innan man drog |
+| efter turen | musiken stannar på den dämpade nivån | musiken går upp till grunden handen pekade ut |
+| nästa dämpning | 15 % av den redan dämpade nivån | 15 % av den nya grunden |
+
+Sista raden är den som gör felet hörbart över en hel session. Mätt i
+`tools/verify-duck-rebase.mjs`: grund 0.40, dämpat till 0.06, handen drar till 0.12 —
+andra dämpningen landade på **0.018** mot 0.120. Musiken kröp nedåt för varje
+meddelande, och varje enskilt steg såg korrekt ut.
+
+Ombaseringen räknar `volumeBeforeDuck = v / duckFactor`, klippt till 1. Att faktorn
+sparas undan vid dämpningen och inte härleds ur förhållandet mellan `v` och `expected`
+spelar roll i exakt ett fall: griper handen in **mitt i** nedrampningen är `expected`
+ett mellanläge som aldrig var ett dämpningsmål, och grunden hade räknats mot ett tal
+utan betydelse.
+
+Vi skriver aldrig tillbaka. Nivån är användarens — det enda som ändras är vad Flow
+tror att den betyder. Det är också varför ombaseringen inte kan starta ett nytt
+volymkrig: efter den gäller `expected == duckFactor * volumeBeforeDuck` igen, alltså
+precis den invariant återdämpningen försvarar.
+
+**Tre fall faller igenom med flit.**
+
+- **Faktorn 0.** Reglaget i botten är tystnad, och tystnad bär inget förhållande att
+  bevara — varje tal delat med noll är inte en grund. Handen tar över som förut.
+- **Spelaren.** En spelare som skriver tillbaka sitt eget värde träffar
+  återdämpningsgrenen och returnerar före ombaseringen. Utan den ordningen hade
+  volymkriget vunnits på walkover och `ducking-unsupported` aldrig kunnat inträffa —
+  det är den viktigaste regressionsvakten i testet.
+- **Rampen upp.** Där är turen över och Flow på väg bort, så det finns ingen dämpning
+  att ombasera. Handen vinner rakt av, och rampen avbryts i stället för att skriva
+  över de sista 400 ms. Det senare var trasigt även före den här ändringen: `restore`
+  fadade vidare till sitt mål oavsett vad användaren gjorde under uppgången.
+
+Sänkning är samma regel. Symmetrin är inte en bekvämlighet — den är påståendet: det
+är förhållandet som står still och grunden som flyttar, oavsett åt vilket håll.
+
+**Lägena påverkas.** `respect-manual` hoppar över element där `duckedByUs` är släckt,
+och en höjning släcker den inte längre. Läget handlar fortfarande om **paus** — det
+är där `resumeAll` skiljer sig, se ovan — men för volymen betyder ändringen att en
+höjning mitt i turen inte längre är ett sätt att be Flow hålla sig borta. Det är
+avsikten: att be Flow hålla sig borta gör man med reglaget i popupen eller genom att
+stänga av, inte genom att råka röra volymen.
+
+#### Appen ser bara en bråkdel av rörelserna
+
+Webblagret har `volumechange` och ser varje rörelse. Appen har ingenting att
+prenumerera på: `ReassertAsync` är det enda som läser av volymen, den startar efter
+dämpningen och är slut efter drygt en sekund. En höjning två minuter in i en tur
+passerade alltså helt obemärkt, och `RestoreAsync` fadade tillbaka till talet den mätte
+vid dämpningen — rakt över det användaren just ställt in.
+
+Därför läser `RestoreAsync` av volymen innan den rampar, och jämför mot `_duckTarget`
+i stället för att lita på sitt minne. Står källan någon annanstans än där vi lämnade
+den har någon rört reglaget, och grunden flyttar med rörelsen. Det är samma regel som
+i tappen, härledd ur två avläsningar i stället för ur en händelse.
+
+`_duckTarget` finns för att en avläsning ensam inte går att tolka: ett tal säger
+ingenting om huruvida källan står kvar där vi lämnade den. Ombaseringen skriver om
+båda talen i samma andetag, annars skalas samma rörelse en gång till — först i
+återdämpningsloopen, sedan i `RestoreAsync`.
+
+**Oprövat i appen.** Det finns ingen .NET-kedja på utvecklingsmaskinen och inget
+Windows-ljud att mäta mot här; webblagret är mätt, appen är läst. Det som behöver
+mätas för hand är att en höjning i Windows egen mixer mitt i en tur ger en uppgång
+till den nya grunden och inte till den gamla.
 
 ### Ramperna mäts i dB i båda lagren
 

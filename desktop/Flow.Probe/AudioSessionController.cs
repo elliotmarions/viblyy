@@ -116,6 +116,15 @@ public sealed class AudioSessionController : IDisposable
     // egen task, och de rör alla den här tabellen.
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
+    // Nivån vi dämpade TILL, per källa. Utan den går en avläsning inte att tolka: ett
+    // tal ensamt säger inte om källan står där vi lämnade den eller om någon flyttat
+    // den, och skillnaden är hela grunden för ombaseringen nedan.
+    //
+    // Hålls i takt med _volumeBeforeDuck. Skrivs bara om av Rebase, som flyttar båda
+    // talen i samma andetag — annars hade nästa avläsning skalat på samma rörelse en
+    // gång till.
+    private readonly ConcurrentDictionary<uint, float> _duckTarget = new();
+
     /// <summary>
     /// Hur nära den gamla volymen ett värde måste ligga för att räknas som spelarens
     /// egen återställning. Volymen går över COM och kommer inte alltid tillbaka exakt
@@ -431,17 +440,56 @@ public sealed class AudioSessionController : IDisposable
         if (current.Value <= targetVolume) return;   // dämpa aldrig uppåt
 
         _volumeBeforeDuck.TryAdd(processId, current.Value);
+        _duckTarget[processId] = targetVolume;
 
         await FadeAsync(processId, targetVolume, fadeMs, ct).ConfigureAwait(false);
     }
 
     /// <summary>
+    /// Handen flyttade den dämpade nivån: förhållandet mellan dämpat och odämpat står
+    /// kvar, grunden flyttar med. Höjer man en källa som ligger på 9 % av sin grund till
+    /// 18 % säger man att grunden ska vara dubbelt så hög — och att nästa dämpning ska
+    /// räkna sina procent på den nya grunden.
+    ///
+    /// Vi skriver aldrig tillbaka något här. Nivån är användarens; det enda som ändras
+    /// är vad vi tror att den betyder.
+    ///
+    /// Båda talen flyttas, annars skalar nästa avläsning på samma rörelse igen — först
+    /// i återdämpningsloopen, sedan en gång till i <see cref="RestoreAsync"/>.
+    /// </summary>
+    private float Rebase(uint processId, float before, float target, float now)
+    {
+        var rebased = Math.Min(1f, before * (now / target));
+        _volumeBeforeDuck[processId] = rebased;
+        _duckTarget[processId] = now;
+        return rebased;
+    }
+
+    /// <summary>
     /// Återställer bara källor vi själva dämpat (regel 1A). Har vi ingen sparad
     /// volym för processen rör vi den inte — då var det någon annan som sänkte.
+    ///
+    /// Vart vi går tillbaka avgörs vid avläsningen, inte av talet vi mätte vid
+    /// dämpningen: står källan någon annanstans än där vi lämnade den har någon rört
+    /// reglaget, och då flyttar grunden med rörelsen.
     /// </summary>
     public async Task RestoreAsync(uint processId, int fadeMs, CancellationToken ct = default)
     {
         if (!_volumeBeforeDuck.TryRemove(processId, out var before)) return;
+        _duckTarget.TryRemove(processId, out var target);
+
+        // Rörde någon reglaget medan turen pågick är det den rörelsen som säger vart vi
+        // ska tillbaka, inte talet vi mätte innan. Appen har inga volymhändelser att
+        // lyssna på — bara återdämpningsloopen tittar, och den är slut efter drygt en
+        // sekund — så det här är det enda stället där en höjning mitt i en lång tur
+        // syns över huvud taget. Utan avläsningen fadar vi tillbaka till en volym
+        // användaren just höjt sig ifrån.
+        var now = GetVolume(processId);
+        if (now is not null && target > 0 && Math.Abs(now.Value - target) > VolumeEpsilon)
+        {
+            before = Math.Min(1f, before * (now.Value / target));
+            Log($"pid {processId}: nivån flyttad under turen — tillbaka till {before:P0} i stället");
+        }
 
         await FadeAsync(processId, before, fadeMs, ct).ConfigureAwait(false);
     }
@@ -475,9 +523,14 @@ public sealed class AudioSessionController : IDisposable
     /// som i webblagret: tre försök, sedan är dämpningen inte vägen dit.
     ///
     /// **Bara spelarens eget värde räknas.** Ligger volymen någon annanstans än där
-    /// den var innan vi dämpade var det användarens hand, och då slutar källan vara
-    /// vår — regel 1, utan egen logik för den. Att missa den skillnaden vore att
-    /// dra ner volymen igen i samma stund som någon försöker höja den.
+    /// den var innan vi dämpade var det användarens hand. Att missa den skillnaden vore
+    /// att dra ner volymen igen i samma stund som någon försöker höja den.
+    ///
+    /// Sedan 2026-08-14 släpper vi inte källan i det läget, vi ombaserar den: vi slutar
+    /// försvara nivån, men behåller förhållandet mellan dämpat och odämpat och flyttar
+    /// grunden dit handen pekar. Se <see cref="Rebase"/>. Regel 1 gäller fortfarande —
+    /// vi skriver aldrig över handen — men "användaren vann" betyder inte längre att
+    /// dämpningen är slut för resten av turen.
     ///
     /// Semaforen tas per varv, inte för hela loopen. Loopen tar drygt en sekund, och
     /// att hålla den låst så länge hade fördröjt en `restore` som kommer in mitt i —
@@ -516,8 +569,24 @@ public sealed class AudioSessionController : IDisposable
 
                     if (Math.Abs(now.Value - before) > VolumeEpsilon)
                     {
-                        Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, vi släpper den");
-                        _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
+                        // Handen på reglaget. Vi slutar försvara nivån — den är hens nu —
+                        // men bokföringen står kvar, ombaserad: förhållandet mellan dämpat
+                        // och odämpat är detsamma, grunden flyttar med. Fram till
+                        // 2026-08-14 släpptes källan i stället, och då fanns ingen dämpning
+                        // kvar resten av turen och ingen väg tillbaka till en grund.
+                        var held = _duckTarget.TryGetValue(source.ProcessId, out var t) ? t : targetVolume;
+                        if (held <= 0)
+                        {
+                            // Dämpat till tystnad: ingen andel att bevara, ingenting att
+                            // räkna baklänges från. Då gäller det gamla — källan är inte vår.
+                            _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
+                            _duckTarget.TryRemove(source.ProcessId, out _);
+                            Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, vi släpper den");
+                            continue;
+                        }
+
+                        var rebased = Rebase(source.ProcessId, before, held, now.Value);
+                        Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, grunden flyttas till {rebased:P0}");
                         continue;
                     }
 
@@ -530,6 +599,7 @@ public sealed class AudioSessionController : IDisposable
                         // stannar där. Bokföringen bort, annars skulle en senare
                         // `restore` fada den mot ett värde den redan står på.
                         _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
+                        _duckTarget.TryRemove(source.ProcessId, out _);
                         Log($"{source.ProcessName}: dämpningen biter inte efter {MaxReasserts} försök");
                         lost.Add(source);
                         continue;

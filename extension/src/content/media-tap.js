@@ -155,6 +155,12 @@
         cancelRamp: null,
         lastSelfChangeAt: 0,
         reassertWhileDucked: false,
+        // Andelen den senaste dämpningen räknades med. Sparad för att kunna räkna
+        // baklänges när handen flyttar den dämpade nivån — se ombaseringen nedan.
+        duckFactor: 0,
+        // Rampen upp pågår. Skiljer "vi håller en dämpning" från "vi är på väg
+        // bort", vilket ombaseringen måste kunna skilja på.
+        restoring: false,
       };
       states.set(el, s);
     }
@@ -299,6 +305,48 @@
         });
       }
 
+      // Handen mitt i en dämpning flyttar GRUNDEN, den avslutar inte dämpningen.
+      //
+      // Fram till 2026-08-14 nollade varje användarändring `volumeBeforeDuck`, och
+      // därmed hela förhållandet mellan dämpat och odämpat. Följden var att den
+      // enda gången man faktiskt vill röra volymen — musiken är för svag under en
+      // AI-tur — kostade en att Flow släppte taget: nivån man drog till blev kvar
+      // efter turen, nästa dämpning räknade sina 15 % på den redan dämpade nivån,
+      // och musiken kröp nedåt för varje meddelande.
+      //
+      // Andelen är det som ska stå still. Drar man den dämpade musiken från 9 % till
+      // 18 % med faktorn 0.15 säger man att grunden är 18/0.15 = 120 %, alltså full
+      // volym — och att 15 % av den nya grunden är den nya dämpade nivån. Vi skriver
+      // aldrig tillbaka något: nivån är hens, vi bokför bara vad den innebär.
+      //
+      // Faktorn används i stället för förhållandet mellan `v` och `expected`, som ser
+      // likadant ut efter en färdig ramp men inte mitt i den. Griper handen in medan
+      // dämpningen fortfarande fadar är `expected` ett mellanläge, och grunden hade
+      // räknats mot ett tal som aldrig var ett dämpningsmål.
+      //
+      // Två fall faller igenom med flit. Faktorn 0 (reglaget i botten) betyder
+      // tystnad, och tystnad bär inget förhållande att bevara. Och rampen upp är
+      // inte en dämpning: där är turen över och Flow på väg bort, så handen ska
+      // vinna rakt av.
+      if (s.restoring) {
+        // Utan avbrottet skriver rampen över handen resten av uppgången.
+        s.cancelRamp?.();
+        s.restoring = false;
+      } else if (s.duckedByUs && s.duckFactor > 0) {
+        const before = s.volumeBeforeDuck;
+        s.cancelRamp?.();
+        s.volumeBeforeDuck = Math.min(1, v / s.duckFactor);
+        s.expected = v;
+        s.lastActor = 'user';
+        emit('actor', {
+          actor: 'user',
+          action: 'volume',
+          rebasedFrom: Number(before?.toFixed(3) ?? 0),
+          rebasedTo: Number(s.volumeBeforeDuck.toFixed(3)),
+        });
+        return;
+      }
+
       s.lastActor = 'user';
       s.duckedByUs = false;
       s.volumeBeforeDuck = null;
@@ -400,7 +448,9 @@
       s.reassertWhileDucked = reassertWhileDucked === true;
       if (s.duckedByUs) continue;
       s.cancelRamp?.();
+      s.restoring = false;
       s.volumeBeforeDuck = el.volume;
+      s.duckFactor = volume;
       s.duckedByUs = true;
       s.lastActor = 'extension';
       s.reasserts = 0;
@@ -432,9 +482,11 @@
     for (const el of targets) {
       const s = stateOf(el);
       if (s.volumeBeforeDuck === null) s.volumeBeforeDuck = el.volume;
+      s.duckFactor = volume;
       s.duckedByUs = true;
       s.lastActor = 'extension';
       s.cancelRamp?.();
+      s.restoring = false;
       applyVolume(el, s.volumeBeforeDuck * volume, s);
     }
     return { ok: true, affected: targets.length };
@@ -477,10 +529,12 @@
       const target = s.volumeBeforeDuck;
       s.cancelRamp?.();
       s.lastActor = 'extension';
+      s.restoring = true;
       const from = el.volume;
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, target, ease(p)), s), () => {
         s.duckedByUs = false;
         s.volumeBeforeDuck = null;
+        s.restoring = false;
       });
       affected++;
     }
@@ -535,6 +589,11 @@
           detached: !inDom,
           duckedByUs: !!s?.duckedByUs,
           lastActor: s?.lastActor ?? 'user',
+          // Grunden dämpningen räknas mot. Utan den går en ombasering inte att läsa
+          // av: `volume` ensam säger inte om 18 % är en dämpning eller en grund.
+          volumeBeforeDuck: s?.volumeBeforeDuck === null || s?.volumeBeforeDuck === undefined
+            ? null
+            : Number(s.volumeBeforeDuck.toFixed(3)),
         };
       }),
     };

@@ -201,6 +201,25 @@ På en tjänst med `reassertWhileDucked` känns handen igen först när värdet 
 alltså vid andra höjningen. Dra i reglaget så vinner du direkt; ett enstaka tryck på
 piltangenten dras ner en gång först.
 
+**Höjer jag volymen mitt i en AI-tur, vad händer då?**
+Grunden flyttar med, och andelen står still. Drar du den dämpade musiken till dubbla
+nivån säger du att hela volymen ska vara dubbelt så hög: musiken går upp dit när turen
+är slut, och nästa dämpning räknar sina procent på den nya grunden. Flow skriver aldrig
+tillbaka nivån du ställde in — den är din, det enda som ändras är vad Flow tror att den
+betyder. Sänkning fungerar likadant.
+
+Före 2026-08-14 släppte Flow i stället taget: nivån du drog till blev kvar som den nya
+normalvolymen, och nästa dämpning räknade sina 15 % på den redan dämpade nivån. Musiken
+kröp nedåt för varje meddelande. Ser du det beteendet är tillägget inte omladdat.
+
+Två undantag med flit: står dämpningsreglaget på 0 % finns ingen andel att bevara och
+handen tar över helt, och rör du volymen medan musiken redan fadar tillbaka upp vinner
+handen rakt av — då är turen slut och det finns ingen dämpning kvar att flytta.
+
+Vill du se vad Flow tror om grunden: `(await flowStatus()).agents` visar
+`volumeBeforeDuck` per element. Det är den volymen musiken går tillbaka till, och det
+är den nästa dämpning räknar sina procent på.
+
 **Musiken kom tillbaka fast jag inte skickade något.**
 DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänta på
 bekräftelse skulle kosta de sekunder den finns för att vinna. Följer ingen
