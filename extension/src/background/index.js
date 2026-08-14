@@ -414,6 +414,10 @@ async function status() {
     blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
+    // Samma lista som väljaren i popupen ritas ur. Ligger här för att `flowStatus()`
+    // i workerns konsol ska kunna svara på "vilka flikar ser Flow?" — utan den går
+    // en tom väljare inte att skilja från en trasig.
+    aiTabs: await listAiTabs(),
     desktop: await desktopInfo(),
     agents: perTab,
   };

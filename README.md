@@ -232,8 +232,15 @@ musiken — varken dämpa den eller ta tillbaka den.
 Regel 5 följer den flik du senast använde, så att klicka över till den andra fliken
 flyttar styrningen dit. Öppna popupen och välj flik under **Vilken flik styr musiken**
 — den låsta fliken styr tills du släpper låsningen, och andra AI-flikar kan skriva
-klart utan att det hörs. Väljaren visas bara när mer än en AI-flik är öppen. Står det
-`(regel 5, låst)` i loggen är det låsningen som stoppar en signal, inte fokus.
+klart utan att det hörs. Står det `(regel 5, låst)` i loggen är det låsningen som
+stoppar en signal, inte fokus.
+
+**Väljaren "Vilken flik styr musiken" syns inte.**
+Den döljs bara när Flow inte ser någon AI-flik alls. Kör `(await flowStatus()).aiTabs`
+i service workerns konsol — är `tabs` tom ser Flow inga AI-flikar, och då är antingen
+tjänsten inte insläppt eller fliken öppnad på en adress som inte matchar providern.
+Är listan full men sektionen ändå borta är popupen gammal: ladda om tillägget på
+`chrome://extensions`, och flikarna efter det.
 
 **Musiken slås upp till full volym när jag skickar.**
 Fanns i `resumeMode: "always"` fram till 2026-08-14: `restore` gick till volym 1.0 på

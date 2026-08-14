@@ -345,9 +345,15 @@ stopp-knappar, och skick. Särskilt skick — `noteUserSent` sätter `activeAiTa
 att kräva att fliken är `active`, eftersom ett skick är den starkaste viljeyttring som
 finns, och utan en uttrycklig spärr hade ett Enter i den andra fliken kringgått valet.
 
-Väljaren visas bara när det finns mer än en AI-flik. Med en enda flik är valet redan
-gjort, och en rad som aldrig ändrar sig skymmer dem som gör det — samma skäl som håller
-de fem AI-tjänsterna hopslagna till ett chip i statusrutan.
+Väljaren visas så fort en AI-flik är öppen. Tröskeln var först två, med motiveringen
+att valet redan är gjort med en enda flik — samma skäl som håller de fem AI-tjänsterna
+hopslagna till ett chip i statusrutan. Den motiveringen var fel om just den här
+kontrollen, och det märktes direkt: en kontroll som bara finns ibland går inte att
+hitta när man behöver den, och den som letar efter den och inte ser den kan inte skilja
+"gömd med flit" från "trasig". Skillnaden mot statusrutans chips är att de *beskriver*
+ett tillstånd, medan det här är något man ska kunna gå till. `status()` returnerar
+dessutom samma lista, så `flowStatus()` i workerns konsol svarar på vilka flikar Flow
+faktiskt ser.
 
 Två saker som inte är godtyckliga:
 

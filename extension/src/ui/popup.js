@@ -124,6 +124,8 @@ const CONTROL_HELP = {
         'aldrig musiken, hur mycket de än skriver.',
   pinned: 'Låst. Bara den här fliken dämpar och tar tillbaka musiken — andra AI-flikar ' +
           'kan skriva klart utan att det hörs.',
+  alone: 'Bara en AI-flik är öppen, så det finns inget att välja mellan än. Öppnar du ' +
+         'fler dyker de upp här.',
 };
 
 /** En rad i väljaren. `tag` är den lilla texten till höger, eller null. */
@@ -176,11 +178,17 @@ async function renderTabs(info) {
   const section = document.getElementById('control-section');
   info ??= await send('ai-tabs').catch(() => null);
 
-  if (!info || (info.tabs ?? []).length < 2) {
+  // Tröskeln var två öppna AI-flikar, med motiveringen att valet redan är gjort med
+  // en enda. Den motiveringen var fel om själva funktionen: en kontroll som bara
+  // finns ibland går inte att hitta när man behöver den, och den som letar efter den
+  // och inte ser den kan inte skilja "gömd med flit" från "trasig". Den visas nu så
+  // fort det finns en AI-flik alls, och säger i klartext när det inte finns fler.
+  if (!info || !(info.tabs ?? []).length) {
     section.hidden = true;
     return;
   }
   section.hidden = false;
+  const ensam = info.tabs.length < 2;
 
   const pinned = info.pinnedTabId;
   pinnedTabId = pinned;
@@ -203,7 +211,7 @@ async function renderTabs(info) {
 
   document.getElementById('aiTabs').replaceChildren(...rows);
   document.getElementById('controlHelp').textContent =
-    CONTROL_HELP[pinned === null ? 'auto' : 'pinned'];
+    CONTROL_HELP[pinned !== null ? 'pinned' : ensam ? 'alone' : 'auto'];
 }
 
 /**
