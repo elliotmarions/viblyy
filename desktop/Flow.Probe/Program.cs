@@ -26,7 +26,9 @@ switch (command)
             if (!TryPid(out var pid)) return 1;
             var volume = ArgFloat(2, 0.15f);
             var fade = ArgInt(3, 400);
-            Console.WriteLine($"Dämpar pid {pid} till {volume:P0} över {fade} ms...");
+            // Talet är en ANDEL av processens nuvarande volym, inte en nivå att sänka
+            // till. Står spelaren på 40 % ger 0.15 alltså 6 %, inte 15 %.
+            Console.WriteLine($"Dämpar pid {pid} till {volume:P0} av sin nuvarande volym över {fade} ms...");
             await controller.DuckAsync(pid, volume, fade);
             Console.WriteLine($"Klart. Volym nu: {controller.GetVolume(pid):P0}");
             break;

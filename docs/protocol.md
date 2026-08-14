@@ -121,20 +121,25 @@ en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 | `type` | Fält | Betyder |
 |---|---|---|
 | `hello` | `token`, `client`, `version` | handskakning, alltid först |
-| `duck` | `volume` (0–1), `fadeMs` | dämpa allt som spelar utanför webbläsaren |
+| `duck` | `volume` (0–1, en *andel*), `fadeMs` | dämpa allt som spelar utanför webbläsaren |
 | `restore` | `fadeMs` | ta tillbaka det vi själva dämpat |
 | `pause` | — | pausa via SMTC i stället för att dämpa — tilläggets pausläge |
 | `resume` | — | spela igen, men bara det vi själva pausade |
 | `status` | — | ögonblicksbild av ljudkällorna |
 | `ping` | — | håller anslutningen och MV3-workern vid liv |
 
-**`volume` betyder inte samma sak i båda ändarna, och det är en känd skuld.** Sensorn
-skickar användarens inställning rakt av. Webblagret läser den sedan 2026-08-12 som en
-*andel* av den volym som spelar; appens `DuckAsync` läser den fortfarande som ett
-absolut golv och returnerar utan åtgärd när processen redan ligger under det. En
-nedskruvad skrivbordsspelare dämpas därför inte. Skälen står i
-[`architecture.md`](architecture.md#dämpningsnivån-är-en-andel-inte-ett-golv);
-rättelsen hör hemma i appen, inte i det som skickas här.
+**`volume` är en andel av det som spelar, inte en nivå att sänka till.** 0.15 betyder
+"dämpa till 15 % av källans nuvarande volym", och räknas per källa: två spelare på
+olika volym dämpas till olika tal ur samma faktor. Sensorn skickar användarens
+inställning rakt av, och båda lagren läser den likadant — webblagret sedan 2026-08-12,
+appen sedan 2026-08-14. Skälen står i
+[`architecture.md`](architecture.md#dämpningsnivån-är-en-andel-inte-ett-golv).
+
+Fram till dess läste appen talet som ett absolut golv och returnerade utan åtgärd när
+processen redan låg under det, alltså precis det tysta nollanrop webblagret hade före
+sitt byte: en nedskruvad skrivbordsspelare dämpades inte, och det rapporterades som en
+lyckad dämpning. Samma tal betydde två olika saker beroende på om musiken spelade i en
+flik eller i en app.
 
 ### Appen → sensorn
 

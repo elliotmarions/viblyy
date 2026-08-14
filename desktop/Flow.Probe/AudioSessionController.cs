@@ -433,16 +433,39 @@ public sealed class AudioSessionController : IDisposable
         }
     }
 
-    public async Task DuckAsync(uint processId, float targetVolume, int fadeMs, CancellationToken ct = default)
+    /// <summary>
+    /// <paramref name="duckFactor"/> är en ANDEL av det som spelar, inte en nivå att
+    /// sänka till. 0.15 betyder "dämpa till 15 % av processens nuvarande volym".
+    ///
+    /// Var ett absolut golv fram till 2026-08-14, långt efter att webblagret bytt form
+    /// 2026-08-12 — samma tal över protokollet betydde alltså två olika saker beroende
+    /// på om musiken spelade i en flik eller i en app. Mot en nedskruvad skrivbordsspelare
+    /// gav golvet dessutom exakt det tysta nollanrop som webblagret hade: står Spotify på
+    /// 10 % och golvet är 15 % returnerade vi utan åtgärd, och en dämpning som aldrig ägde
+    /// rum rapporterades som lyckad. Ju tystare musiken redan var, desto säkrare uteblev
+    /// dämpningen.
+    ///
+    /// Som faktor bär formen sitt eget skydd: den är aldrig över 1, så dämpningen kan
+    /// inte gå uppåt och det behövs ingen jämförelse för att hålla det löftet.
+    /// </summary>
+    public async Task DuckAsync(uint processId, float duckFactor, int fadeMs, CancellationToken ct = default)
     {
+        // Redan vår: grunden är mätt och rampen gjord. Med ett golv var en andra
+        // dämpning ofarlig — samma tal, samma nivå — men en andel räknas på det som
+        // spelar, så den hade multiplicerats med sig själv och krympt musiken ett steg
+        // till för varje meddelande. Webblagret har samma spärr i `if (s.duckedByUs)`.
+        if (_volumeBeforeDuck.ContainsKey(processId)) return;
+
         var current = GetVolume(processId);
         if (current is null) return;
-        if (current.Value <= targetVolume) return;   // dämpa aldrig uppåt
 
-        _volumeBeforeDuck.TryAdd(processId, current.Value);
-        _duckTarget[processId] = targetVolume;
+        duckFactor = Math.Clamp(duckFactor, 0f, 1f);
+        var target = current.Value * duckFactor;
 
-        await FadeAsync(processId, targetVolume, fadeMs, ct).ConfigureAwait(false);
+        _volumeBeforeDuck[processId] = current.Value;
+        _duckTarget[processId] = target;
+
+        await FadeAsync(processId, target, fadeMs, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -500,7 +523,7 @@ public sealed class AudioSessionController : IDisposable
     /// träffat videomöten också. De styrs inifrån sidan av tillägget.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> DuckPlayingAsync(
-        float targetVolume, int fadeMs, CancellationToken ct = default)
+        float duckFactor, int fadeMs, CancellationToken ct = default)
     {
         // Vakten igång och färsk: dämpa på det den redan mätt. Annars mäts det här och
         // nu, som förut — långsamt, men hellre sent än på fel process.
@@ -508,7 +531,7 @@ public sealed class AudioSessionController : IDisposable
 
         var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
 
-        await Task.WhenAll(targets.Select(t => DuckAsync(t.ProcessId, targetVolume, fadeMs, ct)))
+        await Task.WhenAll(targets.Select(t => DuckAsync(t.ProcessId, duckFactor, fadeMs, ct)))
             .ConfigureAwait(false);
 
         return targets;
@@ -539,7 +562,7 @@ public sealed class AudioSessionController : IDisposable
     /// och källan faller då ur av sig själv: dess volym-innan-dämpning är borta.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> ReassertAsync(
-        IReadOnlyList<AudioSource> ducked, float targetVolume,
+        IReadOnlyList<AudioSource> ducked,
         SemaphoreSlim? gate = null, CancellationToken ct = default)
     {
         var lost = new List<AudioSource>();
@@ -563,9 +586,14 @@ public sealed class AudioSessionController : IDisposable
                     // ingen dämpning kvar att försvara.
                     if (!_volumeBeforeDuck.TryGetValue(source.ProcessId, out var before)) continue;
 
+                    // Nivån räknas per process sedan dämpningen blev en andel: två
+                    // spelare på olika volym dämpas till olika tal ur samma faktor.
+                    // Ett gemensamt tal här hade försvarat fel nivå på alla utom en.
+                    if (!_duckTarget.TryGetValue(source.ProcessId, out var target)) continue;
+
                     var now = GetVolume(source.ProcessId);
-                    if (now is null) continue;                              // källan försvann
-                    if (now.Value <= targetVolume + VolumeEpsilon) continue; // dämpningen sitter
+                    if (now is null) continue;                        // källan försvann
+                    if (now.Value <= target + VolumeEpsilon) continue; // dämpningen sitter
 
                     if (Math.Abs(now.Value - before) > VolumeEpsilon)
                     {
@@ -574,8 +602,7 @@ public sealed class AudioSessionController : IDisposable
                         // och odämpat är detsamma, grunden flyttar med. Fram till
                         // 2026-08-14 släpptes källan i stället, och då fanns ingen dämpning
                         // kvar resten av turen och ingen väg tillbaka till en grund.
-                        var held = _duckTarget.TryGetValue(source.ProcessId, out var t) ? t : targetVolume;
-                        if (held <= 0)
+                        if (target <= 0)
                         {
                             // Dämpat till tystnad: ingen andel att bevara, ingenting att
                             // räkna baklänges från. Då gäller det gamla — källan är inte vår.
@@ -585,7 +612,7 @@ public sealed class AudioSessionController : IDisposable
                             continue;
                         }
 
-                        var rebased = Rebase(source.ProcessId, before, held, now.Value);
+                        var rebased = Rebase(source.ProcessId, before, target, now.Value);
                         Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, grunden flyttas till {rebased:P0}");
                         continue;
                     }
@@ -605,7 +632,7 @@ public sealed class AudioSessionController : IDisposable
                         continue;
                     }
 
-                    SetVolume(source.ProcessId, targetVolume);
+                    SetVolume(source.ProcessId, target);
                     Log($"{source.ProcessName}: skrev tillbaka sin volym (försök {attempt}/{MaxReasserts})");
                     still.Add(source);
                 }

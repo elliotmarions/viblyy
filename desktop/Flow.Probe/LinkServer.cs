@@ -246,12 +246,14 @@ public sealed class LinkServer : IDisposable
                 try { affected = await _audio.DuckPlayingAsync(volume, fade, ct).ConfigureAwait(false); }
                 finally { _gate.Release(); }
 
-                Log($"dämpade {affected.Count} källa/källor till {volume:P0}");
+                Log($"dämpade {affected.Count} källa/källor till {volume:P0} av sin egen volym");
 
                 // Kontrollen tar sin egen semafor per varv — se ReassertAsync. Den får
                 // inte ligga i blocket ovan: en `restore` som kommer in under tiden ska
-                // gå före, inte vänta ut den.
-                var unsupported = await _audio.ReassertAsync(affected, volume, _gate, ct)
+                // gå före, inte vänta ut den. Nivån att försvara skickas inte med: den
+                // är per process sedan `volume` blev en andel, och kontrollen läser den
+                // ur samma bokföring som dämpningen skrev.
+                var unsupported = await _audio.ReassertAsync(affected, _gate, ct)
                     .ConfigureAwait(false);
 
                 var pausedInstead = new List<string>();

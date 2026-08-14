@@ -581,11 +581,22 @@ Som faktor bär formen sitt eget skydd. Faktorn är aldrig över 1, så `Math.mi
 inte längre för att aldrig höja, och nivån blir oberoende av var spelarens eget
 reglage råkar stå.
 
-**Lagren är inte eniga om det här.** Appens `DuckAsync` läser fortfarande talet som ett
-absolut golv och returnerar utan åtgärd när processen redan ligger under det — samma
-tysta nollanrop, mot en nedskruvad skrivbordsspelare. Ändringen hör hemma i appen och
-inte i det som skickas över protokollet; `ReassertAsync` jämför dessutom mot
-`targetVolume` som en absolut nivå på två ställen och måste räkna per process.
+**Lagren är eniga sedan 2026-08-14.** Appens `DuckAsync` läste talet som ett absolut
+golv i två dygn efter att webblagret bytt form, och bar därför samma tysta nollanrop
+mot en nedskruvad skrivbordsspelare: står Spotify på 10 % och golvet är 15 % returnerade
+den utan åtgärd, och dämpningen som aldrig ägde rum rapporterades som lyckad. Ju tystare
+musiken redan var, desto säkrare uteblev dämpningen.
+
+Två följdändringar hörde till formen och inte till felet. `ReassertAsync` jämförde mot
+ett gemensamt `targetVolume` på två ställen — nivån att försvara och nivån att skriva
+tillbaka — vilket bara fungerar när alla källor ska till samma tal; med en andel har två
+spelare på olika volym olika mål, och kontrollen hade försvarat fel nivå på alla utom
+en. Den läser nu `_duckTarget` per process, och parametern är borta ur signaturen
+eftersom en gemensam nivå inte längre finns att skicka. Och `DuckAsync` returnerar nu
+tidigt för en källa vi redan dämpat: med ett golv var en andra dämpning ofarlig — samma
+tal, samma nivå — men en andel räknas på det som spelar, så den hade multiplicerats med
+sig själv och krympt musiken ett steg till för varje meddelande. Webblagret har haft
+den spärren hela tiden i `if (s.duckedByUs) continue`.
 
 ### `resumeMode: "always"` slog upp musiken till max
 
@@ -699,10 +710,19 @@ ingenting om huruvida källan står kvar där vi lämnade den. Ombaseringen skri
 båda talen i samma andetag, annars skalas samma rörelse en gång till — först i
 återdämpningsloopen, sedan i `RestoreAsync`.
 
+Risken i den här riktningen — att en spelare, och inte en hand, flyttar grunden uppåt —
+står under [När spelaren lägger tillbaka sitt eget värde](#när-spelaren-lägger-tillbaka-sitt-eget-värde).
+
 **Oprövat i appen.** Det finns ingen .NET-kedja på utvecklingsmaskinen och inget
-Windows-ljud att mäta mot här; webblagret är mätt, appen är läst. Det som behöver
-mätas för hand är att en höjning i Windows egen mixer mitt i en tur ger en uppgång
-till den nya grunden och inte till den gamla.
+Windows-ljud att mäta mot här; webblagret är mätt, appen är kompilerad i CI och läst.
+Tre saker behöver mätas för hand, i den här ordningen:
+
+1. att en nedskruvad skrivbordsspelare numera dämpas alls — faktorn i stället för
+   golvet, alltså `flow-probe duck <pid> 0.15` mot en spelare som står under 15 %
+2. att en höjning i Windows egen mixer mitt i en tur ger uppgång till den nya grunden
+   och inte till den gamla
+3. att serverloggen **inte** säger `grunden flyttas till N %` under en tur där ingen
+   rört ett reglage
 
 ### Ramperna mäts i dB i båda lagren
 
@@ -778,12 +798,33 @@ spelarens avstämningar, rättelsen är ohörbar (0 av 4396 sampel över 18 s l�
 dämpningsnivån), dragrörelsen vinner utan att fliken pausas, och Flow släpper taget
 efteråt.
 
-**Lagren är inte längre eniga.** Appens `ReassertAsync` gör fortfarande det rent
-värdebaserade testet — se [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
-En skrivbordsspelare som beter sig som YouTube skulle alltså läsas som användarens hand
-där. Ingen mätning säger att någon gör det, och `flow-probe fight` kan inte visa det
-eftersom motparten håller processen på just dess *gamla* volym. Antagandet är därmed
-känt otillräckligt i ett lager och oprövat i det andra.
+**Lagren är inte längre eniga, och priset steg 2026-08-14.** Appens `ReassertAsync` gör
+fortfarande det rent värdebaserade testet — se
+[`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter). En skrivbordsspelare
+som beter sig som YouTube skulle alltså läsas som användarens hand där. Ingen mätning
+säger att någon gör det, och `flow-probe fight` kan inte visa det eftersom motparten
+håller processen på just dess *gamla* volym. Antagandet är därmed känt otillräckligt i
+ett lager och oprövat i det andra.
+
+Det som ändrades är följden av att gissa fel. Förut släpptes en felläst källa bara — vi
+rörde den inte mer, och musiken stod kvar där spelaren ville. Nu ombaseras den, och en
+spelare som hoppar tillbaka till sitt eget minne långt över dämpningsnivån flyttar
+grunden uppåt: `before * now/target` med ett stort `now` klipps till 1.0, och då kommer
+musiken tillbaka **högre** än den var när turen började. Det bryter mot löftet i
+[Dämpningsnivån är en andel](#dämpningsnivån-är-en-andel-inte-ett-golv), och det är
+priset för att handen ska kunna flytta grunden i den riktning användaren faktiskt bad om.
+
+Tempotestet som skiljer hand från spelare i webblagret går inte att flytta hit rakt av.
+Det bygger på att ett finger på reglaget ger händelser tiotals millisekunder isär medan
+en spelare landar på samma tal varje gång — och appen har inga händelser, bara
+avläsningar med 400 ms i återdämpningsloopen och ~1 s i vakten. På den takten ser en
+dragrörelse som hunnit ta slut likadan ut som en spelares enda skrivning. Skillnaden
+kräver alltså att en spelare av den sorten först mäts upp, inte att koden gissar bättre.
+
+Det som gör risken hanterbar under tiden är att den hörs och loggas: `grunden flyttas
+till N %` i serverloggen, utan att någon rört ett reglage, är hela fyndet. Står det där
+är svaret att ge appen samma klättringstest som webblagret — med en uppmätt motpart att
+skriva det mot.
 
 Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
 **B) Alltid återuppta**.
