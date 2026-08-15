@@ -279,23 +279,49 @@ for (const id of ['mode', 'resumeMode']) {
 const slider = document.getElementById('duckVolume');
 let wasDuckedBefore = null;
 let previewQueued = false;
+let previewInFlight = null;
+let released = false;
 
 slider.addEventListener('input', () => {
   paintVolume();
+  released = false;
 
   // Reglaget fyrar snabbare än ett meddelande hinner tur och retur. Utan
   // strypning köas de på hög och siffran springer ifrån ljudet — det låter som
   // lagg fast det är kö. En i taget per animationsruta räcker gott för örat.
   if (previewQueued) return;
   previewQueued = true;
-  requestAnimationFrame(async () => {
+  requestAnimationFrame(() => {
     previewQueued = false;
-    try { await send('preview', { volume: Number(slider.value) / 100 }); } catch { /* tyst */ }
+
+    // Släppt sedan rutan köades. Då är restore redan på väg, och en preview som
+    // landar efter den dämpar om musiken utan att något tar tillbaka den:
+    // `restore` nollar `volumeBeforeDuck` när rampen är klar, så nästa preview
+    // mäter den återställda volymen som ny grund och sänker därifrån. Musiken
+    // stannar då på dämpad nivå tills nästa AI-tur råkar städa upp.
+    if (released) return;
+    previewInFlight = send('preview', { volume: Number(slider.value) / 100 }).catch(() => {});
   });
 });
 
 slider.addEventListener('change', async () => {
+  released = true;
+
+  // Den sista previewen måste ha landat innan restore går iväg. De är två egna
+  // vändor genom service workern och ordningen dem emellan är inte given —
+  // uppmätt i tools/verify-preview-restore.mjs, där en preview efter restore
+  // lämnar musiken på 0.120 av 0.800.
+  await previewInFlight;
+  previewInFlight = null;
+
   await patch({ duckVolume: Number(slider.value) / 100 });
+
+  // Vänta in startrutinens avläsning innan beslutet tas. Utan det är
+  // `wasDuckedBefore` fortfarande null för den som hinner dra före svaret, och
+  // `=== false` blir falskt av fel skäl: musiken lämnas dämpad trots att den inte
+  // var det. Frågan går genom varje musikflik, så fönstret är inte litet.
+  await ready;
+
   // Var musiken inte dämpad innan man började dra ska den inte lämnas dämpad.
   if (wasDuckedBefore === false) await send('restore').catch(() => {});
 });
@@ -307,7 +333,9 @@ document.getElementById('openOptions').addEventListener('click', ev => {
 
 // ------------------------------------------------------------ start
 
-(async () => {
+// Startrutinen är ett löfte, inte bara en körning: reglagets släpp måste kunna vänta
+// in avläsningen nedan innan det avgör om musiken ska lämnas dämpad eller inte.
+const ready = (async () => {
   try {
     registry = await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
   } catch { /* etiketterna faller tillbaka på domännamnet */ }
