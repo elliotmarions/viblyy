@@ -507,8 +507,24 @@ public sealed class AudioSessionController : IDisposable
         // sekund — så det här är det enda stället där en höjning mitt i en lång tur
         // syns över huvud taget. Utan avläsningen fadar vi tillbaka till en volym
         // användaren just höjt sig ifrån.
+        //
+        // Att stå kvar på sin EGEN grund är däremot inte en hand. En spelare som
+        // skriver tillbaka sitt gamla värde hamnar per definition långt från `target`,
+        // och fram till 2026-08-15 räckte det för att läsas som en rörelse: uppmätt tre
+        // gånger av tre med `flow-probe fight`, som skrev tillbaka 60 % medan
+        // dämpningen låg på 9 % och gav `tillbaka till 100 % i stället` utan att någon
+        // rört ett reglage. Rampen gick alltså mot en volym HÖGRE än den musiken
+        // började på — den riktning som gör felet hörbart i stället för bara fel.
+        //
+        // Återdämpningsloopen skiljer redan de två fallen åt på exakt det här sättet,
+        // men den hinner ta slut medan spelaren fortfarande bråkar. Samma jämförelse
+        // här är därför inte en dubblett; det är samma regel på det enda ställe som är
+        // kvar när loopen är över. Flyttar handen råkar till precis `before` hoppas
+        // ombaseringen över — och då är `before` redan svaret.
         var now = GetVolume(processId);
-        if (now is not null && target > 0 && Math.Abs(now.Value - target) > VolumeEpsilon)
+        if (now is not null && target > 0
+            && Math.Abs(now.Value - target) > VolumeEpsilon
+            && Math.Abs(now.Value - before) > VolumeEpsilon)
         {
             before = Math.Min(1f, before * (now.Value / target));
             Log($"pid {processId}: nivån flyttad under turen — tillbaka till {before:P0} i stället");
