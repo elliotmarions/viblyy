@@ -609,6 +609,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
       case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
+      // Går inte genom restore(): den frågar efter läge och resumeMode, och en
+      // avslutad preview är varken en dämpning som tas tillbaka eller en paus som
+      // släpps. Den lämnar bara tillbaka det den lånade, per element.
+      case 'preview-end': {
+        const s = await getSettings();
+        sendResponse(await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }));
+        break;
+      }
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
       case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
       case 'registry-info': sendResponse(await registryInfo()); break;

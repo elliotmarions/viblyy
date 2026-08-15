@@ -4,13 +4,21 @@
  * Rapporterat 2026-08-15: drar man reglaget för att höra nivån stannar musiken kvar
  * på den låga volymen efteråt.
  *
- * Popupen skickar `preview` under dragningen och `restore` när reglaget släpps. De
- * två är två meddelanden i två egna asynkrona vändor genom service workern, och
- * ordningen mellan dem är inte given: den sista `input` köar sin preview i en
- * `requestAnimationFrame`, medan `change` hinner iväg med sitt `restore` först.
+ * Popupen skickar `preview` under dragningen och `preview-end` när reglaget släpps.
+ * De två är egna asynkrona vändor genom service workern och ordningen mellan dem är
+ * inte given: den sista `input` köar sin preview i en `requestAnimationFrame` medan
+ * `change` redan är på väg.
  *
- * Testet kör den riktiga `media-tap.js` i en vm-kontext med ett påhittat
- * HTMLMediaElement och mäter volymen, i stället för att resonera om ordningen.
+ * Tre fel har bott här, alla med samma symtom — musiken stannar kvar lågt:
+ *
+ *   1. en preview som landar efter släppet dämpar om, och inget städar upp
+ *   2. släppet frågade en statusbild som ännu inte kommit, och avstod då från att
+ *      göra någonting alls
+ *   3. var musiken redan dämpad avstod släppet med flit — vilket låste läget, för
+ *      nästa dragning såg samma dämpning och avstod igen
+ *
+ * Testet kör den riktiga `media-tap.js` och den riktiga `popup.js` och mäter volymen
+ * respektive vad som skickas, i stället för att resonera om ordningen.
  *
  *   node tools/verify-preview-restore.mjs
  */
@@ -119,7 +127,7 @@ const check = (label, actual, expected, tol = 0.02) => {
 
 // ------------------------------------------------- 1: dragning, sedan släpp i ordning
 //
-// Så här är det TÄNKT att gå. Previewarna hinner fram före restore, och musiken
+// Så här är det TÄNKT att gå. Previewarna hinner fram före släppet, och musiken
 // kommer tillbaka till sin egen volym.
 
 {
@@ -133,7 +141,7 @@ const check = (label, actual, expected, tol = 0.02) => {
   }
   check('under dragningen', el.volume, START * 0.15);
 
-  await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
+  await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
   check('efter släpp, previewarna först', el.volume, START);
 }
@@ -142,7 +150,7 @@ const check = (label, actual, expected, tol = 0.02) => {
 //
 // De här två beskriver följden, inte ett krav på tappen. En preview mot odämpad musik
 // SKA dämpa — det är hela dess uppgift, och tappen har ingen aning om att ett släpp
-// hunnit ske. Att en preview som kommer efter restore låser musiken lågt är alltså
+// hunnit ske. Att en preview som kommer efter släppet låser musiken lågt är alltså
 // väntat, och det är just därför popupen måste garantera ordningen i stället.
 //
 // De står kvar som mätning för att den dagen någon frestas flytta ansvaret hit ska
@@ -156,15 +164,15 @@ const check = (label, actual, expected, tol = 0.02) => {
   await send('preview', { volume: 0.15 });
   await wait(10);
 
-  await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
+  await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('restore efter preview', el.volume, START);
+  check('släpp efter preview', el.volume, START);
 
-  // Den eftersläpande previewen: restore har nollat minnet, så den mäter den
+  // Den eftersläpande previewen: släppet har nollat minnet, så den mäter den
   // återställda volymen som ny grund och sänker därifrån.
   await send('preview', { volume: 0.15 });
   await wait(60);
-  check('följden av en preview efter restore', el.volume, START * 0.15);
+  check('följden av en preview efter släppet', el.volume, START * 0.15);
 }
 
 {
@@ -175,13 +183,39 @@ const check = (label, actual, expected, tol = 0.02) => {
   await send('preview', { volume: 0.15 });
   await wait(10);
 
-  send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
+  send('preview-end', { fadeMs: FADE_MS });
   await wait(Math.round(FADE_MS / 2));
   await send('preview', { volume: 0.15 });
   await wait(FADE_MS + 80);
 
   // Mitt i rampen avbryts den, och minnet är kvar — samma låga nivå, andra vägen dit.
   check('följden av en preview mitt i rampen', el.volume, START * 0.15);
+}
+
+// ------------------------------------------------- 3b: dragning mitt i en AI-tur
+//
+// Turen äger dämpningen. Att prova en nivå ska då lämna musiken på den nivå man
+// lyssnat sig fram till — inte höja den mitt i turen — och turens egen restore ska
+// fortfarande ta den hela vägen tillbaka efteråt.
+
+{
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, START);
+  await wait(20);
+
+  await send('duck', { volume: 0.15, fadeMs: FADE_MS });
+  await wait(FADE_MS + 60);
+  check('turen dämpade', el.volume, START * 0.15);
+
+  await send('preview', { volume: 0.40 });
+  await wait(20);
+  await send('preview-end', { fadeMs: FADE_MS });
+  await wait(FADE_MS + 60);
+  check('efter släpp mitt i turen', el.volume, START * 0.40);
+
+  await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
+  await wait(FADE_MS + 60);
+  check('turens egen restore efteråt', el.volume, START);
 }
 
 // ================================================================== popupen
@@ -200,7 +234,7 @@ const POPUP_HTML = readFileSync(new URL('../extension/src/ui/popup.html', import
  *   innan?" i sin startrutin, och den frågan går genom varje musikflik — så svaret
  *   kan mycket väl komma efter att en snabb hand redan dragit i reglaget.
  */
-function runPopup({ statusDelayMs }) {
+function runPopup({ statusDelayMs, duckedBefore = false }) {
   const sent = [];
   // Vad som SKICKAS och vad som LANDAR är två olika listor, och det är hela poängen.
   // Preview och restore är egna vändor genom service workern; att den ena avgick
@@ -260,8 +294,7 @@ function runPopup({ statusDelayMs }) {
         if (msg.cmd === 'status') {
           await sleep(statusDelayMs);
           landed.push(msg.cmd);
-          // Inte dämpad när popupen öppnades — alltså ska musiken lämnas odämpad.
-          return { settings, agents: [{ elements: [{ duckedByUs: false }] }] };
+          return { settings, agents: [{ elements: [{ duckedByUs: duckedBefore }] }] };
         }
         if (msg.cmd === 'settings') { await sleep(5); landed.push(msg.cmd); return { ...settings, ...msg.patch }; }
         await sleep(msg.cmd === 'preview' ? 40 : 5);
@@ -307,10 +340,10 @@ async function drag(slider, values) {
   await wait(60);                       // startrutinen hinner klart
   await drag(slider, [60, 30, 15]);
 
-  if (!sent.includes('restore')) {
+  if (!sent.includes('preview-end')) {
     problems.push('popupen skickade aldrig restore efter släpp (avläst läge)');
   }
-  const last = landed.lastIndexOf('restore');
+  const last = landed.lastIndexOf('preview-end');
   if (last !== -1 && landed.slice(last + 1).includes('preview')) {
     problems.push(`preview LANDADE efter restore: ${landed.slice(Math.max(0, last - 1)).join(' -> ')}`);
   }
@@ -327,8 +360,26 @@ async function drag(slider, values) {
   await wait(10);                       // status är fortfarande i luften
   await drag(slider, [60, 15]);
 
-  if (!sent.includes('restore')) {
+  if (!sent.includes('preview-end')) {
     problems.push('popupen skickade aldrig restore när status ännu inte svarat');
+  }
+}
+
+// ------------------------------------------------- 6: musiken var redan dämpad
+//
+// Det självförstärkande läget. `wasDuckedBefore === true` gör att släppet AVSTÅR från
+// restore — tanken är att en pågående AI-tur äger dämpningen och ska få behålla den.
+// Men var den dämpningen i själva verket en preview som aldrig städades upp, ser varje
+// ny popup samma sanna flagga och avstår igen. Musiken sitter fast, och att ladda om
+// tillägget ändrar ingenting: tillståndet bor i fliken, inte i popupen.
+
+{
+  const { sent, slider } = runPopup({ statusDelayMs: 5, duckedBefore: true });
+  await wait(60);
+  await drag(slider, [60, 15]);
+
+  if (!sent.includes('preview-end')) {
+    problems.push('musiken var redan dämpad: previewen lämnades kvar, ingen restore skickades');
   }
 }
 

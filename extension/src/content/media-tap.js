@@ -161,6 +161,10 @@
         // Rampen upp pågår. Skiljer "vi håller en dämpning" från "vi är på väg
         // bort", vilket ombaseringen måste kunna skilja på.
         restoring: false,
+        // Vad som gällde innan reglaget i popupen började dras. Null när ingen
+        // dragning pågår. Utan den går "dämpad av en AI-tur" inte att skilja från
+        // "dämpad av reglaget", och den skillnaden avgör vad släppet ska lämna kvar.
+        previewPrev: null,
       };
       states.set(el, s);
     }
@@ -481,6 +485,16 @@
     const targets = live().filter(isPlaying);
     for (const el of targets) {
       const s = stateOf(el);
+
+      // Första previewen i en dragning bokför läget innan. Popupen kan inte hålla
+      // den sanningen åt oss: den läser en ögonblicksbild vid start, och den bilden
+      // är antingen inte klar än eller beskriver ett element som hunnit ändra sig.
+      s.previewPrev ??= {
+        duckedByUs: s.duckedByUs,
+        volumeBeforeDuck: s.volumeBeforeDuck,
+        duckFactor: s.duckFactor,
+      };
+
       if (s.volumeBeforeDuck === null) s.volumeBeforeDuck = el.volume;
       s.duckFactor = volume;
       s.duckedByUs = true;
@@ -490,6 +504,51 @@
       applyVolume(el, s.volumeBeforeDuck * volume, s);
     }
     return { ok: true, affected: targets.length };
+  }
+
+  /**
+   * Reglaget släpptes. Previewen lämnar tillbaka det den lånade.
+   *
+   * Två utfall, och skillnaden är vem som ägde dämpningen innan dragningen började.
+   *
+   * Ägde en AI-tur den står musiken kvar på den nivå man just lyssnat sig fram till —
+   * det är hela poängen med att kunna prova mitt i en tur — och bokföringen är redan
+   * rätt: `volumeBeforeDuck` är turens, och `duckFactor` är den nya inställningen.
+   * Turens egen restore tar musiken hela vägen tillbaka när den är klar.
+   *
+   * Ägde previewen dämpningen ska den bort helt, för då finns ingen tur som städar.
+   *
+   * Fram till 2026-08-15 avgjordes det här i popupen, utifrån en statusfråga ställd
+   * när popupen öppnades. Två fel följde av det. Hann handen före svaret var flaggan
+   * varken sann eller falsk och ingenting skickades. Och var musiken redan dämpad av
+   * en preview som aldrig städats upp, såg varje ny popup en sann flagga och avstod
+   * igen — ett läge som låste sig självt och som inte gick att ta sig ur genom att
+   * ladda om tillägget, eftersom tillståndet bor här i fliken.
+   */
+  function previewEnd(fadeMs) {
+    let affected = 0;
+    for (const el of live()) {
+      const s = stateOf(el);
+      if (s.previewPrev === null) continue;
+
+      const ownedByTurn = s.previewPrev.duckedByUs;
+      s.previewPrev = null;
+      if (ownedByTurn) continue;
+
+      if (s.volumeBeforeDuck === null) continue;
+      const target = s.volumeBeforeDuck;
+      s.cancelRamp?.();
+      s.lastActor = 'extension';
+      s.restoring = true;
+      const from = el.volume;
+      s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, target, ease(p)), s), () => {
+        s.duckedByUs = false;
+        s.volumeBeforeDuck = null;
+        s.restoring = false;
+      });
+      affected++;
+    }
+    return { ok: true, affected };
   }
 
   /**
@@ -628,6 +687,7 @@
         case 'status':  respond(msg.id, status()); break;
         case 'duck':    respond(msg.id, duck(msg.volume ?? 0.15, msg.fadeMs ?? 400, msg.reassertWhileDucked)); break;
         case 'preview': respond(msg.id, preview(msg.volume ?? 0.15)); break;
+        case 'preview-end': respond(msg.id, previewEnd(msg.fadeMs ?? 400)); break;
         case 'restore': respond(msg.id, restore(msg.fadeMs ?? 400, msg.mode ?? 'respect-manual')); break;
         case 'pause':   respond(msg.id, pauseAll()); break;
         case 'resume':  resumeAll(msg.mode ?? 'respect-manual').then(r => respond(msg.id, r)); break;

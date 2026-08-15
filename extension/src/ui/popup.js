@@ -277,7 +277,6 @@ for (const id of ['mode', 'resumeMode']) {
 // Live preview: medan reglaget dras dämpas musiken till det värdet med kort
 // fade, så man hör nivån i stället för att gissa på en procentsats.
 const slider = document.getElementById('duckVolume');
-let wasDuckedBefore = null;
 let previewQueued = false;
 let previewInFlight = null;
 let released = false;
@@ -316,14 +315,10 @@ slider.addEventListener('change', async () => {
 
   await patch({ duckVolume: Number(slider.value) / 100 });
 
-  // Vänta in startrutinens avläsning innan beslutet tas. Utan det är
-  // `wasDuckedBefore` fortfarande null för den som hinner dra före svaret, och
-  // `=== false` blir falskt av fel skäl: musiken lämnas dämpad trots att den inte
-  // var det. Frågan går genom varje musikflik, så fönstret är inte litet.
-  await ready;
-
-  // Var musiken inte dämpad innan man började dra ska den inte lämnas dämpad.
-  if (wasDuckedBefore === false) await send('restore').catch(() => {});
+  // Villkorslöst. Vad som ska lämnas kvar avgörs per element i tappen, som är den
+  // enda som vet vem som ägde dämpningen när dragningen började — popupen läste förr
+  // en ögonblicksbild vid start och gissade utifrån den.
+  await send('preview-end').catch(() => {});
 });
 
 document.getElementById('openOptions').addEventListener('click', ev => {
@@ -333,19 +328,13 @@ document.getElementById('openOptions').addEventListener('click', ev => {
 
 // ------------------------------------------------------------ start
 
-// Startrutinen är ett löfte, inte bara en körning: reglagets släpp måste kunna vänta
-// in avläsningen nedan innan det avgör om musiken ska lämnas dämpad eller inte.
-const ready = (async () => {
+(async () => {
   try {
     registry = await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
   } catch { /* etiketterna faller tillbaka på domännamnet */ }
 
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
-
-  // Avgörs en gång vid start, inte mitt under dragningen — ett status-anrop
-  // pratar med varje musikflik och har inget att göra i en reglagehändelse.
-  wasDuckedBefore = !!s?.agents?.some(a => a.elements?.some(e => e.duckedByUs));
 
   paint();
   await Promise.all([renderStatus(), renderTabs()]);
