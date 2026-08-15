@@ -549,7 +549,9 @@ Ett volymevent kan komma från tre håll, inte två:
    jämförelse mot värdet vi satte
 2. **spelaren som återställer sitt eget state** — vi tar tillbaka, och ger upp först
    när det blir ett krig; se nedan om vad som räknas som krig
-3. **användaren** — vinner alltid
+3. **användaren** — vinner alltid, och sedan 2026-08-14 flyttar handen mitt i en
+   dämpning grunden i stället för att avsluta dämpningen; se
+   [Handen flyttar grunden](#handen-flyttar-grunden-inte-dämpningen)
 
 Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fönstret som
 *inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
@@ -579,11 +581,22 @@ Som faktor bär formen sitt eget skydd. Faktorn är aldrig över 1, så `Math.mi
 inte längre för att aldrig höja, och nivån blir oberoende av var spelarens eget
 reglage råkar stå.
 
-**Lagren är inte eniga om det här.** Appens `DuckAsync` läser fortfarande talet som ett
-absolut golv och returnerar utan åtgärd när processen redan ligger under det — samma
-tysta nollanrop, mot en nedskruvad skrivbordsspelare. Ändringen hör hemma i appen och
-inte i det som skickas över protokollet; `ReassertAsync` jämför dessutom mot
-`targetVolume` som en absolut nivå på två ställen och måste räkna per process.
+**Lagren är eniga sedan 2026-08-14.** Appens `DuckAsync` läste talet som ett absolut
+golv i två dygn efter att webblagret bytt form, och bar därför samma tysta nollanrop
+mot en nedskruvad skrivbordsspelare: står Spotify på 10 % och golvet är 15 % returnerade
+den utan åtgärd, och dämpningen som aldrig ägde rum rapporterades som lyckad. Ju tystare
+musiken redan var, desto säkrare uteblev dämpningen.
+
+Två följdändringar hörde till formen och inte till felet. `ReassertAsync` jämförde mot
+ett gemensamt `targetVolume` på två ställen — nivån att försvara och nivån att skriva
+tillbaka — vilket bara fungerar när alla källor ska till samma tal; med en andel har två
+spelare på olika volym olika mål, och kontrollen hade försvarat fel nivå på alla utom
+en. Den läser nu `_duckTarget` per process, och parametern är borta ur signaturen
+eftersom en gemensam nivå inte längre finns att skicka. Och `DuckAsync` returnerar nu
+tidigt för en källa vi redan dämpat: med ett golv var en andra dämpning ofarlig — samma
+tal, samma nivå — men en andel räknas på det som spelar, så den hade multiplicerats med
+sig själv och krympt musiken ett steg till för varje meddelande. Webblagret har haft
+den spärren hela tiden i `if (s.duckedByUs) continue`.
 
 ### `resumeMode: "always"` slog upp musiken till max
 
@@ -618,6 +631,128 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 `tools/verify-restore-target.mjs` kör den riktiga tappen i en vm-kontext mot ett
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
+
+### Handen flyttar grunden, inte dämpningen
+
+Ändrat 2026-08-14, efter en rapport om att en höjning mitt i en session inte betedde
+sig som en höjning: *"om jag höjer volymen under en session ska det fortsatt
+höja/dämpa som vanligt"*.
+
+Fram till dess nollade varje användarändring `volumeBeforeDuck` och släckte
+`duckedByUs`. Det var regel 1 läst som att handen avslutar Flows ärende med
+elementet — vilket är rätt för en paus, men fel för volymen, eftersom volymen inte är
+ett tillstånd utan ett **förhållande**: dämpningen är en andel av en grund, och
+handen rör bara den ena av de två.
+
+Följden var att den enda gång man faktiskt vill röra reglaget — musiken är för svag
+mitt under en AI-tur — kostade en både grunden och dämpningen:
+
+| | gammalt | nytt |
+|---|---|---|
+| nivån man drog till | står kvar efter turen, som ny grund | den dämpade nivån, precis som innan man drog |
+| efter turen | musiken stannar på den dämpade nivån | musiken går upp till grunden handen pekade ut |
+| nästa dämpning | 15 % av den redan dämpade nivån | 15 % av den nya grunden |
+
+Sista raden är den som gör felet hörbart över en hel session. Mätt i
+`tools/verify-duck-rebase.mjs`: grund 0.40, dämpat till 0.06, handen drar till 0.12 —
+andra dämpningen landade på **0.018** mot 0.120. Musiken kröp nedåt för varje
+meddelande, och varje enskilt steg såg korrekt ut.
+
+Ombaseringen räknar `volumeBeforeDuck = v / duckFactor`, klippt till 1. Att faktorn
+sparas undan vid dämpningen och inte härleds ur förhållandet mellan `v` och `expected`
+spelar roll i exakt ett fall: griper handen in **mitt i** nedrampningen är `expected`
+ett mellanläge som aldrig var ett dämpningsmål, och grunden hade räknats mot ett tal
+utan betydelse.
+
+Vi skriver aldrig tillbaka. Nivån är användarens — det enda som ändras är vad Flow
+tror att den betyder. Det är också varför ombaseringen inte kan starta ett nytt
+volymkrig: efter den gäller `expected == duckFactor * volumeBeforeDuck` igen, alltså
+precis den invariant återdämpningen försvarar.
+
+**Tre fall faller igenom med flit.**
+
+- **Faktorn 0.** Reglaget i botten är tystnad, och tystnad bär inget förhållande att
+  bevara — varje tal delat med noll är inte en grund. Handen tar över som förut.
+- **Spelaren.** En spelare som skriver tillbaka sitt eget värde träffar
+  återdämpningsgrenen och returnerar före ombaseringen. Utan den ordningen hade
+  volymkriget vunnits på walkover och `ducking-unsupported` aldrig kunnat inträffa —
+  det är den viktigaste regressionsvakten i testet.
+- **Rampen upp.** Där är turen över och Flow på väg bort, så det finns ingen dämpning
+  att ombasera. Handen vinner rakt av, och rampen avbryts i stället för att skriva
+  över de sista 400 ms. Det senare var trasigt även före den här ändringen: `restore`
+  fadade vidare till sitt mål oavsett vad användaren gjorde under uppgången.
+
+Sänkning är samma regel. Symmetrin är inte en bekvämlighet — den är påståendet: det
+är förhållandet som står still och grunden som flyttar, oavsett åt vilket håll.
+
+**Lägena påverkas.** `respect-manual` hoppar över element där `duckedByUs` är släckt,
+och en höjning släcker den inte längre. Läget handlar fortfarande om **paus** — det
+är där `resumeAll` skiljer sig, se ovan — men för volymen betyder ändringen att en
+höjning mitt i turen inte längre är ett sätt att be Flow hålla sig borta. Det är
+avsikten: att be Flow hålla sig borta gör man med reglaget i popupen eller genom att
+stänga av, inte genom att råka röra volymen.
+
+#### Appen ser bara en bråkdel av rörelserna
+
+Webblagret har `volumechange` och ser varje rörelse. Appen har ingenting att
+prenumerera på: `ReassertAsync` är det enda som läser av volymen, den startar efter
+dämpningen och är slut efter drygt en sekund. En höjning två minuter in i en tur
+passerade alltså helt obemärkt, och `RestoreAsync` fadade tillbaka till talet den mätte
+vid dämpningen — rakt över det användaren just ställt in.
+
+Därför läser `RestoreAsync` av volymen innan den rampar, och jämför mot `_duckTarget`
+i stället för att lita på sitt minne. Står källan någon annanstans än där vi lämnade
+den har någon rört reglaget, och grunden flyttar med rörelsen. Det är samma regel som
+i tappen, härledd ur två avläsningar i stället för ur en händelse.
+
+`_duckTarget` finns för att en avläsning ensam inte går att tolka: ett tal säger
+ingenting om huruvida källan står kvar där vi lämnade den. Ombaseringen skriver om
+båda talen i samma andetag, annars skalas samma rörelse en gång till — först i
+återdämpningsloopen, sedan i `RestoreAsync`.
+
+Risken i den här riktningen — att en spelare, och inte en hand, flyttar grunden uppåt —
+står under [När spelaren lägger tillbaka sitt eget värde](#när-spelaren-lägger-tillbaka-sitt-eget-värde).
+
+**Uppmätt i appen 2026-08-15**, mot en genererad kontinuerlig ton i en egen process:
+
+| Prov | Utfall |
+|---|---|
+| Nedskruvad spelare dämpas alls — `duck <pid> 0.15` mot en källa på 10 % | 10 % → **1,5 %**. Samma anrop mot binären utan `fd88f37` lämnade den på 10 % |
+| Höjning mitt i turen ger uppgång till den nya grunden | 60 % → dämpad 9 % → handen drar till 40 % → **tillbaka till 100 %**, med rätt loggrad. 0,60 × (0,40 / 0,09) = 2,67, kapat till 1,0 |
+| Tyst logg under en tur där ingen rört ett reglage, passiv spelare | tom logg, tillbaka till exakt 60 % |
+| Tyst logg när **spelaren** skriver tillbaka sitt eget värde | tom logg, tre varv av tre — men först efter rättelsen nedan |
+
+Den första raden är ett riktigt A/B: två binärer, samma maskintillstånd, minuter isär.
+
+Mätt mot en ton och inte mot Spotify, av två skäl som båda hör till maskinen och inte
+till koden. Spotify spelar här via Connect och har ingen egen WASAPI-session att dämpa,
+och en ringsignal med tystnader flappar mot `SilenceThreshold`. Tonen ligger stabilt
+160 gånger över tröskeln. Reglaget flyttades genom `ISimpleAudioVolume` med nollad
+event-context, alltså samma väg som mixern.
+
+#### Spelaren som lade tillbaka sitt eget värde lästes som en hand
+
+Sista provet föll först, tre gånger av tre, med `flow-probe fight` som motpart:
+
+```
+fight håller pid 25004 på 60 %   demo dämpar till 9 %
+-> nivån flyttad under turen — tillbaka till 100 % i stället
+```
+
+Ingen hand rörde någonting, och rampen gick mot en volym **högre** än den musiken
+började på. Att slutvolymen ändå blev 60 % berodde bara på att motparten fortsatte
+skriva; slutar spelaren skriva står uppgången kvar.
+
+Felet var en asymmetri mellan två avläsningar av samma sak. Återdämpningsloopen skiljer
+hand från spelare genom att jämföra mot `before` — står källan på sin egen gamla volym
+är det spelaren som bråkar. `RestoreAsync` gjorde aldrig den jämförelsen; den frågade
+bara om källan flyttat sig från `target`, vilket en spelare som lägger tillbaka sitt
+gamla värde uppfyller varje gång. Loopen kunde ha fällt fallet men hinner ta slut efter
+drygt en sekund, och efter den fanns ingen diskriminering alls kvar.
+
+`RestoreAsync` kräver nu att källan står långt från **båda** talen. Det är inte en
+dubblett av loopen — det är samma regel på det enda ställe som är kvar när loopen är
+över.
 
 ### Ramperna mäts i dB i båda lagren
 
@@ -693,12 +828,33 @@ spelarens avstämningar, rättelsen är ohörbar (0 av 4396 sampel över 18 s l�
 dämpningsnivån), dragrörelsen vinner utan att fliken pausas, och Flow släpper taget
 efteråt.
 
-**Lagren är inte längre eniga.** Appens `ReassertAsync` gör fortfarande det rent
-värdebaserade testet — se [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
-En skrivbordsspelare som beter sig som YouTube skulle alltså läsas som användarens hand
-där. Ingen mätning säger att någon gör det, och `flow-probe fight` kan inte visa det
-eftersom motparten håller processen på just dess *gamla* volym. Antagandet är därmed
-känt otillräckligt i ett lager och oprövat i det andra.
+**Lagren är inte längre eniga, och priset steg 2026-08-14.** Appens `ReassertAsync` gör
+fortfarande det rent värdebaserade testet — se
+[`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter). En skrivbordsspelare
+som beter sig som YouTube skulle alltså läsas som användarens hand där. Ingen mätning
+säger att någon gör det, och `flow-probe fight` kan inte visa det eftersom motparten
+håller processen på just dess *gamla* volym. Antagandet är därmed känt otillräckligt i
+ett lager och oprövat i det andra.
+
+Det som ändrades är följden av att gissa fel. Förut släpptes en felläst källa bara — vi
+rörde den inte mer, och musiken stod kvar där spelaren ville. Nu ombaseras den, och en
+spelare som hoppar tillbaka till sitt eget minne långt över dämpningsnivån flyttar
+grunden uppåt: `before * now/target` med ett stort `now` klipps till 1.0, och då kommer
+musiken tillbaka **högre** än den var när turen började. Det bryter mot löftet i
+[Dämpningsnivån är en andel](#dämpningsnivån-är-en-andel-inte-ett-golv), och det är
+priset för att handen ska kunna flytta grunden i den riktning användaren faktiskt bad om.
+
+Tempotestet som skiljer hand från spelare i webblagret går inte att flytta hit rakt av.
+Det bygger på att ett finger på reglaget ger händelser tiotals millisekunder isär medan
+en spelare landar på samma tal varje gång — och appen har inga händelser, bara
+avläsningar med 400 ms i återdämpningsloopen och ~1 s i vakten. På den takten ser en
+dragrörelse som hunnit ta slut likadan ut som en spelares enda skrivning. Skillnaden
+kräver alltså att en spelare av den sorten först mäts upp, inte att koden gissar bättre.
+
+Det som gör risken hanterbar under tiden är att den hörs och loggas: `grunden flyttas
+till N %` i serverloggen, utan att någon rört ett reglage, är hela fyndet. Står det där
+är svaret att ge appen samma klättringstest som webblagret — med en uppmätt motpart att
+skriva det mot.
 
 Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
 **B) Alltid återuppta**.
