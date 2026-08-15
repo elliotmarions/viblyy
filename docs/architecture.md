@@ -713,16 +713,46 @@ båda talen i samma andetag, annars skalas samma rörelse en gång till — för
 Risken i den här riktningen — att en spelare, och inte en hand, flyttar grunden uppåt —
 står under [När spelaren lägger tillbaka sitt eget värde](#när-spelaren-lägger-tillbaka-sitt-eget-värde).
 
-**Oprövat i appen.** Det finns ingen .NET-kedja på utvecklingsmaskinen och inget
-Windows-ljud att mäta mot här; webblagret är mätt, appen är kompilerad i CI och läst.
-Tre saker behöver mätas för hand, i den här ordningen:
+**Uppmätt i appen 2026-08-15**, mot en genererad kontinuerlig ton i en egen process:
 
-1. att en nedskruvad skrivbordsspelare numera dämpas alls — faktorn i stället för
-   golvet, alltså `flow-probe duck <pid> 0.15` mot en spelare som står under 15 %
-2. att en höjning i Windows egen mixer mitt i en tur ger uppgång till den nya grunden
-   och inte till den gamla
-3. att serverloggen **inte** säger `grunden flyttas till N %` under en tur där ingen
-   rört ett reglage
+| Prov | Utfall |
+|---|---|
+| Nedskruvad spelare dämpas alls — `duck <pid> 0.15` mot en källa på 10 % | 10 % → **1,5 %**. Samma anrop mot binären utan `fd88f37` lämnade den på 10 % |
+| Höjning mitt i turen ger uppgång till den nya grunden | 60 % → dämpad 9 % → handen drar till 40 % → **tillbaka till 100 %**, med rätt loggrad. 0,60 × (0,40 / 0,09) = 2,67, kapat till 1,0 |
+| Tyst logg under en tur där ingen rört ett reglage, passiv spelare | tom logg, tillbaka till exakt 60 % |
+| Tyst logg när **spelaren** skriver tillbaka sitt eget värde | tom logg, tre varv av tre — men först efter rättelsen nedan |
+
+Den första raden är ett riktigt A/B: två binärer, samma maskintillstånd, minuter isär.
+
+Mätt mot en ton och inte mot Spotify, av två skäl som båda hör till maskinen och inte
+till koden. Spotify spelar här via Connect och har ingen egen WASAPI-session att dämpa,
+och en ringsignal med tystnader flappar mot `SilenceThreshold`. Tonen ligger stabilt
+160 gånger över tröskeln. Reglaget flyttades genom `ISimpleAudioVolume` med nollad
+event-context, alltså samma väg som mixern.
+
+#### Spelaren som lade tillbaka sitt eget värde lästes som en hand
+
+Sista provet föll först, tre gånger av tre, med `flow-probe fight` som motpart:
+
+```
+fight håller pid 25004 på 60 %   demo dämpar till 9 %
+-> nivån flyttad under turen — tillbaka till 100 % i stället
+```
+
+Ingen hand rörde någonting, och rampen gick mot en volym **högre** än den musiken
+började på. Att slutvolymen ändå blev 60 % berodde bara på att motparten fortsatte
+skriva; slutar spelaren skriva står uppgången kvar.
+
+Felet var en asymmetri mellan två avläsningar av samma sak. Återdämpningsloopen skiljer
+hand från spelare genom att jämföra mot `before` — står källan på sin egen gamla volym
+är det spelaren som bråkar. `RestoreAsync` gjorde aldrig den jämförelsen; den frågade
+bara om källan flyttat sig från `target`, vilket en spelare som lägger tillbaka sitt
+gamla värde uppfyller varje gång. Loopen kunde ha fällt fallet men hinner ta slut efter
+drygt en sekund, och efter den fanns ingen diskriminering alls kvar.
+
+`RestoreAsync` kräver nu att källan står långt från **båda** talen. Det är inte en
+dubblett av loopen — det är samma regel på det enda ställe som är kvar när loopen är
+över.
 
 ### Ramperna mäts i dB i båda lagren
 
