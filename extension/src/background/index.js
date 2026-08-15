@@ -392,7 +392,10 @@ async function duck() {
  * konsol utan popupen. Annars går "reglaget gör fel" inte att skilja från "popupen
  * skickar inget", och den skillnaden kostade fyra felsökningsrundor 2026-08-15.
  */
+let previewsSinceRelease = 0;
+
 async function preview(volume) {
+  previewsSinceRelease++;
   const results = await broadcast({ cmd: 'preview', volume });
 
   // Previewen förstör sin egen sökning: en flik som dragits under Chromes tröskel
@@ -413,6 +416,15 @@ async function previewEnd() {
   const s = await getSettings();
   const { previewTabs = [] } = await getState();
   const results = await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }, previewTabs);
+
+  // En rad per släpp, och den svarar på hela beslutsträdet. Uteblir raden helt kom
+  // släppet aldrig fram — då dog popupen innan den hann skicka. Står det 0 flik(ar)
+  // hittade broadcast ingen mottagare. Står det 0 element nådde kommandot fram och
+  // tappen valde att inte göra något. Tre olika fel som ser likadana ut för örat.
+  const elements = results.reduce((n, r) => n + (r.affected ?? 0), 0);
+  log(`släpp efter ${previewsSinceRelease} preview(ar): ` +
+      `${results.length} flik(ar), ${elements} element återställda`);
+  previewsSinceRelease = 0;
 
   // Rensas oavsett utfall, av samma skäl som pausedTabs: en preview vi inte kunde
   // avsluta ska inte ligga kvar som en skuld vi betalar för evigt.
