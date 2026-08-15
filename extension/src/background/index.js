@@ -374,7 +374,14 @@ async function duck() {
   // nollanrop som webblagret just lämnat. Att skicka två olika tal härifrån vore
   // att gömma skillnaden på fel sida av protokollet; den hör hemma i appen.
   desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
-  return broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
+  const results = await broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
+
+  // Samma fälla som pausen och previewen, och den enda av de tre som var oupptäckt:
+  // en flik vi dämpat kan falla under Chromes tröskel för `audible`, och då hittar
+  // `restore` den inte igen. Risken växer med hur djupt användaren dämpar — vid
+  // duckVolume 0 är den säker. Flikarna bokförs därför när vi dämpar dem.
+  await setState({ duckedTabs: results.filter(r => r.affected > 0).map(r => r.tabId) });
+  return results;
 }
 
 async function restore() {
@@ -394,7 +401,9 @@ async function restore() {
   }
 
   desktopRestore({ fadeMs: s.fadeInMs });
-  const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode });
+  const { duckedTabs = [] } = await getState();
+  const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs);
+  if (duckedTabs.length) await setState({ duckedTabs: [] });
 
   // En flik kan ha pausats trots dämpningsläget: fallbacken nedan tar till pausen när
   // spelaren vägrar sänkas. Volymrampen ovan når inte dit — ett pausat element har
@@ -608,13 +617,31 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse(await persistSettings({ ...(await getSettings()), ...msg.patch }));
         break;
       }
-      case 'preview': sendResponse(await broadcast({ cmd: 'preview', volume: msg.volume })); break;
+      // PREVIEWEN FÖRSTÖR SIN EGEN SÖKNING, precis som pausen gjorde. `broadcast`
+      // letar upp flikar med `tabs.query({ audible: true })`, och en flik som dragits
+      // ner under Chromes tröskel räknas inte som audible — reglaget går till 0. Vid
+      // släppet hade preview-end alltså letat i en lista som dragningen just tömt,
+      // och musiken blivit kvar där den drogs. Flikarna bokförs därför under
+      // dragningen och adresseras uttryckligen efteråt, samma lösning som pausläget.
+      case 'preview': {
+        const results = await broadcast({ cmd: 'preview', volume: msg.volume });
+        const { previewTabs = [] } = await getState();
+        const ids = [...new Set([...previewTabs, ...results.map(r => r.tabId)])];
+        if (ids.length !== previewTabs.length) await setState({ previewTabs: ids });
+        sendResponse(results);
+        break;
+      }
       // Går inte genom restore(): den frågar efter läge och resumeMode, och en
       // avslutad preview är varken en dämpning som tas tillbaka eller en paus som
       // släpps. Den lämnar bara tillbaka det den lånade, per element.
       case 'preview-end': {
         const s = await getSettings();
-        sendResponse(await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }));
+        const { previewTabs = [] } = await getState();
+        const results = await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }, previewTabs);
+        // Rensas oavsett utfall, av samma skäl som pausedTabs: en preview vi inte
+        // kunde avsluta ska inte ligga kvar som en skuld vi betalar för evigt.
+        if (previewTabs.length) await setState({ previewTabs: [] });
+        sendResponse(results);
         break;
       }
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
