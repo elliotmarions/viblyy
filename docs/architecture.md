@@ -870,13 +870,48 @@ skriva det mot.
 Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
 **B) Alltid återuppta**.
 
-### Pausläget måste minnas sina flikar
+### Den som sänker volymen förstör sökningen efter sig själv
+
+**Regeln:** `broadcast` letar upp mottagare med `tabs.query({ audible: true })`. Varje
+kommando som gör en flik tystare kan därför göra den omöjlig att hitta för det kommando
+som ska höja den igen. Den som sänker måste bokföra sina flikar, och den som höjer måste
+adressera dem uttryckligen genom `alsoTabs` — aldrig bara söka på nytt.
+
+Tre kommandon har haft felet, och de upptäcktes ett i taget över två veckor:
+
+| Kommando | Upptäckt | Hur det såg ut |
+|---|---|---|
+| `pause` | först | musiken stannade när svaret blev klart och kom aldrig tillbaka |
+| `preview` | 2026-08-15 | reglaget "dämpa till" lämnade musiken där man drog den |
+| `duck` | 2026-08-15 | oupptäckt i drift — hittad genom att leta efter samma form |
+
+Att `duck` bar felet ohört betyder inte att det var ofarligt: en tillräckligt djup
+dämpning bryter produktens hela löfte, och hur djupt är en inställning användaren själv
+väljer. Det stod som en förutsägelse här — "samma fälla väntar dämpningen den dag
+`duckVolume` får vara 0" — och förutsägelsen hade redan slagit in utan att någon märkt
+det, eftersom reglaget går till 0.
+
+`tools/verify-quiet-tab-reach.mjs` kör den riktiga service workern mot ett stubbat
+`chrome.*` där flikens `audible` följer dess volym. Negativprov fäller fyra kontroller:
+`preview-end` och `restore` når aldrig fram, och volymen står kvar på 0.00 respektive
+0.02. Verifierat för hand 2026-08-15: dra reglaget hela vägen till 0 och släpp — musiken
+kommer tillbaka.
+
+**Felet överlevde tre rättelser, och det är metodfelet som är värt att minnas.** De två
+prov som skrevs för att fånga det stubbade båda bort just det lager felet bodde i: det
+ena körde tappen utan worker, det andra popupen utan worker. Ett fel kan inte fångas av
+ett prov som ersätter platsen där det bor med en stubb som alltid lyckas. Det blev
+möjligt att halvera först när previewvägen gick att köra från workerns konsol —
+`flowPreview` och `flowPreviewEnd` finns för det.
+
+#### Pausläget måste minnas sina flikar
 
 Dämpningen kan fråga Chrome vem den ska prata med varje gång: en nedskruvad flik låter
 fortfarande, och `tabs.query({ audible: true })` hittar den lika bra på väg upp som på
-väg ner. Pausen förstör sin egen sökning. En pausad flik är inte `audible`, så `resume`
-gick till en lista som pausen just tömt — musiken stannade när svaret blev klart och
-kom aldrig tillbaka.
+väg ner — så länge den inte dragits under tröskeln, vilket är regeln ovan. Pausen har
+inte ens den marginalen. En pausad flik är inte `audible` alls, så `resume` gick till en
+lista som pausen just tömt — musiken stannade när svaret blev klart och kom aldrig
+tillbaka.
 
 Felet gick inte att läsa av förrän desktop-lagret slutade störa: före `e1eee26` dämpade
 appen även när läget var "pausa", så en körning i pausläge blandade två lager och sade
@@ -1001,8 +1036,8 @@ i en Chrome-flik, musiken stannade när svaret blev klart och kom tillbaka vid n
 skick, medan appen rapporterade "pausade 0 spelare" båda gångerna. Att den siffran är
 noll är halva provet — webbläsaren styrs inifrån sidan, och appen ska aldrig röra den.
 
-Samma fälla väntar dämpningen den dag `duckVolume` får vara 0. En flik på volym noll
-är inte heller `audible`.
+Samma fälla väntade dämpningen, och väntan är över: den slog in 2026-08-15, se
+[Den som sänker volymen förstör sökningen efter sig själv](#den-som-sänker-volymen-förstör-sökningen-efter-sig-själv).
 
 ## Provider-registret
 
