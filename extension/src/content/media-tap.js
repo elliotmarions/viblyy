@@ -663,6 +663,13 @@
           readyState: el.readyState,
           detached: !inDom,
           duckedByUs: !!s?.duckedByUs,
+          // De två som avgör vad ett släpp gör. `duckedByUs` räcker inte att läsa av:
+          // både turen och previewen sätter den, och det var precis den tvetydigheten
+          // som lämnade musiken nere. Att fälten finns i svaret är dessutom enda
+          // sättet att se om fliken kör den nya tappen — content scripts återinjiceras
+          // inte, så ett gammalt script lever kvar tills sidan laddas om.
+          duckedByTurn: !!s?.duckedByTurn,
+          previewPending: s?.previewPrev != null,
           lastActor: s?.lastActor ?? 'user',
           // Grunden dämpningen räknas mot. Utan den går en ombasering inte att läsa
           // av: `volume` ensam säger inte om 18 % är en dämpning eller en grund.
