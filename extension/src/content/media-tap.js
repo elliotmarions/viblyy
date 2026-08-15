@@ -161,6 +161,9 @@
         // Rampen upp pågår. Skiljer "vi håller en dämpning" från "vi är på väg
         // bort", vilket ombaseringen måste kunna skilja på.
         restoring: false,
+        // Äger en AI-tur dämpningen? Egen flagga, och inte en avläsning av
+        // `duckedByUs`, eftersom previewen sätter den flaggan själv — se previewEnd.
+        duckedByTurn: false,
         // Vad som gällde innan reglaget i popupen började dras. Null när ingen
         // dragning pågår. Utan den går "dämpad av en AI-tur" inte att skilja från
         // "dämpad av reglaget", och den skillnaden avgör vad släppet ska lämna kvar.
@@ -265,6 +268,7 @@
             return;
           }
           s.duckedByUs = false;
+          s.duckedByTurn = false;
           s.duckingUnsupported = true;
           emit('diagnostic', { reason: 'ducking-unsupported' });
           return;
@@ -353,6 +357,7 @@
 
       s.lastActor = 'user';
       s.duckedByUs = false;
+      s.duckedByTurn = false;
       s.volumeBeforeDuck = null;
       s.expected = v;
       emit('actor', { actor: 'user', action: 'volume' });
@@ -456,6 +461,7 @@
       s.volumeBeforeDuck = el.volume;
       s.duckFactor = volume;
       s.duckedByUs = true;
+      s.duckedByTurn = true;
       s.lastActor = 'extension';
       s.reasserts = 0;
       // Ny omgång, ny chans: en spelare kan ha bytt spår eller state sedan sist.
@@ -490,7 +496,7 @@
       // den sanningen åt oss: den läser en ögonblicksbild vid start, och den bilden
       // är antingen inte klar än eller beskriver ett element som hunnit ändra sig.
       s.previewPrev ??= {
-        duckedByUs: s.duckedByUs,
+        duckedByTurn: s.duckedByTurn,
         volumeBeforeDuck: s.volumeBeforeDuck,
         duckFactor: s.duckFactor,
       };
@@ -524,6 +530,14 @@
    * en preview som aldrig städats upp, såg varje ny popup en sann flagga och avstod
    * igen — ett läge som låste sig självt och som inte gick att ta sig ur genom att
    * ladda om tillägget, eftersom tillståndet bor här i fliken.
+   *
+   * ÄGARSKAPET LÄSES UR `duckedByTurn` OCH INTE UR `duckedByUs`, och skillnaden är
+   * hela poängen: previewen sätter `duckedByUs` själv. Uppgången efter ett släpp
+   * rampar i 800 ms och nollar flaggan först när rampen är klar, så en andra
+   * dragning inom det fönstret såg en sann flagga, trodde att en tur ägde
+   * dämpningen och lämnade musiken nere. Att prova flera nivåer i rad är precis vad
+   * reglaget finns för, så det fönstret träffades varje gång någon faktiskt använde
+   * det. En flagga som sätts av två avsändare kan inte svara på vem avsändaren var.
    */
   function previewEnd(fadeMs) {
     let affected = 0;
@@ -531,7 +545,7 @@
       const s = stateOf(el);
       if (s.previewPrev === null) continue;
 
-      const ownedByTurn = s.previewPrev.duckedByUs;
+      const ownedByTurn = s.previewPrev.duckedByTurn;
       s.previewPrev = null;
       if (ownedByTurn) continue;
 
@@ -543,6 +557,7 @@
       const from = el.volume;
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, target, ease(p)), s), () => {
         s.duckedByUs = false;
+        s.duckedByTurn = false;
         s.volumeBeforeDuck = null;
         s.restoring = false;
       });
@@ -592,6 +607,7 @@
       const from = el.volume;
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, target, ease(p)), s), () => {
         s.duckedByUs = false;
+        s.duckedByTurn = false;
         s.volumeBeforeDuck = null;
         s.restoring = false;
       });

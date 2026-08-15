@@ -218,6 +218,60 @@ const check = (label, actual, expected, tol = 0.02) => {
   check('turens egen restore efteråt', el.volume, START);
 }
 
+// ------------------------------------------------- 3c: två dragningar i följd
+//
+// Rapporterat 2026-08-15: "många kommer att prova nya volymer under tiden AIn jobbar".
+// Uppgången efter det första släppet rampar, och `duckedByUs` nollas först när rampen
+// är klar. Läste släppet ägarskapet ur den flaggan såg den andra dragningen en sann
+// flagga, trodde att en AI-tur ägde dämpningen och lämnade musiken nere — mitt i det
+// enda arbetsflöde reglaget finns för.
+
+{
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, START);
+  await wait(20);
+
+  await send('preview', { volume: 0.15 });
+  await wait(10);
+  await send('preview-end', { fadeMs: FADE_MS });
+
+  // Andra dragningen börjar MEDAN uppgången fortfarande rampar.
+  await wait(Math.round(FADE_MS / 3));
+  await send('preview', { volume: 0.30 });
+  await wait(10);
+  check('andra dragningen dämpar', el.volume, START * 0.30, 0.06);
+
+  await send('preview-end', { fadeMs: FADE_MS });
+  await wait(FADE_MS + 80);
+  check('efter andra släppet', el.volume, START);
+}
+
+// ------------------------------------------------- 3d: dragning under strömningen
+//
+// Under ett AI-svar är musiken uppe — turen dämpar först när svaret är klart. Att
+// prova en nivå då ska alltså sluta med att musiken går tillbaka upp och stannar där
+// tills turen själv dämpar.
+
+{
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, START);
+  await wait(20);
+
+  for (const v of [0.40, 0.20, 0.10]) {
+    await send('preview', { volume: v });
+    await wait(8);
+    await send('preview-end', { fadeMs: FADE_MS });
+    await wait(12);                       // nästa dragning börjar mitt i rampen
+  }
+  await wait(FADE_MS + 80);
+  check('efter flera dragningar under strömningen', el.volume, START);
+
+  // Och turen som kommer efteråt ska fortfarande dämpa från rätt grund.
+  await send('duck', { volume: 0.15, fadeMs: FADE_MS });
+  await wait(FADE_MS + 60);
+  check('turens dämpning efteråt', el.volume, START * 0.15);
+}
+
 // ================================================================== popupen
 //
 // Tappen ovan visar följden. Här mäts orsaken: skickar popupen över huvud taget
