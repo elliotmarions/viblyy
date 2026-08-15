@@ -727,8 +727,19 @@ Den första raden är ett riktigt A/B: två binärer, samma maskintillstånd, mi
 Mätt mot en ton och inte mot Spotify, av två skäl som båda hör till maskinen och inte
 till koden. Spotify spelar här via Connect och har ingen egen WASAPI-session att dämpa,
 och en ringsignal med tystnader flappar mot `SilenceThreshold`. Tonen ligger stabilt
-160 gånger över tröskeln. Reglaget flyttades genom `ISimpleAudioVolume` med nollad
-event-context, alltså samma väg som mixern.
+160 gånger över tröskeln.
+
+Handen härmas av `tools/vol.ps1`, som skriver genom `ISimpleAudioVolume` med nollad
+event-context — samma väg som mixern, så appen ser en volym den inte satt själv. Utan
+verktyget går raderna ovan inte att upprepa: en hand går inte att schemalägga, och
+rörelsen måste ske i ett fönster på några sekunder mitt i en tur.
+
+Två fällor i själva mätandet, båda dyrköpta. Appens diagnosrader går till **stderr**, så
+en körning som bara fångar stdout ser tyst ut även när den har något att säga. Och tiden
+går inte att räkna på: den self-contained exe:n behöver ett par sekunder innan
+dämpningen ens börjar, så en hand som flyttar reglaget efter klockan landar mitt i
+dämpningens fade och mäts som utgångsläge i stället för som en rörelse. Synka mot
+appens egen rad `Återställer om 5 s...` i stället.
 
 #### Spelaren som lade tillbaka sitt eget värde lästes som en hand
 
