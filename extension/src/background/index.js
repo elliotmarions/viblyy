@@ -384,6 +384,42 @@ async function duck() {
   return results;
 }
 
+/**
+ * Live preview från reglaget i popupen.
+ *
+ * Egna funktioner och inte inlinat i meddelandelyssnaren, av samma skäl som
+ * `flowDuck` och `flowRestore` finns: previewvägen måste gå att köra från workerns
+ * konsol utan popupen. Annars går "reglaget gör fel" inte att skilja från "popupen
+ * skickar inget", och den skillnaden kostade fyra felsökningsrundor 2026-08-15.
+ */
+async function preview(volume) {
+  const results = await broadcast({ cmd: 'preview', volume });
+
+  // Previewen förstör sin egen sökning: en flik som dragits under Chromes tröskel
+  // är inte längre `audible`, och släppet hade då letat i en lista som dragningen
+  // just tömt. Samma fälla som pausläget, samma lösning.
+  const { previewTabs = [] } = await getState();
+  const ids = [...new Set([...previewTabs, ...results.map(r => r.tabId)])];
+  if (ids.length !== previewTabs.length) await setState({ previewTabs: ids });
+  return results;
+}
+
+/**
+ * Reglaget släpptes. Går inte genom `restore()`: den frågar efter läge och
+ * resumeMode, och en avslutad preview är varken en dämpning som tas tillbaka eller
+ * en paus som släpps. Den lämnar bara tillbaka det den lånade, per element.
+ */
+async function previewEnd() {
+  const s = await getSettings();
+  const { previewTabs = [] } = await getState();
+  const results = await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }, previewTabs);
+
+  // Rensas oavsett utfall, av samma skäl som pausedTabs: en preview vi inte kunde
+  // avsluta ska inte ligga kvar som en skuld vi betalar för evigt.
+  if (previewTabs.length) await setState({ previewTabs: [] });
+  return results;
+}
+
 async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
@@ -623,27 +659,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // släppet hade preview-end alltså letat i en lista som dragningen just tömt,
       // och musiken blivit kvar där den drogs. Flikarna bokförs därför under
       // dragningen och adresseras uttryckligen efteråt, samma lösning som pausläget.
-      case 'preview': {
-        const results = await broadcast({ cmd: 'preview', volume: msg.volume });
-        const { previewTabs = [] } = await getState();
-        const ids = [...new Set([...previewTabs, ...results.map(r => r.tabId)])];
-        if (ids.length !== previewTabs.length) await setState({ previewTabs: ids });
-        sendResponse(results);
-        break;
-      }
-      // Går inte genom restore(): den frågar efter läge och resumeMode, och en
-      // avslutad preview är varken en dämpning som tas tillbaka eller en paus som
-      // släpps. Den lämnar bara tillbaka det den lånade, per element.
-      case 'preview-end': {
-        const s = await getSettings();
-        const { previewTabs = [] } = await getState();
-        const results = await broadcast({ cmd: 'preview-end', fadeMs: s.fadeInMs }, previewTabs);
-        // Rensas oavsett utfall, av samma skäl som pausedTabs: en preview vi inte
-        // kunde avsluta ska inte ligga kvar som en skuld vi betalar för evigt.
-        if (previewTabs.length) await setState({ previewTabs: [] });
-        sendResponse(results);
-        break;
-      }
+      case 'preview': sendResponse(await preview(msg.volume)); break;
+      case 'preview-end': sendResponse(await previewEnd()); break;
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
       case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
       case 'registry-info': sendResponse(await registryInfo()); break;
@@ -681,6 +698,9 @@ function log(...a) { console.log('[Flow/bg]', ...a); }
  */
 Object.assign(globalThis, {
   flowDuck: duck, flowRestore: restore, flowStatus: status, flowTabs: listAiTabs,
+  // Reglagets väg, utan reglaget. Fungerar den här men inte i popupen sitter felet
+  // i popupen, och tvärtom — en halvering som inte gick att göra förut.
+  flowPreview: preview, flowPreviewEnd: previewEnd,
 });
 
 // Körs varje gång workern vaknar, inte bara vid installation. Registreringen är
