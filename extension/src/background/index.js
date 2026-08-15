@@ -671,6 +671,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // släppet hade preview-end alltså letat i en lista som dragningen just tömt,
       // och musiken blivit kvar där den drogs. Flikarna bokförs därför under
       // dragningen och adresseras uttryckligen efteråt, samma lösning som pausläget.
+      // Popupen har ingen konsol som överlever att fönstret rivs. Den skickar därför
+      // sina markörer hit, där de hamnar bredvid workerns egna rader.
+      case 'log': log(`[popup] ${msg.text}`); sendResponse({ ok: true }); break;
       case 'preview': sendResponse(await preview(msg.volume)); break;
       case 'preview-end': sendResponse(await previewEnd()); break;
       case 'ai-tabs': sendResponse(await listAiTabs()); break;

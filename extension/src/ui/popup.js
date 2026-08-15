@@ -303,7 +303,13 @@ slider.addEventListener('input', () => {
   });
 });
 
+// Skickas utan att inväntas, och till workern och inte till popupens egen konsol:
+// popupen är ett fönster som kan rivas mitt i hanteraren nedan, och då försvinner
+// dess konsol med den. Markörerna visar hur långt släppet hann.
+const mark = text => { send('log', { text }).catch(() => {}); };
+
 slider.addEventListener('change', async () => {
+  mark(`släpp på ${slider.value} %`);
   released = true;
 
   // Den sista previewen måste ha landat innan restore går iväg. De är två egna
@@ -312,8 +318,10 @@ slider.addEventListener('change', async () => {
   // lämnar musiken på 0.120 av 0.800.
   await previewInFlight;
   previewInFlight = null;
+  mark('previewen inväntad');
 
   await patch({ duckVolume: Number(slider.value) / 100 });
+  mark('nivån sparad');
 
   // Villkorslöst. Vad som ska lämnas kvar avgörs per element i tappen, som är den
   // enda som vet vem som ägde dämpningen när dragningen började — popupen läste förr
