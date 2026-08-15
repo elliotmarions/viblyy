@@ -236,6 +236,23 @@ märkt "Avbryt" — som AI-signaler. Rättat 2026-08-14. Sidans konsol ska säga
 Gör den inte det är fliken inte omladdad sedan uppdateringen; content scripts
 återinjiceras inte av Chrome.
 
+**Musiken står kvar på en dämpad nivå efter att du laddat om tillägget.**
+Ladda om musikfliken. Att ladda om ett okompakterat tillägg kopplar bort de content
+scripts som redan ligger i öppna flikar — loggen säger då `kommandot nådde inte flik
+<id>  Could not establish connection` — och `ensureAgent` injicerar visserligen en ny
+tapp vid nästa kommando, men **den nya tappen är tom**. `volumeBeforeDuck` bor i
+scriptets minne, så en dämpning som pågick när du laddade om har inget värde att gå
+tillbaka till. Elementet ligger kvar på den dämpade volymen och den nya tappen läser
+den som elementets naturliga nivå.
+
+Regeln är därför enkel och gäller alltid, inte bara när tappen ändrats: **ladda om
+musikfliken varje gång du laddar om tillägget.** Har det redan hänt kommer musiken inte
+tillbaka av sig själv — dra upp spelarens eget reglage, eller ladda om fliken.
+
+Under en felsökningsrunda är fällan värre än den låter: varje omladdning sker med
+musiken nere från förra försöket, och varje försök ser då ut att misslyckas oavsett vad
+som ändrats. Det kostade flera rundor 2026-08-15.
+
 **Tillägget hittar inte appen.**
 Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det är:
 *appen svarar inte* (inget `flow-probe serve` igång, eller alla fem portar upptagna),
