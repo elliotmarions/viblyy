@@ -750,22 +750,57 @@ Skyddet ligger i att båda lagren bara rör sitt eget — `_pausedByUs` respekti
 var idempotensen och inte uteslutningen som bar är värt att veta den dag någon frestas
 att förenkla någondera.
 
-### `_crx_`-grenen är fortfarande oprövad
+### `_crx_`-grenen är prövad, och den bär inget eget fall
 
-Försöket gjordes 2026-08-13 och gav fel form. En Spotify-**flik** ger AppId exakt
-`Chrome`, som fångas av processnamnsgrenen (`BrowserProcesses`, `OrdinalIgnoreCase`).
-Uteslutningen fungerade, men `_crx_` var aldrig inblandad. Formen
-`Chrome._crx_pjibgdaldikeohf…` kräver Spotify **installerad som Chrome-app**, vilket är
-vad som mättes 31 juli. Att en flik inte räcker är i sig värt att veta — nästa försök
-måste börja med att installera sidan som app.
+Uppmätt 2026-08-15, Spotify startad från sin installerade Chrome-app och spelande:
+
+```
+Chrome._crx_pjibgdaldikeohf.UserData.Profile1   Playing   Paus: ja   webbläsare
+chrome  pid 29888   100 %   peak 0.0999   Spelar: ja   (webbläsare — styrs av extensionen)
+```
+
+Båda lagren utesluter alltså samma uppspelning, oberoende av varandra.
+
+Försöket 2026-08-13 gav fel form därför att appen fanns i **`Profile 1`** och den öppna
+profilen var en annan. En flik ger AppId exakt `Chrome`, utan punkt, och fångas bara av
+processnamnsgrenen (`BrowserProcesses`, `OrdinalIgnoreCase`). Profilen står med i AppId:t,
+så samma app i två profiler ger två olika AppId.
+
+**`_crx_` fäller, men `Chrome.` hade räckt.** Predikaten överlappar helt på den enda form
+vi mätt; `_crx_` står först i or-kedjan och kortsluter bara resten. Uppdelningen som
+faktiskt bär går mellan flik och app:
+
+| form | uppmätt | vad som fäller den |
+|---|---|---|
+| `Chrome` | 2026-08-13 | processnamnet |
+| `Chrome._crx_<id>.UserData.<profil>` | 2026-08-15 | `_crx_`, men `Chrome.` räcker |
+| `MSEdge.…` | aldrig | `StartsWith("MSEdge.")` — oprövad |
+
+`_crx_` står kvar för former som `Chromium._crx_…`, men de är påhittade tills någon mätt
+dem. Det är billigt att behålla och dyrt att tro på.
+
+**`_crx_`-id:t är inte tilläggets id.** Mappen heter `_crx_pjibgclleladliembfgfagdaldikeohf`
+(32 tecken); AppId:t bär `pjibgdaldikeohf` (15). Chrome kortar varje led i mitten — fem
+tecken från början, tio från slutet — för att hålla AppUserModelId under Windows
+längdgräns. En framtida koppling från SMTC-session till en **utpekad** webbapp går alltså
+inte att bygga på likhet mot id:t.
+
+Att formen kunde stå avhuggen i koden i två veckor var `flow-probe smtc` eget fel:
+App-ID-kolumnen var 32 tecken, och strängen är 45. Kolumnen trunkerar inte längre.
+
+**Kvar att pröva:** hela turen i pausläge mot den installerade appen, med `serve` igång,
+och "pausade 0 spelare" i loggen — samma prov som flikfallet fick 2026-08-01. Det kräver
+en byggd binär; `dist\flow-probe.exe` är från 2026-07-31 och för gammal i `serve`-vägen
+(`LinkServer` ändrades 1 aug, `AudioSessionController` 13 aug). Den räckte för mätningen
+ovan, eftersom `IsBrowserHostedId` är oförändrad sedan `7b1e620`, en minut före bygget.
+
+Så såg det provet ut för fliken, verifierat 2026-08-01: två turer i pausläge med musiken
+i en Chrome-flik, musiken stannade när svaret blev klart och kom tillbaka vid nästa
+skick, medan appen rapporterade "pausade 0 spelare" båda gångerna. Att den siffran är
+noll är halva provet — webbläsaren styrs inifrån sidan, och appen ska aldrig röra den.
 
 Samma fälla väntar dämpningen den dag `duckVolume` får vara 0. En flik på volym noll
 är inte heller `audible`.
-
-Verifierat 2026-08-01, två turer i pausläge med musiken i en Chrome-flik: musiken
-stannade när svaret blev klart och kom tillbaka vid nästa skick, medan appen
-rapporterade "pausade 0 spelare" båda gångerna. Att den siffran är noll är halva
-provet — webbläsaren styrs inifrån sidan, och appen ska aldrig röra den.
 
 ## Provider-registret
 

@@ -46,9 +46,23 @@ public sealed record MediaSession
     /// av tillägget, och två lager på samma spelare är det uteslutningen finns för.
     ///
     /// Processnamnet räcker inte. En webbapp installerad från Chrome får ett AppId
-    /// som <c>Chrome._crx_pjibgdaldikeohf.Use…</c> — uppmätt 2026-07-31, och det var
-    /// Spotify. Ingen `.exe`, inget processnamn, och därmed osynlig för den enkla
-    /// jämförelsen. `_crx_` är märket: det är Chromes eget id för en installerad app.
+    /// som helt uppmätt 2026-08-15 lyder <c>Chrome._crx_pjibgdaldikeohf.UserData.Profile1</c>
+    /// — Spotify, installerad i `Profile 1`. Ingen `.exe`, inget processnamn, och
+    /// därmed osynlig för den enkla jämförelsen.
+    ///
+    /// Två saker i den strängen är inte vad de ser ut att vara. Profilen står med, så
+    /// AppId:t skiljer sig mellan profiler för samma app. Och `pjibgdaldikeohf` är inte
+    /// tilläggets id: mappen heter `_crx_pjibgclleladliembfgfagdaldikeohf`, och Chrome
+    /// kortar varje led i mitten — fem tecken från början, tio från slutet — för att
+    /// hålla AppUserModelId under Windows längdgräns. Att slå upp en utpekad webbapp
+    /// genom att jämföra id:t går alltså inte, och det är värt att veta innan någon
+    /// försöker.
+    ///
+    /// `_crx_` fäller den mätta formen, men `Chrome.` hade räckt ensam — grenarna
+    /// överlappar här. Skillnaden lever i den plain fliken: den ger AppId exakt
+    /// `Chrome`, utan punkt, och fångas bara av processnamnet (uppmätt 2026-08-13).
+    /// `_crx_` bär alltså inget mätt fall för sig själv; den står kvar för formen
+    /// `Chromium._crx_…` och sina släktingar, som ingen mätt.
     /// </summary>
     public bool IsBrowserHosted => IsBrowserHostedId(AppId);
 

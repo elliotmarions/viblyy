@@ -208,8 +208,14 @@ async Task SmtcAsync()
 
     var audio = controller.List();
 
-    Console.WriteLine($"{"App-ID",-32} {"Status",-8} {"Paus",-5} {"Spela",-6} {"WASAPI",-14} Nu spelas");
-    Console.WriteLine(new string('-', 110));
+    // AppId:t kortas inte. Kolumnen var 32 tecken fram till 2026-08-15, och det
+    // dolde precis det som var värt att veta: den installerade Chrome-appens
+    // `Chrome._crx_pjibgdaldikeohf.UserData.Profile1` är 45 tecken, så profilleden
+    // föll bort och formen stod avhuggen i koden i två veckor. En mätning som
+    // trunkerar sitt eget mätvärde är ingen mätning. En lång rad bryter i stället
+    // uppställningen — det är rätt pris här.
+    Console.WriteLine($"{"App-ID",-46} {"Status",-8} {"Paus",-5} {"Spela",-6} {"WASAPI",-14} Nu spelas");
+    Console.WriteLine(new string('-', 124));
 
     foreach (var s in sessions)
     {
@@ -221,7 +227,7 @@ async Task SmtcAsync()
         var now = string.IsNullOrWhiteSpace(s.Title) ? "" : $"{s.Artist} — {s.Title}".Trim(' ', '—');
 
         Console.WriteLine(
-            $"{Trim(s.AppId, 32),-32} {s.Status,-8} {(s.CanPause ? "ja" : "nej"),-5} " +
+            $"{s.AppId,-46} {s.Status,-8} {(s.CanPause ? "ja" : "nej"),-5} " +
             $"{(s.CanPlay ? "ja" : "nej"),-6} {wasapi,-14} {Trim(now, 34)}{(s.IsCurrent ? "   <- aktuell" : "")}");
     }
 
