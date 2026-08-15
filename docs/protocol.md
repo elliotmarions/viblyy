@@ -116,6 +116,11 @@ Alla är JSON-objekt med `type`. Kommandon från sensorn bär ett `id`; svaret b
 `id` tillbaka. Uteblir svaret inom 5 sekunder ger sensorn upp på just det kommandot —
 en desktop-app som tiger får aldrig hindra att musiken i webbläsaren dämpas.
 
+**`id` är ett tal.** Appen läser fältet bara när `ValueKind` är `Number` och svarar
+annars `id: null` — svaret kommer, men går inte att para ihop med sin fråga, och den som
+frågade väntar ut sina fem sekunder i onödan. Tillägget skickar `nextId++`. Uppmätt
+2026-08-15 med en klient som skickade en sträng.
+
 ### Sensorn → appen
 
 | `type` | Fält | Betyder |

@@ -750,6 +750,18 @@ Skyddet ligger i att båda lagren bara rör sitt eget — `_pausedByUs` respekti
 var idempotensen och inte uteslutningen som bar är värt att veta den dag någon frestas
 att förenkla någondera.
 
+**Appens paus av spegeln är ett tyst nollanrop, uppmätt 2026-08-15.** Med musiken i
+webbappen och skrivbordsappen öppen men utan egen WASAPI-session svarade `TryPauseAsync`
+**sant** på `Spotify.exe` — appen bokförde en paus i `_pausedByUs` — medan ingenting
+pausades: alla tre sessionerna stod kvar på `Playing` och Chrome-ljudet fortsatte på
+peak 0.48. Att turen 13 augusti "pausade rent" var alltså tillägget som pausade fliken,
+inte appen som pausade spegeln.
+
+Felbokföringen städar sig själv, och av ett skäl som inte skrevs för den. `ResumeAsync`
+kräver `IsPlayEnabled`, och en session som aldrig slutade spela har den falsk — så
+`återupptog 0 spelare`, ingen falsk återstart. Regel 1-spärren mot användarens egen
+hand fångar även en paus vi trodde vi ägde.
+
 ### `_crx_`-grenen är prövad, och den bär inget eget fall
 
 Uppmätt 2026-08-15, Spotify startad från sin installerade Chrome-app och spelande:
@@ -766,18 +778,25 @@ profilen var en annan. En flik ger AppId exakt `Chrome`, utan punkt, och fångas
 processnamnsgrenen (`BrowserProcesses`, `OrdinalIgnoreCase`). Profilen står med i AppId:t,
 så samma app i två profiler ger två olika AppId.
 
-**`_crx_` fäller, men `Chrome.` hade räckt.** Predikaten överlappar helt på den enda form
-vi mätt; `_crx_` står först i or-kedjan och kortsluter bara resten. Uppdelningen som
-faktiskt bär går mellan flik och app:
+**Varje gren bär sitt eget fall.** Det såg först ut som att `_crx_` var en dubblett av
+`Chrome.` — båda fäller den installerade appen. Sedan slutade App-ID-kolumnen trunkera,
+och en fjärde form kom fram i samma körning:
 
 | form | uppmätt | vad som fäller den |
 |---|---|---|
-| `Chrome` | 2026-08-13 | processnamnet |
-| `Chrome._crx_<id>.UserData.<profil>` | 2026-08-15 | `_crx_`, men `Chrome.` räcker |
+| `Chrome` | 2026-08-13 | processnamnet — och **bara** det |
+| `Chrome.M4WSXW6FALTLTS4WFZVE6NQWIQ` | 2026-08-15 | `StartsWith("Chrome.")` — och **bara** det |
+| `Chrome._crx_<id>.UserData.<profil>` | 2026-08-15 | `_crx_` först, men `Chrome.` räcker |
 | `MSEdge.…` | aldrig | `StartsWith("MSEdge.")` — oprövad |
 
-`_crx_` står kvar för former som `Chromium._crx_…`, men de är påhittade tills någon mätt
-dem. Det är billigt att behålla och dyrt att tro på.
+Den hashade formen är en **flik i en icke-Default-profil**: Chrome ger sina fönster ett
+profilberoende AppId, och bara Default-profilen får det nakna `Chrome`. Att hashen
+motsvarar profilen är läsningen, inte mätningen — det mätta är formen och att varken
+processnamnet eller `_crx_` ser den.
+
+Slutsatsen "flik ger `Chrome`" från 2026-08-13 gäller alltså bara den profil den mättes i.
+`_crx_` är den enda gren som ännu inte bär ett eget mätt fall; den står kvar för
+`Chromium._crx_…` och sina släktingar, som är påhittade tills någon mätt dem.
 
 **`_crx_`-id:t är inte tilläggets id.** Mappen heter `_crx_pjibgclleladliembfgfagdaldikeohf`
 (32 tecken); AppId:t bär `pjibgdaldikeohf` (15). Chrome kortar varje led i mitten — fem
@@ -786,13 +805,29 @@ längdgräns. En framtida koppling från SMTC-session till en **utpekad** webbap
 inte att bygga på likhet mot id:t.
 
 Att formen kunde stå avhuggen i koden i två veckor var `flow-probe smtc` eget fel:
-App-ID-kolumnen var 32 tecken, och strängen är 45. Kolumnen trunkerar inte längre.
+App-ID-kolumnen var 32 tecken, och strängen är 45. Kolumnen trunkerar inte längre — och
+den fjärde formen ovan kom fram i den allra första körningen efter att den slutade.
 
-**Kvar att pröva:** hela turen i pausläge mot den installerade appen, med `serve` igång,
-och "pausade 0 spelare" i loggen — samma prov som flikfallet fick 2026-08-01. Det kräver
-en byggd binär; `dist\flow-probe.exe` är från 2026-07-31 och för gammal i `serve`-vägen
-(`LinkServer` ändrades 1 aug, `AudioSessionController` 13 aug). Den räckte för mätningen
-ovan, eftersom `IsBrowserHostedId` är oförändrad sedan `7b1e620`, en minut före bygget.
+**Pausprovet, uppmätt 2026-08-15** med `serve` igång och båda webbläsarformerna live och
+`Playing` samtidigt:
+
+```
+pause   -> ack affected []              loggen: pausade 0 spelare
+```
+
+Med skrivbords-Spotify öppen tillkommer en icke-webbläsarsession, och då blir det
+`affected ["Spotify.exe"]` — alltså är nollan uteslutningen och inte en död kodväg.
+
+Provet gjordes utan tillägget, med `node tools/flow-say.mjs pause` — skriptet talar
+protokollet direkt, med Origin och token som sensorn, och kringgår ingenting. Kedjan
+tillägg → app är avstängd via `desktop.available: false`, och den frågan hör inte hemma
+i det här provet. Ett försök utan Origin-headern avvisades — `avvisade anslutning med
+Origin (saknas)` — vilket blev ett oavsiktligt negativprov på vakten.
+
+`id` måste vara ett **tal**. Servern läser fältet bara när `ValueKind` är `Number` och
+svarar annars `id: null`, vilket hos sensorn hade blivit fem sekunders väntan på ett svar
+som redan kommit. Tillägget skickar `nextId++` och är alltså rätt; det är värt en rad här
+eftersom protokolltabellen bara säger "bär ett `id`".
 
 Så såg det provet ut för fliken, verifierat 2026-08-01: två turer i pausläge med musiken
 i en Chrome-flik, musiken stannade när svaret blev klart och kom tillbaka vid nästa
