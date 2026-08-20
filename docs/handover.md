@@ -1,4 +1,4 @@
-# Överlämning — endast för commit `e7753c6`
+# Överlämning — endast för commit `0a5da25`
 
 **Radera den här filen när punkterna nedan är avgjorda.** Den beskriver ett läge, inte
 kunskap. Står `git log -1` på något annat, eller är ställningen nedan borttagen, är
@@ -7,23 +7,39 @@ filen falsk och ska bort — inte uppdateras. Allt som ska överleva hör hemma 
 
 ## Läget
 
-`main` = `e7753c6`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov.
-`tools/probe-extension-reload.mjs` ligger utanför sviten och kräver playwright.
+`main` = `0a5da25`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov. Utanför sviten
+ligger två prov som kräver playwright och en riktig Chromium:
+`probe-extension-reload.mjs` och `probe-slider-live.mjs` — det senare måste köras
+headful (`xvfb-run -a node ...`), eftersom headless aldrig rapporterar `audible: true`
+och provet då blir grönt av fel skäl.
 
-Sedan förra överlämningen är omladdningsfällan borta: workern sveper vid varje laddning
-av tillägget och tar tillbaka en dämpning som stod kvar. Det som mättes fram var att
-förra rundans diagnos var fel — tappen är inte tom efter en omladdning, den är
-oåtkomlig tills bron injiceras om, och `volumeBeforeDuck` står kvar orört i MAIN world.
-Regeln och mätvärdena står i architecture.md under
+Två saker har hänt sedan förra överlämningen.
+
+**Omladdningsfällan är borta.** Workern sveper vid varje laddning av tillägget och tar
+tillbaka en dämpning som stod kvar. Förra rundans diagnos visade sig fel: tappen är inte
+tom efter en omladdning, den är oåtkomlig tills bron injiceras om, och `volumeBeforeDuck`
+står kvar orört i MAIN world. Se
 [Tappen överlever en omladdning, bron gör det inte](architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte).
+
+**`d92e2b8` är prövad med en riktig mus i en riktig webbläsare.** Fyra dragningar i rad,
+var och en påbörjad 250 ms in i föregående uppgång — alltså mitt i 800 ms-fönstret där
+felet bodde — och musiken är tillbaka på 0.800 varje gång. En dragning mitt i en tur
+lämnar musiken på den nivå man just lyssnat sig fram till. Se
+[Ägarskapet till en dämpning kan inte läsas ur `duckedByUs`](architecture.md#ägarskapet-till-en-dämpning-kan-inte-läsas-ur-duckedbyus).
+
+Provet hittade dessutom ett fel ingen letat efter: en dragning som stannar till i botten
+tappade elementet i två lager samtidigt, och musiken följde inte med tillbaka upp förrän
+man släppte. Rättat i `130eb4b`, uppmätt och beskrivet under
+[Previewen tappar sitt eget element mitt i dragningen](architecture.md#previewen-tappar-sitt-eget-element-mitt-i-dragningen).
 
 ## Vad som INTE är avgjort
 
-**`d92e2b8` (`duckedByTurn`) är fortfarande aldrig bekräftad i skarp drift.** Oförändrat
-sedan förra överlämningen: den är mätt i `verify-preview-restore.mjs` med negativprov
-och rättar ett verkligt fel — en andra dragning inom uppgångens 800 ms-ramp läste
-previewens egen flagga som turens ägarskap — men användaren har aldrig kunnat pröva den.
-Skälet var omladdningsfällan, och det skälet finns inte längre.
+**Ingenting av det här är prövat på användarens maskin.** Logiken är prövad så långt den
+går att pröva utan den: riktig popup, riktig mus, riktig tid, musikfliken i bakgrunden
+med timerstrypning. Det som återstår är spelarspecifikt — Spotify Web har ett
+perceptuellt volymreglage och skriver tillbaka volymen på sitt eget sätt, och det syns
+inte mot ett `<audio>`-element som spelar en ton. Går steg 3 nedan igenom är frågan
+avgjord för gott.
 
 **Desktop-lagret har kvar samma strandning.** Appen bokför volymen-innan-dämpning per
 process och tar tillbaka den åt vilken anslutning som helst, men ingenting återställer
@@ -45,9 +61,13 @@ här maskinen. Rättelsen hör ihop med att `desktopRestore` behöver ett "när 
    strömmar. Väntat: musiken går upp efter varje släpp, och dämpas först när svaret är
    klart — till den nivå som senast valdes. Workerns konsol ska visa tre `[popup]`-rader
    per släpp följt av `släpp efter N preview(ar): 1 flik(ar), 1 element återställda`.
+4. Dra en gång **hela vägen ner i botten, vänta två sekunder, och dra upp igen utan att
+   släppa.** Musiken ska följa med upp medan knappen fortfarande är nere. Det är felet
+   som rättades i `130eb4b`, och tvåsekunderspausen är vad som krävs för att träffa
+   det — en snabb dragning genom botten klarar sig ändå.
 
-Går steg 3 igenom är `d92e2b8` bekräftad, ställningen nedan ska bort och den här filen
-med den.
+Går steg 3 och 4 igenom är frågan avgjord på riktig utrustning, ställningen nedan ska
+bort och den här filen med den.
 
 ## Ställning som ska plockas bort när det är klart
 
