@@ -464,6 +464,112 @@ async function restore() {
   return results;
 }
 
+// ------------------------------------------------------------ efter en omladdning
+
+/**
+ * Tar tillbaka dämpningar som stod kvar när tillägget laddades om.
+ *
+ * Att ladda om ett okompakterat tillägg kopplar bort de content scripts som redan
+ * ligger i öppna flikar, och workern startar med tomt minne. Ingen tur tar därför
+ * slut, ingen `restore` skickas, och en dämpning som pågick blir stående — musiken
+ * strandar där den står tills användaren själv drar upp spelarens reglage.
+ *
+ * Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-extension-reload.mjs`:
+ *
+ *   före omladdning:  volym 0.12, volumeBeforeDuck 0.80, duckedByUs true
+ *   efter omladdning: den gamla bron svarar `Could not establish connection`, men
+ *                     tappen i MAIN world lever kvar med exakt samma tre värden —
+ *                     och en `restore` efter ny injicering tar musiken till 0.80
+ *
+ * Det motsäger det README påstod fram till i dag ("den nya tappen är tom"). MAIN
+ * world är sidans egen värld och har ingen extension-kontext att ogiltigförklara,
+ * så tappen överlever omladdningen med hela sitt minne. Den blir bara oåtkomlig
+ * tills bron injiceras om. Värdet att gå tillbaka till fanns alltså hela tiden —
+ * det saknades någon som bad om det.
+ *
+ * Varför sveper vi i stället för att låta nästa `duck` reda ut det: nästa dämpning
+ * kommer först när användaren skickar nästa meddelande, och `duck()` hoppar över
+ * element som redan är dämpade. Fram till dess låter musiken fel, och det var den
+ * upplevelsen som kostade flera felsökningsrundor 2026-08-15 — varje försök
+ * började med musiken nere från förra försöket.
+ *
+ * `respect-manual` i båda kommandona: tappen rör då bara element den själv dämpat
+ * respektive pausat. Element användaren äger lämnas i fred, även när svepet råkar
+ * gå över deras flik. Av samma skäl frågar svepet inte efter `enabled` — det är
+ * städning av vårt eget, inte en handling Flow utför på användarens musik.
+ */
+async function sweepStrandedTabs() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({});
+  } catch (e) {
+    log('kunde inte leta efter strandade dämpningar', e?.message ?? e);
+    return { swept: 0, affected: 0 };
+  }
+
+  const s = await getSettings();
+  let swept = 0, affected = 0;
+
+  for (const tab of tabs) {
+    // `url` fylls bara i för origins vi har host permission till — samma regel som i
+    // findAudibleTabs, och samma gräns för vad vi får röra. Svepet kan inte gå på
+    // `audible`: en flik dämpad till noll låter inte, och en pausad flik låter aldrig.
+    if (tab.id == null || !tab.url || !/^https?:/.test(tab.url)) continue;
+
+    // En bortkastad flik har ingen sida kvar som spelar. Att injicera i den hade
+    // väckt den till liv för ingenting.
+    if (tab.discarded) continue;
+
+    // Injicering först, inte prat först. Efter en omladdning är bron i varje öppen
+    // flik föräldralös, så `command` hade svarat null för allihop ändå.
+    if (!await ensureAgent(tab.id)) continue;
+    swept++;
+
+    for (const payload of [
+      { cmd: 'restore', fadeMs: s.fadeInMs, mode: 'respect-manual' },
+      // En dämpning kan ha slutat som en paus: fallbacken pausar fliken när spelaren
+      // vägrar sänkas. Volymvägen ovan når inte dit — ett pausat element har rätt
+      // volym och spelar ändå inte. Samma par som i `restore()`.
+      { cmd: 'resume', mode: 'respect-manual' },
+    ]) {
+      const res = await command(tab.id, payload);
+      affected += res?.affected ?? 0;
+    }
+  }
+
+  // En rad per laddning, alltid — även noll. Den svarar på hela beslutsträdet: uteblir
+  // raden kom svepet aldrig igång, står det 0 flik(ar) fick vi inte röra någon, och
+  // står det 0 element nådde kommandot fram och tappen hade inget att lämna tillbaka.
+  // Samma lärdom som loggraden i `previewEnd`: tre olika fel som låter likadant.
+  log(`svep efter omladdning: ${affected} element tillbaka i ${swept} flik(ar)`);
+  return { swept, affected };
+}
+
+/**
+ * Svepet ska ske en gång per laddning av tillägget, inte varje gång workern vaknar.
+ *
+ * Markören ligger i `chrome.storage.session`, för det är den enda lagringen som har
+ * exakt den livslängden: uppmätt 2026-08-20 i samma prov som ovan är
+ * `chrome.storage.session` tömd efter en omladdning, medan `chrome.storage.local`
+ * står kvar. Sömn tömmer den inte — hela `duckedTabs`-bokföringen vilar redan på det.
+ *
+ * `chrome.runtime.onInstalled` vore det uppenbara alternativet och fyrade mycket
+ * riktigt med `reason: "update"` i provet. Men den fyrar inte vid webbläsarstart, och
+ * skälet att svepa är inte att ett installationsskäl inträffat utan att minnet är
+ * tomt medan sidorna fortsatte spela. Markören säger exakt det, och säger det utan
+ * att vi behöver lita på vilket skäl Chrome väljer att kalla en omladdning för.
+ */
+const BOOT_KEY = 'flow/booted';
+
+async function recoverAfterReload() {
+  const stored = await chrome.storage.session.get(BOOT_KEY);
+  if (stored[BOOT_KEY]) return { swept: 0, affected: 0 };
+
+  // Skrivs före svepet, inte efter: två vändor får aldrig svepa samtidigt.
+  await chrome.storage.session.set({ [BOOT_KEY]: Date.now() });
+  return sweepStrandedTabs();
+}
+
 async function status() {
   const { granted, blocked } = await findAudibleTabs();
   const perTab = await broadcast({ cmd: 'status' });
@@ -716,6 +822,9 @@ Object.assign(globalThis, {
   // Reglagets väg, utan reglaget. Fungerar den här men inte i popupen sitter felet
   // i popupen, och tvärtom — en halvering som inte gick att göra förut.
   flowPreview: preview, flowPreviewEnd: previewEnd,
+  // Svepet utan startmarkören. `recoverAfterReload` kör en gång per laddning och är
+  // därför redan förbrukad när man vill pröva den för hand.
+  flowRecover: sweepStrandedTabs,
 });
 
 // Körs varje gång workern vaknar, inte bara vid installation. Registreringen är
@@ -724,5 +833,9 @@ Object.assign(globalThis, {
 syncRegisteredScripts();
 initRegistryUpdates();
 initDesktopLink();
+
+// Den här däremot gör sitt jobb en gång per laddning av tillägget, och sköter
+// själv skillnaden mot en worker som bara vaknat ur sömn.
+recoverAfterReload();
 
 log('service worker startad');

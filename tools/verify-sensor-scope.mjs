@@ -224,6 +224,13 @@ const deliver = (msg, tab) => {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
+// Workern sveper efter strandade dämpningar vid varje laddning — se
+// `recoverAfterReload`. Svepet har ingenting med sensorn att göra, men skickar
+// `restore` genom samma väg och landar i samma lista. Det kommer dessutom
+// asynkront, så det räcker inte att nollställa listan före mätningen: svepet måste
+// vara ute först.
+await wait(500);
+
 // Ett Enter i kladdfliken. Ingen AI-tur pågår, ingen request kommer att gå ut.
 commands.length = 0;
 deliver({ channel: 'flow/ai-sent', reason: 'enter' }, SCRATCH_TAB);
