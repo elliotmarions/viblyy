@@ -242,6 +242,13 @@ function paintVolume() {
   const slider = document.getElementById('duckVolume');
   document.getElementById('duckVolumeOut').textContent = `${slider.value} %`;
   slider.style.setProperty('--pct', `${(Number(slider.value) / Number(slider.max)) * 100}%`);
+
+  // Reglaget bottnar på 1 %, så någon som drar hela vägen ner för att få tystnad
+  // hamnar där och undrar varför. Svaret hör hemma där handen är.
+  document.getElementById('volumeHelp').textContent =
+    Number(slider.value) <= Number(slider.min)
+      ? 'Lägsta nivån är 1 %. Vill du ha tystnad, välj Pausa här ovan.'
+      : 'Andel av volymen som spelar. Dra för att höra nivån direkt.';
 }
 
 function paint() {

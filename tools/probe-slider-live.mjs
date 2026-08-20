@@ -242,20 +242,29 @@ if (efterRestore < START - EPS) {
 // ------------------------------------------------------------ C: dragningen passerar botten
 
 /**
- * Reglaget går till 0, och 0 betyder tystnad. Stannar handen till där hinner Chrome
- * sluta räkna fliken som ljudande — uppmätt här 2026-08-20 tar det mellan en och två
- * sekunder — och previewen väljer dessutom sina element med `isPlaying`, som kräver
- * volym över noll. Båda lagren tappar alltså elementet mitt i dragningen, och musiken
- * följer inte med tillbaka upp förrän man släpper.
+ * Botten är den farliga änden. Blev volymen 0 tappades elementet i två lager samtidigt
+ * — Chrome slutar räkna fliken som `audible`, och tappens `isPlaying` kräver volym över
+ * noll — och musiken följde inte med tillbaka upp förrän man släppte.
+ *
+ * Reglaget bottnar därför på 1 %. Uppmätt 2026-08-20 slår `audible` om vid EXAKT noll
+ * och ingen annanstans: 0.004 räknas fortfarande som ljudande. 1 % av en normal volym
+ * är ~0.008, alltså på rätt sida om båda lagren. Provet drar mot 0 och kontrollerar
+ * både att golvet håller och att fliken fortfarande finns för workern där nere.
  */
 console.log('\n— C: ner i botten, paus, och upp igen utan att släppa —');
 await settle(500);
 const hand = await grip();
 await hand.to(0);
 await settle(300);
-console.log(`  i botten: volym ${await volume()}`);
-// Längre än Chromes eftersläpning på `audible`, så att båda lagren hunnit tappa fliken.
+const botten = await sliderValue();
+console.log(`  i botten: reglaget ${botten} %, volym ${await volume()}`);
+if (botten < 1) problems.push(`C: reglaget gick till ${botten} % — golvet på 1 % håller inte`);
+// Längre än Chromes eftersläpning på `audible`. Höll golvet räknas fliken fortfarande
+// som ljudande här, och det är hela skälet till att golvet finns.
 await settle(2500);
+const hörsBotten = (await sw.evaluate(() => chrome.tabs.query({ audible: true, muted: false }))).length === 1;
+console.log(`  fliken är ljudande i botten: ${hörsBotten ? 'ja' : 'NEJ'}`);
+if (!hörsBotten) problems.push('C: fliken tappades ur workerns sökning i botten');
 await hand.to(45);
 await settle(600);
 const underDrag = await volume();

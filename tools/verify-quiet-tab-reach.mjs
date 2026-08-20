@@ -1,10 +1,15 @@
 /**
  * Når kommandot fram till en flik som blivit för tyst för att räknas som ljudande?
  *
- * `broadcast` letar upp mottagare med `chrome.tabs.query({ audible: true })`, och
- * Chrome slutar räkna en flik som audible när den är tillräckligt nedskruvad — vid
- * volym 0 med säkerhet. Varje kommando som SÄNKER volymen förstör därmed sökningen
- * efter sig själv, och det som ska ta tillbaka musiken hittar ingen att prata med.
+ * `broadcast` letar upp mottagare med `chrome.tabs.query({ audible: true })`, och en
+ * flik som skruvats ner tillräckligt räknas inte längre som audible. Varje kommando som
+ * SÄNKER volymen förstör därmed sökningen efter sig själv, och det som ska ta tillbaka
+ * musiken hittar ingen att prata med.
+ *
+ * Stubben nedan är med flit strängare än den webbläsare som mättes: uppmätt i riktig
+ * Chromium 2026-08-20 slår flaggan om vid EXAKT noll och ingen annanstans — 0.004
+ * räknas fortfarande som ljudande — men var gränsen går är webbläsarens ensak och kan
+ * flytta sig. Provet ska fälla koden om den flyttar sig, inte bara om den står still.
  *
  * Pausen hade felet först och löstes med `pausedTabs`. Previewen och dämpningen bar
  * det kvar till 2026-08-15: reglaget "dämpa till" går till 0, och en dragning dit
@@ -25,7 +30,7 @@ const problems = [];
 
 // Fliken speglar en riktig spelare: volymen sjunker när tappen får ett kommando, och
 // `audible` följer volymen precis som Chrome låter den göra.
-const AUDIBLE_FLOOR = 0.05;
+const AUDIBLE_FLOOR = 0.05;   // strängare än verkligheten, se noten överst
 const tab = { id: 7, url: 'https://open.spotify.com/', title: 'Spotify', volume: 0.8, muted: false };
 Object.defineProperty(tab, 'audible', { get: () => tab.volume > AUDIBLE_FLOOR, enumerable: true });
 

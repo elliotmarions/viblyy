@@ -212,8 +212,7 @@ Före 2026-08-14 släppte Flow i stället taget: nivån du drog till blev kvar s
 normalvolymen, och nästa dämpning räknade sina 15 % på den redan dämpade nivån. Musiken
 kröp nedåt för varje meddelande. Ser du det beteendet är tillägget inte omladdat.
 
-Två undantag med flit: står dämpningsreglaget på 0 % finns ingen andel att bevara och
-handen tar över helt, och rör du volymen medan musiken redan fadar tillbaka upp vinner
+Ett undantag med flit: rör du volymen medan musiken redan fadar tillbaka upp vinner
 handen rakt av — då är turen slut och det finns ingen dämpning kvar att flytta.
 
 Vill du se vad Flow tror om grunden: `(await flowStatus()).agents` visar
@@ -235,6 +234,14 @@ märkt "Avbryt" — som AI-signaler. Rättat 2026-08-14. Sidans konsol ska säga
 `[Flow/sensor] passiv — ingen känd AI-tjänst på den här sajten` på en musiksajt.
 Gör den inte det är fliken inte omladdad sedan uppdateringen; content scripts
 återinjiceras inte av Chrome.
+
+**Reglaget "dämpa till" går inte längre ner än 1 %.**
+
+Med flit. 0 % är inte en dämpning utan tystnad, och för tystnad finns pausläget — det
+gör dessutom det spelaren förväntar sig i stället för att låta den spela vidare för
+döva öron. Det finns ett tekniskt skäl också: vid exakt 0 slutar Chrome räkna fliken
+som ljudande, och då hittar Flow den inte medan du fortfarande drar. Musiken följde
+inte med tillbaka upp förrän du släppte. 1 % ligger på rätt sida om den gränsen.
 
 **Musiken står kvar på en dämpad nivå efter att du laddat om tillägget.**
 Ska inte hända sedan 2026-08-20: workern tar själv tillbaka dämpningen vid varje

@@ -134,6 +134,30 @@ if (afterThaw.fadeInMs === 450) {
 }
 if (afterThaw.duckVolume !== 0.3) problems.push('rensningen tog med sig en användarinställning');
 
+// 3. Reglaget bottnar på 1 %, och golvet gäller också det som redan ligger i lagret.
+//
+// En sparad nolla från en äldre version får inte överleva som dämpningsnivå: 0 är den
+// enda volym Chrome slutar räkna som `audible` — uppmätt i riktig Chromium 2026-08-20
+// är 0.004 fortfarande ljudande — och en tur som dämpar dit tappar sin egen flik.
+// Golvet ligger därför vid inläsningen och inte bara i popupen.
+
+{
+  const floored = await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0 } });
+  if (floored.duckVolume !== 0.01) {
+    problems.push(`en patch med 0 gav ${floored.duckVolume} i stället för golvet 0.01`);
+  }
+  if ((local.get('flow/settings') ?? {}).duckVolume !== 0.01) {
+    problems.push('nollan skrevs till lagret i stället för golvet');
+  }
+
+  // Rakt in i lagret, som en äldre version hade lämnat det.
+  local.set('flow/settings', { duckVolume: 0 });
+  const läst = await send({ channel: 'flow/control', cmd: 'status' });
+  if (läst.settings.duckVolume !== 0.01) {
+    problems.push(`en sparad nolla lästes som ${läst.settings.duckVolume} i stället för 0.01`);
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`FEL: ${p}`);
   process.exit(1);

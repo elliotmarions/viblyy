@@ -671,8 +671,10 @@ precis den invariant återdämpningen försvarar.
 
 **Tre fall faller igenom med flit.**
 
-- **Faktorn 0.** Reglaget i botten är tystnad, och tystnad bär inget förhållande att
-  bevara — varje tal delat med noll är inte en grund. Handen tar över som förut.
+- **Faktorn 0.** Tystnad bär inget förhållande att bevara — varje tal delat med noll är
+  inte en grund. Handen tar över som förut. Sedan reglaget bottnar på 1 % går faktorn
+  inte längre att nå därifrån, men fallet står kvar: en sparad nolla från en äldre
+  version kan fortfarande nå hit.
 - **Spelaren.** En spelare som skriver tillbaka sitt eget värde träffar
   återdämpningsgrenen och returnerar före ombaseringen. Utan den ordningen hade
   volymkriget vunnits på walkover och `ducking-unsupported` aldrig kunnat inträffa —
@@ -971,6 +973,21 @@ Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
 | `preview(0.5)` direkt efter | **`affected: 0`**, volymen kvar på 0 — kommandot går fram, tappen tar det inte |
 | `audible` efter 1 s på noll | fortfarande `true` |
 | `audible` efter 2 s på noll | `false` — och då svarar `broadcast` med tom lista |
+| `audible` vid volym 0.004 | `true` — flaggan slår om vid **exakt** noll, inte vid en tröskel |
+
+Sista raden är den som avgjorde vad som gjordes åt saken. Fällan är en nollfälla och
+inte en tröskelfälla, alltså räcker det att reglaget inte når noll: **det bottnar på
+1 %**, vilket på en normal volym är ~0.008 och därmed på rätt sida om båda lagren. Att
+0 dessutom är en dålig inställning gjorde valet enkelt — 0 är inte en dämpning utan
+tystnad, och tystnad har Flow redan en kontroll för. Pausläget gör det spelaren
+förväntar sig i stället för att låta den spela vidare för döva öron, och popupens
+hjälptext säger det på plats när man bottnar.
+
+Golvet ligger i `persistSettings` **och** i `getSettings`, inte bara på `<input min>`:
+en sparad nolla från en äldre version är annars kvar som dämpningsnivå för en tur, och
+en tur som dämpar till noll tappar sin egen flik på samma sätt. Rättelserna nedan står
+kvar ändå. Golvet stänger vägen in i fällan; de tar bort klassen, och `preview(0)` går
+fortfarande att nå från konsolen och från kod som inte är reglaget.
 
 De två raderna i mitten är två olika fel med samma symtom. Det ena är tappens eget
 urval: `preview` valde sina element med `isPlaying`, som kräver volym över noll — och

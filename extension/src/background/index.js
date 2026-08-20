@@ -22,6 +22,32 @@ import {
 
 const SESSION_KEY = 'flow/session';
 
+/**
+ * Reglaget "dämpa till" går inte till 0, och det är ett produktbeslut lika mycket som
+ * ett tekniskt: 0 är inte en dämpning utan tystnad, och tystnad har Flow redan en
+ * kontroll för — pausläget, som dessutom gör det spelaren förväntar sig i stället för
+ * att låta den spela vidare för döva öron.
+ *
+ * Tekniskt tar golvet bort den enda väg genom gränssnittet som leder in i nollfällan:
+ * `chrome.tabs.query({ audible: true })` slutar räkna fliken först vid EXAKT noll —
+ * uppmätt i riktig Chromium 2026-08-20 är 0.004 fortfarande ljudande — och tappens
+ * `isPlaying` kräver också bara volym över noll. 1 % av en normal volym landar på
+ * ~0.008 och håller sig därmed på rätt sida om båda.
+ *
+ * Fällan är rättad i sig (`heldByPreview` i tappen, `alsoTabs` i `preview`), och de
+ * rättelserna står kvar: golvet stänger vägen dit, de tar bort klassen. Ett värde kan
+ * fortfarande nå 0 den vägen som inte går genom reglaget — `duck()` med en sparad
+ * nolla från en äldre version, till exempel — och därför golvas värdet vid inläsning
+ * och inte bara i popupen.
+ */
+const MIN_DUCK_VOLUME = 0.01;
+
+const floorDuck = s => (
+  typeof s.duckVolume === 'number' && s.duckVolume < MIN_DUCK_VOLUME
+    ? { ...s, duckVolume: MIN_DUCK_VOLUME }
+    : s
+);
+
 const DEFAULTS = {
   enabled: true,
   mode: 'duck',              // 'duck' | 'pause'
@@ -77,14 +103,14 @@ async function readStoredSettings() {
 }
 
 async function persistSettings(next) {
-  const clean = { ...next };
+  const clean = floorDuck({ ...next });
   for (const key of CODE_OWNED) delete clean[key];
   await chrome.storage.local.set({ 'flow/settings': clean });
   return { ...DEFAULTS, ...clean };
 }
 
 async function getSettings() {
-  return { ...DEFAULTS, ...(await readStoredSettings()) };
+  return floorDuck({ ...DEFAULTS, ...(await readStoredSettings()) });
 }
 
 // ------------------------------------------------------------ musikflikar
