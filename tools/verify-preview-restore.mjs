@@ -246,6 +246,37 @@ const check = (label, actual, expected, tol = 0.02) => {
   check('efter andra släppet', el.volume, START);
 }
 
+// ------------------------------------------------- 3e: dragningen passerar botten
+//
+// Reglaget går till 0, och 0 betyder tystnad. Previewen väljer sina element med
+// `isPlaying`, som kräver volym över noll — alltså gör en dragning ner i botten
+// elementet osynligt för varje senare preview i samma drag. Musiken följer inte med
+// tillbaka upp, hur långt man än drar, förrän man släpper.
+//
+// Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
+// `preview(0)` ger `affected: 1`, och `preview(0.5)` direkt därefter ger
+// `affected: 0` med volymen kvar på 0.
+
+{
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, START);
+  await wait(20);
+
+  await send('preview', { volume: 0.40 });
+  await wait(10);
+  await send('preview', { volume: 0 });
+  await wait(10);
+  check('reglaget i botten', el.volume, 0);
+
+  await send('preview', { volume: 0.50 });
+  await wait(10);
+  check('och upp igen, utan att släppa', el.volume, START * 0.50);
+
+  await send('preview-end', { fadeMs: FADE_MS });
+  await wait(FADE_MS + 60);
+  check('efter släpp från botten och upp', el.volume, START);
+}
+
 // ------------------------------------------------- 3d: dragning under strömningen
 //
 // Under ett AI-svar är musiken uppe — turen dämpar först när svaret är klart. Att

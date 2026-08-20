@@ -181,6 +181,20 @@
     } catch { return false; }
   }
 
+  /**
+   * Ett element som en pågående dragning redan tagit. Samma villkor som `isPlaying`
+   * utom volymen — den äger previewen just nu, och en volym vi själva satt får inte
+   * avgöra om vi fortfarande får röra elementet. `previewPrev` sätts av första
+   * previewen och nollas av släppet, så fönstret är exakt dragningens längd.
+   */
+  function heldByPreview(el) {
+    const s = states.get(el);
+    if (!s || s.previewPrev === null) return false;
+    try {
+      return !el.paused && !el.ended && !el.muted && el.readyState >= 2 && el.currentTime > 0;
+    } catch { return false; }
+  }
+
   /** Levande element, och samtidigt städning av referenser som samlats in. */
   function live() {
     const out = [];
@@ -488,7 +502,20 @@
    */
   function preview(volume) {
     scanDom();
-    const targets = live().filter(isPlaying);
+
+    // `isPlaying` duger inte ensamt som urval här, och skälet är att previewen är sin
+    // egen motståndare: den kräver volym över noll, och previewen är det enda i Flow
+    // som med flit kan sätta volymen till noll. Drar man reglaget hela vägen ner blir
+    // elementet därmed osynligt för varje senare preview i SAMMA dragning — musiken
+    // följer inte med tillbaka upp, hur långt man än drar, förrän man släpper.
+    //
+    // Uppmätt i riktig Chromium 2026-08-20: `preview(0)` ger `affected: 1`, och
+    // `preview(0.5)` direkt därefter ger `affected: 0` med volymen kvar på 0.
+    //
+    // Ett element vi redan håller i en dragning räknas därför som spelande. Första
+    // previewen i dragningen tar fortfarande bara det som faktiskt låter — det är där
+    // urvalet ska göras — men sedan är det vårt tills släppet.
+    const targets = live().filter(el => isPlaying(el) || heldByPreview(el));
     for (const el of targets) {
       const s = stateOf(el);
 

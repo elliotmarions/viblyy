@@ -396,12 +396,18 @@ let previewsSinceRelease = 0;
 
 async function preview(volume) {
   previewsSinceRelease++;
-  const results = await broadcast({ cmd: 'preview', volume });
 
-  // Previewen förstör sin egen sökning: en flik som dragits under Chromes tröskel
-  // är inte längre `audible`, och släppet hade då letat i en lista som dragningen
-  // just tömt. Samma fälla som pausläget, samma lösning.
+  // Previewen förstör sin egen sökning: en flik som dragits under Chromes tröskel är
+  // inte längre `audible`. Bokföringen fanns för släppets skull, men fällan slår till
+  // redan mitt i dragningen — nästa preview i samma drag letar i en lista dragningen
+  // just tömt, och musiken följer inte med tillbaka upp.
+  //
+  // Uppmätt i riktig Chromium 2026-08-20: flaggan hänger kvar drygt en sekund efter
+  // att volymen nått noll och slår sedan om. En dragning som stannar till i botten
+  // passerar den gränsen med god marginal, och `broadcast` svarar då med tom lista.
   const { previewTabs = [] } = await getState();
+  const results = await broadcast({ cmd: 'preview', volume }, previewTabs);
+
   const ids = [...new Set([...previewTabs, ...results.map(r => r.tabId)])];
   if (ids.length !== previewTabs.length) await setState({ previewTabs: ids });
   return results;

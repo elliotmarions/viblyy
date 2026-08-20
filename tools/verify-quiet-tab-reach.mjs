@@ -161,6 +161,35 @@ await wait(200);
   }
 }
 
+// ------------------------------------------------- 3: dragningen fortsätter uppåt
+//
+// Fällan slår till redan MITT I dragningen, inte bara vid släppet. Stannar reglaget
+// till i botten hinner Chrome sluta räkna fliken som ljudande — uppmätt i riktig
+// Chromium 2026-08-20 tar det drygt en sekund — och nästa preview i samma drag letar
+// då i en lista dragningen just tömt. Musiken följer inte med tillbaka upp, hur långt
+// man än drar, förrän man släpper.
+
+{
+  received.length = 0;
+  tab.volume = 0.8;
+  await control('preview', { volume: 0.15 });
+  await control('preview', { volume: 0 });          // reglaget i botten
+  if (tab.audible) problems.push('förutsättningen brast: fliken räknas fortfarande som ljudande');
+
+  await control('preview', { volume: 0.5 });        // och upp igen, utan att släppa
+  await wait(50);
+
+  if (received.filter(c => c === 'preview').length < 3) {
+    problems.push(`previewen på väg upp nådde aldrig fliken. Tappen fick: ${received.join(', ') || '(inget)'}`);
+  }
+  if (tab.volume < 0.35) {
+    problems.push(`musiken följde inte med reglaget upp: ${tab.volume.toFixed(2)} mot 0.40`);
+  }
+
+  await control('preview-end');
+  await wait(50);
+}
+
 if (problems.length) {
   console.error(`FEL (${problems.length}):`);
   for (const p of problems) console.error(`  - ${p}`);
