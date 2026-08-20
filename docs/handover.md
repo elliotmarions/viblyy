@@ -1,4 +1,4 @@
-# Överlämning — endast för commit `0a5da25`
+# Överlämning — endast för commit `6207865`
 
 **Radera den här filen när punkterna nedan är avgjorda.** Den beskriver ett läge, inte
 kunskap. Står `git log -1` på något annat, eller är ställningen nedan borttagen, är
@@ -7,7 +7,7 @@ filen falsk och ska bort — inte uppdateras. Allt som ska överleva hör hemma 
 
 ## Läget
 
-`main` = `0a5da25`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov. Utanför sviten
+`main` = `6207865`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov. Utanför sviten
 ligger två prov som kräver playwright och en riktig Chromium:
 `probe-extension-reload.mjs` och `probe-slider-live.mjs` — det senare måste köras
 headful (`xvfb-run -a node ...`), eftersom headless aldrig rapporterar `audible: true`
@@ -64,7 +64,9 @@ här maskinen. Rättelsen hör ihop med att `desktopRestore` behöver ett "när 
 4. Dra en gång **hela vägen ner i botten, vänta två sekunder, och dra upp igen utan att
    släppa.** Musiken ska följa med upp medan knappen fortfarande är nere. Det är felet
    som rättades i `130eb4b`, och tvåsekunderspausen är vad som krävs för att träffa
-   det — en snabb dragning genom botten klarar sig ändå.
+   det — en snabb dragning genom botten klarar sig ändå. Reglaget tar stopp på **1 %**;
+   det är avsiktligt (`6207865`), och hjälptexten under det säger varför när man
+   bottnar.
 
 Går steg 3 och 4 igenom är frågan avgjord på riktig utrustning, ställningen nedan ska
 bort och den här filen med den.
