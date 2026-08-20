@@ -692,6 +692,36 @@ höjning mitt i turen inte längre är ett sätt att be Flow hålla sig borta. D
 avsikten: att be Flow hålla sig borta gör man med reglaget i popupen eller genom att
 stänga av, inte genom att råka röra volymen.
 
+#### Ägarskapet till en dämpning kan inte läsas ur `duckedByUs`
+
+**Regeln:** släppet av reglaget ska lämna kvar den nivå man just lyssnat sig fram till
+om en AI-tur äger dämpningen, och ta bort den helt om previewen själv gjorde den. Vem
+som äger står i `duckedByTurn` — aldrig i `duckedByUs`, som sätts av båda.
+
+Skillnaden lever i uppgångens 800 ms. `preview-end` rampar upp och nollar sina flaggor
+först när rampen är klar, så en andra dragning som börjar inne i det fönstret läste
+`duckedByUs` som sann, trodde att en tur ägde dämpningen och lämnade musiken nere. Att
+prova flera nivåer i rad är precis vad reglaget finns för, så fönstret träffades varje
+gång någon faktiskt använde det.
+
+Ägarskapet bokförs därför per element i `previewPrev`, en ögonblicksbild tagen av
+dragningens FÖRSTA preview. Popupen kan inte hålla den sanningen åt oss: den läser en
+statusbild när den öppnas, och den bilden är antingen inte klar än eller beskriver ett
+element som hunnit ändra sig. Två fel följde av att den ändå försökte — hann handen före
+svaret skickades ingenting alls, och en dämpning som en tidigare preview lämnat kvar
+låste läget för varje ny popup.
+
+Prövat i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`, med riktig mus,
+riktig popup och musikfliken i bakgrunden med Chromes timerstrypning på:
+
+| | |
+|---|---|
+| fyra dragningar i rad, var och en påbörjad 250 ms in i föregående uppgång | musiken tillbaka på 0.800 |
+| samma dragning mitt i en tur, släppt på 40 % | musiken står kvar på 0.320, och turens `restore` tar den till 0.800 |
+
+Det svarar på frågan de stubbade proven inte kunde: att det håller också när tiden är
+riktig och rutorna kommer när de kommer.
+
 #### Appen ser bara en bråkdel av rörelserna
 
 Webblagret har `volumechange` och ser varje rörelse. Appen har ingenting att
@@ -884,6 +914,7 @@ Tre kommandon har haft felet, och de upptäcktes ett i taget över två veckor:
 | `pause` | först | musiken stannade när svaret blev klart och kom aldrig tillbaka |
 | `preview` | 2026-08-15 | reglaget "dämpa till" lämnade musiken där man drog den |
 | `duck` | 2026-08-15 | oupptäckt i drift — hittad genom att leta efter samma form |
+| `preview` igen, i samma drag | 2026-08-20 | musiken följde inte med reglaget tillbaka upp |
 
 Att `duck` bar felet ohört betyder inte att det var ofarligt: en tillräckligt djup
 dämpning bryter produktens hela löfte, och hur djupt är en inställning användaren själv
@@ -922,6 +953,40 @@ att pausa — en flik som redan stod stilla är inte vår att starta. Listan sl�
 nytt vid `resume` i stället för att lita på det sparade: fliken kan ha stängts, och
 `url` fylls i bara för origins vi har host permission till. Den rensas oavsett utfall,
 av samma skäl som appens `_pausedByUs`.
+
+#### Previewen tappar sitt eget element mitt i dragningen
+
+Fjärde fallet, och det första som slår till **inne i** en enda dragning i stället för
+mellan två kommandon. Reglaget går till 0, och 0 betyder tystnad. Stannar handen till i
+botten — vilket den gör, det är hela poängen med att lyssna sig fram till en nivå —
+tappas elementet i två lager samtidigt, och musiken följer inte med tillbaka upp hur
+långt man än drar. Först vid släppet kommer den tillbaka, eftersom `preview-end`
+adresserar sina flikar ur bokföringen.
+
+Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
+
+| | |
+|---|---|
+| `preview(0)` | `affected: 1`, volymen 0 |
+| `preview(0.5)` direkt efter | **`affected: 0`**, volymen kvar på 0 — kommandot går fram, tappen tar det inte |
+| `audible` efter 1 s på noll | fortfarande `true` |
+| `audible` efter 2 s på noll | `false` — och då svarar `broadcast` med tom lista |
+
+De två raderna i mitten är två olika fel med samma symtom. Det ena är tappens eget
+urval: `preview` valde sina element med `isPlaying`, som kräver volym över noll — och
+previewen är det enda i Flow som med flit sätter volymen till noll. Den gjorde alltså
+sitt eget element osynligt för sig själv. `heldByPreview` finns för det: ett element som
+en pågående dragning redan tagit räknas som spelande oavsett volym, och fönstret är
+exakt dragningens längd eftersom `previewPrev` sätts av första previewen och nollas av
+släppet. Första previewen väljer fortfarande bara det som faktiskt låter — det är där
+urvalet hör hemma.
+
+Det andra är regeln ovan, en gång till: `preview` bokförde sina flikar men skickade sitt
+nästa kommando utan `alsoTabs`. Bokföringen fanns för släppets skull, och att den
+behövdes redan av nästa preview i samma drag såg ingen, eftersom Chromes eftersläpning
+på `audible` döljer felet i drygt en sekund. Det är den eftersläpningen som gör fallet
+svårt att träffa för hand: en snabb dragning genom botten klarar sig, en dragning som
+stannar till gör det inte.
 
 ### Tappen överlever en omladdning, bron gör det inte
 
