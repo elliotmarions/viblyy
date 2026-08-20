@@ -923,6 +923,63 @@ nytt vid `resume` i stället för att lita på det sparade: fliken kan ha stäng
 `url` fylls i bara för origins vi har host permission till. Den rensas oavsett utfall,
 av samma skäl som appens `_pausedByUs`.
 
+### Tappen överlever en omladdning, bron gör det inte
+
+**Regeln:** en omladdning av tillägget tömmer workerns minne men inte flikens. Allt
+som ska tas tillbaka efter en omladdning måste därför begäras av workern vid start —
+värdet att gå tillbaka till finns kvar, men ingen frågar efter det av sig själv.
+
+Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-extension-reload.mjs`, med
+musiken dämpad från 0.80 till 0.12 när tillägget laddades om:
+
+| | |
+|---|---|
+| `media-tap.js` (MAIN world) | **lever kvar**, med `volumeBeforeDuck` 0.80 och `duckedByUs` true |
+| `music-agent.js` (isolerad värld) | föräldralös — `Could not establish connection` |
+| ny injicering av bron | **fungerar**, och tappen svarar med sitt gamla tillstånd |
+| `chrome.storage.session` | **tömd** av omladdningen; `chrome.storage.local` står kvar |
+
+Skillnaden mellan de två världarna är hela förklaringen: MAIN world är sidans egen
+JS-värld och har ingen extension-kontext att ogiltigförklara, så tappen fortsätter
+köra som vilken sidkod som helst. Den isolerade världen dör med tillägget.
+
+**README påstod till 2026-08-20 motsatsen** — att den nya tappen är tom och att
+musiken därför inte kunde komma tillbaka — och drog slutsatsen att man måste ladda om
+musikfliken varje gång man laddar om tillägget. Påståendet var resonerat, inte mätt,
+och det kostade dyrt: hela felsökningsrundan 2026-08-15 utgick från att musiken nere
+från förra försöket var normalt och oundvikligt, så varje rättelse såg verkningslös ut
+oavsett vad den gjorde.
+
+Det som faktiskt saknades var någon som bad om en `restore`. Turen som dämpade tog
+aldrig slut — sensorn som skulle rapportera att svaret var klart dog med sin
+extension-kontext, och workern som skulle skicka kommandot startade med tomt minne.
+
+`recoverAfterReload()` i workern gör det numera vid varje laddning: injicerar bron på
+nytt i varje flik vi får röra och skickar `restore` och `resume`, båda med
+`respect-manual` så att tappen bara rör det Flow själv tagit. Svepet kan inte gå på
+`audible` — en flik dämpad till noll låter inte, och en pausad flik låter aldrig — och
+det frågar inte efter `enabled`: att städa upp sitt eget är inte en handling Flow
+utför på användarens musik.
+
+Att svepet ska ske en gång per **laddning** och inte per **uppvaknande** hänger på
+markören `flow/booted` i `storage.session`, och därmed på mätningen ovan: den
+lagringen töms av en omladdning men överlever sömn. `chrome.runtime.onInstalled` vore
+det uppenbara alternativet och fyrar mycket riktigt med `reason: "update"` vid en
+omladdning, men skälet att svepa är inte att ett installationsskäl inträffat — det är
+att minnet är tomt medan sidorna fortsatte spela. Markören säger exakt det.
+
+`tools/verify-reload-recovery.mjs` kör den riktiga workern mot stubbade flikar och
+fäller sex kontroller utan rättelsen. `tools/probe-extension-reload.mjs` kör hela
+kedjan i en riktig Chromium: dämpa, ladda om, och musiken går tillbaka till 0.80 utan
+att någon injicerar eller ber om det.
+
+**Desktop-lagret har kvar samma fälla.** Appen bokför volymen-innan-dämpning per
+process och tar tillbaka den åt vilken anslutning som helst, men ingenting återställer
+när den sista anslutningen dör — och vid workerstart är socketen ännu inte uppe, så
+svepet kan inte skicka dit. Kedjan är avstängd i registret på utvecklingsmaskinen och
+felet är därför inte mätt där. Rättelsen hör ihop med att `desktopRestore` behöver ett
+"när anslutningen är uppe"-läge, inte med svepet.
+
 ### Spotify Connect gör två sessioner av en uppspelning
 
 Uppmätt 2026-08-13, med musik på `open.spotify.com` och skrivbordsappen öppen men tyst.

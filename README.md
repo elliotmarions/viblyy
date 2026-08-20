@@ -237,21 +237,29 @@ Gör den inte det är fliken inte omladdad sedan uppdateringen; content scripts
 återinjiceras inte av Chrome.
 
 **Musiken står kvar på en dämpad nivå efter att du laddat om tillägget.**
-Ladda om musikfliken. Att ladda om ett okompakterat tillägg kopplar bort de content
-scripts som redan ligger i öppna flikar — loggen säger då `kommandot nådde inte flik
-<id>  Could not establish connection` — och `ensureAgent` injicerar visserligen en ny
-tapp vid nästa kommando, men **den nya tappen är tom**. `volumeBeforeDuck` bor i
-scriptets minne, så en dämpning som pågick när du laddade om har inget värde att gå
-tillbaka till. Elementet ligger kvar på den dämpade volymen och den nya tappen läser
-den som elementets naturliga nivå.
+Ska inte hända sedan 2026-08-20: workern tar själv tillbaka dämpningen vid varje
+laddning, och loggen säger då `svep efter omladdning: N element tillbaka i M flik(ar)`.
+Gör den inte det, kontrollera i den ordningen:
 
-Regeln är därför enkel och gäller alltid, inte bara när tappen ändrats: **ladda om
-musikfliken varje gång du laddar om tillägget.** Har det redan hänt kommer musiken inte
-tillbaka av sig själv — dra upp spelarens eget reglage, eller ladda om fliken.
+1. **Står raden i workerns konsol?** Uteblir den helt kom svepet aldrig igång — öppna
+   `chrome://extensions`, klicka på *service worker* och kör `flowRecover()` för hand.
+2. **Står det 0 element?** Då nådde svepet fram men tappen hade inget att lämna
+   tillbaka. Är musikfliken laddad efter att tappen senast ändrades? Content scripts
+   återinjiceras inte av Chrome, och en tapp från före `duckedByTurn` känner inte igen
+   sitt eget ägarskap.
+3. **Nämns inte fliken alls?** Svepet rör bara flikar vars adress Flow ser, alltså
+   origins du släppt in i inställningarna — och aldrig bortkastade flikar.
 
-Under en felsökningsrunda är fällan värre än den låter: varje omladdning sker med
-musiken nere från förra försöket, och varje försök ser då ut att misslyckas oavsett vad
-som ändrats. Det kostade flera rundor 2026-08-15.
+Sista utvägen är densamma som förr: dra upp spelarens eget reglage, eller ladda om
+musikfliken.
+
+Att fällan fick stå kvar kostade dyrt, och skälet är värt att minnas: den
+här texten förklarade tidigare felet med att den nya tappen var tom. Så var det inte —
+tappen kör i sidans egen värld och överlever en omladdning med hela sitt minne, det är
+bron mot workern som dör. Förklaringen var resonerad, inte mätt, och den gjorde
+"musiken kommer inte tillbaka" till något man skulle stå ut med. Mätningen finns i
+[architecture.md](docs/architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte)
+och görs om med `node tools/probe-extension-reload.mjs`.
 
 **Tillägget hittar inte appen.**
 Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det är:
