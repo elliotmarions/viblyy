@@ -1,4 +1,4 @@
-# Överlämning — endast för commit `6207865`
+# Överlämning — endast för commit `38ebab3`
 
 **Radera den här filen när punkterna nedan är avgjorda.** Den beskriver ett läge, inte
 kunskap. Står `git log -1` på något annat, eller är ställningen nedan borttagen, är
@@ -7,89 +7,83 @@ filen falsk och ska bort — inte uppdateras. Allt som ska överleva hör hemma 
 
 ## Läget
 
-`main` = `6207865`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov. Utanför sviten
-ligger två prov som kräver playwright och en riktig Chromium:
+`main` = `38ebab3`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov.
+Utanför sviten ligger två prov som kräver playwright och en riktig Chromium:
 `probe-extension-reload.mjs` och `probe-slider-live.mjs` — det senare måste köras
 headful (`xvfb-run -a node ...`), eftersom headless aldrig rapporterar `audible: true`
 och provet då blir grönt av fel skäl.
 
-Två saker har hänt sedan förra överlämningen.
+**Receptet nedan är kört på användarens maskin, med Spotify, och gick igenom.** Det var
+det som saknades i tre överlämningar i rad. Reglaget tar tillbaka musiken efter varje
+släpp, dämpar först när svaret är klart, och bottnar på 1 %.
 
-**Omladdningsfällan är borta.** Workern sveper vid varje laddning av tillägget och tar
-tillbaka en dämpning som stod kvar. Förra rundans diagnos visade sig fel: tappen är inte
-tom efter en omladdning, den är oåtkomlig tills bron injiceras om, och `volumeBeforeDuck`
-står kvar orört i MAIN world. Se
-[Tappen överlever en omladdning, bron gör det inte](architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte).
+Vad som gjordes på vägen dit:
 
-**`d92e2b8` är prövad med en riktig mus i en riktig webbläsare.** Fyra dragningar i rad,
-var och en påbörjad 250 ms in i föregående uppgång — alltså mitt i 800 ms-fönstret där
-felet bodde — och musiken är tillbaka på 0.800 varje gång. En dragning mitt i en tur
-lämnar musiken på den nivå man just lyssnat sig fram till. Se
-[Ägarskapet till en dämpning kan inte läsas ur `duckedByUs`](architecture.md#ägarskapet-till-en-dämpning-kan-inte-läsas-ur-duckedbyus).
-
-Provet hittade dessutom ett fel ingen letat efter: en dragning som stannar till i botten
-tappade elementet i två lager samtidigt, och musiken följde inte med tillbaka upp förrän
-man släppte. Rättat i `130eb4b`, uppmätt och beskrivet under
-[Previewen tappar sitt eget element mitt i dragningen](architecture.md#previewen-tappar-sitt-eget-element-mitt-i-dragningen).
+- **Omladdningsfällan är borta.** Workern sveper vid varje laddning och tar tillbaka en
+  dämpning som stod kvar. Se [Tappen överlever en omladdning, bron gör det
+  inte](architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte).
+- **`d92e2b8` är prövad med en riktig mus i en riktig webbläsare**, och därefter för
+  hand med Spotify. Se [Ägarskapet till en dämpning kan inte läsas ur
+  `duckedByUs`](architecture.md#ägarskapet-till-en-dämpning-kan-inte-läsas-ur-duckedbyus).
+- **Ett fel ingen letat efter**: en dragning som stannar till i botten tappade elementet
+  i två lager samtidigt. Rättat i `130eb4b`, och vägen dit stängd med ett golv på 1 %
+  i `6207865`. Se [Previewen tappar sitt eget element mitt i
+  dragningen](architecture.md#previewen-tappar-sitt-eget-element-mitt-i-dragningen).
+- **En logg som överlever att workern dör** (`960a8c0`), eftersom de fel som är kvar är
+  de tidsberoende — och för dem ändrar en öppen DevTools det som mäts.
 
 ## Vad som INTE är avgjort
 
-**Ingenting av det här är prövat på användarens maskin.** Logiken är prövad så långt den
-går att pröva utan den: riktig popup, riktig mus, riktig tid, musikfliken i bakgrunden
-med timerstrypning. Det som återstår är spelarspecifikt — Spotify Web har ett
-perceptuellt volymreglage och skriver tillbaka volymen på sitt eget sätt, och det syns
-inte mot ett `<audio>`-element som spelar en ton. Går steg 3 nedan igenom är frågan
-avgjord för gott.
+**En enstaka observation som inte gick att upprepa.** Rapporterad 2026-08-21: efter ett
+färdigt svar ändrades nivån flera gånger i rad, och till slut gick musiken upp till
+normal volym i stället för att stanna på den valda nivån. Vid omkörning gick allt rätt,
+och loggen var därför tom när den lästes av.
 
-**Desktop-lagret har kvar samma strandning.** Appen bokför volymen-innan-dämpning per
-process och tar tillbaka den åt vilken anslutning som helst, men ingenting återställer
-när sista anslutningen dör, och vid workerstart är socketen ännu inte uppe — svepet kan
-alltså inte skicka dit. Kedjan är avstängd i registret här, så felet är inte mätt på den
-här maskinen. Rättelsen hör ihop med att `desktopRestore` behöver ett "när anslutningen
-är uppe"-läge, inte med svepet.
+Den gick inte att framkalla i provet heller: fyra dragningar i följd mitt i en tur mot
+ett rent ljudelement beter sig rätt, och släppet rapporterar `0 element återställda`
+varje gång, alltså att turen fortfarande äger dämpningen. `duckedByTurn` nollas bara av
+turens egen restore, och den vägen är läst rad för rad.
 
-## Så fångas ett fel som bara händer när ingen tittar
+Kvar står tre möjligheter, och de skiljs åt av en enda rad i `flowTrace()`:
 
-Rapporterna "första gången hände ingenting, andra gången fungerade det" gick inte att
-avgöra ur prosa, och workerns konsol duger inte till dem: den dör med workern, och står
-DevTools öppet för att hindra det hålls workern vaken och det tidsberoende felet
-försvinner. `trace()` skriver därför också till `storage.session`, som lever så länge
-webbläsaren gör det. Uppmätt: raderna från ett drag före workerns död finns kvar efter
-att den startat om.
+| raden | vad det betyder |
+|---|---|
+| `... → musik tillbaka (signal: ...)` | sensorn beslöt att turen var slut. Då är full volym **rätt** beteende, inte ett fel |
+| `släpp efter N preview(ar): ... 1 element återställda` utan raden ovan | släppet tog tillbaka musiken fast en tur ägde dämpningen — ett riktigt fel |
+| `dämpningen bet inte i flik N` | Spotify skrev tillbaka sin egen volym och Flow föll tillbaka på paus |
 
-Ordningen som inte förstör mätningen:
-
-1. öppna workerns konsol, kör `flowTraceClear()`, **stäng DevTools**
-2. gör provet
-3. öppna konsolen igen och kör `flowTrace()`
+Nätet är alltså utlagt. Jaga inte spöket i kod — vänta på att det fastnar i loggen.
 
 ## Nästa steg
 
-1. **Synka den okompakterade kopian.** Tillägget laddas från
-   `C:\Users\ELMA0022\Downloads\extension`, och den kopian står på `a4ac4b9` — alltså
-   utan svepet. Kopiera om, eller peka om `chrome://extensions` på repots `extension/`.
-   Görs inte det mäter provet nedan gammal kod.
-2. Ladda om Flow i `chrome://extensions` och öppna workerns konsol. Den ska säga
-   `svep efter omladdning: N element tillbaka i M flik(ar)`. Stod musiken dämpad när du
-   laddade om ska den komma tillbaka av sig själv, utan att du rör musikfliken.
-3. Skicka ett meddelande till AI:n och dra i reglaget **flera gånger** medan svaret
-   strömmar. Väntat: musiken går upp efter varje släpp, och dämpas först när svaret är
-   klart — till den nivå som senast valdes. Workerns konsol ska visa tre `[popup]`-rader
-   per släpp följt av `släpp efter N preview(ar): 1 flik(ar), 1 element återställda`.
-4. Dra en gång **hela vägen ner i botten, vänta två sekunder, och dra upp igen utan att
-   släppa.** Musiken ska följa med upp medan knappen fortfarande är nere. Det är felet
-   som rättades i `130eb4b`, och tvåsekunderspausen är vad som krävs för att träffa
-   det — en snabb dragning genom botten klarar sig ändå. Reglaget tar stopp på **1 %**;
-   det är avsiktligt (`6207865`), och hjälptexten under det säger varför när man
-   bottnar.
+Receptet är kört och grönt. Det som återstår är inte fler rättelser utan användning:
 
-Går steg 3 och 4 igenom är frågan avgjord på riktig utrustning, ställningen nedan ska
-bort och den här filen med den.
+1. **Använd Flow som vanligt en tid.** Fastnar observationen ovan i loggen, läs av med
+   `flowTrace()` direkt — raderna lever tills webbläsaren stängs, inte längre.
+2. **Uteblir den, plocka bort ställningen** enligt listan nedan, och radera den här
+   filen.
+3. Grenen `claude/vi-fortsatter-90tphm` bär allt och `main` står långt efter. Den
+   klyftan är inte kosmetisk: användarens klon stod på en gammal sessionsgren, och en
+   omladdning i Chrome hämtade då troget in veckogammal kod — vilket kostade en runda
+   och såg ut som ett kodfel. Merga in i `main` när det passar.
 
-## Ställning som ska plockas bort när det är klart
+**Så här mäts något som bara händer ibland:** kör `flowTraceClear()` i workerns konsol,
+**stäng DevTools**, gör det som brukar fela, öppna konsolen och kör `flowTrace()`.
+Ordningen är inte pedanteri — MV3 river workern efter en stunds stillhet och tar
+konsolen med sig, och en öppen DevTools hindrar det genom att hålla workern vaken. Är
+felet tidsberoende är det alltså borta så länge man tittar på det.
 
-Ren felsökningsställning, tillagd `13db942` och `d7179ed`. Den har inget värde efter att
-frågan är avgjord, och en logg per släpp är brus i normal drift.
+## Ställning som ska plockas bort — men inte än
+
+Ren felsökningsställning, tillagd `13db942` och `d7179ed`. Villkoret för att ta bort den
+har ändrats en gång och står nu så här: **den stannar tills observationen ovan antingen
+fastnat i loggen eller uteblivit under en tids normal användning.** Att plocka bort
+mätpunkterna direkt efter ett fel man inte lyckats fånga är att kasta nätet innan man
+sett efter om något simmat i det.
+
+Argumentet som talade för att ta bort den — "en logg per släpp är brus i normal drift" —
+gäller inte längre på samma sätt: raderna går till `storage.session` och syns bara för
+den som frågar efter dem med `flowTrace()`.
 
 - `extension/src/ui/popup.js` — `mark()` och dess tre anrop i `change`-hanteraren
 - `extension/src/background/index.js` — `case 'log'`, `previewsSinceRelease`,
