@@ -1,8 +1,14 @@
-# Överlämning — endast för commit `38ebab3`
+# Överlämning — endast för kodläget vid `38ebab3`
 
 **Radera den här filen när punkterna nedan är avgjorda.** Den beskriver ett läge, inte
-kunskap. Står `git log -1` på något annat, eller är ställningen nedan borttagen, är
-filen falsk och ska bort — inte uppdateras. Allt som ska överleva hör hemma i
+kunskap. Svarar
+
+    git log -1 --format=%h -- extension tools
+
+med något annat än `38ebab3`, eller är ställningen nedan borttagen, är filen falsk och
+ska bort — inte uppdateras. Att peka ut koden och inte den allra sista commiten är med
+flit: en överlämning som mäts mot `git log -1` blir falsk av att den själv skrivs, och
+den regeln har vi redan brutit mot tre gånger. Allt som ska överleva hör hemma i
 [`architecture.md`](architecture.md) och ligger redan där.
 
 ## Läget
