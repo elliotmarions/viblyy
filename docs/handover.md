@@ -48,6 +48,21 @@ alltså inte skicka dit. Kedjan är avstängd i registret här, så felet är in
 här maskinen. Rättelsen hör ihop med att `desktopRestore` behöver ett "när anslutningen
 är uppe"-läge, inte med svepet.
 
+## Så fångas ett fel som bara händer när ingen tittar
+
+Rapporterna "första gången hände ingenting, andra gången fungerade det" gick inte att
+avgöra ur prosa, och workerns konsol duger inte till dem: den dör med workern, och står
+DevTools öppet för att hindra det hålls workern vaken och det tidsberoende felet
+försvinner. `trace()` skriver därför också till `storage.session`, som lever så länge
+webbläsaren gör det. Uppmätt: raderna från ett drag före workerns död finns kvar efter
+att den startat om.
+
+Ordningen som inte förstör mätningen:
+
+1. öppna workerns konsol, kör `flowTraceClear()`, **stäng DevTools**
+2. gör provet
+3. öppna konsolen igen och kör `flowTrace()`
+
 ## Nästa steg
 
 1. **Synka den okompakterade kopian.** Tillägget laddas från
@@ -77,8 +92,14 @@ Ren felsökningsställning, tillagd `13db942` och `d7179ed`. Den har inget värd
 frågan är avgjord, och en logg per släpp är brus i normal drift.
 
 - `extension/src/ui/popup.js` — `mark()` och dess tre anrop i `change`-hanteraren
-- `extension/src/background/index.js` — `case 'log'`, `previewsSinceRelease` och
-  loggraden i `previewEnd`
+- `extension/src/background/index.js` — `case 'log'`, `previewsSinceRelease`,
+  `previewsMissed` och loggraden i `previewEnd`
+
+`trace()` och `flowTrace()` hör INTE dit. De är inte ställning utan en kanal: workern
+rivs efter en stunds stillhet och tar konsolen med sig, och att hålla DevTools öppet
+för att slippa det håller workern vaken — mätningen ändrar då det som mäts. Det är
+värt att behålla oavsett hur den här frågan slutar. Det som ska bort är bruset som
+skickas in i den, inte kanalen.
 
 Behåll däremot `flowPreview` / `flowPreviewEnd` (`b2c9efd`), statusfälten
 `duckedByTurn` / `previewPending` (`8aedc73`) och raden i `sweepStrandedTabs` — de två

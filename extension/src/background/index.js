@@ -266,7 +266,7 @@ async function command(tabId, payload) {
   try {
     return await chrome.tabs.sendMessage(tabId, { channel: 'flow/music-cmd', ...payload });
   } catch (e) {
-    log(`kommandot nådde inte flik ${tabId}`, e?.message ?? e);
+    trace(`kommandot nådde inte flik ${tabId}: ${e?.message ?? e}`);
     return null;
   }
 }
@@ -419,6 +419,7 @@ async function duck() {
  * skickar inget", och den skillnaden kostade fyra felsökningsrundor 2026-08-15.
  */
 let previewsSinceRelease = 0;
+let previewsMissed = 0;
 
 async function preview(volume) {
   previewsSinceRelease++;
@@ -433,6 +434,10 @@ async function preview(volume) {
   // passerar den gränsen med god marginal, och `broadcast` svarar då med tom lista.
   const { previewTabs = [] } = await getState();
   const results = await broadcast({ cmd: 'preview', volume }, previewTabs);
+
+  // En rad per preview hade dränkt loggen — de kommer en per animationsruta. Att någon
+  // av dem inte hittade en mottagare är däremot precis vad släppets rad behöver veta.
+  if (!results.length) previewsMissed++;
 
   const ids = [...new Set([...previewTabs, ...results.map(r => r.tabId)])];
   if (ids.length !== previewTabs.length) await setState({ previewTabs: ids });
@@ -454,9 +459,11 @@ async function previewEnd() {
   // hittade broadcast ingen mottagare. Står det 0 element nådde kommandot fram och
   // tappen valde att inte göra något. Tre olika fel som ser likadana ut för örat.
   const elements = results.reduce((n, r) => n + (r.affected ?? 0), 0);
-  log(`släpp efter ${previewsSinceRelease} preview(ar): ` +
-      `${results.length} flik(ar), ${elements} element återställda`);
+  trace(`släpp efter ${previewsSinceRelease} preview(ar)` +
+        `${previewsMissed ? ` (${previewsMissed} utan mottagare)` : ''}: ` +
+        `${results.length} flik(ar), ${elements} element återställda`);
   previewsSinceRelease = 0;
+  previewsMissed = 0;
 
   // Rensas oavsett utfall, av samma skäl som pausedTabs: en preview vi inte kunde
   // avsluta ska inte ligga kvar som en skuld vi betalar för evigt.
@@ -573,7 +580,7 @@ async function sweepStrandedTabs() {
   // raden kom svepet aldrig igång, står det 0 flik(ar) fick vi inte röra någon, och
   // står det 0 element nådde kommandot fram och tappen hade inget att lämna tillbaka.
   // Samma lärdom som loggraden i `previewEnd`: tre olika fel som låter likadant.
-  log(`svep efter omladdning: ${affected} element tillbaka i ${swept} flik(ar)`);
+  trace(`svep efter omladdning: ${affected} element tillbaka i ${swept} flik(ar)`);
   return { swept, affected };
 }
 
@@ -646,12 +653,12 @@ initAiDetection({
   // DOM-send är en förenkling som steg 6 rättar till: uppmätt kan det dröja
   // upp till 4 s från Enter till att requesten går ut.
   onGenerating: ({ providerId, signal }) => act('restore', async () => {
-    log(`${providerId} → musik tillbaka (signal: ${signal})`);
+    trace(`${providerId} → musik tillbaka (signal: ${signal})`);
     await restore();
   }),
 
   onIdle: ({ providerId, signal }) => act('duck', async () => {
-    log(`${providerId} → dämpar (signal: ${signal})`);
+    trace(`${providerId} → dämpar (signal: ${signal})`);
     await duck();
   }),
 });
@@ -735,7 +742,7 @@ async function fallbackToPause(tabId) {
 
   const { pausedTabs = [] } = await getState();
   if (!pausedTabs.includes(tabId)) await setState({ pausedTabs: [...pausedTabs, tabId] });
-  log(`dämpningen bet inte i flik ${tabId} — pausade i stället`);
+  trace(`dämpningen bet inte i flik ${tabId} — pausade i stället`);
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -811,7 +818,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // dragningen och adresseras uttryckligen efteråt, samma lösning som pausläget.
       // Popupen har ingen konsol som överlever att fönstret rivs. Den skickar därför
       // sina markörer hit, där de hamnar bredvid workerns egna rader.
-      case 'log': log(`[popup] ${msg.text}`); sendResponse({ ok: true }); break;
+      case 'log': trace(`[popup] ${msg.text}`); sendResponse({ ok: true }); break;
       case 'preview': sendResponse(await preview(msg.volume)); break;
       case 'preview-end': sendResponse(await previewEnd()); break;
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
@@ -840,6 +847,35 @@ chrome.commands?.onCommand.addListener(async cmd => {
 function log(...a) { console.log('[Flow/bg]', ...a); }
 
 /**
+ * En logg som överlever att workern dör.
+ *
+ * `console.log` räcker inte för fel som bara händer när ingen tittar. MV3 river workern
+ * efter en stunds stillhet och tar konsolen med sig, och att hålla DevTools öppet för
+ * att slippa det håller samtidigt workern vaken — mätningen ändrar alltså det som mäts,
+ * och just tidsberoende fel är de som blir kvar när de enkla är borta.
+ *
+ * Raderna hamnar därför också i `storage.session`, som lever så länge webbläsaren gör
+ * det. Kör provet med allt stängt, öppna konsolen efteråt och läs av med `flowTrace()`.
+ *
+ * Skrivningarna kedjas: det är läs-ändra-skriv mot ett delat objekt, och två rader som
+ * landar samtidigt hade annars tagit bort varandra — vilket är exakt det en logg inte
+ * får göra med raden som förklarar felet.
+ */
+const TRACE_MAX = 120;
+let traceQueue = Promise.resolve();
+
+function trace(text) {
+  log(text);
+  traceQueue = traceQueue
+    .then(async () => {
+      const { trace: rows = [] } = await getState();
+      await setState({ trace: [...rows, { at: Date.now(), text }].slice(-TRACE_MAX) });
+    })
+    .catch(() => { /* en förlorad felsökningsrad får aldrig fälla ett kommando */ });
+  return traceQueue;
+}
+
+/**
  * Exponeras för handtestning i workerns devtools-konsol.
  *
  * `flowTabs` är felsökningsvägen för flikväljaren, och den finns som eget anrop av
@@ -857,6 +893,24 @@ Object.assign(globalThis, {
   // Svepet utan startmarkören. `recoverAfterReload` kör en gång per laddning och är
   // därför redan förbrukad när man vill pröva den för hand.
   flowRecover: sweepStrandedTabs,
+
+  /**
+   * Skriver ut loggen som överlevde att workern dog.
+   *
+   * Ordningen är den man läser i: äldst först, med sekunder sedan första raden. Kör
+   * `flowTraceClear()` före ett prov, gör provet med allt stängt, öppna konsolen
+   * efteråt och kör `flowTrace()`. Det är den enda ordning som inte ändrar det som
+   * mäts — DevTools håller workern vaken bara genom att stå öppet.
+   */
+  flowTrace: async () => {
+    const { trace: rows = [] } = await getState();
+    if (!rows.length) return log('loggen är tom');
+    const t0 = rows[0].at;
+    console.log(rows
+      .map(r => `+${((r.at - t0) / 1000).toFixed(2).padStart(7)}s  ${r.text}`)
+      .join('\n'));
+  },
+  flowTraceClear: async () => { await setState({ trace: [] }); return log('loggen rensad'); },
 });
 
 // Körs varje gång workern vaknar, inte bara vid installation. Registreringen är
