@@ -68,10 +68,11 @@ Receptet är kört och grönt. Det som återstår är inte fler rättelser utan 
    `flowTrace()` direkt — raderna lever tills webbläsaren stängs, inte längre.
 2. **Uteblir den, plocka bort ställningen** enligt listan nedan, och radera den här
    filen.
-3. Grenen `claude/vi-fortsatter-90tphm` bär allt och `main` står långt efter. Den
-   klyftan är inte kosmetisk: användarens klon stod på en gammal sessionsgren, och en
-   omladdning i Chrome hämtade då troget in veckogammal kod — vilket kostade en runda
-   och såg ut som ett kodfel. Merga in i `main` när det passar.
+3. **Klar.** `main` bär allt igen (`cb9e443`, snabbspolad från
+   `claude/vi-fortsatter-90tphm`). Klyftan var inte kosmetisk: användarens klon stod på
+   en gammal sessionsgren, och en omladdning i Chrome hämtade då troget in veckogammal
+   kod — vilket kostade en runda och såg ut som ett kodfel. Står klonen på `main` räcker
+   `git pull` i fortsättningen.
 
 **Så här mäts något som bara händer ibland:** kör `flowTraceClear()` i workerns konsol,
 **stäng DevTools**, gör det som brukar fela, öppna konsolen och kör `flowTrace()`.
