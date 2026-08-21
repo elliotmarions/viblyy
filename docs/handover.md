@@ -98,8 +98,18 @@ allt som behövdes var att fråga tappen om den fortfarande fanns.
 
 ## Miljö
 
-- Tillägget laddas okompakterat från `C:\Users\ELMA0022\Downloads\extension`, **inte**
-  från repot. Kopian är synkad med `a4ac4b9` och är alltså inte aktuell — se steg 1 ovan.
+- Tillägget laddas okompakterat från `C:\Users\ellio\Documents\flow\extension`, alltså
+  **från en klon av repot** — avläst i `chrome://extensions` 2026-08-21. Tidigare
+  överlämningar påstod `C:\Users\ELMA0022\Downloads\extension`; det stämmer inte, och
+  den felaktiga uppgiften kostade en runda. Vill du veta var koden kommer ifrån, läs
+  sökvägen under kortet i `chrome://extensions` — den är det enda som svarar på frågan.
+- **Klyftan är inte repo mot kopia, den är gren mot gren.** Klonen stod på en gammal
+  sessionsgren (`claude/flow-latest-update-c124cu`) medan arbetet låg på en ny, så en
+  omladdning i Chrome hämtade troget in kod som var flera veckor gammal. Receptet efter
+  varje push är därför: `git fetch origin` → `git checkout <grenen>` → `git pull` i
+  `C:\Users\ellio\Documents\flow`, sedan omladdningsknappen på Flow-kortet och en
+  omladdning av musikfliken. Kontrollera med `git --no-pager log --oneline -1` att
+  klonen står på den commit som väntas — inte på att omladdningen "gick igenom".
 - Spotify körs som Chrome-app i **`Profile 1`**, inte i `Default`.
 - Ingen .NET SDK på maskinen. Appen byggs i CI (`desktop.yml`, `workflow_dispatch`,
   artefakt `flow-probe`). `dist/flow-probe.exe` är byggd från `ffd12d3`.
