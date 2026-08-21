@@ -471,6 +471,48 @@ async function previewEnd() {
   return results;
 }
 
+/**
+ * Flow stängs av: lämna tillbaka det vi håller, rör inte det användaren äger.
+ *
+ * Utan den här vägen blir en pågående dämpning kvar när Flow slås av. `restore()`
+ * börjar med `if (!s.enabled) return []`, och ingenting lyssnar på att inställningen
+ * ändras — svepet som hade räddat den körs bara vid laddning. Musiken stod alltså
+ * kvar på dämpningsnivån tills användaren slog på Flow igen och skickade ett
+ * meddelande, eller skruvade upp volymen för hand.
+ *
+ * Varför inte återanvända `restore()`: den frågar efter `resumeMode`, och `always`
+ * hade tagit tillbaka även musik användaren pausat själv. Att stänga av Flow är
+ * städning av vårt eget, inte en handling Flow utför på användarens musik — samma
+ * skäl som `sweepStrandedTabs` har för att hårdkoda `respect-manual`. Båda
+ * kommandona skickas av samma anledning som i `restore()`: en dämpning kan ha
+ * slutat som en paus när spelaren vägrade sänkas, och volymvägen når inte dit.
+ */
+async function releaseAll() {
+  const s = await getSettings();
+
+  desktopRestore({ fadeMs: s.fadeInMs });
+  desktopResume();
+
+  const { duckedTabs = [], pausedTabs = [] } = await getState();
+  const held = [...new Set([...duckedTabs, ...pausedTabs])];
+
+  let affected = 0;
+  for (const payload of [
+    { cmd: 'restore', fadeMs: s.fadeInMs, mode: 'respect-manual' },
+    { cmd: 'resume', mode: 'respect-manual' },
+  ]) {
+    const results = await broadcast(payload, held);
+    affected += results.reduce((n, r) => n + (r.affected ?? 0), 0);
+  }
+
+  // Rensas oavsett utfall, av samma skäl som i `restore()`: en dämpning vi inte kunde
+  // ta tillbaka ska inte ligga kvar som en skuld vi försöker betala för evigt.
+  if (held.length) await setState({ duckedTabs: [], pausedTabs: [] });
+
+  trace(`Flow av: ${affected} element tillbaka i ${held.length} bokförd(a) flik(ar)`);
+  return { affected, held: held.length };
+}
+
 async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
@@ -807,7 +849,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
       case 'settings': {
-        sendResponse(await persistSettings({ ...(await getSettings()), ...msg.patch }));
+        const before = await getSettings();
+        const after = await persistSettings({ ...before, ...msg.patch });
+
+        // Övergången på → av är det enda tillfälle någon annan än `restore()` behöver
+        // släppa dämpningen. Villkoret läser flanken och inte sluttillståndet: ett
+        // sparande som inte rör `enabled` ska inte röra musiken.
+        if (before.enabled && !after.enabled) await releaseAll();
+
+        sendResponse(after);
         break;
       }
       // PREVIEWEN FÖRSTÖR SIN EGEN SÖKNING, precis som pausen gjorde. `broadcast`
@@ -838,8 +888,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 chrome.commands?.onCommand.addListener(async cmd => {
   if (cmd !== 'toggle-enabled') return;
   const s = await getSettings();
-  await persistSettings({ ...s, enabled: !s.enabled });
-  log(`Flow ${!s.enabled ? 'på' : 'av'}`);
+  const next = !s.enabled;
+  await persistSettings({ ...s, enabled: next });
+
+  // Samma skäl som i `case 'settings'`: kortkommandot är den andra vägen till av,
+  // och en dämpning som blir kvar låter likadant oavsett vilken väg som togs dit.
+  if (!next) await releaseAll();
+
+  log(`Flow ${next ? 'på' : 'av'}`);
 });
 
 // ------------------------------------------------------------ utveckling

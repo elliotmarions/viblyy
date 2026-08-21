@@ -632,6 +632,44 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
 
+### Att slå av Flow lämnade dämpningen kvar
+
+Rättat 2026-08-21. `restore()` börjar med `if (!s.enabled) return []`, och ingenting
+lyssnade på att inställningen ändrades — `case 'settings'` sparade bara värdet. Slog
+man av Flow medan musiken stod på dämpningsnivån blev den kvar där: Flow fick inte
+längre röra den, och svepet som hade räddat den körs bara vid laddning.
+
+Vägen tillbaka var att slå på Flow igen och skicka ett meddelande, eller att skruva
+upp volymen för hand. Det är samma upplevelse som kostade felsökningsrundor
+2026-08-15 och som motiverade svepet — musiken nere från förra försöket — fast med
+en annan ingång.
+
+Felet syns inte i något gränssnitt. Popupen rapporterar avstängt, statusen är riktig,
+allt ser lyckat ut. Musiken är bara fortfarande nere.
+
+`releaseAll()` körs nu på **flanken på → av**, från båda vägarna som leder dit:
+`case 'settings'` och kortkommandot `toggle-enabled`. Två saker är värda att skriva ut:
+
+**Varför inte återanvända `restore()`.** Den frågar efter `resumeMode`, och `always`
+hade tagit tillbaka även musik användaren pausat själv. Att stänga av Flow är städning
+av vårt eget, inte en handling Flow utför på användarens musik — samma skäl som
+[svepet](#tappen-överlever-en-omladdning-bron-gör-det-inte) har för att hårdkoda
+`respect-manual`. Det gör också att avstängningen aldrig kan bli den väg som går runt
+regel 1.
+
+**Varför flanken och inte sluttillståndet.** `if (!after.enabled)` hade varit grönt på
+det uppenbara provet och fel i praktiken: varje sparande medan Flow är avstängd hade
+kört släppvägen, och ett sparande under en pågående dämpning hade tagit tillbaka
+musiken mitt i den. Villkoret läser därför `before.enabled && !after.enabled`.
+
+`tools/verify-release-on-disable.mjs` kör den riktiga workern mot ett stubbat `chrome.*`
+med en flik bokförd i `duckedTabs` och läser **vilka kommandon som gick ut till fliken**,
+inte vad workern svarade popupen. Mot den gamla koden: fem fel, inget kommando skickat.
+Provet mäter också de tre fall som inte får släppa — en orelaterad patch, ett påslag,
+och ett sparande på en redan avstängd Flow med något bokfört. Det sista fallet är
+skälet till att de andra betyder något: utan bokföringen hade det blivit grönt av att
+det inte fanns något att släppa i stället för av att flanken lästes.
+
 ### Handen flyttar grunden, inte dämpningen
 
 Ändrat 2026-08-14, efter en rapport om att en höjning mitt i en session inte betedde
