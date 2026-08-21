@@ -214,21 +214,27 @@ if (efterA < START - EPS) {
 
 // ------------------------------------------------------------ B: en tur äger dämpningen
 
-console.log('\n— B: samma dragning mitt i en AI-tur —');
+console.log('\n— B: fyra dragningar mitt i en AI-tur —');
 await sw.evaluate(() => flowDuck());
 await settle(1500);
 const turen = await volume();
 console.log(`  turen dämpade till: ${turen}`);
 if (turen >= START - EPS) problems.push('B: turen dämpade inte — resten av fallet mäter ingenting');
 
+// Fyra dragningar, inte en. Rapporterat 2026-08-21: "bytte volymen flera gånger efter
+// att ett svar var klart, till slut kom volymen tillbaka upp till normalt". Ett släpp
+// får aldrig släppa turens ägarskap — `duckedByTurn` nollas bara av turens egen
+// restore — och en dragning som gör det ser rätt ut ända tills den inte gör det.
 await popup.bringToFront();
-const nivåB = await drag(40);
-await settle(2500);
-const efterB = await volume();
-const väntat = START * nivåB / 100;
-console.log(`  reglaget släpptes på ${nivåB} %, volym efter släpp: ${efterB} (väntat ${väntat.toFixed(3)})`);
-if (Math.abs(efterB - väntat) > EPS) {
-  problems.push(`B: musiken landade på ${efterB} i stället för ${väntat.toFixed(3)} — släppet läste fel ägare`);
+for (const [i, nivå] of [40, 25, 50, 20].entries()) {
+  const släppt = await drag(nivå);
+  await settle(2200);
+  const nu = await volume();
+  const väntat = START * släppt / 100;
+  console.log(`  dragning ${i + 1}, släppt på ${släppt} %: volym ${nu} (väntat ${väntat.toFixed(3)})`);
+  if (Math.abs(nu - väntat) > EPS) {
+    problems.push(`B: dragning ${i + 1} landade på ${nu} i stället för ${väntat.toFixed(3)} — släppet läste fel ägare`);
+  }
 }
 
 await sw.evaluate(() => flowRestore());
