@@ -7,7 +7,7 @@
  *
  * The question the probe exists for: are process taps (macOS 14.4+) enough for ducking
  * per application, or does macOS become browser plus pause? The background and what the
- * answer means are in docs/architecture.md#plattform.
+ * answer means are in docs/architecture.md#platform.
  *
  * It runs in CI because the project has no Mac. That means it can answer whether the
  * API exists, compiles, links and returns noErr — but not whether the ducking sounds
@@ -305,6 +305,6 @@ Requires hardware, and is deliberately not here:
 What is measured above is that the construction can be built, never that it sounds good.
 The output in CI is virtual.
 
-Write the answer into docs/architecture.md#plattform — not into a handover that gets
+Write the answer into docs/architecture.md#platform — not into a handover that gets
 overwritten.
 """)

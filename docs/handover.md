@@ -27,14 +27,14 @@ Vad som gjordes på vägen dit:
 
 - **Omladdningsfällan är borta.** Workern sveper vid varje laddning och tar tillbaka en
   dämpning som stod kvar. Se [Tappen överlever en omladdning, bron gör det
-  inte](architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte).
+  inte](architecture.md#the-tap-survives-a-reload-the-bridge-does-not).
 - **`d92e2b8` är prövad med en riktig mus i en riktig webbläsare**, och därefter för
   hand med Spotify. Se [Ägarskapet till en dämpning kan inte läsas ur
-  `duckedByUs`](architecture.md#ägarskapet-till-en-dämpning-kan-inte-läsas-ur-duckedbyus).
+  `duckedByUs`](architecture.md#ownership-of-a-duck-cannot-be-read-from-duckedbyus).
 - **Ett fel ingen letat efter**: en dragning som stannar till i botten tappade elementet
   i två lager samtidigt. Rättat i `130eb4b`, och vägen dit stängd med ett golv på 1 %
   i `6207865`. Se [Previewen tappar sitt eget element mitt i
-  dragningen](architecture.md#previewen-tappar-sitt-eget-element-mitt-i-dragningen).
+  dragningen](architecture.md#the-preview-loses-its-own-element-mid-drag).
 - **En logg som överlever att workern dör** (`960a8c0`), eftersom de fel som är kvar är
   de tidsberoende — och för dem ändrar en öppen DevTools det som mäts.
 

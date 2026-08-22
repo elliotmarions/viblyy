@@ -3,7 +3,7 @@
 Verifierat 2026-07-31, kompletterat 2026-08-03. Chrome 150.
 
 Den här filen bär sajtfakta. **Mekanismen bakom posten står i
-[`../architecture.md`](../architecture.md#när-tier-1-inte-finns-alls)** och hör hemma
+[`../architecture.md`](../architecture.md#when-tier-1-doesnt-exist-at-all)** och hör hemma
 där, för den handlar om SignalStack och inte om claude.ai: varför tier 2 finns när
 `webRequest` inte ser transporten, varför `confirmWithinMs: 0` följer av det, och
 varför idempotensen sitter på turen i stället för på klockan. Copilot ärvde hela den

@@ -138,7 +138,7 @@ frågade väntar ut sina fem sekunder i onödan. Tillägget skickar `nextId++`. 
 olika volym dämpas till olika tal ur samma faktor. Sensorn skickar användarens
 inställning rakt av, och båda lagren läser den likadant — webblagret sedan 2026-08-12,
 appen sedan 2026-08-14. Skälen står i
-[`architecture.md`](architecture.md#dämpningsnivån-är-en-andel-inte-ett-golv).
+[`architecture.md`](architecture.md#the-duck-level-is-a-proportion-not-a-floor).
 
 Fram till dess läste appen talet som ett absolut golv och returnerade utan åtgärd när
 processen redan låg under det, alltså precis det tysta nollanrop webblagret hade före
@@ -199,7 +199,7 @@ att antagandet inte håller: den spelaren lägger tillbaka sitt eget sparade vä
 det som gällde före dämpningen, och föll därför igenom som användarens hand varje gång.
 Tappen har sedan dess en värdeagnostisk gren för providers markerade
 `reassertWhileDucked` — se
-[`architecture.md`](architecture.md#när-spelaren-lägger-tillbaka-sitt-eget-värde).
+[`architecture.md`](architecture.md#when-the-player-puts-back-its-own-value).
 
 `ReassertAsync` är oförändrad och har samma blinda fläck kvar. Ingen mätning säger att
 någon skrivbordsspelare beter sig så, men `flow-probe fight` kan heller inte visa det:

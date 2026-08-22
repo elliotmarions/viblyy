@@ -1,1581 +1,1562 @@
-# Flow — arkitektur
+# Flow — architecture
 
-Dämpar musiken när ett AI-svar är färdigströmmat, tar tillbaka den när du skickar
-nästa meddelande. Beslutad 2026-07-30.
+Turns the music down when an AI answer has finished streaming, brings it back when you send
+the next message. Decided 2026-07-30.
 
-## Produktform
+## Product shape
 
-Två delar, och det är inte ett designval — det följer av två hårda gränser:
+Two parts, and it is not a design choice — it follows from two hard limits:
 
-**AI-detektionen kan inte lämna webbläsaren.** AI-tjänsterna är webbappar. Alternativen
-till en extension är MITM med eget rotcertifikat (som ser ut som spionprogram för
-antivirus och för kunden) eller accessibility-API:er mot DOM:en (långsamt och skört).
-Ingen av dem går att sälja.
+**AI detection cannot leave the browser.** The AI services are web apps. The alternatives to
+an extension are MITM with our own root certificate (which looks like spyware to antivirus and
+to the customer) or accessibility APIs against the DOM (slow and brittle). Neither is sellable.
 
-**Per-flik-musikstyrning kan inte lämna webbläsaren.** Chrome mixar allt fliksljud i
-en separat audio-process, så Windows ser i praktiken en ljudsession för hela Chrome.
-En extern app som dämpar "Chrome" dämpar också ditt videomöte.
+**Per-tab music control cannot leave the browser.** Chrome mixes all tab audio in a separate
+audio process, so Windows effectively sees one audio session for the whole of Chrome. An
+external app that ducks "Chrome" also ducks your video call.
 
-Alltså:
+Therefore:
 
-| | Flow (tillägget) | Flow Desktop |
+| | Flow (the extension) | Flow Desktop |
 |---|---|---|
-| Form | Chrome-extension, MV3 | Windows tray-app, C# / .NET 8 |
-| Roll | produkten | tillval, hämtas separat |
-| Äger | state-maskin, inställningar, UI, provider-registret | token och port, inget annat |
-| Musik | webbspelare i egen flik | WASAPI per process — Spotify, Tidal, foobar, VLC, allt |
-| AI | webRequest + MAIN-world tap | — |
+| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8 |
+| Role | the product | an option, downloaded separately |
+| Owns | state machine, settings, UI, the provider registry | the token and the port, nothing else |
+| Music | web players in their own tab | WASAPI per process — Spotify, Tidal, foobar, VLC, everything |
+| AI | webRequest + MAIN world tap | — |
 
-### Distributionen ligger i tillägget
+### Distribution lives in the extension
 
-Beslutat 2026-08-12, och det är en vändning: fram till dess sade det här avsnittet att
-appen var produkten, att tillägget var en gratis följeslagare, och att distributionen
-låg i appen och inte i Chrome Web Store.
+Decided 2026-08-12, and it is a reversal: until then this section said the app was the
+product, that the extension was a free companion, and that distribution lay in the app and not
+in the Chrome Web Store.
 
-Tillägget lämnas in till Chrome Web Store och är hela produkten för den som spelar
-musik i webbläsaren. Flow Desktop hämtas separat från produktsidan av den som spelar
-musik i ett *program*, och lägger bara till den källan.
+The extension is submitted to the Chrome Web Store and is the whole product for anyone who
+plays music in the browser. Flow Desktop is downloaded separately from the product page by
+anyone who plays music in an *application*, and only adds that source.
 
-Tre skäl, och inget av dem är smak:
+Three reasons, and none of them is taste:
 
-**Tillägget är den enda delen som fungerar på båda plattformarna.** Det stod redan i
-[Golvet kräver ingen Mac](#golvet-kräver-ingen-mac) nedan — analysen drog åt det här
-hållet innan produktformen gjorde det. Att låta distributionen hänga på Windows-appen
-är att låta den hänga på den del som inte finns på macOS.
+**The extension is the only part that works on both platforms.** That was already in
+[The floor requires no Mac](#the-floor-requires-no-mac) below — the analysis pulled this way
+before the product shape did. Letting distribution hang on the Windows app is letting it hang
+on the part that doesn't exist on macOS.
 
-**Den delen är också den enda som går att bygga utan hårdvara vi inte har.**
-Windows-appen byggs bara i GitHub Actions, och macOS-desktop är fortfarande obesvarad
-och kräver en Mac. En lansering som förutsätter appen förutsätter det mest osäkra vi
-har.
+**That part is also the only one buildable without hardware we don't have.** The Windows app
+is only built in GitHub Actions, and macOS desktop is still unanswered and requires a Mac. A
+launch that presupposes the app presupposes the most uncertain thing we have.
 
-**Tabellens `Äger`-rad var redan fel åt andra hållet.** Registret ligger i
-`extension/src/registry/providers.json` och hämtas av `registry.js`; inställningarna i
-`chrome.storage.local`; gränssnittet i popup och inställningssida; turtillståndet i
-`chrome.storage.session`. Appen är en CLI plus en WebSocket-server som äger token och
-port — se `LinkStore.cs` — och därutöver per-process-volymen. Koden hade alltså redan
-valt, och dokumentet beskrev en avsikt som aldrig blev av.
+**The table's `Owns` row was already wrong in the other direction.** The registry lives in
+`extension/src/registry/providers.json` and is fetched by `registry.js`; the settings in
+`chrome.storage.local`; the interface in the popup and settings page; the turn state in
+`chrome.storage.session`. The app is a CLI plus a WebSocket server that owns the token and the
+port — see `LinkStore.cs` — and beyond that the per-process volume. The code had therefore
+already chosen, and the document described an intention that never happened.
 
-Priset är att vi lanserar utan vallgraven. Att dämpa ett `<video>`-element kan vem som
-helst göra; det svåra är WASAPI per process. Tillägget först betyder att produktsidan
-får bära berättelsen om taket tills appen finns att hämta.
+The price is that we launch without the moat. Ducking a `<video>` element is something anyone
+can do; the hard part is WASAPI per process. The extension first means the product page has to
+carry the story about the ceiling until the app is available.
 
-Följden för tillägget är att det aldrig får förutsätta appen. Det gör det inte i dag —
-`enabled` är `false` som standard i `desktop-link.js`, och `connect()` returnerar
-direkt — men parkopplingen ska inte heller *erbjudas* i en butiksbyggd version förrän
-appen går att ladda ner. Ett gränssnitt som erbjuder anslutning till något som inte
-finns producerar bara felläget "appen svarar inte".
+The consequence for the extension is that it must never presuppose the app. It doesn't today —
+`enabled` is `false` by default in `desktop-link.js`, and `connect()` returns straight away —
+but the pairing must not be *offered* in a store build either, until the app can be
+downloaded. An interface offering a connection to something that doesn't exist only produces
+the failure state "the app is not responding".
 
-Grinden är `desktop.available` i registret, inte en konstant i koden. Den styr två
-saker: om sektionen visas på inställningssidan, och om `connect()` över huvud taget
-försöker. Båda behövs — att bara dölja gränssnittet hade lämnat den som redan
-parkopplat med portsvepet igång och ingen knapp att stänga av det med.
+The gate is `desktop.available` in the registry, not a constant in the code. It controls two
+things: whether the section is shown on the settings page, and whether `connect()` even tries.
+Both are needed — merely hiding the interface would have left anyone already paired with the
+port sweep running and no button to turn it off.
 
-Att den ligger i registret är hela poängen med valet: den dag produktsidan är live
-höjs registerversionen och fältet blir sant, och alla har det inom tolv timmar utan en
-ny butiksinlämning. En boolean ska inte vara gisslan hos en granskningskö. Priset är
-en valideringsregel — strängen `"false"` är sann, så `validate()` avvisar en fjärrfil
-där fältet inte är en äkta boolean, av samma skäl som för `reassertWhileDucked`.
+That it lives in the registry is the whole point of the choice: the day the product page is
+live, the registry version is raised and the field becomes true, and everyone has it within
+twelve hours without a new store submission. A boolean should not be hostage to a review
+queue. The price is one validation rule — the string `"false"` is truthy, so `validate()`
+rejects a remote file where the field is not a real boolean, for the same reason as for
+`reassertWhileDucked`.
 
-Befintliga parkopplingar rörs inte när fältet är falskt. Token och `enabled` ligger
-kvar i `storage.local`, så den som redan parkopplat är ansluten igen i samma stund
-fältet blir sant — utan att köra `flow-probe pair` på nytt.
+Existing pairings are untouched when the field is false. The token and `enabled` stay in
+`storage.local`, so anyone already paired is connected again the moment the field becomes true
+— without running `flow-probe pair` again.
 
-### Gränssnittet har ett tokenlager
+### The interface has a token layer
 
-Följden av beslutet ovan: är tillägget produkten är popupen det första man ser av den,
-och då räcker det inte att den fungerar.
+A consequence of the decision above: if the extension is the product, the popup is the first
+thing anyone sees of it, and then it is not enough that it works.
 
-Färger, radier, rörelsetid och typsnitt bor i `extension/src/ui/theme.css` och ingen
-annanstans. Popupen och inställningssidan hittar aldrig på egna värden — de får bara
-lägga till *layout*. Regeln finns för att det motsatta redan hänt: knapparna var gröna
-(`#1a7f37`) medan märket i `icons/flow.svg` är indigo, och två färger som inte är
-släkt läser som två produkter.
+Colours, radii, motion timing and typefaces live in `extension/src/ui/theme.css` and nowhere
+else. The popup and the settings page never invent their own values — they may only add
+*layout*. The rule exists because the opposite already happened: the buttons were green
+(`#1a7f37`) while the brand mark in `icons/flow.svg` is indigo, and two colours that are not
+related read as two products.
 
-Accenten är därför märkets `#4F46E5`, inte den gröna. Vit text på den ger 6.2:1;
-`--brand-hi` (`#6366F1`) är ljusare och används till hovring och fokusringar, där
-kontrastkravet är lägre.
+The accent is therefore the brand's `#4F46E5`, not the green. White text on it gives 6.2:1;
+`--brand-hi` (`#6366F1`) is lighter and used for hover and focus rings, where the contrast
+requirement is lower.
 
-Bara mörkt läge, och `color-scheme: dark` är inte kosmetik — utan den ritar Chrome sina
-egna delar ljusa och en vit rullist lyser mitt i en mörk panel.
+Both appearances since 2026-08-22 — see
+[The appearance is choosable](#the-appearance-is-choosable-and-that-requires-three-modes--not-two).
+`color-scheme` is not cosmetic: without it Chrome draws its own parts after the wrong mode, and
+a scrollbar of the wrong colour shines in the middle of the panel.
 
-Inga emojier. De ritas av systemets teckensnitt, går inte att färga med tokens och står
-utanför resten av ikonspråket; ikonerna är streck i en `<symbol>`-sprite i popupens
-markup, alla med samma streckbredd. Musikikonen är samma tre staplar som märket.
+No emoji. They are drawn by the system typeface, cannot be coloured with tokens and sit
+outside the rest of the icon language; the icons are strokes in a `<symbol>` sprite in the
+popup's markup, all with the same stroke width. The music icon is the same three bars as the
+brand mark.
 
-Två fällor vid mätning i webbläsare: en flik som inte komposerar ramar (dold panel)
-fryser alla `transition`, och då rapporterar `getComputedStyle` startvärdet — det ser
-ut som att regeln inte gäller. `getComputedStyle` på `::-webkit-slider-runnable-track`
-svarar inte heller om reglagets fyllnad; den måste ses.
+Two traps when measuring in a browser: a tab that isn't compositing frames (a hidden panel)
+freezes every `transition`, and then `getComputedStyle` reports the starting value — it looks
+as if the rule doesn't apply. `getComputedStyle` on `::-webkit-slider-runnable-track` also
+doesn't answer about the slider's fill; it has to be seen.
 
-## Musikstyrning — två generiska lager
+## Music control — two generic layers
 
-Målet är att slippa en katalog av tjänstespecifika adaptrar. Två mekanismer täcker
-nästan allt:
-
-```
-Desktop-ljud   →  WASAPI IAudioSessionControl2.SimpleAudioVolume  (per process)
-Webbspelare    →  HTMLMediaElement.volume i content script        (per flik)
-```
-
-Fallback-kedja per källa:
+The goal is to avoid a catalogue of service-specific adapters. Two mechanisms cover almost
+everything:
 
 ```
-adapter (bara där det generiska går sönder)
-  → generisk mekanism ovan
-  → SMTC play/pause respektive tabs.update({muted}) — trubbigt men sviker aldrig
-  → Web Audio gain node — bara med uttryckligt opt-in
+Desktop audio  →  WASAPI IAudioSessionControl2.SimpleAudioVolume  (per process)
+Web players    →  HTMLMediaElement.volume in a content script     (per tab)
 ```
 
-Web Audio ligger sist med flit: `createMediaElementSource` går inte att ångra för
-elementet, och på en cross-origin-källa utan CORS blir utsignalen *tyst* i stället för
-dämpad. Hellre en trubbig mute än en tyst spelare.
+Fallback chain per source:
 
-Steget ner i kedjan tas automatiskt sedan 2026-08-01, i båda lagren och var för sig:
-tappen efter `ducking-unsupported`, appen efter tre misslyckade försök att hålla kvar
-volymen. Det som pausas bokförs som vårt, så att återställningen tar tillbaka det.
-Detaljerna i [`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter).
+```
+adapter (only where the generic one breaks)
+  → the generic mechanism above
+  → SMTC play/pause or tabs.update({muted}) — blunt but never fails
+  → Web Audio gain node — only with explicit opt-in
+```
 
-Sedan 2026-08-03 finns en provider som **inte** tar det steget: en tjänst markerad
-`reassertWhileDucked` i registret rättar spelaren i stället för att ge upp, och når
-därför aldrig pausen. Rätt för de två tjänster som har flaggan i dag — dämpningen
-fungerar ju där — men det betyder att kedjan har ett hål: en flaggad tjänst som ändå
-inte går att dämpa har ingen väg vidare. Se avsnittet om värdeagnostisk igenkänning
-nedan.
+Web Audio is last on purpose: `createMediaElementSource` cannot be undone for the element, and
+on a cross-origin source without CORS the output becomes *silent* rather than ducked. Better a
+blunt mute than a silent player.
 
-Appens halva är verifierad samma dag mot en spelare som höll emot på riktigt.
-Webblagrets halva är verifierad 2026-08-03, och på samma sätt: ingen webbspelare vi
-haft skriver tillbaka sin volym, så motparten fick byggas. Ett `new Audio()` med en
-ström från en oscillator på gain 0,001 är ett riktigt `HTMLMediaElement` som tappen
-registrerar via konstruktor-patchen, hörs inte, och skriver tillbaka `volume = 1` var
-60:e ms. Utfallet: tre `player-restored-volume` 60 ms isär, `ducking-unsupported`,
-och fliken pausad.
+The step down the chain is taken automatically since 2026-08-01, in both layers and
+independently: the tap after `ducking-unsupported`, the app after three failed attempts to
+hold the volume. What is paused is recorded as ours, so the restore takes it back. The details
+in [`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite).
 
-Två saker gör motparten beroende av en riktig spelare bredvid sig. Uppräkningen är
-`chrome.tabs.query({ audible: true })`, och tonen är för tyst för att flagga fliken
-själv — den måste alltså ligga i en flik som redan låter. Och `isPlaying()` kräver
-`currentTime > 0`, vilket en `srcObject`-ström når först en stund efter `play()`.
+Since 2026-08-03 there is a provider that does **not** take that step: a service marked
+`reassertWhileDucked` in the registry corrects the player instead of giving up, and therefore
+never reaches the pause. Right for the two services that carry the flag today — ducking does
+work there — but it means the chain has a hole: a flagged service that still cannot be ducked
+has no way onward. See the section on value-agnostic recognition below.
 
-Testet visade också att uppgivningen läckte: `duckedByUs` släcks, och därefter föll
-spelarens fortsatta skrivningar igenom till användar-attributionen — tio `actor: user`
-på 600 ms, var och en ett meddelande till en service worker som bara hanterar
-`diagnostic`. Elementet bär sedan `duckingUnsupported` tills nästa dämpning, och
-skrivningar som matchar volymen före dämpningen tystas.
+The app's half is verified the same day against a player that genuinely fought back. The web
+layer's half is verified 2026-08-03, and in the same way: no web player we have writes its
+volume back, so the counterpart had to be built. A `new Audio()` with a stream from an
+oscillator at gain 0.001 is a real `HTMLMediaElement` that the tap registers via the
+constructor patch, is inaudible, and writes back `volume = 1` every 60 ms. The outcome: three
+`player-restored-volume` 60 ms apart, `ducking-unsupported`, and the tab paused.
 
-`IAudioMeterInformation` ger dessutom peak-mätning per process, vilket gör
-"spelas det musik just nu?" till en mätning i stället för en gissning. Det är svaret
-på regel 2 — spelade inget när meddelandet skickades, starta ingenting.
+Two things make the counterpart dependent on a real player beside it. The enumeration is
+`chrome.tabs.query({ audible: true })`, and the tone is too quiet to flag the tab itself — so
+it has to sit in a tab that is already audible. And `isPlaying()` requires `currentTime > 0`,
+which a `srcObject` stream only reaches a while after `play()`.
 
-## AI-detektion — SignalStack
+The test also showed that giving up leaked: `duckedByUs` is unset, and after that the player's
+continued writes fell through to user attribution — ten `actor: user` over 600 ms, each one a
+message to a service worker that only handles `diagnostic`. The element then carries
+`duckingUnsupported` until the next duck, and writes matching the volume before the duck are
+silenced.
 
-Lager som faller igenom, och som rapporterar vilket lager som faktiskt användes.
+`IAudioMeterInformation` additionally gives per-process peak measurement, which makes "is
+music playing right now?" a measurement instead of a guess. That is the answer to rule 2 — if
+nothing was playing when the message was sent, start nothing.
 
-| Tier | Signal | Kommentar |
+## AI detection — SignalStack
+
+Layers that fall through, and that report which layer was actually used.
+
+| Tier | Signal | Note |
 |---|---|---|
-| 1 | `chrome.webRequest` mot providerns completion-endpoint | primär, ground truth |
-| 1.5 | MAIN-world tap på `fetch`/`WebSocket` | för WebSocket-providers, och exaktare sentinel |
-| 2 | MutationObserver på stopp-knappen | fallback — och enda signalen för WebSocket-providers |
-| 3 | Tystnadsheuristik | sista utväg, tröskel ~15 s |
+| 1 | `chrome.webRequest` against the provider's completion endpoint | primary, ground truth |
+| 1.5 | MAIN world tap on `fetch`/`WebSocket` | for WebSocket providers, and a more exact sentinel |
+| 2 | MutationObserver on the stop button | fallback — and the only signal for WebSocket providers |
+| 3 | Silence heuristic | last resort, threshold ~15 s |
 
-Mätt på claude.ai 2026-07-29: nätverkssignalen ligger 0,5–8,9 s före DOM-signalen.
-Se [`providers/claude.md`](providers/claude.md).
+Measured on claude.ai 2026-07-29: the network signal is 0.5–8.9 s ahead of the DOM signal.
+See [`providers/claude.md`](providers/claude.md).
 
-### När tier 1 inte finns alls
+### When tier 1 doesn't exist at all
 
-`chrome.webRequest` ser inte WebSocket-trafik. Claude Code strömmar hela svaret
-över `wss://claude.ai/v1/sessions/ws/…/subscribe`, och för den providern finns
-därför ingen nätverkssignal att falla tillbaka på — tier 2 *är* signalen.
+`chrome.webRequest` does not see WebSocket traffic. Claude Code streams the whole answer over
+`wss://claude.ai/v1/sessions/ws/…/subscribe`, and for that provider there is therefore no
+network signal to fall back on — tier 2 *is* the signal.
 
-Avsnittet handlar om mekanismen och gäller alla providers i det läget — Copilot är den
-andra sedan 2026-08-09. Sajtfakta för de två ligger i
-[`providers/claude-code.md`](providers/claude-code.md) respektive
-[`providers/copilot.md`](providers/copilot.md).
+This section is about the mechanism and applies to every provider in that situation — Copilot
+is the second since 2026-08-09. Site facts for the two are in
+[`providers/claude-code.md`](providers/claude-code.md) and
+[`providers/copilot.md`](providers/copilot.md) respectively.
 
-Det gjorde en tyst bugg synlig, uppmätt 2026-07-31. DOM-sensorn matchade Code via
-claudes `*://claude.ai/*` och rapporterade skick, varpå ångerknappen i
-`noteUserSent` väntade tio sekunder på en completion-request som inte existerar.
-Musiken dämpades mitt i svaret, varje gång, i en tur som tog 29 sekunder. En
-provider som saknar bekräftande request sätter därför `confirmWithinMs: 0`.
+It made a silent bug visible, measured 2026-07-31. The DOM sensor matched Code via claude's
+`*://claude.ai/*` and reported sends, whereupon the undo in `noteUserSent` waited ten seconds
+for a completion request that does not exist. The music was ducked mid-answer, every time, in
+a turn that took 29 seconds. A provider that has no confirming request therefore sets
+`confirmWithinMs: 0`.
 
-Providern väljer signal med `completion: "dom"`. Två signaler för samma tur vore
-sämre än en: de säger samma sak vid olika tidpunkter, och den sena vinner alltid
-genom att komma sist.
+The provider chooses its signal with `completion: "dom"`. Two signals for the same turn would
+be worse than one: they say the same thing at different times, and the late one always wins by
+arriving last.
 
-Precis det hände ändå, hela tiden, fram till 2026-08-03. Under tier 2 rapporterade
-både `dom-send` och `dom-stopbutton` samma tur som påbörjad, så varje tur gav två
-`restore`. Debouncen i `act()` skulle ha fångat det men är 250 ms, och knappen är
-uppmätt till 261–262 ms efter Enter — den missade med elva millisekunder. Med
-standardinställningar var skadan bara dubblerade broadcasts och en omstartad ramp,
-eftersom `fadeInMs` var 450 ms då och andra signalen landade mitt i rampen. Men i
-det uppmätta fallet där sessionen provisioneras dröjde knappen 3639 ms: då är
-rampen klar, `volumeBeforeDuck` nollställd, och i `resumeMode: "always"` blir
-målet `?? 1` — musiken slås upp till full volym oavsett var användaren hade den.
+That is exactly what happened anyway, all the time, until 2026-08-03. Under tier 2 both
+`dom-send` and `dom-stopbutton` reported the same turn as started, so every turn gave two
+`restore`s. The debounce in `act()` should have caught it but is 250 ms, and the button is
+measured at 261–262 ms after Enter — it missed by eleven milliseconds. With default settings
+the damage was only duplicated broadcasts and a restarted ramp, because `fadeInMs` was 450 ms
+then and the second signal landed mid-ramp. But in the measured case where the session is
+provisioned the button took 3639 ms: by then the ramp is done, `volumeBeforeDuck` is cleared,
+and in `resumeMode: "always"` the target becomes `?? 1` — the music is pushed to full volume
+wherever the user had it.
 
-Ingen tidsgräns fångar 3,6 sekunder. Idempotensen hör till turen, inte till
-klockan, och ligger nu i `noteDomGenerating`: fanns ett registrerat skick bekräftar
-knappen den turen i stället för att annonsera en ny. Fönstret på 15 s finns bara
-för att en provider med `confirmWithinMs: 0` saknar ångertimer — utan det hade en
-kvarliggande post kunnat svälja nästa turs signal, vilket är värre än dubbleringen
-det rättar.
+No time limit catches 3.6 seconds. The idempotence belongs to the turn, not to the clock, and
+now lives in `noteDomGenerating`: if there was a registered send, the button confirms that
+turn rather than announcing a new one. The 15 s window exists only because a provider with
+`confirmWithinMs: 0` has no undo timer — without it, a leftover entry could have swallowed the
+next turn's signal, which is worse than the duplication it fixes.
 
-Verifierat 2026-08-03 i en Code-session som dessutom fick återupptas, alltså det
-tröga fallet. Loggen för en hel tur:
+Verified 2026-08-03 in a Code session that also had to be resumed, i.e. the slow case. The log
+for a whole turn:
 
 ```
-okänd → musik tillbaka (signal: dom-send)
-claude-code: stopp-knappen bekräftar skicket (flik …)
-claude-code: KLART (flik …, stopp-knappen)
-claude-code → dämpar (signal: dom-stopbutton)
+unknown → music back (signal: dom-send)
+claude-code: the stop button confirms the send (tab …)
+claude-code: DONE (tab …, stop button)
+claude-code → ducking (signal: dom-stopbutton)
 ```
 
-En återupptagning, en dämpning. `okänd` i första raden är en egen liten skavank:
-vid `dom-send` är provider-id ännu inte satt, eftersom `noteUserSent` läser
-`state.tabs[key]?.providerId` som skrivs först av `noteDomGenerating`.
+One resume, one duck. The `unknown` in the first line is a small blemish of its own: at
+`dom-send` the provider id is not yet set, because `noteUserSent` reads
+`state.tabs[key]?.providerId`, which is first written by `noteDomGenerating`.
 
-### Sensorn körde överallt, och dess signaler räknades överallt
+### The sensor ran everywhere, and its signals counted everywhere
 
-Rättat 2026-08-14, efter en rapport om att musiken dämpades av sig självt: man satte
-igång en låt, skrev i en kladdflik, och musiken sjönk utan att någon AI-tur var
-inblandad.
+Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed
+in a scratch tab, and the music sank without any AI turn being involved.
 
-`ai-sensor.js` registreras på **varje origin Flow har host permission till** — se
-`syncNow()`, som tar hela `permissions.getAll()`. Det är rätt, för `media-tap` och
-bron måste ligga där musiken spelas. Men sensorn följde med till musiksajterna i
-manifestet och till varje origin användaren själv släppt in, och där skulle den
-enligt sin egen kommentar vara passiv: *"Uteblir den är sajten ingen känd AI-tjänst,
-och sensorn förblir passiv — lyssnarna ligger kvar men matchar ingenting."*
+`ai-sensor.js` is registered on **every origin Flow has host permission to** — see `syncNow()`,
+which takes the whole of `permissions.getAll()`. That is right, because `media-tap` and the
+bridge have to be where the music plays. But the sensor came along to the music sites in the
+manifest and to every origin the user allowed themselves, and there it was supposed to be
+passive by its own comment: *"If it doesn't arrive, the site is not a known AI service, and the
+sensor stays passive — the listeners remain but match nothing."*
 
-Kommentaren var falsk, och på tre nivåer:
+The comment was false, on three levels:
 
-**Enter-grenen faller tillbaka på "vilket redigerbart fält som helst"** när
-registrets selektor missar. Fallbacken finns för att en sajt kan ändra sin markup,
-och den är rätt i det syftet — men den var inte villkorad av att det fanns en
-provider över huvud taget. Varje `<textarea>` och varje `contentEditable` på varje
-insläppt origin räknades alltså som kompositionsfält.
+**The Enter branch falls back to "any editable field"** when the registry's selector misses.
+The fallback exists because a site can change its markup, and it is right for that purpose —
+but it was not conditioned on there being a provider at all. Every `<textarea>` and every
+`contentEditable` on every allowed origin therefore counted as a composer field.
 
-**Klickgrenen matchar `stop|stoppa|avbryt|cancel`** i en knapps `aria-label`,
-`data-testid` eller `title`. Sådana knappar finns i var och varannan dialog på vilken
-sajt som helst.
+**The click branch matches `stop|stoppa|avbryt|cancel`** in a button's `aria-label`,
+`data-testid` or `title`. Such buttons are in every other dialog on any site whatsoever.
 
-**Service workern kontrollerade inte heller.** Av de fyra sensormeddelandena slog
-`flow/ai-generating` och `flow/ai-idle` upp providern och returnerade tidigt
-(`if (p?.completion !== 'dom') return`), medan `flow/ai-sent` slog upp providern och
-använde svaret bara för att läsa `confirmWithinMs` — `p?.send?.confirmWithinMs ?? 10000`
-gick vidare även när `p` var `null`. `flow/ai-stopped` slog inte upp någon provider alls.
+**Nor did the service worker check.** Of the four sensor messages, `flow/ai-generating` and
+`flow/ai-idle` looked the provider up and returned early
+(`if (p?.completion !== 'dom') return`), while `flow/ai-sent` looked the provider up and used
+the answer only to read `confirmWithinMs` — `p?.send?.confirmWithinMs ?? 10000` went on even
+when `p` was `null`. `flow/ai-stopped` looked up no provider at all.
 
-Två hörbara följder, båda reproducerade mot den riktiga koden:
+Two audible consequences, both reproduced against the real code:
 
-| handling i en flik utan provider | vad Flow gjorde |
+| action in a tab without a provider | what Flow did |
 |---|---|
-| Enter i ett textfält | `dom-send` → musiken tillbaka, och ~10 s senare `dom-send-rollback` → **dämpning** |
-| klick på en knapp märkt "Avbryt" | `abort-dom` → **dämpning direkt, utan andrum** |
+| Enter in a text field | `dom-send` → the music back, and ~10 s later `dom-send-rollback` → **ducking** |
+| a click on a button labelled "Cancel" | `abort-dom` → **ducking immediately, with no grace period** |
 
-Den första är den som förklarar rapporten. Ångerknappen i `noteUserSent` annonserar
-skicket direkt och dämpar när ingen completion-request kommit inom `confirmWithinMs`,
-och en dämpning tio sekunder efter ett tangenttryck läser inte som en följd av
-tangenttrycket — den läser som att musiken sjunker av sig självt. Att den också körde
-`state.activeAiTabId = tabId` betyder att en kladdflik dessutom tog över styrningen
-enligt regel 5, från en riktig AI-flik som kunde ha en tur igång.
+The first is the one that explains the report. The undo in `noteUserSent` announces the send
+immediately and ducks when no completion request has arrived within `confirmWithinMs`, and a
+duck ten seconds after a keystroke does not read as a consequence of the keystroke — it reads
+as the music sinking by itself. That it also ran `state.activeAiTabId = tabId` means a scratch
+tab additionally took over control under rule 5, from a real AI tab that might have had a turn
+running.
 
-Spärren ligger nu i båda ändar, och det är avsiktligt och inte dubbelarbete. Sensorn
-håller reda på `providerId` och rör sig inte utan en; workern släpper båda meddelandena
-när `providerForTabUrl` ger `null`. Content scripts återinjiceras inte av Chrome vid en
-uppdatering — se fällan nedan — så ett gammalt content script lever kvar i öppna flikar
-tills de laddas om, och då är det workerns spärr som bär.
+The guard now sits at both ends, and that is deliberate and not duplicated work. The sensor
+keeps track of `providerId` and does nothing without one; the worker drops both messages when
+`providerForTabUrl` gives `null`. Content scripts are not re-injected by Chrome on an update —
+see the trap below — so an old content script lives on in open tabs until they are reloaded,
+and then it is the worker's guard that carries.
 
-**Fallbacken är kvar, men bara i sitt syfte.** Den förutsätter att selektorn är
-föråldrad, och det går att fråga: hittas `config.input` på sidan är den inte det. Enter
-i en annan ruta på en AI-sajt — döpa om en chatt, ett sökfält, ett anteckningsfält — är
-alltså inte längre ett skick, medan en sajt som faktiskt bytt markup fortfarande fångas
-av det trubbiga testet. Det är samma kladdflik i sin trängre form, och den var kvar
-efter att origin-spärren satt.
+**The fallback remains, but only in its purpose.** It assumes the selector is outdated, and
+that is answerable: if `config.input` is found on the page it is not. Enter in another box on
+an AI site — renaming a chat, a search field, a notes field — is therefore no longer a send,
+while a site that has actually changed its markup is still caught by the blunt test. It is the
+same scratch tab in its narrower form, and it remained after the origin guard was in place.
 
-`tools/verify-sensor-scope.mjs` kör båda halvorna av det här — sensorn i en vm-kontext
-med stubbat DOM, workern mot ett stubbat `chrome.*` — och håller isär de två fall som
-måste förbli olika: en missad selektor ska falla tillbaka, ett annat fält ska inte.
+`tools/verify-sensor-scope.mjs` runs both halves of this — the sensor in a vm context with a
+stubbed DOM, the worker against a stubbed `chrome.*` — and keeps apart the two cases that must
+remain different: a missed selector should fall back, another field should not.
 
-### Regel 5 gällde bara åt ena hållet
+### Rule 5 applied in one direction only
 
-Rättat 2026-08-14, efter en rapport om att flowet höll ihop med en AI-flik öppen och
-föll sönder med två: *"när den andra skrev någonting, då förstördes hela flowet"*.
+Fixed 2026-08-14, after a report that the flow held together with one AI tab open and fell
+apart with two: *"when the other one wrote something, the whole flow was ruined"*.
 
-Regel 5 säger att bara den senast använda AI-fliken styr musiken. Den var byggd på
-dämpningssidan — `onRequestEnd` och `noteDomIdle` jämförde mot `activeAiTabId` och
-returnerade tidigt — men **inte på återupptagningssidan**. `onRequestStart` och
-`noteDomGenerating` satte `activeAiTabId` villkorat och fyrade sedan `onGenerating`
-oavsett vem som styrde.
+Rule 5 says that only the most recently used AI tab controls the music. It was built on the
+ducking side — `onRequestEnd` and `noteDomIdle` compared against `activeAiTabId` and returned
+early — but **not on the resuming side**. `onRequestStart` and `noteDomGenerating` set
+`activeAiTabId` conditionally and then fired `onGenerating` whoever was in control.
 
-Följden är värre än en missad dämpning, för asymmetrin lämnar tillståndet fel:
+The consequence is worse than a missed duck, because the asymmetry leaves the state wrong:
 
 ```
-du läser i flik A, musiken är dämpad
-flik B börjar skriva      → onGenerating passerar  → MUSIKEN KOMMER TILLBAKA
-flik B blir klar          → onIdle stoppas av regel 5 → ingen dämpning
+you are reading in tab A, the music is ducked
+tab B starts writing      → onGenerating passes     → THE MUSIC COMES BACK
+tab B finishes            → onIdle is stopped by rule 5 → no ducking
 ```
 
-Musiken ligger alltså uppe tills *din* flik gör en hel tur. En signal som bara
-fungerar åt ena hållet är inte hälften så bra som en som fungerar åt båda — den är
-sämre än ingen, eftersom den lämnar systemet i ett läge det inte kan ta sig ur själv.
+The music therefore stays up until *your* tab completes a whole turn. A signal that only works
+in one direction is not half as good as one that works in both — it is worse than none,
+because it leaves the system in a state it cannot get out of by itself.
 
-Regeln ligger nu i `mayAct()` och gäller varje väg till musiken: nätverkets båda
-kanter, stopp-knappens båda kanter, avbrottet, och ångerknappen i `noteUserSent`.
-Bokföringen är kvar oberoende av regeln — turen pågår i den fliken oavsett vem som
-tittar, och tappar vi den står fliken kvar som genererande för alltid. Det är bara
-musiken som är förbehållen den styrande fliken.
+The rule now sits in `mayAct()` and applies to every route to the music: both edges of the
+network, both edges of the stop button, the abort, and the undo in `noteUserSent`. The
+bookkeeping remains independent of the rule — the turn is running in that tab whoever is
+watching, and if we drop it the tab stays marked as generating forever. It is only the music
+that is reserved for the controlling tab.
 
-**Kallstarten är en egen fälla.** Med en spärr på `activeAiTabId` blir Flow stumt när
-fältet är null, och varken `onActivated` eller `onFocusChanged` fyrar för ett tillstånd
-som inte ändrat sig — sitter man redan i en AI-flik när webbläsaren startar vet Flow
-det inte. Den frestande lösningen är att låta första signalen ta kontrollen. Den ser ut
-att fungera och gör fel sak precis när det spelar roll: första signalen kommer lika
-gärna från bakgrundsfliken som skriver för sig själv. `adoptFocusedAiTab()` slår därför
-upp den fokuserade fliken i stället för att gissa, och att ingen tar över är ett
-giltigt utfall — hellre en utebliven dämpning än en som kommer ur en flik användaren
-inte tittar på.
+**The cold start is a trap of its own.** With a guard on `activeAiTabId`, Flow goes mute when
+the field is null, and neither `onActivated` nor `onFocusChanged` fires for a state that hasn't
+changed — if you are already sitting in an AI tab when the browser starts, Flow doesn't know
+it. The tempting solution is to let the first signal take control. It looks like it works and
+does the wrong thing exactly when it matters: the first signal comes just as readily from the
+background tab writing to itself. `adoptFocusedAiTab()` therefore looks up the focused tab
+rather than guessing, and nobody taking over is a valid outcome — better a missing duck than
+one coming from a tab the user isn't looking at.
 
-### Låst flik — när regel 5 inte räcker
+### A locked tab — when rule 5 isn't enough
 
-Regel 5 följer fokus, och det är rätt förvalt men fel så fort man arbetar i två
-tjänster samtidigt: att klicka över till den andra fliken för att läsa flyttar
-styrningen dit. Sedan 2026-08-14 går det därför att **låsa** styrningen till en flik i
-popupen.
+Rule 5 follows focus, and that is the right default but wrong as soon as you work in two
+services at once: clicking over to the other tab to read moves control there. Since
+2026-08-14 it is therefore possible to **lock** control to a tab in the popup.
 
-`pinnedAiTabId` slår `activeAiTabId` i `controllingTab()`, och låsningen håller mot
-allt som annars flyttar styrningen: fokusbyten, requests i andra flikar,
-stopp-knappar, och skick. Särskilt skick — `noteUserSent` sätter `activeAiTabId` utan
-att kräva att fliken är `active`, eftersom ett skick är den starkaste viljeyttring som
-finns, och utan en uttrycklig spärr hade ett Enter i den andra fliken kringgått valet.
+`pinnedAiTabId` beats `activeAiTabId` in `controllingTab()`, and the lock holds against
+everything that otherwise moves control: focus changes, requests in other tabs, stop buttons,
+and sends. Sends especially — `noteUserSent` sets `activeAiTabId` without requiring the tab to
+be `active`, because a send is the strongest expression of intent there is, and without an
+explicit guard an Enter in the other tab would have gone around the choice.
 
-Väljaren visas så fort en AI-flik är öppen. Tröskeln var först två, med motiveringen
-att valet redan är gjort med en enda flik — samma skäl som håller de fem AI-tjänsterna
-hopslagna till ett chip i statusrutan. Den motiveringen var fel om just den här
-kontrollen, och det märktes direkt: en kontroll som bara finns ibland går inte att
-hitta när man behöver den, och den som letar efter den och inte ser den kan inte skilja
-"gömd med flit" från "trasig". Skillnaden mot statusrutans chips är att de *beskriver*
-ett tillstånd, medan det här är något man ska kunna gå till. `status()` returnerar
-dessutom samma lista, så `flowStatus()` i workerns konsol svarar på vilka flikar Flow
-faktiskt ser.
+The picker is shown as soon as an AI tab is open. The threshold was two at first, on the
+grounds that the choice is already made with a single tab — the same reason that keeps the
+five AI services collapsed into one chip in the status box. That reasoning was wrong about
+this particular control, and it showed immediately: a control that only exists sometimes
+cannot be found when you need it, and someone who looks for it and doesn't see it cannot tell
+"hidden on purpose" from "broken". The difference from the status box's chips is that they
+*describe* a state, while this is something you should be able to go to. `status()` also
+returns the same list, so `flowStatus()` in the worker's console answers which tabs Flow
+actually sees.
 
-Två saker som inte är godtyckliga:
+Two things that are not arbitrary:
 
-**Låsningen bor i `storage.session`.** Ett flik-id betyder ingenting efter en omstart
-av webbläsaren — det pekar då på någon annans flik, eller på ingen — och en låsning som
-överlever sitt eget föremål är just den sortens tysta fel som är svårast att förstå.
+**The lock lives in `storage.session`.** A tab id means nothing after a browser restart — it
+then points at someone else's tab, or at none — and a lock that outlives its own object is
+exactly the kind of silent failure that is hardest to understand.
 
-**Stängs den låsta fliken släpps låsningen.** `forgetTab` gör det, och utan den raden
-svarar `controllingTab()` med ett id som aldrig kan matcha: Flow rör aldrig musiken
-igen, tyst, utan något i gränssnittet som förklarar varför.
+**Closing the locked tab releases the lock.** `forgetTab` does it, and without that line
+`controllingTab()` answers with an id that can never match: Flow never touches the music
+again, silently, with nothing in the interface to explain why.
 
-`tools/verify-tab-control.mjs` kör den riktiga workern med två AI-flikar och en
-musikflik, och håller isär de fyra fallen: bakgrundsflik rör ingenting, den man sitter i
-ger `restore` + `duck`, låsningen vinner över både fokus och skick, och en stängd låst
-flik lämnar styrningen brukbar.
+`tools/verify-tab-control.mjs` runs the real worker with two AI tabs and a music tab, and
+keeps the four cases apart: a background tab touches nothing, the one you sit in gives
+`restore` + `duck`, the lock beats both focus and sends, and a closed locked tab leaves
+control usable.
 
-### Två fällor när det här ska mätas
+### Two traps when measuring this
 
-Service worker-konsolen är rätt instrument. Att räkna `flow:cmd` i musikfliken ser
-mer exakt ut men mäter fel sak, av två skäl som båda kostade en eftermiddag:
+The service worker console is the right instrument. Counting `flow:cmd` in the music tab
+looks more exact but measures the wrong thing, for two reasons that each cost an afternoon:
 
-**Ett omladdat tillägg lämnar öppna flikar föräldralösa.** Content scripts
-återinjiceras inte av Chrome. Sensorn fortsätter detektera och logga korrekt medan
-varje `sendMessage` dör med `Extension context invalidated` — synligt bara i sidans
-konsol, där ingen tittar. Flikarna måste laddas om efter varje omladdning av
-tillägget. Det gäller användare vid varje uppdatering, inte bara oss vid testning.
+**A reloaded extension leaves open tabs orphaned.** Content scripts are not re-injected by
+Chrome. The sensor keeps detecting and logging correctly while every `sendMessage` dies with
+`Extension context invalidated` — visible only in the page console, where nobody is looking.
+The tabs have to be reloaded after every reload of the extension. That applies to users at
+every update, not only to us while testing.
 
-**Spotify Web är inte nödvändigtvis ljudkällan.** Styr fliken uppspelningen på en
-annan enhet via Connect räknas den upp i UI:t utan att vara `audible`, och då
-loggar Flow `ingen flik spelar ljud — kommandot gick till desktop-appen`. Det är
-rätt beteende. Tappens register innehåller i det läget bara ett frikopplat element
-med `readyState: 0`.
+**Spotify Web is not necessarily the audio source.** If the tab controls playback on another
+device via Connect, it is enumerated in the UI without being `audible`, and then Flow logs `no
+tab is playing audio — the command went to the desktop app`. That is the right behaviour. The
+tap's registry in that situation contains only a detached element with `readyState: 0`.
 
-**Status 2026-07-31: tier 2 är bevisad hela vägen.** Kedjan sluter, i båda
-riktningarna och i samma tur: sidans konsol visade `stopp-knappen borta — klart`,
-service workern `claude-code → dämpar (signal: dom-stopbutton)`, och appen
-`dämpade 1 källa/källor till 15 %` — en process utanför webbläsaren, styrd av en
-signal `chrome.webRequest` aldrig kunnat se. Knappen som dyker upp tar tillbaka
-musiken, knappen som försvinner dämpar.
+**Status 2026-07-31: tier 2 is proven all the way.** The chain closes, in both directions and
+in the same turn: the page console showed `stop button gone — done`, the service worker
+`claude-code → ducking (signal: dom-stopbutton)`, and the app `ducked 1 source(s) to 15 %` —
+a process outside the browser, driven by a signal `chrome.webRequest` could never have seen.
+The button appearing brings the music back, the button disappearing ducks it.
 
-Misstanken om att stopp-knappsmeddelandena inte bokfördes var fel. Bokföringen
-fungerar; sensorn var döv — se fällorna nedan.
+The suspicion that the stop button messages weren't being recorded was wrong. The bookkeeping
+works; the sensor was deaf — see the traps below.
 
-Dämpningen kom först ~15 s för sent, och det satt aldrig i signalvägen.
-`DuckPlayingAsync` körde `ListWithPeakAsync` innan den rörde volymen, och kostnaden
-ligger i COM-uppräkningen: ~2,4 s per pass på en maskin med sex utenheter, 14,7 s för
-de sex pass mätningen gör (uppmätt 2026-07-31, mot ~15 s upplevd fördröjning).
-Peak-fönstret på 300 ms är försumbart, och en cache för processnamnen gav noll —
-14,6 mot 14,7 s — vilket utesluter `Process.GetProcessById`.
+The duck arrived ~15 s late at first, and that was never in the signal path.
+`DuckPlayingAsync` ran `ListWithPeakAsync` before touching the volume, and the cost lies in
+the COM enumeration: ~2.4 s per pass on a machine with six output devices, 14.7 s for the six
+passes the measurement makes (measured 2026-07-31, against ~15 s of perceived delay). The
+300 ms peak window is negligible, and a cache for the process names gave nothing — 14.6
+against 14.7 s — which rules out `Process.GetProcessById`.
 
-Åtgärdat samma dag: en vakt håller listan varm i bakgrunden, och dämpningen använder
-det som redan är känt i stället för att mäta i det ögonblick den ska agera.
-Verifierat 2026-07-31 — musiken börjar falla när stopp-knappen försvinner.
+Fixed the same day: a watchdog keeps the list warm in the background, and the duck uses what
+is already known instead of measuring at the moment it needs to act. Verified 2026-07-31 —
+the music starts falling when the stop button disappears.
 
-**Kostnaden är per session — mätt 2026-08-13.** Först isolerades processtarten: `pair`
-läser bara en fil och tar 0,10 s, så den self-contained exe:ns uppstart är inte
-kostnaden. `smtc` 0,58 s, `list` 2,10 s.
+**The cost is per session — measured 2026-08-13.** The process start was isolated first:
+`pair` only reads a file and takes 0.10 s, so the self-contained exe's startup is not the
+cost. `smtc` 0.58 s, `list` 2.10 s.
 
-Sedan mättes `list` i två olika maskintillstånd, vilket är det som ger modellen. Med
-**en** utenhet hela tiden:
+Then `list` was measured in two different machine states, which is what gives the model. With
+**one** output device throughout:
 
-| ljudsessioner | före | efter |
+| audio sessions | before | after |
 |---|---|---|
-| 2 (inget spelar) | 1338 ms | 598 ms |
-| 4 (musik igång)  | 2133 ms | 757 ms |
+| 2 (nothing playing) | 1338 ms | 598 ms |
+| 4 (music running)   | 2133 ms | 757 ms |
 
-En enda session till kostade ~400 ms i den gamla koden, fördelat på sex pass. Räknar man
-bort start och de 250 ms mätningen sover går ekvationen ihop på **~66 ms per session och
-pass**, plus en fast kostnad kring 33 ms per enhet. Det är alltså per-session-avläsningarna
-som dominerar — inte enheterna, som första gissningen sade. Att maskinen 31 juli hade sex
-utenheter förklarar ändå sina 2,4 s: varje enhet bär sin egen sessionslista, så fler
-enheter betyder fler sessioner att gå igenom.
+A single extra session cost ~400 ms in the old code, spread over six passes. Subtracting the
+start and the 250 ms the measurement sleeps, the equation works out at **~66 ms per session
+and pass**, plus a fixed cost of around 33 ms per device. So it is the per-session readings
+that dominate — not the devices, as the first guess said. That the machine on 31 July had six
+output devices still explains its 2.4 s: every device carries its own session list, so more
+devices means more sessions to walk.
 
-Måtten är inte jämförbara över tid, bara inom samma tillstånd — antalet sessioner ändrar
-sig med vad som råkar vara öppet. Därför är raderna ovan parvisa körningar minuter isär,
-inte siffror hämtade från olika tillfällen.
+The figures are not comparable over time, only within the same state — the number of sessions
+changes with whatever happens to be open. The rows above are therefore paired runs minutes
+apart, not numbers taken from different occasions.
 
-**Åtgärdat samma dag.** `ListWithPeakAsync` gjorde om hela passet en gång per sampel fast
-bara mätarvärdet ändras. Nu görs ett pass, och `MasterPeakValue` läses om på de sessioner
-passet redan håller. En omläsning kostar ~5–8 ms mot ~66 ms för att räkna upp sessionen
-på nytt, alltså en tiondel — det är hela vinsten, och den växer med antalet sessioner.
+**Fixed the same day.** `ListWithPeakAsync` redid the whole pass once per sample even though
+only the meter value changes. Now one pass is made, and `MasterPeakValue` is re-read on the
+sessions the pass already holds. A re-read costs ~5–8 ms against ~66 ms to enumerate the
+session afresh, i.e. a tenth — that is the whole gain, and it grows with the number of
+sessions.
 
-Två saker följer med, båda avsiktliga. Sessionsobjektet behålls i stället för mätaren:
-NAudios `AudioSessionControl` städar sina gränssnitt i sin finalizer, och en mätare vars
-session hunnit samlas in mitt i fönstret hade yttrat sig som enstaka nollor i peak — det
-vill säga "inget spelar" om något som spelar. Och allt utom peak kommer nu från passets
-början i stället för dess slut. Det är ofarligt för de tre som läser listan: vakten kör
-om varje sekund, `Warmed` är redan en sekund gammal, och `DuckAsync` läser volymen
-färskt med `GetVolume` i samma ögonblick den dämpar. Listan väljer vem, aldrig vilket
-värde.
+Two things come with it, both deliberate. The session object is kept rather than the meter:
+NAudio's `AudioSessionControl` cleans up its interfaces in its finalizer, and a meter whose
+session was collected mid-window would have spoken as occasional zeros in the peak — that is,
+"nothing is playing" about something that is. And everything except the peak now comes from
+the start of the pass rather than its end. That is harmless for the three that read the list:
+the watchdog re-runs every second, `Warmed` is already a second old, and `DuckAsync` reads the
+volume fresh with `GetVolume` at the very moment it ducks. The list chooses who, never which
+value.
 
-**Prövat på hårdvara 2026-08-13**, båda binärerna mot varandra i samma maskintillstånd:
-2133 → 757 ms med fyra sessioner, 1338 → 598 ms med två. Peak-detektionen är kontrollerad
-i samma körning och lever — Spotify rapporteras `Spelar: ja` med peak 0.84 mot den gamlas
-0.78, vilket var det som måste bevisas: ett peak-fönster som alltid gav noll hade betytt
-att Flow tror att ingenting spelar.
+**Tested on hardware 2026-08-13**, both binaries against each other in the same machine state:
+2133 → 757 ms with four sessions, 1338 → 598 ms with two. Peak detection was checked in the
+same run and lives — Spotify is reported `Playing: yes` with a peak of 0.84 against the old
+one's 0.78, which was what had to be proven: a peak window that always gave zero would have
+meant Flow believing nothing is playing.
 
-### Två fällor som kostade var sin felsökningsrunda
+### Two traps that each cost a debugging round
 
-**Sensorns provider fryses vid injektionen** — en latent lucka, inte det vi gick på.
-Content scriptet frågar efter sin konfiguration en gång, vid sidladdning, och kopplar
-bara på stopp-knappsövervakaren om svaret säger `completion: "dom"`. Bakgrunden slår
-däremot upp providern per meddelande ur `sender.tab.url` och är alltid färsk. Går de
-isär fångar ingenting bytet: det finns inga `popstate`- eller `pushState`-lyssnare,
-och `webNavigation` saknas i manifestet.
+**The sensor's provider is frozen at injection** — a latent gap, not what we were chasing.
+The content script asks for its configuration once, at page load, and only attaches the stop
+button watcher if the answer says `completion: "dom"`. The background, on the other hand,
+looks the provider up per message from `sender.tab.url` and is always current. If they drift
+apart, nothing catches the switch: there are no `popstate` or `pushState` listeners, and
+`webNavigation` is absent from the manifest.
 
-I dag räddas vi av att claude.ai inte har någon klientsidesnavigering alls som vi kan
-nå. Uppmätt 2026-07-31 via `tabs.onUpdated`: varje URL-byte bär `status: "loading"`,
-även att byta session inuti Code — sidan laddas om, och injektionen sätter
-identiteten. Det finns heller ingen intern länk mellan `/chat` och `/code`; man byter
-genom adressfältet eller en ny flik.
+Today we are saved by claude.ai having no client-side navigation at all that we can reach.
+Measured 2026-07-31 via `tabs.onUpdated`: every URL change carries `status: "loading"`,
+including switching session inside Code — the page reloads, and the injection sets the
+identity. There is also no internal link between `/chat` and `/code`; you switch through the
+address bar or a new tab.
 
-Luckan står alltså öppen utan att gå att gå i. Den antogs först vara orsaken till en
-misslyckad mätning; det var fel, det var den döva sensorn nedan. Service workern
-skickar numera ut ny konfiguration vid `tabs.onUpdated` ändå, så identiteten följer
-fliken den dagen routningen flyttar till klientsidan.
+The gap therefore stands open without being walkable. It was first assumed to be the cause of
+a failed measurement; that was wrong, it was the deaf sensor below. The service worker now
+sends out new configuration on `tabs.onUpdated` regardless, so the identity follows the tab
+the day the routing moves to the client side.
 
-**Tillägget omladdat efter sidan ger en döv sensor.** Varje `post()` kastar
-`Extension context invalidated` medan sensorn fortsätter logga rätt saker i sidans
-konsol. Ordningen är det enda som skiljer: ladda om tillägget först, sidan sist.
+**The extension reloaded after the page gives a deaf sensor.** Every `post()` throws
+`Extension context invalidated` while the sensor keeps logging the right things in the page
+console. The order is the only difference: reload the extension first, the page last.
 
-**Ingången till en tjänst är inte samma sökväg som dess sessioner.** `*://claude.ai/code/*`
-matchar inte `https://claude.ai/code` — och det är där man landar innan man valt session.
-Fliken föll då igenom till `claude`, som matchar hela domänen, och tog med sig den
-providerns hela beteende: `confirmWithinMs: 10000`, alltså en ångerknapp som dämpade tio
-sekunder in i svaret, och `completion: "network"`, som får bakgrunden att kasta sensorns
-stopp-knappsmeddelanden. Resultatet såg ut som två olika fel — musiken dämpades mitt i
-första svaret och inte alls i det andra — men var ett.
+**The entrance to a service is not the same path as its sessions.** `*://claude.ai/code/*`
+does not match `https://claude.ai/code` — and that is where you land before choosing a
+session. The tab then fell through to `claude`, which matches the whole domain, and took that
+provider's whole behaviour with it: `confirmWithinMs: 10000`, i.e. an undo that ducked ten
+seconds into the answer, and `completion: "network"`, which makes the background discard the
+sensor's stop button messages. The result looked like two different faults — the music ducked
+mid-way through the first answer and not at all in the second — but was one.
 
-Uppmätt 2026-08-01, och osynligt dagen innan därför att mätningen gjordes med sessionen
-redan öppen. Ett matchningsmönster som bara täcker det ställe man råkade stå på när man
-testade är inte verifierat, det är tursamt.
+Measured 2026-08-01, and invisible the day before because the measurement was made with the
+session already open. A match pattern that only covers the place you happened to be standing
+when you tested is not verified, it is lucky.
 
-Symptomet att känna igen: sensorn loggar `aktiv på /code` med `skrivfält:
-div[data-testid="chat-input"]` — `claude`-postens selektor — och raden om att
-stopp-knappen är completion-signal uteblir.
+The symptom to recognise: the sensor logs `active on /code` with `composer:
+div[data-testid="chat-input"]` — the `claude` entry's selector — and the line about the stop
+button being the completion signal is absent.
 
-### Asymmetrin — varför "skicka" och "klart" använder olika lager
+### The asymmetry — why "send" and "done" use different layers
 
-`onBeforeRequest` är fel signal för att *återuppta*. Mätningen visar att tiden från
-Enter till att completion-requesten går ut varierar mellan 71 ms och 4081 ms. Skulle
-vi vänta på requesten satt du med dämpad musik i fyra sekunder efter att du tryckt
+`onBeforeRequest` is the wrong signal for *resuming*. The measurement shows that the time
+from Enter to the completion request going out varies between 71 ms and 4081 ms. If we
+waited for the request, you would sit with ducked music for four seconds after pressing
 Enter.
 
 ```
-Återuppta:  DOM-send (Enter/klick)  → omedelbart
-            request-start inom 10 s → bekräftelse, annars rulla tillbaka
-Dämpa:      nätverkets stream-end   → ground truth, ingen brådska
+Resume:  DOM send (Enter/click)      → immediately
+         request start within 10 s   → confirmation, otherwise roll back
+Duck:    the network's stream end    → ground truth, no hurry
 ```
 
-Under tier 2 kommer återupptagningen två gånger per tur: en från Enter och en från att
-stopp-knappen dyker upp, uppmätt ~260 ms senare. Debouncen på 250 ms missar dem med
-marginal. Ofarligt — det andra kommandot hittar inget att ta tillbaka — men det är två
-kommandon över loopback där ett räcker, och i loggen ser det ut som ett fel som inte finns.
+Under tier 2 the resume arrives twice per turn: once from Enter and once from the stop button
+appearing, measured ~260 ms later. The 250 ms debounce misses them with room to spare.
+Harmless — the second command finds nothing to take back — but it is two commands over
+loopback where one suffices, and in the log it looks like a fault that isn't there.
 
-### Varför tystnadsheuristiken är farlig
+### Why the silence heuristic is dangerous
 
-Extended thinking ger flera sekunders nätverkstystnad *mitt i* ett pågående svar
-(uppmätt: 2 chunks på 6881 ms). En tröskel under en sekund dämpar musiken mitt i
-resonemanget. Heuristiken är därför fallback-only, aldrig watchdog.
+Extended thinking gives several seconds of network silence *in the middle of* a running
+answer (measured: 2 chunks over 6881 ms). A threshold below one second ducks the music mid
+reasoning. The heuristic is therefore fallback-only, never a watchdog.
 
-## Transport — localhost-WebSocket
+## Transport — localhost WebSocket
 
-Sensorn ansluter till desktop-appen över `ws://127.0.0.1:<port>`.
+The sensor connects to the desktop app over `ws://127.0.0.1:<port>`.
 
-Inte native messaging: där äger webbläsaren processens livstid, vilket är fel för en
-tray-app som ska leva vidare när Chrome stängs. Med WebSocket kan flera webbläsare
-vara anslutna samtidigt, och en Firefox- eller Edge-sensor blir möjlig utan att
-desktop-appen ändras.
+Not native messaging: there the browser owns the process's lifetime, which is wrong for a
+tray app meant to live on when Chrome closes. With a WebSocket several browsers can be
+connected at once, and a Firefox or Edge sensor becomes possible without changing the desktop
+app.
 
-**Säkerhet.** Vilken webbsida som helst kan öppna en WebSocket mot `127.0.0.1`. Utan
-skydd blir appen en fjärrkontroll för ditt ljud åt vem som helst. Krav:
+**Security.** Any web page can open a WebSocket to `127.0.0.1`. Without protection the app
+becomes a remote control for your audio for anyone. Requirements:
 
-- token genereras vid installation, sparas i en fil som bara användaren kan läsa,
-  och krävs i handskakningen
-- `Origin` måste vara `chrome-extension://<vårt ID>`
-- servern lyssnar bara på loopback, aldrig på `0.0.0.0`
+- a token is generated at installation, saved in a file only the user can read, and required
+  in the handshake
+- `Origin` must be `chrome-extension://<our ID>`
+- the server listens only on loopback, never on `0.0.0.0`
 
-Byggt i steg 4. Meddelanden, portval och handskakning i detalj:
+Built in step 4. Messages, port selection and handshake in detail:
 [`protocol.md`](protocol.md).
 
-## State och regel 1 — manuell kontroll
+## State and rule 1 — manual control
 
-State per musikkälla:
+State per music source:
 
 ```
 { lastActor: 'user' | 'extension', duckedByExtension: bool, volumeBeforeDuck: number }
 ```
 
-Ett volymevent kan komma från tre håll, inte två:
+A volume event can come from three places, not two:
 
-1. **oss själva** — ignoreras via ett eko-fönster på ~500 ms *kombinerat med*
-   jämförelse mot värdet vi satte
-2. **spelaren som återställer sitt eget state** — vi tar tillbaka, och ger upp först
-   när det blir ett krig; se nedan om vad som räknas som krig
-3. **användaren** — vinner alltid, och sedan 2026-08-14 flyttar handen mitt i en
-   dämpning grunden i stället för att avsluta dämpningen; se
-   [Handen flyttar grunden](#handen-flyttar-grunden-inte-dämpningen)
+1. **ourselves** — ignored via an echo window of ~500 ms *combined with* a comparison against
+   the value we set
+2. **the player restoring its own state** — we take it back, and only give up when it becomes
+   a war; see below for what counts as a war
+3. **the user** — always wins, and since 2026-08-14 the hand mid-duck moves the baseline
+   instead of ending the duck; see
+   [The hand moves the baseline](#the-hand-moves-the-baseline-not-the-duck)
 
-Varken tidsfönstret eller värdejämförelsen räcker ensam. Ett event inom fönstret som
-*inte* matchar vårt värde är en äkta användarhandling som råkade ske strax efter vårt
-kommando, och den får inte sväljas.
+Neither the time window nor the value comparison suffices alone. An event within the window
+that does *not* match our value is a genuine user action that happened to occur shortly after
+our command, and it must not be swallowed.
 
-### Dämpningsnivån är en andel, inte ett golv
+### The duck level is a proportion, not a floor
 
-`duckVolume` är en faktor på den volym som spelar: 0.15 betyder "dämpa till 15 % av
-nuvarande volym". Fram till 2026-08-12 var den ett absolut golv, med
-`to = Math.min(volume, from)` för att hålla löftet om att aldrig dämpa uppåt.
+`duckVolume` is a factor on the volume that is playing: 0.15 means "turn down to 15 % of the
+current volume". Until 2026-08-12 it was an absolute floor, with `to = Math.min(volume, from)`
+to keep the promise of never ducking upwards.
 
-Den formen förutsätter att `element.volume` är den volym användaren upplever. Det är
-den inte hos spelare som lägger en perceptuell kurva mellan sitt eget reglage och
-elementet. Uppmätt på open.spotify.com 2026-08-12: reglaget kring 40 % ger
-`element.volume` 0.086 — redan under golvet på 0.15. `Math.min` valde då 0.086,
-elementet sattes till det värde det redan hade, `affected` räknades upp och
-`duckedByUs` sattes. Flow rapporterade en lyckad dämpning som aldrig ägde rum.
+That shape assumes `element.volume` is the volume the user perceives. It is not, for players
+that put a perceptual curve between their own slider and the element. Measured on
+open.spotify.com 2026-08-12: the slider around 40 % gives `element.volume` 0.086 — already
+below the floor of 0.15. `Math.min` then chose 0.086, the element was set to the value it
+already had, `affected` was incremented and `duckedByUs` was set. Flow reported a successful
+duck that never happened.
 
-Det tysta nollanropet är felets värsta egenskap. Ingen diagnostikpost skrevs, ingen
-gren i attributionen nåddes, och statusvyn visade `duckedByUs: true` — den enda
-avvikelsen var att `volume` låg *under* den inställda nivån, vilket är omöjligt för en
-ramp som går nedåt mot ett golv. Det är också det som gör felet läsbart i efterhand:
-ett dämpat element vars volym understiger `duckVolume` kan bara ha dämpats till sitt
-eget utgångsvärde.
+The silent no-op is the fault's worst property. No diagnostic entry was written, no branch in
+the attribution was reached, and the status view showed `duckedByUs: true` — the only
+anomaly was that `volume` was *below* the configured level, which is impossible for a ramp
+going down towards a floor. That is also what makes the fault readable in hindsight: a ducked
+element whose volume is below `duckVolume` can only have been ducked to its own starting
+value.
 
-Som faktor bär formen sitt eget skydd. Faktorn är aldrig över 1, så `Math.min` behövs
-inte längre för att aldrig höja, och nivån blir oberoende av var spelarens eget
-reglage råkar stå.
+As a factor the shape carries its own protection. The factor is never above 1, so `Math.min`
+is no longer needed to never raise, and the level becomes independent of where the player's
+own slider happens to sit.
 
-**Lagren är eniga sedan 2026-08-14.** Appens `DuckAsync` läste talet som ett absolut
-golv i två dygn efter att webblagret bytt form, och bar därför samma tysta nollanrop
-mot en nedskruvad skrivbordsspelare: står Spotify på 10 % och golvet är 15 % returnerade
-den utan åtgärd, och dämpningen som aldrig ägde rum rapporterades som lyckad. Ju tystare
-musiken redan var, desto säkrare uteblev dämpningen.
+**The layers have agreed since 2026-08-14.** The app's `DuckAsync` read the number as an
+absolute floor for two days after the web layer changed shape, and therefore carried the same
+silent no-op against a turned-down desktop player: if Spotify sits at 10 % and the floor is
+15 % it returned without action, and the duck that never happened was reported as successful.
+The quieter the music already was, the more certainly the duck failed to occur.
 
-Två följdändringar hörde till formen och inte till felet. `ReassertAsync` jämförde mot
-ett gemensamt `targetVolume` på två ställen — nivån att försvara och nivån att skriva
-tillbaka — vilket bara fungerar när alla källor ska till samma tal; med en andel har två
-spelare på olika volym olika mål, och kontrollen hade försvarat fel nivå på alla utom
-en. Den läser nu `_duckTarget` per process, och parametern är borta ur signaturen
-eftersom en gemensam nivå inte längre finns att skicka. Och `DuckAsync` returnerar nu
-tidigt för en källa vi redan dämpat: med ett golv var en andra dämpning ofarlig — samma
-tal, samma nivå — men en andel räknas på det som spelar, så den hade multiplicerats med
-sig själv och krympt musiken ett steg till för varje meddelande. Webblagret har haft
-den spärren hela tiden i `if (s.duckedByUs) continue`.
+Two follow-on changes belonged to the shape and not to the fault. `ReassertAsync` compared
+against a shared `targetVolume` in two places — the level to defend and the level to write
+back — which only works when every source goes to the same number; with a proportion, two
+players at different volumes have different targets, and the check would have defended the
+wrong level for all but one. It now reads `_duckTarget` per process, and the parameter is
+gone from the signature because a shared level no longer exists to send. And `DuckAsync` now
+returns early for a source we already ducked: with a floor a second duck was harmless — the
+same number, the same level — but a proportion is computed on what is playing, so it would
+have been multiplied by itself and shrunk the music one more step with every message. The web
+layer has had that guard all along in `if (s.duckedByUs) continue`.
 
-### `resumeMode: "always"` slog upp musiken till max
+### `resumeMode: "always"` pushed the music to maximum
 
-Rättat 2026-08-14. `restore()` i tappen läste `const target = s.volumeBeforeDuck ?? 1`.
+Fixed 2026-08-14. `restore()` in the tap read `const target = s.volumeBeforeDuck ?? 1`.
 
-`volumeBeforeDuck` är null för allt Flow inte dämpat — en låt som startade efter
-dämpningen, eller ett element där användaren själv tagit över reglaget. I
-`respect-manual` spelade det ingen roll, för `if (!s.duckedByUs) continue` hann före.
-I `always` fanns ingen sådan spärr, och `?? 1` betydde då **full volym vid varje
-skickat meddelande**, på musik användaren kanske hade på 30 %.
+`volumeBeforeDuck` is null for everything Flow didn't duck — a track that started after the
+duck, or an element where the user took over the slider. In `respect-manual` it made no
+difference, because `if (!s.duckedByUs) continue` came first. In `always` there was no such
+guard, and `?? 1` then meant **full volume on every sent message**, on music the user might
+have had at 30 %.
 
-Att det är fel syns tydligast mot löftet i [Dämpningsnivån är en andel](#dämpningsnivån-är-en-andel-inte-ett-golv):
-Flow höjer aldrig musik över den nivå den själv sänkte den från. Ett värde vi aldrig
-mätt kan per definition inte uppfylla det löftet, så `?? 1` var inte en försiktig
-gissning utan ett sätt att gå runt regeln.
+That this is wrong shows most clearly against the promise in
+[The duck level is a proportion](#the-duck-level-is-a-proportion-not-a-floor): Flow never
+raises music above the level it lowered it from. A value we never measured cannot, by
+definition, fulfil that promise, so `?? 1` was not a cautious guess but a way around the rule.
 
-Inställningen handlar dessutom om **paus**, inte om volym. Popupens hjälptext säger
-"oavsett vem som pausade senast", och `resumeAll` är där lägena faktiskt skiljer sig.
-Uppgången till 1.0 var aldrig ett designat beteende, bara vad `?? 1` råkade göra när
-minnet var tomt.
+The setting is also about **pausing**, not about volume. The popup's help text says "whoever
+paused last", and `resumeAll` is where the modes actually differ. The rise to 1.0 was never
+designed behaviour, only what `?? 1` happened to do when the memory was empty.
 
-Utan uppmätt utgångsvärde hoppas elementet nu över, i båda lägena.
+Without a measured starting value the element is now skipped, in both modes.
 
-**Följden är att lägena sammanfaller i dämpningsläge**, och det är värt att skriva ut,
-för det såg först ut att finnas ett undantag. Uppgivningen (`ducking-unsupported`)
-släcker `duckedByUs` men behåller `volumeBeforeDuck`, så `always` borde kunna ta
-tillbaka en spelare som vann volymstriden. Mätt: nej. Ger tappen upp står volymen redan
-på `volumeBeforeDuck` — det var spelarens återskrivningar av just det värdet som fällde
-den — och rör spelaren volymen därefter faller händelsen till användar-grenen, som
-nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
+**The consequence is that the modes coincide in duck mode**, and that is worth writing out,
+because at first it looked as if there were an exception. Giving up (`ducking-unsupported`)
+unsets `duckedByUs` but keeps `volumeBeforeDuck`, so `always` ought to be able to take back a
+player that won the volume fight. Measured: no. When the tap gives up, the volume already sits
+at `volumeBeforeDuck` — it was the player's rewrites of exactly that value that felled it —
+and if the player touches the volume after that, the event falls to the user branch, which
+clears the memory. The difference between the modes therefore lives only in `resumeAll`.
 
-`tools/verify-restore-target.mjs` kör den riktiga tappen i en vm-kontext mot ett
-påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
+`tools/verify-restore-target.mjs` runs the real tap in a vm context against a fake
+`HTMLMediaElement` and **measures the volume after the ramp**. Against the old code:
 0.30 → 1.00.
 
-### Ljusläget går att välja, och det kräver tre lägen — inte två
+### The appearance is choosable, and that requires three modes — not two
 
-Tillagt 2026-08-22. Att följa `prefers-color-scheme` räckte inte: den som vill ha en
-mörk popup på ett ljust system hade ingen väg dit. Inställningen `theme` är
-`'system' | 'light' | 'dark'` och bor under **Utseende** på inställningssidan.
+Added 2026-08-22. Following `prefers-color-scheme` was not enough: anyone wanting a dark
+popup on a light system had no route there. The setting `theme` is
+`'system' | 'light' | 'dark'` and lives under **Appearance** on the settings page.
 
-**Varför tre och inte två.** Ett kryss för "mörkt läge" hade tvingat ett val på den
-som inte vill göra ett — och riktlinjerna varnar uttryckligen för att bygga egna
-versioner av globala inställningar. Det som gör det här till ett tillägg och inte en
-dubblett är att `system` är förvalet: den som inte bryr sig får det operativsystemet
-redan bestämt, och stämpeln på `<html>` uteblir helt.
+**Why three and not two.** A checkbox for "dark mode" would have forced a choice on someone
+who doesn't want to make one — and the guidelines explicitly warn against building your own
+versions of global settings. What makes this an addition and not a duplicate is that `system`
+is the default: anyone who doesn't care gets what the operating system already decided, and
+the stamp on `<html>` is absent entirely.
 
-**Mönstret i CSS.** `system` stämplar ingenting, så media-frågan är då det enda som
-gäller. Ett uttryckligt val stämplar `data-theme`, och måste vinna åt båda hållen:
+**The pattern in CSS.** `system` stamps nothing, so the media query is then the only thing in
+force. An explicit choice stamps `data-theme`, and must win in both directions:
 
 ```css
-:root { color-scheme: light; /* ljus palett */ }
+:root { color-scheme: light; /* light palette */ }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { color-scheme: dark; /* mörk palett */ }
+  :root:not([data-theme="light"]) { color-scheme: dark; /* dark palette */ }
 }
 
-:root[data-theme="dark"] { color-scheme: dark; /* mörk palett igen */ }
+:root[data-theme="dark"] { color-scheme: dark; /* dark palette again */ }
 ```
 
-Spärren `:not([data-theme="light"])` är den halva som är lätt att glömma. Utan den
-förlorar ett uttryckligt ljust val mot ett mörkt system, och felet syns bara för den
-kombinationen — alltså sällan, och aldrig hos den som skrev koden.
+The guard `:not([data-theme="light"])` is the half that is easy to forget. Without it an
+explicit light choice loses against a dark system, and the fault shows only for that
+combination — that is, rarely, and never for the person who wrote the code.
 
-**Den mörka paletten står på två ställen, och det går inte att undvika.** CSS har
-ingen väg att skriva en uppsättning tokens en gång och använda den både bakom en
-media-fråga och bakom en attributväljare. Två kopior glider isär, och en färg som
-bara rättas på ett ställe är osynlig tills någon byter läge — då ser felet ut som
-"temat är trasigt" i stället för "en rad saknas". `verify-theme-modes.mjs` jämför
-därför blocken token för token.
+**The dark palette sits in two places, and that cannot be avoided.** CSS has no way to write
+one set of tokens once and use it both behind a media query and behind an attribute selector.
+Two copies drift apart, and a colour fixed in only one place is invisible until someone
+switches mode — and then the fault looks like "the theme is broken" rather than "a line is
+missing". `verify-theme-modes.mjs` therefore compares the blocks token by token.
 
-**Ett fel som redan låg i filen.** Greppet i strömbrytaren hade sin enda definition
-inuti media-frågan (`.switch .track::after { background: #94a0b8 }`). Så länge lägena
-bara följde systemet fungerade det. I samma stund ett manuellt val fanns hade greppet
-blivit vitt på vit grund vid "valt ljust på mörkt system". Det är en token nu, och
-provet avvisar varje färg som står utanför tokenlagret — undantagen är `#fff` på
-fylld indigo (6,3:1 i båda lägena) och svart med alfa, som är skugga och inte färg.
+**A fault that was already in the file.** The knob in the switch had its only definition
+inside the media query (`.switch .track::after { background: #94a0b8 }`). As long as the modes
+merely followed the system it worked. The moment a manual choice existed, the knob would have
+been white on white at "light chosen on a dark system". It is a token now, and the test
+rejects every colour that sits outside the token layer — the exceptions are `#fff` on filled
+indigo (6.3:1 in both modes) and black with alpha, which is a shadow and not a colour.
 
-**Uppmätt i webbläsare**, alla fyra kombinationerna: systemet mörkt/ljust × valt
-ljust/mörkt. Var och en ger rätt palett, rätt `color-scheme` och rätt `--switch-knob`.
+**Measured in a browser**, all four combinations: system dark/light × chosen light/dark. Each
+gives the right palette, the right `color-scheme` and the right `--switch-knob`.
 
-**Vad som inte går att stänga helt:** en ruta med fel palett. `theme-init.js` läser
-valet ur `chrome.storage.local` i ett blockerande skript i `<head>`, men storage har
-ingen synkron väg. För den som valt ett läge som skiljer sig från systemets är det en
-kapplöpning mellan läsningen och första målningen. Priset för att vinna den säkert
-vore att hålla sidan osynlig tills lagret svarat, och en blank popup är värre än en
-rutas fel färg.
+**What cannot be closed entirely:** one frame with the wrong palette. `theme-init.js` reads
+the choice from `chrome.storage.local` in a blocking script in `<head>`, but storage has no
+synchronous path. For anyone who picked a mode that differs from the system's it is a race
+between the read and the first paint. The price of winning it for certain would be holding
+the page invisible until storage answers, and a blank popup is worse than one frame of the
+wrong colour.
 
-### Popupen har en höjdbudget, och den var överskriden
+### The popup has a height budget, and it was exceeded
 
-Omritad 2026-08-22 efter en genomgång mot Apples riktlinjer. Fyra saker höll inte,
-och den femte var en följd av att rätta dem.
+Redesigned 2026-08-22 after a review against Apple's guidelines. Four things did not hold,
+and the fifth was a consequence of fixing them.
 
-**Bara mörkt läge.** `theme.css` låste `color-scheme: dark`. Motiveringen var riktig
-— utan den ritar Chrome sina egna delar ljusa mitt i en mörk panel — men den löste
-fel problem: en popup öppnas ovanpå Chromes eget gränssnitt, så för den som kör ljust
-system var Flow en svart rektangel i en ljus webbläsare. `color-scheme: light dark`
-ger samma skydd åt båda hållen. Tokenlagret har nu ett komplett ljust set, och varje
-kontrastvärde står uträknat i filens huvud.
+**Dark mode only.** `theme.css` locked `color-scheme: dark`. The reasoning was right — without
+it Chrome draws its own parts light in the middle of a dark panel — but it solved the wrong
+problem: a popup opens on top of Chrome's own interface, so for anyone on a light system Flow
+was a black rectangle in a light browser. `color-scheme: light dark` gives the same protection
+both ways. The token layer now has a complete light set, and every contrast value is computed
+in the file's header.
 
-**Träffytor under golvet.** Strömbrytaren låg på 38×22 och reglagets grepp på 14 px.
-Golvet för skrivbord är 28×28, absolut minimum 20×20. Nu 44×26 respektive 20 px.
+**Hit targets below the floor.** The switch sat at 38×22 and the slider knob at 14 px. The
+desktop floor is 28×28, absolute minimum 20×20. Now 44×26 and 20 px respectively.
 
-**Fast bredd och fasta pixlar.** `width: 300px` med `font-size: 13px` kapade innehållet
-när någon höjde Chromes minsta teckenstorlek. Bredden är min/max och typografin i rem,
-så popupen växer med texten i stället.
+**Fixed width and fixed pixels.** `width: 300px` with `font-size: 13px` clipped the content
+when someone raised Chrome's minimum font size. The width is min/max and the typography in
+rem, so the popup grows with the text instead.
 
-**Spärrade versaler.** `.eyebrow` var 10,5 px versaler med 0,07 em spärr — den minsta
-texten i gränssnittet satt i den svåraste formen. `.glabel` är meningsversal med kolon.
+**Tracked uppercase.** `.eyebrow` was 10.5 px uppercase with 0.07 em tracking — the smallest
+text in the interface set in the hardest form to read. `.glabel` is sentence case with a colon.
 
-**Och så höjden.** Chrome ger popupen 600 px och rullar allt därutöver. Den gamla
-layouten låg på 590 px *med två öppna AI-flikar*, och den lodräta flikväljaren växte
-39 px per ytterligare flik — vid tre rullade den. Att bara rätta träffytorna gjorde
-det värre: 775 px. Höjden togs därför på tre ställen:
+**And then the height.** Chrome gives the popup 600 px and scrolls everything beyond. The old
+layout sat at 590 px *with two open AI tabs*, and the vertical tab picker grew 39 px per
+further tab — at three it scrolled. Merely fixing the hit targets made it worse: 775 px. The
+height was therefore taken in three places:
 
-| ändring | vinst | varför den är rätt oavsett höjd |
+| change | gain | why it is right regardless of height |
 |---|---|---|
-| väljaren blev en rullgardin | −115 px | höjden blir *förutsägbar*, inte bara lägre — samma popup varje dag |
-| statusraden tog över hjälptexterna | −64 px | de fyra texterna beskrev kontroller som stod en centimeter längre ner |
-| `resumeMode` flyttade till inställningssidan | −74 px | den sätts en gång; en sådan sak ska inte betala hyra på den dagliga ytan |
+| the picker became a dropdown | −115 px | the height becomes *predictable*, not merely lower — the same popup every day |
+| the status line took over the help texts | −64 px | the four texts described controls sitting a centimetre further down |
+| `resumeMode` moved to the settings page | −74 px | it is set once; something like that should not pay rent on the daily surface |
 
-Uppmätt efter, i en webbläsare med tokenlagret inbakat: **445 px** i viloläge, 360 i
-pausläge, **505 px** i det högsta tillståndet (blockerad, med varning och åtgärdsknapp).
-95 px marginal till taket i värsta fall.
+Measured afterwards, in a browser with the token layer inlined: **445 px** at rest, 360 in
+pause mode, **505 px** in the tallest state (blocked, with a warning and an action button).
+95 px of margin to the ceiling in the worst case.
 
-**Statusraden är en tillståndsmaskin nu**, inte en mening som läser upp inställningarna.
-Den är tyst när den inte har något eget att säga — och talar bara om det som *inte* går
-att läsa ur kontrollerna: att Flow håller en dämpning just nu, eller att den inte
-kommer åt fliken. Det senare har en «Ge åtkomst»-knapp; en varning utan utväg är en
-återvändsgränd. Rutan är `role="status"` med `aria-live="polite"`, vilket den inte var.
+**The status line is a state machine now**, not a sentence reading out the settings. It is
+silent when it has nothing of its own to say — and only speaks about what *cannot* be read
+off the controls: that Flow is holding a duck right now, or that it can't reach the tab. The
+latter has a "Grant access" button; a warning without a way out is a dead end. The box is
+`role="status"` with `aria-live="polite"`, which it was not.
 
-**Tjänstechippet visar vem som styr**, inte hur många som är insläppta. Den gamla
-siffran («5 AI-tjänster») ändrade sig aldrig, eftersom alla ligger i manifestet från
-installation. Chipet bär tjänstens märkesfärg i en variant som klarar 4,5:1 mot båda
-grunderna — märkenas egna toner gör inte det, Anthropics lera ger 3,1:1 mot vitt.
-Färgen bär ingenting ensam: namnet står bredvid, och chipet har samma form oavsett
-tjänst.
+**The service chip shows who is driving**, not how many are allowed. The old number ("5 AI
+services") never changed, because they all sit in the manifest from installation. The chip
+carries the service's brand colour in a variant that meets 4.5:1 against both grounds — the
+brands' own tones do not, Anthropic's clay gives 3.1:1 against white. The colour carries
+nothing on its own: the name sits next to it, and the chip has the same shape whatever the
+service.
 
-**Vad som INTE är mätt:** hur det ser ut i en riktig popup. Mätvärdena ovan kommer ur
-en webbläsare med `theme.css` inbakad i `popup.html`, eftersom förhandsvisningen läser
-relativa sökvägar ur en `data:`-URL och annars renderar popupen ostilad. Layouten är
-alltså uppmätt, utseendet är sett — men inte i Chromes egen popup-ram.
+**What is NOT measured:** how it looks in a real popup. The measurements above come from a
+browser with `theme.css` inlined into `popup.html`, because the preview reads relative paths
+from a `data:` URL and otherwise renders the popup unstyled. The layout is therefore measured,
+the appearance is seen — but not in Chrome's own popup frame.
 
-### Cowork ärvde claudes nätverkssignal och dämpade mitt i svaret
+### Cowork inherited claude's network signal and ducked mid-answer
 
-Rättat 2026-08-22, efter en rapport från en riktig session: musiken startade som den
-skulle vid skicket, men dämpades sedan medan stopp-knappen fortfarande stod kvar.
+Fixed 2026-08-22, after a report from a real session: the music started as it should at the
+send, but was then ducked while the stop button was still up.
 
-Cowork ligger på `claude.ai/cowork/cse_…`, och claudes `*://claude.ai/*` matchar det.
-Utan egen post ärvde Cowork alltså claudes `network`-mönster —
-`chat_conversations/*/completion` — som Cowork aldrig går genom.
+Cowork sits at `claude.ai/cowork/cse_…`, and claude's `*://claude.ai/*` matches it. Without
+an entry of its own, Cowork therefore inherited claude's `network` pattern —
+`chat_conversations/*/completion` — which Cowork never goes through.
 
-Följden blev inte tystnad, vilket hade varit det uppenbara felet. Den blev värre:
-DOM-skicket startade musiken, och tio sekunder senare löste ångern i `noteUserSent` ut,
-eftersom ingen request bekräftat skicket. `dom-send-rollback` → `onIdle` → dämpning,
-mitt i ett svar som fortfarande skrevs.
+The consequence was not silence, which would have been the obvious failure. It was worse: the
+DOM send started the music, and ten seconds later the undo in `noteUserSent` fired, because no
+request had confirmed the send. `dom-send-rollback` → `onIdle` → ducking, in the middle of an
+answer still being written.
 
-Det är samma fälla som Claude Code redan hade, och koden beskrev den redan i
-kommentaren till `confirmWithinMs`: *"ångerknappen nedan hade då alltid löst ut — tio
-sekunder in i ett svar som fortfarande skrevs."* Vad som saknades var inte insikten
-utan en post för ytan.
+It is the same trap Claude Code already had, and the code already described it in the comment
+on `confirmWithinMs`: *"the undo below would then always have fired — ten seconds into an
+answer still being written."* What was missing was not the insight but an entry for the
+surface.
 
-Rättelsen är därför en registerpost och ingen kod: `cowork` före `claude`,
-`completion: "dom"`, `confirmWithinMs: 0`, och claudes egna DOM-selektorer — som
-mätningen visade träffar även här.
+The fix is therefore a registry entry and no code: `cowork` before `claude`,
+`completion: "dom"`, `confirmWithinMs: 0`, and claude's own DOM selectors — which the
+measurement showed hit here too.
 
-**Invarianten som fångar klassen fanns redan.** `verify-provider-patterns.mjs` provar
-att `completion: "dom"` alltid följs av `confirmWithinMs: 0`, med exakt den här
-motiveringen. Den skyddade inte Cowork, för Cowork hade ingen post — den föll igenom
-till `claude`, som har nätverkssignal och därför inte omfattas. Lärdomen är att ett
-prov över registrets poster inte säger något om en yta som saknas ur registret.
+**The invariant that catches the class already existed.** `verify-provider-patterns.mjs` tests
+that `completion: "dom"` is always followed by `confirmWithinMs: 0`, with exactly this
+reasoning. It did not protect Cowork, because Cowork had no entry — it fell through to
+`claude`, which has a network signal and is therefore not covered. The lesson is that a test
+over the registry's entries says nothing about a surface missing from the registry.
 
-**Vad som inte är avgjort:** transporten. Att `chrome.webRequest` inte ser strömmen är
-en slutsats av att ångern löste ut, inte en avläsning. Om det är WebSocket som i Claude
-Code är oprövat, och `verified` i registret säger det rakt ut i stället för att gissa.
-Det spelar ingen roll för rättelsen — tier 2 är rätt oavsett vilken osynlig transport
-det är — men det ska inte stå som mätt.
+**What is not settled:** the transport. That `chrome.webRequest` doesn't see the stream is a
+conclusion from the undo firing, not a reading. Whether it is WebSocket as in Claude Code is
+untested, and `verified` in the registry says so outright rather than guessing. It makes no
+difference to the fix — tier 2 is right whatever the invisible transport is — but it must not
+stand as measured.
 
-### Att slå av Flow lämnade dämpningen kvar
+### Turning Flow off left the duck standing
 
-Rättat 2026-08-21. `restore()` börjar med `if (!s.enabled) return []`, och ingenting
-lyssnade på att inställningen ändrades — `case 'settings'` sparade bara värdet. Slog
-man av Flow medan musiken stod på dämpningsnivån blev den kvar där: Flow fick inte
-längre röra den, och svepet som hade räddat den körs bara vid laddning.
+Fixed 2026-08-21. `restore()` begins with `if (!s.enabled) return []`, and nothing listened
+for the setting changing — `case 'settings'` only saved the value. Turning Flow off while the
+music sat at the duck level left it there: Flow was no longer allowed to touch it, and the
+sweep that would have rescued it only runs at load.
 
-Vägen tillbaka var att slå på Flow igen och skicka ett meddelande, eller att skruva
-upp volymen för hand. Det är samma upplevelse som kostade felsökningsrundor
-2026-08-15 och som motiverade svepet — musiken nere från förra försöket — fast med
-en annan ingång.
+The way back was to turn Flow on again and send a message, or to turn the volume up by hand.
+It is the same experience that cost debugging rounds on 2026-08-15 and motivated the sweep —
+music left down from the previous attempt — but by a different entrance.
 
-Felet syns inte i något gränssnitt. Popupen rapporterar avstängt, statusen är riktig,
-allt ser lyckat ut. Musiken är bara fortfarande nere.
+The fault shows in no interface. The popup reports off, the status is correct, everything
+looks successful. The music is just still down.
 
-`releaseAll()` körs nu på **flanken på → av**, från båda vägarna som leder dit:
-`case 'settings'` och kortkommandot `toggle-enabled`. Två saker är värda att skriva ut:
+`releaseAll()` now runs on the **on → off edge**, from both routes leading there:
+`case 'settings'` and the shortcut `toggle-enabled`. Two things are worth writing out:
 
-**Varför inte återanvända `restore()`.** Den frågar efter `resumeMode`, och `always`
-hade tagit tillbaka även musik användaren pausat själv. Att stänga av Flow är städning
-av vårt eget, inte en handling Flow utför på användarens musik — samma skäl som
-[svepet](#tappen-överlever-en-omladdning-bron-gör-det-inte) har för att hårdkoda
-`respect-manual`. Det gör också att avstängningen aldrig kan bli den väg som går runt
-regel 1.
+**Why not reuse `restore()`.** It asks for `resumeMode`, and `always` would have taken back
+even music the user paused themselves. Turning Flow off is cleaning up our own, not an action
+Flow performs on the user's music — the same reason
+[the sweep](#the-tap-survives-a-reload-the-bridge-does-not) has for hardcoding
+`respect-manual`. It also means the shutdown can never become the route around rule 1.
 
-**Varför flanken och inte sluttillståndet.** `if (!after.enabled)` hade varit grönt på
-det uppenbara provet och fel i praktiken: varje sparande medan Flow är avstängd hade
-kört släppvägen, och ett sparande under en pågående dämpning hade tagit tillbaka
-musiken mitt i den. Villkoret läser därför `before.enabled && !after.enabled`.
+**Why the edge and not the end state.** `if (!after.enabled)` would have been green on the
+obvious test and wrong in practice: every save while Flow is off would have run the release
+path, and a save during a running duck would have brought the music back in the middle of it.
+The condition therefore reads `before.enabled && !after.enabled`.
 
-`tools/verify-release-on-disable.mjs` kör den riktiga workern mot ett stubbat `chrome.*`
-med en flik bokförd i `duckedTabs` och läser **vilka kommandon som gick ut till fliken**,
-inte vad workern svarade popupen. Mot den gamla koden: fem fel, inget kommando skickat.
-Provet mäter också de tre fall som inte får släppa — en orelaterad patch, ett påslag,
-och ett sparande på en redan avstängd Flow med något bokfört. Det sista fallet är
-skälet till att de andra betyder något: utan bokföringen hade det blivit grönt av att
-det inte fanns något att släppa i stället för av att flanken lästes.
+`tools/verify-release-on-disable.mjs` runs the real worker against a stubbed `chrome.*` with a
+tab recorded in `duckedTabs` and reads **which commands went out to the tab**, not what the
+worker answered the popup. Against the old code: five failures, no command sent. The test also
+measures the three cases that must not release — an unrelated patch, a switch-on, and a save
+on an already-off Flow with something recorded. That last case is the reason the others mean
+anything: without the bookkeeping it would have gone green because there was nothing to
+release rather than because the edge was read.
 
-### Handen flyttar grunden, inte dämpningen
+### The hand moves the baseline, not the duck
 
-Ändrat 2026-08-14, efter en rapport om att en höjning mitt i en session inte betedde
-sig som en höjning: *"om jag höjer volymen under en session ska det fortsatt
-höja/dämpa som vanligt"*.
+Changed 2026-08-14, after a report that a raise mid-session didn't behave like a raise:
+*"if I raise the volume during a session it should keep raising/ducking as usual"*.
 
-Fram till dess nollade varje användarändring `volumeBeforeDuck` och släckte
-`duckedByUs`. Det var regel 1 läst som att handen avslutar Flows ärende med
-elementet — vilket är rätt för en paus, men fel för volymen, eftersom volymen inte är
-ett tillstånd utan ett **förhållande**: dämpningen är en andel av en grund, och
-handen rör bara den ena av de två.
+Until then, every user change cleared `volumeBeforeDuck` and unset `duckedByUs`. That was
+rule 1 read as the hand ending Flow's business with the element — which is right for a
+pause, but wrong for the volume, because the volume is not a state but a **relationship**:
+the duck is a proportion of a baseline, and the hand touches only one of the two.
 
-Följden var att den enda gång man faktiskt vill röra reglaget — musiken är för svag
-mitt under en AI-tur — kostade en både grunden och dämpningen:
+The consequence was that the one time you actually want to touch the slider — the music is
+too quiet in the middle of an AI turn — cost you both the baseline and the duck:
 
-| | gammalt | nytt |
+| | old | new |
 |---|---|---|
-| nivån man drog till | står kvar efter turen, som ny grund | den dämpade nivån, precis som innan man drog |
-| efter turen | musiken stannar på den dämpade nivån | musiken går upp till grunden handen pekade ut |
-| nästa dämpning | 15 % av den redan dämpade nivån | 15 % av den nya grunden |
+| the level you dragged to | stays after the turn, as the new baseline | the ducked level, exactly as before you dragged |
+| after the turn | the music stays at the ducked level | the music rises to the baseline the hand pointed at |
+| the next duck | 15 % of the already ducked level | 15 % of the new baseline |
 
-Sista raden är den som gör felet hörbart över en hel session. Mätt i
-`tools/verify-duck-rebase.mjs`: grund 0.40, dämpat till 0.06, handen drar till 0.12 —
-andra dämpningen landade på **0.018** mot 0.120. Musiken kröp nedåt för varje
-meddelande, och varje enskilt steg såg korrekt ut.
+The last row is what makes the fault audible over a whole session. Measured in
+`tools/verify-duck-rebase.mjs`: baseline 0.40, ducked to 0.06, the hand drags to 0.12 — the
+second duck landed at **0.018** against 0.120. The music crept downwards with every message,
+and every single step looked correct.
 
-Ombaseringen räknar `volumeBeforeDuck = v / duckFactor`, klippt till 1. Att faktorn
-sparas undan vid dämpningen och inte härleds ur förhållandet mellan `v` och `expected`
-spelar roll i exakt ett fall: griper handen in **mitt i** nedrampningen är `expected`
-ett mellanläge som aldrig var ett dämpningsmål, och grunden hade räknats mot ett tal
-utan betydelse.
+The rebase computes `volumeBeforeDuck = v / duckFactor`, clipped to 1. That the factor is
+stored at the duck and not derived from the ratio between `v` and `expected` matters in
+exactly one case: if the hand steps in **mid-way** through the ramp down, `expected` is an
+intermediate value that was never a duck target, and the baseline would have been computed
+against a meaningless number.
 
-Vi skriver aldrig tillbaka. Nivån är användarens — det enda som ändras är vad Flow
-tror att den betyder. Det är också varför ombaseringen inte kan starta ett nytt
-volymkrig: efter den gäller `expected == duckFactor * volumeBeforeDuck` igen, alltså
-precis den invariant återdämpningen försvarar.
+We never write back. The level is the user's — the only thing that changes is what Flow
+believes it means. That is also why the rebase cannot start a new volume war: after it,
+`expected == duckFactor * volumeBeforeDuck` holds again, which is precisely the invariant the
+re-duck defends.
 
-**Tre fall faller igenom med flit.**
+**Three cases fall through on purpose.**
 
-- **Faktorn 0.** Tystnad bär inget förhållande att bevara — varje tal delat med noll är
-  inte en grund. Handen tar över som förut. Sedan reglaget bottnar på 1 % går faktorn
-  inte längre att nå därifrån, men fallet står kvar: en sparad nolla från en äldre
-  version kan fortfarande nå hit.
-- **Spelaren.** En spelare som skriver tillbaka sitt eget värde träffar
-  återdämpningsgrenen och returnerar före ombaseringen. Utan den ordningen hade
-  volymkriget vunnits på walkover och `ducking-unsupported` aldrig kunnat inträffa —
-  det är den viktigaste regressionsvakten i testet.
-- **Rampen upp.** Där är turen över och Flow på väg bort, så det finns ingen dämpning
-  att ombasera. Handen vinner rakt av, och rampen avbryts i stället för att skriva
-  över de sista 400 ms. Det senare var trasigt även före den här ändringen: `restore`
-  fadade vidare till sitt mål oavsett vad användaren gjorde under uppgången.
+- **A factor of 0.** Silence carries no relationship to preserve — any number divided by zero
+  is not a baseline. The hand takes over as before. Since the slider bottoms out at 1 % the
+  factor can no longer be reached from there, but the case stands: a saved zero from an older
+  version can still get here.
+- **The player.** A player that writes back its own value hits the re-duck branch and returns
+  before the rebase. Without that order the volume war would be won by walkover and
+  `ducking-unsupported` could never have happened — it is the most important regression guard
+  in the test.
+- **The ramp up.** There the turn is over and Flow on its way out, so there is no duck to
+  rebase. The hand wins outright, and the ramp is cancelled rather than overwriting the last
+  400 ms. The latter was broken even before this change: `restore` faded on to its target
+  whatever the user did during the rise.
 
-Sänkning är samma regel. Symmetrin är inte en bekvämlighet — den är påståendet: det
-är förhållandet som står still och grunden som flyttar, oavsett åt vilket håll.
+Lowering is the same rule. The symmetry is not a convenience — it is the claim: the
+relationship holds still and the baseline moves, whichever direction it goes.
 
-**Lägena påverkas.** `respect-manual` hoppar över element där `duckedByUs` är släckt,
-och en höjning släcker den inte längre. Läget handlar fortfarande om **paus** — det
-är där `resumeAll` skiljer sig, se ovan — men för volymen betyder ändringen att en
-höjning mitt i turen inte längre är ett sätt att be Flow hålla sig borta. Det är
-avsikten: att be Flow hålla sig borta gör man med reglaget i popupen eller genom att
-stänga av, inte genom att råka röra volymen.
+**The modes are affected.** `respect-manual` skips elements where `duckedByUs` is unset, and
+a raise no longer unsets it. The mode is still about **pausing** — that is where `resumeAll`
+differs, see above — but for the volume the change means that a raise mid-turn is no longer a
+way to ask Flow to stay away. That is the intent: you ask Flow to stay away with the slider
+in the popup or by switching it off, not by happening to touch the volume.
 
-#### Ägarskapet till en dämpning kan inte läsas ur `duckedByUs`
+#### Ownership of a duck cannot be read from `duckedByUs`
 
-**Regeln:** släppet av reglaget ska lämna kvar den nivå man just lyssnat sig fram till
-om en AI-tur äger dämpningen, och ta bort den helt om previewen själv gjorde den. Vem
-som äger står i `duckedByTurn` — aldrig i `duckedByUs`, som sätts av båda.
+**The rule:** releasing the slider must leave behind the level you just listened your way to
+if an AI turn owns the duck, and remove it entirely if the preview made it itself. Who owns
+it is in `duckedByTurn` — never in `duckedByUs`, which is set by both.
 
-Skillnaden lever i uppgångens 800 ms. `preview-end` rampar upp och nollar sina flaggor
-först när rampen är klar, så en andra dragning som börjar inne i det fönstret läste
-`duckedByUs` som sann, trodde att en tur ägde dämpningen och lämnade musiken nere. Att
-prova flera nivåer i rad är precis vad reglaget finns för, så fönstret träffades varje
-gång någon faktiskt använde det.
+The difference lives in the rise's 800 ms. `preview-end` ramps up and only clears its flags
+once the ramp is done, so a second drag beginning inside that window read `duckedByUs` as
+true, believed a turn owned the duck and left the music down. Trying several levels in a row
+is exactly what the slider is for, so the window was hit every time anyone actually used it.
 
-Ägarskapet bokförs därför per element i `previewPrev`, en ögonblicksbild tagen av
-dragningens FÖRSTA preview. Popupen kan inte hålla den sanningen åt oss: den läser en
-statusbild när den öppnas, och den bilden är antingen inte klar än eller beskriver ett
-element som hunnit ändra sig. Två fel följde av att den ändå försökte — hann handen före
-svaret skickades ingenting alls, och en dämpning som en tidigare preview lämnat kvar
-låste läget för varje ny popup.
+Ownership is therefore recorded per element in `previewPrev`, a snapshot taken by the drag's
+FIRST preview. The popup cannot hold that truth for us: it reads a status picture when it
+opens, and that picture is either not ready yet or describes an element that has since
+changed. Two failures followed from it trying anyway — if the hand beat the answer nothing
+was sent at all, and a duck left behind by an earlier preview locked the state for every new
+popup.
 
-Prövat i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`, med riktig mus,
-riktig popup och musikfliken i bakgrunden med Chromes timerstrypning på:
+Tested in real Chromium 2026-08-20 with `tools/probe-slider-live.mjs`, with a real mouse, a
+real popup and the music tab in the background with Chrome's timer throttling on:
 
 | | |
 |---|---|
-| fyra dragningar i rad, var och en påbörjad 250 ms in i föregående uppgång | musiken tillbaka på 0.800 |
-| samma dragning mitt i en tur, släppt på 40 % | musiken står kvar på 0.320, och turens `restore` tar den till 0.800 |
+| four drags in a row, each begun 250 ms into the previous rise | the music back at 0.800 |
+| the same drag mid-turn, released at 40 % | the music stays at 0.320, and the turn's `restore` takes it to 0.800 |
 
-Det svarar på frågan de stubbade proven inte kunde: att det håller också när tiden är
-riktig och rutorna kommer när de kommer.
+That answers the question the stubbed tests could not: that it holds when the time is real
+too, and the frames arrive when they arrive.
 
-#### Appen ser bara en bråkdel av rörelserna
+#### The app sees only a fraction of the movements
 
-Webblagret har `volumechange` och ser varje rörelse. Appen har ingenting att
-prenumerera på: `ReassertAsync` är det enda som läser av volymen, den startar efter
-dämpningen och är slut efter drygt en sekund. En höjning två minuter in i en tur
-passerade alltså helt obemärkt, och `RestoreAsync` fadade tillbaka till talet den mätte
-vid dämpningen — rakt över det användaren just ställt in.
+The web layer has `volumechange` and sees every movement. The app has nothing to subscribe
+to: `ReassertAsync` is the only thing that reads the volume, it starts after the duck and is
+over after a little more than a second. A raise two minutes into a turn therefore passed
+entirely unnoticed, and `RestoreAsync` faded back to the number it measured at the duck —
+straight over what the user had just set.
 
-Därför läser `RestoreAsync` av volymen innan den rampar, och jämför mot `_duckTarget`
-i stället för att lita på sitt minne. Står källan någon annanstans än där vi lämnade
-den har någon rört reglaget, och grunden flyttar med rörelsen. Det är samma regel som
-i tappen, härledd ur två avläsningar i stället för ur en händelse.
+`RestoreAsync` therefore reads the volume before it ramps, and compares against `_duckTarget`
+instead of trusting its memory. If the source is anywhere other than where we left it,
+someone has touched the slider, and the baseline moves with the movement. It is the same rule
+as in the tap, derived from two readings instead of from an event.
 
-`_duckTarget` finns för att en avläsning ensam inte går att tolka: ett tal säger
-ingenting om huruvida källan står kvar där vi lämnade den. Ombaseringen skriver om
-båda talen i samma andetag, annars skalas samma rörelse en gång till — först i
-återdämpningsloopen, sedan i `RestoreAsync`.
+`_duckTarget` exists because a single reading cannot be interpreted: a number says nothing
+about whether the source is still where we left it. The rebase rewrites both numbers in the
+same breath, otherwise the same movement is scaled twice — first in the re-duck loop, then in
+`RestoreAsync`.
 
-Risken i den här riktningen — att en spelare, och inte en hand, flyttar grunden uppåt —
-står under [När spelaren lägger tillbaka sitt eget värde](#när-spelaren-lägger-tillbaka-sitt-eget-värde).
+The risk in this direction — that a player, and not a hand, moves the baseline upwards — is
+under [When the player puts back its own value](#when-the-player-puts-back-its-own-value).
 
-**Uppmätt i appen 2026-08-15**, mot en genererad kontinuerlig ton i en egen process:
+**Measured in the app 2026-08-15**, against a generated continuous tone in its own process:
 
-| Prov | Utfall |
+| Test | Outcome |
 |---|---|
-| Nedskruvad spelare dämpas alls — `duck <pid> 0.15` mot en källa på 10 % | 10 % → **1,5 %**. Samma anrop mot binären utan `fd88f37` lämnade den på 10 % |
-| Höjning mitt i turen ger uppgång till den nya grunden | 60 % → dämpad 9 % → handen drar till 40 % → **tillbaka till 100 %**, med rätt loggrad. 0,60 × (0,40 / 0,09) = 2,67, kapat till 1,0 |
-| Tyst logg under en tur där ingen rört ett reglage, passiv spelare | tom logg, tillbaka till exakt 60 % |
-| Tyst logg när **spelaren** skriver tillbaka sitt eget värde | tom logg, tre varv av tre — men först efter rättelsen nedan |
+| A turned-down player is ducked at all — `duck <pid> 0.15` against a source at 10 % | 10 % → **1.5 %**. The same call against the binary without `fd88f37` left it at 10 % |
+| A raise mid-turn gives a rise to the new baseline | 60 % → ducked 9 % → the hand drags to 40 % → **back to 100 %**, with the right log line. 0.60 × (0.40 / 0.09) = 2.67, capped at 1.0 |
+| A silent log through a turn where nobody touched a slider, passive player | empty log, back to exactly 60 % |
+| A silent log when **the player** writes back its own value | empty log, three rounds of three — but only after the fix below |
 
-Den första raden är ett riktigt A/B: två binärer, samma maskintillstånd, minuter isär.
+The first row is a real A/B: two binaries, the same machine state, minutes apart.
 
-Mätt mot en ton och inte mot Spotify, av två skäl som båda hör till maskinen och inte
-till koden. Spotify spelar här via Connect och har ingen egen WASAPI-session att dämpa,
-och en ringsignal med tystnader flappar mot `SilenceThreshold`. Tonen ligger stabilt
-160 gånger över tröskeln.
+Measured against a tone and not against Spotify, for two reasons that both belong to the
+machine and not to the code. Spotify plays here via Connect and has no WASAPI session of its
+own to duck, and a ringtone with silences flaps against `SilenceThreshold`. The tone sits
+steadily 160 times above the threshold.
 
-Handen härmas av `tools/vol.ps1`, som skriver genom `ISimpleAudioVolume` med nollad
-event-context — samma väg som mixern, så appen ser en volym den inte satt själv. Utan
-verktyget går raderna ovan inte att upprepa: en hand går inte att schemalägga, och
-rörelsen måste ske i ett fönster på några sekunder mitt i en tur.
+The hand is imitated by `tools/vol.ps1`, which writes through `ISimpleAudioVolume` with a
+zeroed event context — the same route as the mixer, so the app sees a volume it did not set
+itself. Without the tool the rows above cannot be repeated: a hand cannot be scheduled, and
+the movement has to happen in a window of a few seconds mid-turn.
 
-Två fällor i själva mätandet, båda dyrköpta. Appens diagnosrader går till **stderr**, så
-en körning som bara fångar stdout ser tyst ut även när den har något att säga. Och tiden
-går inte att räkna på: den self-contained exe:n behöver ett par sekunder innan
-dämpningen ens börjar, så en hand som flyttar reglaget efter klockan landar mitt i
-dämpningens fade och mäts som utgångsläge i stället för som en rörelse. Synka mot
-appens egen rad `Återställer om 5 s...` i stället.
+Two traps in the measuring itself, both dearly bought. The app's diagnostic lines go to
+**stderr**, so a run that only captures stdout looks silent even when it has something to
+say. And the timing cannot be computed: the self-contained exe needs a couple of seconds
+before the duck even begins, so a hand that moves the slider by the clock lands mid-fade and
+is measured as a starting position rather than as a movement. Sync against the app's own line
+`Restoring in 5 s...` instead.
 
-#### Spelaren som lade tillbaka sitt eget värde lästes som en hand
+#### The player that put back its own value was read as a hand
 
-Sista provet föll först, tre gånger av tre, med `flow-probe fight` som motpart:
+The last test failed at first, three times out of three, with `flow-probe fight` as the
+counterpart:
 
 ```
-fight håller pid 25004 på 60 %   demo dämpar till 9 %
--> nivån flyttad under turen — tillbaka till 100 % i stället
+fight holds pid 25004 at 60 %   demo ducks to 9 %
+-> level moved during the turn — back to 100 % instead
 ```
 
-Ingen hand rörde någonting, och rampen gick mot en volym **högre** än den musiken
-började på. Att slutvolymen ändå blev 60 % berodde bara på att motparten fortsatte
-skriva; slutar spelaren skriva står uppgången kvar.
+No hand touched anything, and the ramp went towards a volume **higher** than the music
+started at. That the final volume still became 60 % was only because the counterpart kept
+writing; if the player stops writing, the rise stands.
 
-Felet var en asymmetri mellan två avläsningar av samma sak. Återdämpningsloopen skiljer
-hand från spelare genom att jämföra mot `before` — står källan på sin egen gamla volym
-är det spelaren som bråkar. `RestoreAsync` gjorde aldrig den jämförelsen; den frågade
-bara om källan flyttat sig från `target`, vilket en spelare som lägger tillbaka sitt
-gamla värde uppfyller varje gång. Loopen kunde ha fällt fallet men hinner ta slut efter
-drygt en sekund, och efter den fanns ingen diskriminering alls kvar.
+The fault was an asymmetry between two readings of the same thing. The re-duck loop tells
+hand from player by comparing against `before` — if the source is at its own old volume it is
+the player fighting. `RestoreAsync` never made that comparison; it only asked whether the
+source had moved from `target`, which a player putting back its old value satisfies every
+time. The loop could have caught the case but runs out after a little over a second, and
+after it there was no discrimination left at all.
 
-`RestoreAsync` kräver nu att källan står långt från **båda** talen. Det är inte en
-dubblett av loopen — det är samma regel på det enda ställe som är kvar när loopen är
-över.
+`RestoreAsync` now requires the source to be far from **both** numbers. It is not a duplicate
+of the loop — it is the same rule in the one place that is left once the loop is over.
 
-### Ramperna mäts i dB i båda lagren
+### The ramps are measured in dB in both layers
 
-Uppgången lät som ett påslag och inte som en fade — påpekat 2026-08-13, och två fel
-låg bakom.
+The rise sounded like a switch rather than a fade — pointed out 2026-08-13, and two faults
+lay behind it.
 
-**Kurvan.** `element.volume` och `ISimpleAudioVolume` tar amplitud, men örat hör
-logaritmiskt. Webblagret interpolerar därför i dB (`gainAt`), medan appens `FadeAsync`
-låg kvar i rak amplitud. Rakt i amplitud lägger nästan hela den upplevda förändringen i
-rampens första ögonblick, och det hörs mest på vägen upp: musiken tycks slås på och
-kryper sedan sista biten. Samma fade lät alltså olika beroende på om musiken spelade i
-en flik eller i en app. Appen använder nu samma exponentialkurva med samma smoothstep
-och samma golv på −80 dB.
+**The curve.** `element.volume` and `ISimpleAudioVolume` take amplitude, but the ear hears
+logarithmically. The web layer therefore interpolates in dB (`gainAt`), while the app's
+`FadeAsync` was still in linear amplitude. Linear in amplitude puts almost all of the
+perceived change into the ramp's first instant, and that is most audible on the way up: the
+music seems to switch on and then creep through the last stretch. The same fade therefore
+sounded different depending on whether the music played in a tab or in an app. The app now
+uses the same exponential curve with the same smoothstep and the same floor at −80 dB.
 
-**Längden.** `fadeInMs` gick från 450 till 800 ms. Asymmetrin mot nedgångens 900 ms är
-fortfarande avsiktlig, men mindre: örat märker att ljud *kommer* långt tidigare än att
-ljud försvinner, så en uppgång behöver nästan lika lång tid för att uppfattas som
-lika mjuk.
+**The length.** `fadeInMs` went from 450 to 800 ms. The asymmetry against the 900 ms on the
+way down is still deliberate, but smaller: the ear notices sound *arriving* far sooner than
+sound leaving, so a rise needs almost as long to be perceived as equally smooth.
 
-**Fällan som gjorde ändringen osynlig.** `fadeInMs` går inte att ställa in i något
-gränssnitt, men `settings`-patchen skrev tillbaka hela det DEFAULTS-fyllda objektet.
-Första knapptrycket i popupen frös alltså en kopia av ramplängderna i
-`chrome.storage.local`, och därefter vann kopian över koden för alltid. Ett tyst
-nollanrop av samma sort som golvet ovan: allt rapporterar lyckat, musiken beter sig
-bara som förut. `CODE_OWNED` i service workern rensar de nycklarna både vid läsning —
-så gamla installationer tinar utan migrering — och före skrivning.
-`tools/verify-settings-persistence.mjs` kör den riktiga workern mot ett stubbat
-`chrome.*` och faller om någon av dem hamnar i lagret igen.
+**The trap that made the change invisible.** `fadeInMs` cannot be set in any interface, but
+the `settings` patch wrote back the whole DEFAULTS-filled object. The first button press in
+the popup therefore froze a copy of the ramp lengths in `chrome.storage.local`, and after
+that the copy beat the code forever. A silent no-op of the same kind as the floor above:
+everything reports success, the music just behaves as before. `CODE_OWNED` in the service
+worker clears those keys both on read — so old installations thaw without a migration — and
+before write. `tools/verify-settings-persistence.mjs` runs the real worker against a stubbed
+`chrome.*` and fails if either of them ends up in storage again.
 
-### När spelaren lägger tillbaka sitt eget värde
+### When the player puts back its own value
 
-Punkt 2 ovan byggde fram till 2026-08-03 på ett antagande: att en spelare som bråkar
-lägger tillbaka **det värde som gällde före dämpningen**, och gör det omedelbart.
-Båda leden visade sig falska på YouTube.
+Until 2026-08-03, point 2 above rested on an assumption: that a player that fights puts back
+**the value that applied before the duck**, and does so immediately. Both halves turned out
+false on YouTube.
 
-Uppmätt på www.youtube.com: en dämpning från 0.96 till 0.15 fick 0.32 tillbakaskrivet
-— spelarens eget sparade värde, alltså varken vårt dämpade värde eller det vi dämpade
-från. Värdejämförelsen matchade därför aldrig, händelsen föll igenom till
-användar-grenen, och dämpningen släpptes tyst efter någon sekund. Ingenting syntes i
-diagnostikvyn, eftersom ingen av de befintliga grenarna hade nåtts.
+Measured on www.youtube.com: a duck from 0.96 to 0.15 got 0.32 written back — the player's
+own saved value, so neither our ducked value nor the one we ducked from. The value comparison
+therefore never matched, the event fell through to the user branch, and the duck was released
+silently after a second or so. Nothing showed in the diagnostics view, because none of the
+existing branches had been reached.
 
-Fördröjningen gick inte heller att fånga med ett fönster. Uppmätt: 1416, 5812, 7254,
-14161 och 15053 ms efter vår egen ändring. Ett fönster satt till 12000 ms släppte
-dämpningen ändå. Spridningen ser ut att bero på var i en periodisk avstämning på
-~15 s vår ändring landar, och en cykeltid som inte är uppmätt ska inte gissas till ett
-tal i registret.
+Nor could the delay be caught with a window. Measured: 1416, 5812, 7254, 14161 and 15053 ms
+after our own change. A window set to 12000 ms released the duck anyway. The spread appears
+to depend on where in a periodic reconciliation of ~15 s our change lands, and a cycle time
+that has not been measured must not be guessed into a number in the registry.
 
-Signaturen är därför **att volymen går upp medan vi tror oss hålla en dämpning**,
-oavsett vilket värde den landar på. Den kan inte skiljas från en människa på värdet,
-så den gäller bara providers som uttryckligen deklarerat `reassertWhileDucked` — i dag
-`youtube` och `ytmusic`. För alla andra gäller den värdebaserade regeln oförändrad.
+The signature is therefore **that the volume goes up while we believe we are holding a
+duck**, whatever value it lands on. It cannot be told from a human by the value, so it
+applies only to providers that explicitly declared `reassertWhileDucked` — today `youtube`
+and `ytmusic`. For everyone else the value-based rule applies unchanged.
 
-Skyddet för användaren flyttar då till två ting i `media-tap.js`:
+The protection for the user then moves to two things in `media-tap.js`:
 
-**Tempot.** Bara rättelser tätare än `RAPID_REASSERT_MS` (1000 ms) räknas mot taket på
-tre. Tröskeln måste ligga under den snabbaste uppmätta återskrivningen, annars räknas
-spelarens rättelser som krig och taket löser ut ändå. Ett finger på reglaget ger events
-tiotals millisekunder isär och slår därför i taket direkt.
+**The tempo.** Only corrections closer together than `RAPID_REASSERT_MS` (1000 ms) count
+towards the cap of three. The threshold must sit below the fastest measured rewrite,
+otherwise the player's corrections count as war and the cap trips anyway. A finger on the
+slider produces events tens of milliseconds apart and therefore hits the cap immediately.
 
-**Värdets rörelse.** En spelare skriver tillbaka samma tal varje gång; en hand klättrar
-genom nya. Klättrar värdet mellan två höjningar släpper vi dämpningen och attribuerar
-till användaren — ingen uppgivning, ingen fallback, för det var aldrig en spelare vi
-förlorade mot. Utan den skillnaden hamnade en dragrörelse i uppgivningsvägen, och sedan
-fallbacken finns betyder uppgivning att fliken pausas: man drog upp volymen och fick
-tystnad. Uppmätt innan grenen fanns — tio steg på 30 ms räckte.
+**The movement of the value.** A player writes back the same number every time; a hand climbs
+through new ones. If the value climbs between two raises we release the duck and attribute it
+to the user — no giving up, no fallback, because it was never a player we lost to. Without
+that distinction a drag ended up in the give-up path, and since the fallback exists, giving
+up means the tab is paused: you dragged the volume up and got silence. Measured before the
+branch existed — ten steps over 30 ms was enough.
 
-Kostnaden är att en **enstaka** höjning dras ner en gång, eftersom en ensam ändring
-inte har något föregående värde att avvika från. Reglaget vinner direkt, piltangenten
-behöver två tryck. Medvetet val, inte förbiseende.
+The cost is that a **single** raise is pulled down once, because a lone change has no
+previous value to differ from. The slider wins immediately, the arrow key needs two presses.
+A deliberate choice, not an oversight.
 
-Verifierat i skarp körning 2026-08-03 på båda tjänsterna: dämpningen håller genom
-spelarens avstämningar, rättelsen är ohörbar (0 av 4396 sampel över 18 s låg över
-dämpningsnivån), dragrörelsen vinner utan att fliken pausas, och Flow släpper taget
-efteråt.
+Verified in a live run 2026-08-03 on both services: the duck holds through the player's
+reconciliations, the correction is inaudible (0 of 4396 samples over 18 s were above the duck
+level), the drag wins without the tab being paused, and Flow lets go afterwards.
 
-**Lagren är inte längre eniga, och priset steg 2026-08-14.** Appens `ReassertAsync` gör
-fortfarande det rent värdebaserade testet — se
-[`protocol.md`](protocol.md#fallbacken-när-dämpningen-inte-biter). En skrivbordsspelare
-som beter sig som YouTube skulle alltså läsas som användarens hand där. Ingen mätning
-säger att någon gör det, och `flow-probe fight` kan inte visa det eftersom motparten
-håller processen på just dess *gamla* volym. Antagandet är därmed känt otillräckligt i
-ett lager och oprövat i det andra.
+**The layers no longer agree, and the price rose on 2026-08-14.** The app's `ReassertAsync`
+still does the purely value-based test — see
+[`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
+behaves like YouTube would therefore be read as the user's hand there. No measurement says
+anyone does, and `flow-probe fight` cannot show it because the counterpart holds the process
+at precisely its *old* volume. The assumption is thus known to be insufficient in one layer
+and untested in the other.
 
-Det som ändrades är följden av att gissa fel. Förut släpptes en felläst källa bara — vi
-rörde den inte mer, och musiken stod kvar där spelaren ville. Nu ombaseras den, och en
-spelare som hoppar tillbaka till sitt eget minne långt över dämpningsnivån flyttar
-grunden uppåt: `before * now/target` med ett stort `now` klipps till 1.0, och då kommer
-musiken tillbaka **högre** än den var när turen började. Det bryter mot löftet i
-[Dämpningsnivån är en andel](#dämpningsnivån-är-en-andel-inte-ett-golv), och det är
-priset för att handen ska kunna flytta grunden i den riktning användaren faktiskt bad om.
+What changed is the consequence of guessing wrong. Previously a misread source was simply
+released — we didn't touch it again, and the music stayed where the player wanted it. Now it
+is rebased, and a player that jumps back to its own memory far above the duck level moves the
+baseline upwards: `before * now/target` with a large `now` is clipped to 1.0, and then the
+music comes back **higher** than it was when the turn began. That breaks the promise in
+[The duck level is a proportion](#the-duck-level-is-a-proportion-not-a-floor), and it is the
+price of the hand being able to move the baseline in the direction the user actually asked
+for.
 
-Tempotestet som skiljer hand från spelare i webblagret går inte att flytta hit rakt av.
-Det bygger på att ett finger på reglaget ger händelser tiotals millisekunder isär medan
-en spelare landar på samma tal varje gång — och appen har inga händelser, bara
-avläsningar med 400 ms i återdämpningsloopen och ~1 s i vakten. På den takten ser en
-dragrörelse som hunnit ta slut likadan ut som en spelares enda skrivning. Skillnaden
-kräver alltså att en spelare av den sorten först mäts upp, inte att koden gissar bättre.
+The tempo test that tells hand from player in the web layer cannot be moved here directly. It
+rests on a finger on the slider producing events tens of milliseconds apart while a player
+lands on the same number every time — and the app has no events, only readings at 400 ms in
+the re-duck loop and ~1 s in the watchdog. At that rate a drag that has already finished looks
+the same as a player's single write. The distinction therefore requires a player of that kind
+to be measured first, not the code to guess better.
 
-Det som gör risken hanterbar under tiden är att den hörs och loggas: `grunden flyttas
-till N %` i serverloggen, utan att någon rört ett reglage, är hela fyndet. Står det där
-är svaret att ge appen samma klättringstest som webblagret — med en uppmätt motpart att
-skriva det mot.
+What makes the risk manageable in the meantime is that it is audible and logged: `the
+baseline moves to N %` in the server log, without anyone having touched a slider, is the whole
+finding. If it appears there, the answer is to give the app the same climbing test as the web
+layer — with a measured counterpart to write it against.
 
-Lägen: **A) Respektera manuell paus** (default, vi rör bara det vi själva dämpat) och
-**B) Alltid återuppta**.
+Modes: **A) Respect a manual pause** (default, we only touch what we ducked ourselves) and
+**B) Always resume**.
 
-### Den som sänker volymen förstör sökningen efter sig själv
+### Lowering the volume destroys the search for itself
 
-**Regeln:** `broadcast` letar upp mottagare med `tabs.query({ audible: true })`. Varje
-kommando som gör en flik tystare kan därför göra den omöjlig att hitta för det kommando
-som ska höja den igen. Den som sänker måste bokföra sina flikar, och den som höjer måste
-adressera dem uttryckligen genom `alsoTabs` — aldrig bara söka på nytt.
+**The rule:** `broadcast` finds recipients with `tabs.query({ audible: true })`. Every
+command that makes a tab quieter can therefore make it impossible to find for the command
+meant to raise it again. Whoever lowers has to record their tabs, and whoever raises has to
+address them explicitly through `alsoTabs` — never simply search again.
 
-Tre kommandon har haft felet, och de upptäcktes ett i taget över två veckor:
+Three commands have had the bug, and they were found one at a time over two weeks:
 
-| Kommando | Upptäckt | Hur det såg ut |
+| Command | Found | How it looked |
 |---|---|---|
-| `pause` | först | musiken stannade när svaret blev klart och kom aldrig tillbaka |
-| `preview` | 2026-08-15 | reglaget "dämpa till" lämnade musiken där man drog den |
-| `duck` | 2026-08-15 | oupptäckt i drift — hittad genom att leta efter samma form |
-| `preview` igen, i samma drag | 2026-08-20 | musiken följde inte med reglaget tillbaka upp |
+| `pause` | first | the music stopped when the answer finished and never came back |
+| `preview` | 2026-08-15 | the "turn down to" slider left the music where you dragged it |
+| `duck` | 2026-08-15 | undetected in use — found by looking for the same shape |
+| `preview` again, in the same drag | 2026-08-20 | the music didn't follow the slider back up |
 
-Att `duck` bar felet ohört betyder inte att det var ofarligt: en tillräckligt djup
-dämpning bryter produktens hela löfte, och hur djupt är en inställning användaren själv
-väljer. Det stod som en förutsägelse här — "samma fälla väntar dämpningen den dag
-`duckVolume` får vara 0" — och förutsägelsen hade redan slagit in utan att någon märkt
-det, eftersom reglaget går till 0.
+That `duck` carried the bug unheard doesn't mean it was harmless: a deep enough duck breaks
+the product's whole promise, and how deep is a setting the user chooses themselves. It stood
+here as a prediction — "the same trap awaits ducking the day `duckVolume` is allowed to be
+0" — and the prediction had already come true without anyone noticing, because the slider
+goes to 0.
 
-`tools/verify-quiet-tab-reach.mjs` kör den riktiga service workern mot ett stubbat
-`chrome.*` där flikens `audible` följer dess volym. Negativprov fäller fyra kontroller:
-`preview-end` och `restore` når aldrig fram, och volymen står kvar på 0.00 respektive
-0.02. Verifierat för hand 2026-08-15: dra reglaget hela vägen till 0 och släpp — musiken
-kommer tillbaka.
+`tools/verify-quiet-tab-reach.mjs` runs the real service worker against a stubbed `chrome.*`
+where the tab's `audible` follows its volume. A negative test fells four checks:
+`preview-end` and `restore` never arrive, and the volume stays at 0.00 and 0.02
+respectively. Verified by hand 2026-08-15: drag the slider all the way to 0 and release —
+the music comes back.
 
-**Felet överlevde tre rättelser, och det är metodfelet som är värt att minnas.** De två
-prov som skrevs för att fånga det stubbade båda bort just det lager felet bodde i: det
-ena körde tappen utan worker, det andra popupen utan worker. Ett fel kan inte fångas av
-ett prov som ersätter platsen där det bor med en stubb som alltid lyckas. Det blev
-möjligt att halvera först när previewvägen gick att köra från workerns konsol —
-`flowPreview` och `flowPreviewEnd` finns för det.
+**The bug survived three fixes, and it is the method failure that is worth remembering.**
+The two tests written to catch it both stubbed out exactly the layer the bug lived in: one
+ran the tap without the worker, the other the popup without the worker. A bug cannot be
+caught by a test that replaces the place it lives with a stub that always succeeds. Halving
+it only became possible once the preview path could be run from the worker's console —
+`flowPreview` and `flowPreviewEnd` exist for that.
 
-#### Pausläget måste minnas sina flikar
+#### Pause mode has to remember its tabs
 
-Dämpningen kan fråga Chrome vem den ska prata med varje gång: en nedskruvad flik låter
-fortfarande, och `tabs.query({ audible: true })` hittar den lika bra på väg upp som på
-väg ner — så länge den inte dragits under tröskeln, vilket är regeln ovan. Pausen har
-inte ens den marginalen. En pausad flik är inte `audible` alls, så `resume` gick till en
-lista som pausen just tömt — musiken stannade när svaret blev klart och kom aldrig
-tillbaka.
+Ducking can ask Chrome who to talk to every time: a turned-down tab is still audible, and
+`tabs.query({ audible: true })` finds it as well on the way up as on the way down — as long
+as it hasn't been dragged below the threshold, which is the rule above. The pause doesn't
+even have that margin. A paused tab is not `audible` at all, so `resume` went to a list the
+pause had just emptied — the music stopped when the answer finished and never came back.
 
-Felet gick inte att läsa av förrän desktop-lagret slutade störa: före `e1eee26` dämpade
-appen även när läget var "pausa", så en körning i pausläge blandade två lager och sade
-ingenting entydigt om vilket av dem som svek.
+The bug couldn't be read off until the desktop layer stopped interfering: before `e1eee26`
+the app ducked even when the mode was "pause", so a run in pause mode mixed two layers and
+said nothing unambiguous about which of them failed.
 
-Pausläget bokför därför flikarna själv, i `storage.session`, och bara de som hade något
-att pausa — en flik som redan stod stilla är inte vår att starta. Listan slås upp på
-nytt vid `resume` i stället för att lita på det sparade: fliken kan ha stängts, och
-`url` fylls i bara för origins vi har host permission till. Den rensas oavsett utfall,
-av samma skäl som appens `_pausedByUs`.
+Pause mode therefore records the tabs itself, in `storage.session`, and only those that had
+something to pause — a tab that was already stopped is not ours to start. The list is looked
+up afresh at `resume` rather than trusting what was saved: the tab may have closed, and
+`url` is only filled in for origins we have host permission to. It is cleared whatever the
+outcome, for the same reason as the app's `_pausedByUs`.
 
-#### Previewen tappar sitt eget element mitt i dragningen
+#### The preview loses its own element mid-drag
 
-Fjärde fallet, och det första som slår till **inne i** en enda dragning i stället för
-mellan två kommandon. Reglaget går till 0, och 0 betyder tystnad. Stannar handen till i
-botten — vilket den gör, det är hela poängen med att lyssna sig fram till en nivå —
-tappas elementet i två lager samtidigt, och musiken följer inte med tillbaka upp hur
-långt man än drar. Först vid släppet kommer den tillbaka, eftersom `preview-end`
-adresserar sina flikar ur bokföringen.
+The fourth case, and the first that strikes **inside** a single drag rather than between two
+commands. The slider goes to 0, and 0 means silence. If the hand pauses at the bottom —
+which it does, that is the whole point of listening your way to a level — the element is
+lost in two layers at once, and the music doesn't follow back up however far you drag. Only
+at the release does it come back, because `preview-end` addresses its tabs from the
+bookkeeping.
 
-Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
+Measured in real Chromium 2026-08-20 with `tools/probe-slider-live.mjs`:
 
 | | |
 |---|---|
-| `preview(0)` | `affected: 1`, volymen 0 |
-| `preview(0.5)` direkt efter | **`affected: 0`**, volymen kvar på 0 — kommandot går fram, tappen tar det inte |
-| `audible` efter 1 s på noll | fortfarande `true` |
-| `audible` efter 2 s på noll | `false` — och då svarar `broadcast` med tom lista |
-| `audible` vid volym 0.004 | `true` — flaggan slår om vid **exakt** noll, inte vid en tröskel |
+| `preview(0)` | `affected: 1`, volume 0 |
+| `preview(0.5)` straight after | **`affected: 0`**, volume still 0 — the command arrives, the tap doesn't take it |
+| `audible` after 1 s at zero | still `true` |
+| `audible` after 2 s at zero | `false` — and then `broadcast` answers with an empty list |
+| `audible` at volume 0.004 | `true` — the flag flips at **exactly** zero, not at a threshold |
 
-Sista raden är den som avgjorde vad som gjordes åt saken. Fällan är en nollfälla och
-inte en tröskelfälla, alltså räcker det att reglaget inte når noll: **det bottnar på
-1 %**, vilket på en normal volym är ~0.008 och därmed på rätt sida om båda lagren. Att
-0 dessutom är en dålig inställning gjorde valet enkelt — 0 är inte en dämpning utan
-tystnad, och tystnad har Flow redan en kontroll för. Pausläget gör det spelaren
-förväntar sig i stället för att låta den spela vidare för döva öron, och popupens
-hjälptext säger det på plats när man bottnar.
+The last row is what decided what was done about it. The trap is a zero trap and not a
+threshold trap, so it is enough that the slider does not reach zero: **it bottoms out at
+1 %**, which at a normal volume is ~0.008 and therefore on the right side of both layers.
+That 0 is also a poor setting made the choice easy — 0 is not a duck but silence, and Flow
+already has a control for silence. Pause mode does what the player expects instead of
+letting it play on for deaf ears, and the popup's help text says so on the spot when you
+bottom out.
 
-Golvet ligger i `persistSettings` **och** i `getSettings`, inte bara på `<input min>`:
-en sparad nolla från en äldre version är annars kvar som dämpningsnivå för en tur, och
-en tur som dämpar till noll tappar sin egen flik på samma sätt. Rättelserna nedan står
-kvar ändå. Golvet stänger vägen in i fällan; de tar bort klassen, och `preview(0)` går
-fortfarande att nå från konsolen och från kod som inte är reglaget.
+The floor sits in `persistSettings` **and** in `getSettings`, not only on `<input min>`:
+otherwise a saved zero from an older version remains as the duck level for a turn, and a
+turn that ducks to zero loses its own tab the same way. The fixes below stand regardless.
+The floor closes the route into the trap; they remove the class, and `preview(0)` is still
+reachable from the console and from code that isn't the slider.
 
-De två raderna i mitten är två olika fel med samma symtom. Det ena är tappens eget
-urval: `preview` valde sina element med `isPlaying`, som kräver volym över noll — och
-previewen är det enda i Flow som med flit sätter volymen till noll. Den gjorde alltså
-sitt eget element osynligt för sig själv. `heldByPreview` finns för det: ett element som
-en pågående dragning redan tagit räknas som spelande oavsett volym, och fönstret är
-exakt dragningens längd eftersom `previewPrev` sätts av första previewen och nollas av
-släppet. Första previewen väljer fortfarande bara det som faktiskt låter — det är där
-urvalet hör hemma.
+The two middle rows are two different bugs with the same symptom. One is the tap's own
+selection: `preview` picked its elements with `isPlaying`, which requires volume above zero
+— and the preview is the only thing in Flow that deliberately sets the volume to zero. It
+therefore made its own element invisible to itself. `heldByPreview` exists for that: an
+element a running drag has already claimed counts as playing whatever its volume, and the
+window is exactly the length of the drag because `previewPrev` is set by the first preview
+and cleared by the release. The first preview still takes only what is actually audible —
+that is where the selection belongs.
 
-Det andra är regeln ovan, en gång till: `preview` bokförde sina flikar men skickade sitt
-nästa kommando utan `alsoTabs`. Bokföringen fanns för släppets skull, och att den
-behövdes redan av nästa preview i samma drag såg ingen, eftersom Chromes eftersläpning
-på `audible` döljer felet i drygt en sekund. Det är den eftersläpningen som gör fallet
-svårt att träffa för hand: en snabb dragning genom botten klarar sig, en dragning som
-stannar till gör det inte.
+The other is the rule above, once more: `preview` recorded its tabs but sent its next
+command without `alsoTabs`. The bookkeeping existed for the release's sake, and that it was
+needed by the very next preview in the same drag went unseen, because Chrome's lag on
+`audible` hides the bug for a good second. That lag is what makes the case hard to hit by
+hand: a fast drag through the bottom gets away with it, a drag that pauses does not.
 
-### Tappen överlever en omladdning, bron gör det inte
+### The tap survives a reload, the bridge does not
 
-**Regeln:** en omladdning av tillägget tömmer workerns minne men inte flikens. Allt
-som ska tas tillbaka efter en omladdning måste därför begäras av workern vid start —
-värdet att gå tillbaka till finns kvar, men ingen frågar efter det av sig själv.
+**The rule:** a reload of the extension empties the worker's memory but not the tab's.
+Everything to be taken back after a reload must therefore be requested by the worker at
+startup — the value to go back to is still there, but nobody asks for it by themselves.
 
-Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-extension-reload.mjs`, med
-musiken dämpad från 0.80 till 0.12 när tillägget laddades om:
+Measured in real Chromium 2026-08-20 with `tools/probe-extension-reload.mjs`, with the music
+ducked from 0.80 to 0.12 when the extension was reloaded:
 
 | | |
 |---|---|
-| `media-tap.js` (MAIN world) | **lever kvar**, med `volumeBeforeDuck` 0.80 och `duckedByUs` true |
-| `music-agent.js` (isolerad värld) | föräldralös — `Could not establish connection` |
-| ny injicering av bron | **fungerar**, och tappen svarar med sitt gamla tillstånd |
-| `chrome.storage.session` | **tömd** av omladdningen; `chrome.storage.local` står kvar |
+| `media-tap.js` (MAIN world) | **lives on**, with `volumeBeforeDuck` 0.80 and `duckedByUs` true |
+| `music-agent.js` (isolated world) | orphaned — `Could not establish connection` |
+| fresh injection of the bridge | **works**, and the tap answers with its old state |
+| `chrome.storage.session` | **emptied** by the reload; `chrome.storage.local` remains |
 
-Skillnaden mellan de två världarna är hela förklaringen: MAIN world är sidans egen
-JS-värld och har ingen extension-kontext att ogiltigförklara, så tappen fortsätter
-köra som vilken sidkod som helst. Den isolerade världen dör med tillägget.
+The difference between the two worlds is the whole explanation: MAIN world is the page's own
+JS world and has no extension context to invalidate, so the tap keeps running like any other
+page code. The isolated world dies with the extension.
 
-**README påstod till 2026-08-20 motsatsen** — att den nya tappen är tom och att
-musiken därför inte kunde komma tillbaka — och drog slutsatsen att man måste ladda om
-musikfliken varje gång man laddar om tillägget. Påståendet var resonerat, inte mätt,
-och det kostade dyrt: hela felsökningsrundan 2026-08-15 utgick från att musiken nere
-från förra försöket var normalt och oundvikligt, så varje rättelse såg verkningslös ut
-oavsett vad den gjorde.
+**The README claimed the opposite until 2026-08-20** — that the new tap is empty and that
+the music therefore could not come back — and concluded that you had to reload the music tab
+every time you reload the extension. The claim was reasoned, not measured, and it cost
+dearly: the whole debugging round of 2026-08-15 started from the assumption that music left
+down from the previous attempt was normal and unavoidable, so every fix looked ineffective
+whatever it did.
 
-Det som faktiskt saknades var någon som bad om en `restore`. Turen som dämpade tog
-aldrig slut — sensorn som skulle rapportera att svaret var klart dog med sin
-extension-kontext, och workern som skulle skicka kommandot startade med tomt minne.
+What was actually missing was somebody asking for a `restore`. The turn that ducked never
+ended — the sensor that should have reported the answer finished died with its extension
+context, and the worker that should have sent the command started with an empty memory.
 
-`recoverAfterReload()` i workern gör det numera vid varje laddning: injicerar bron på
-nytt i varje flik vi får röra och skickar `restore` och `resume`, båda med
-`respect-manual` så att tappen bara rör det Flow själv tagit. Svepet kan inte gå på
-`audible` — en flik dämpad till noll låter inte, och en pausad flik låter aldrig — och
-det frågar inte efter `enabled`: att städa upp sitt eget är inte en handling Flow
-utför på användarens musik.
+`recoverAfterReload()` in the worker now does it at every load: injects the bridge afresh in
+every tab we may touch and sends `restore` and `resume`, both with `respect-manual` so the
+tap only touches what Flow took itself. The sweep cannot go by `audible` — a tab ducked to
+zero makes no sound, and a paused tab never does — and it doesn't ask for `enabled`:
+cleaning up one's own is not an action Flow performs on the user's music.
 
-Att svepet ska ske en gång per **laddning** och inte per **uppvaknande** hänger på
-markören `flow/booted` i `storage.session`, och därmed på mätningen ovan: den
-lagringen töms av en omladdning men överlever sömn. `chrome.runtime.onInstalled` vore
-det uppenbara alternativet och fyrar mycket riktigt med `reason: "update"` vid en
-omladdning, men skälet att svepa är inte att ett installationsskäl inträffat — det är
-att minnet är tomt medan sidorna fortsatte spela. Markören säger exakt det.
+That the sweep should happen once per **load** and not per **wake** rests on the marker
+`flow/booted` in `storage.session`, and therefore on the measurement above: that storage is
+emptied by a reload but survives sleep. `chrome.runtime.onInstalled` would be the obvious
+alternative and does indeed fire with `reason: "update"` on a reload, but the reason to
+sweep is not that an install reason occurred — it is that the memory is empty while the
+pages kept playing. The marker says exactly that.
 
-`tools/verify-reload-recovery.mjs` kör den riktiga workern mot stubbade flikar och
-fäller sex kontroller utan rättelsen. `tools/probe-extension-reload.mjs` kör hela
-kedjan i en riktig Chromium: dämpa, ladda om, och musiken går tillbaka till 0.80 utan
-att någon injicerar eller ber om det.
+`tools/verify-reload-recovery.mjs` runs the real worker against stubbed tabs and fells six
+checks without the fix. `tools/probe-extension-reload.mjs` runs the whole chain in a real
+Chromium: duck, reload, and the music goes back to 0.80 without anyone injecting or asking
+for it.
 
-**Desktop-lagret har kvar samma fälla.** Appen bokför volymen-innan-dämpning per
-process och tar tillbaka den åt vilken anslutning som helst, men ingenting återställer
-när den sista anslutningen dör — och vid workerstart är socketen ännu inte uppe, så
-svepet kan inte skicka dit. Kedjan är avstängd i registret på utvecklingsmaskinen och
-felet är därför inte mätt där. Rättelsen hör ihop med att `desktopRestore` behöver ett
-"när anslutningen är uppe"-läge, inte med svepet.
+**The desktop layer still has the same trap.** The app records the volume-before-duck per
+process and takes it back for any connection, but nothing restores when the last connection
+dies — and at worker start the socket isn't up yet, so the sweep cannot send there. The
+chain is switched off in the registry on the development machine and the bug is therefore
+unmeasured there. The fix belongs with `desktopRestore` needing a "once the connection is
+up" mode, not with the sweep.
 
-### Spotify Connect gör två sessioner av en uppspelning
+### Spotify Connect makes two sessions of one playback
 
-Uppmätt 2026-08-13, med musik på `open.spotify.com` och skrivbordsappen öppen men tyst.
-SMTC visar då **två** sessioner för samma låt:
-
-```
-SpotifyAB.SpotifyMusic_zpdnekdr.   Playing   Paus: ja   pid 28628
-Chrome                             Playing   Paus: ja   webbläsare   <- aktuell
-```
-
-Skrivbordsappen påstår `Playing` utan att låta. WASAPI säger sanningen om samma process:
-`Peak 0.0000`, `Spelar: nej`. Lagren är alltså oense om vad "spelar" betyder, och det är
-Connect som speglar tillståndet till appen som inte har ljudet.
-
-**Dämpningen berörs inte.** `DuckPlayingAsync` filtrerar på `IsPlaying`, och peak är noll,
-så spegelsessionen hoppas över.
-
-**Pausen ser den däremot**, för `PauseAsync` läser `PlaybackStatus` och inte peak, och en
-spegelsession är ingen webbläsare — uteslutningen kan inte fånga den. Det såg ut som ett
-hål: två lager som pausar samma uppspelning, appen via Connect och tillägget via
-elementet i fliken.
-
-**Prövat skarpt 2026-08-13, och det håller.** En hel tur i pausläge med Connect igång:
-musiken pausas rent och kommer tillbaka rent, ingen studs och ingen utebliven återstart.
-Skyddet ligger i att båda lagren bara rör sitt eget — `_pausedByUs` respektive
-`pausedTabs` — så en dubbel paus är idempotent och en dubbel återstart likaså. Att det
-var idempotensen och inte uteslutningen som bar är värt att veta den dag någon frestas
-att förenkla någondera.
-
-**Appens paus av spegeln är ett tyst nollanrop, uppmätt 2026-08-15.** Med musiken i
-webbappen och skrivbordsappen öppen men utan egen WASAPI-session svarade `TryPauseAsync`
-**sant** på `Spotify.exe` — appen bokförde en paus i `_pausedByUs` — medan ingenting
-pausades: alla tre sessionerna stod kvar på `Playing` och Chrome-ljudet fortsatte på
-peak 0.48. Att turen 13 augusti "pausade rent" var alltså tillägget som pausade fliken,
-inte appen som pausade spegeln.
-
-Felbokföringen städar sig själv, och av ett skäl som inte skrevs för den. `ResumeAsync`
-kräver `IsPlayEnabled`, och en session som aldrig slutade spela har den falsk — så
-`återupptog 0 spelare`, ingen falsk återstart. Regel 1-spärren mot användarens egen
-hand fångar även en paus vi trodde vi ägde.
-
-### `_crx_`-grenen är prövad, och den bär inget eget fall
-
-Uppmätt 2026-08-15, Spotify startad från sin installerade Chrome-app och spelande:
+Measured 2026-08-13, with music on `open.spotify.com` and the desktop app open but silent.
+SMTC then shows **two** sessions for the same track:
 
 ```
-Chrome._crx_pjibgdaldikeohf.UserData.Profile1   Playing   Paus: ja   webbläsare
-chrome  pid 29888   100 %   peak 0.0999   Spelar: ja   (webbläsare — styrs av extensionen)
+SpotifyAB.SpotifyMusic_zpdnekdr.   Playing   Pause: yes   pid 28628
+Chrome                             Playing   Pause: yes   browser      <- current
 ```
 
-Båda lagren utesluter alltså samma uppspelning, oberoende av varandra.
+The desktop app claims `Playing` without making a sound. WASAPI tells the truth about the
+same process: `Peak 0.0000`, `Playing: no`. The layers therefore disagree about what
+"playing" means, and it is Connect mirroring the state to the app that doesn't have the
+audio.
 
-Försöket 2026-08-13 gav fel form därför att appen fanns i **`Profile 1`** och den öppna
-profilen var en annan. En flik ger AppId exakt `Chrome`, utan punkt, och fångas bara av
-processnamnsgrenen (`BrowserProcesses`, `OrdinalIgnoreCase`). Profilen står med i AppId:t,
-så samma app i två profiler ger två olika AppId.
+**Ducking is unaffected.** `DuckPlayingAsync` filters on `IsPlaying`, and the peak is zero,
+so the mirror session is skipped.
 
-**Varje gren bär sitt eget fall.** Det såg först ut som att `_crx_` var en dubblett av
-`Chrome.` — båda fäller den installerade appen. Sedan slutade App-ID-kolumnen trunkera,
-och en fjärde form kom fram i samma körning:
+**The pause does see it**, because `PauseAsync` reads `PlaybackStatus` and not the peak, and
+a mirror session is not a browser — the exclusion cannot catch it. It looked like a hole:
+two layers pausing the same playback, the app via Connect and the extension via the element
+in the tab.
 
-| form | uppmätt | vad som fäller den |
+**Tested live 2026-08-13, and it holds.** A whole turn in pause mode with Connect running:
+the music pauses cleanly and comes back cleanly, no bounce and no missing restart. The
+protection lies in both layers only touching their own — `_pausedByUs` and `pausedTabs`
+respectively — so a double pause is idempotent and a double restart likewise. That it was
+the idempotence and not the exclusion that carried is worth knowing the day someone is
+tempted to simplify either.
+
+**The app's pause of the mirror is a silent no-op, measured 2026-08-15.** With the music in
+the web app and the desktop app open but without a WASAPI session of its own, `TryPauseAsync`
+answered **true** for `Spotify.exe` — the app recorded a pause in `_pausedByUs` — while
+nothing was paused: all three sessions stayed at `Playing` and the Chrome audio continued at
+peak 0.48. So the turn on 13 August that "paused cleanly" was the extension pausing the tab,
+not the app pausing the mirror.
+
+The wrong bookkeeping cleans itself up, and for a reason that wasn't written for it.
+`ResumeAsync` requires `IsPlayEnabled`, and a session that never stopped playing has it
+false — so `resumed 0 players`, no false restart. The rule 1 guard against the user's own
+hand also catches a pause we thought we owned.
+
+### The `_crx_` branch is tested, and it carries no case of its own
+
+Measured 2026-08-15, with Spotify started from its installed Chrome app and playing:
+
+```
+Chrome._crx_pjibgdaldikeohf.UserData.Profile1   Playing   Pause: yes   browser
+chrome  pid 29888   100 %   peak 0.0999   Playing: yes   (browser — controlled by the extension)
+```
+
+Both layers therefore exclude the same playback, independently of each other.
+
+The attempt on 2026-08-13 gave the wrong shape because the app was in **`Profile 1`** and
+the open profile was a different one. A tab gives AppId exactly `Chrome`, with no dot, and
+is caught only by the process-name branch (`BrowserProcesses`, `OrdinalIgnoreCase`). The
+profile is part of the AppId, so the same app in two profiles gives two different AppIds.
+
+**Every branch carries its own case.** At first it looked as if `_crx_` were a duplicate of
+`Chrome.` — both fell the installed app. Then the App ID column stopped truncating, and a
+fourth shape came out in the same run:
+
+| shape | measured | what fells it |
 |---|---|---|
-| `Chrome` | 2026-08-13 | processnamnet — och **bara** det |
-| `Chrome.M4WSXW6FALTLTS4WFZVE6NQWIQ` | 2026-08-15 | `StartsWith("Chrome.")` — och **bara** det |
-| `Chrome._crx_<id>.UserData.<profil>` | 2026-08-15 | `_crx_` först, men `Chrome.` räcker |
-| `MSEdge.…` | aldrig | `StartsWith("MSEdge.")` — oprövad |
+| `Chrome` | 2026-08-13 | the process name — and **only** that |
+| `Chrome.M4WSXW6FALTLTS4WFZVE6NQWIQ` | 2026-08-15 | `StartsWith("Chrome.")` — and **only** that |
+| `Chrome._crx_<id>.UserData.<profile>` | 2026-08-15 | `_crx_` first, but `Chrome.` suffices |
+| `MSEdge.…` | never | `StartsWith("MSEdge.")` — untested |
 
-Den hashade formen är en **flik i en icke-Default-profil**: Chrome ger sina fönster ett
-profilberoende AppId, och bara Default-profilen får det nakna `Chrome`. Att hashen
-motsvarar profilen är läsningen, inte mätningen — det mätta är formen och att varken
-processnamnet eller `_crx_` ser den.
+The hashed shape is a **tab in a non-Default profile**: Chrome gives its windows a
+profile-dependent AppId, and only the Default profile gets the bare `Chrome`. That the hash
+corresponds to the profile is the reading, not the measurement — what was measured is the
+shape and that neither the process name nor `_crx_` sees it.
 
-Slutsatsen "flik ger `Chrome`" från 2026-08-13 gäller alltså bara den profil den mättes i.
-`_crx_` är den enda gren som ännu inte bär ett eget mätt fall; den står kvar för
-`Chromium._crx_…` och sina släktingar, som är påhittade tills någon mätt dem.
+The conclusion "a tab gives `Chrome`" from 2026-08-13 therefore only holds for the profile it
+was measured in. `_crx_` is the only branch that does not yet carry a measured case of its
+own; it stands for `Chromium._crx_…` and its relatives, which are invented until someone
+measures them.
 
-**`_crx_`-id:t är inte tilläggets id.** Mappen heter `_crx_pjibgclleladliembfgfagdaldikeohf`
-(32 tecken); AppId:t bär `pjibgdaldikeohf` (15). Chrome kortar varje led i mitten — fem
-tecken från början, tio från slutet — för att hålla AppUserModelId under Windows
-längdgräns. En framtida koppling från SMTC-session till en **utpekad** webbapp går alltså
-inte att bygga på likhet mot id:t.
+**The `_crx_` id is not the extension's id.** The folder is called
+`_crx_pjibgclleladliembfgfagdaldikeohf` (32 characters); the AppId carries `pjibgdaldikeohf`
+(15). Chrome shortens every segment in the middle — five characters from the start, ten from
+the end — to keep the AppUserModelId under the Windows length limit. A future link from an
+SMTC session to a **named** web app therefore cannot be built on equality against the id.
 
-Att formen kunde stå avhuggen i koden i två veckor var `flow-probe smtc` eget fel:
-App-ID-kolumnen var 32 tecken, och strängen är 45. Kolumnen trunkerar inte längre — och
-den fjärde formen ovan kom fram i den allra första körningen efter att den slutade.
+That the shape could stand truncated in the code for two weeks was `flow-probe smtc`'s own
+fault: the App ID column was 32 characters, and the string is 45. The column no longer
+truncates — and the fourth shape above came out in the very first run after it stopped.
 
-**Pausprovet, uppmätt 2026-08-15** med `serve` igång och båda webbläsarformerna live och
-`Playing` samtidigt:
+**The pause test, measured 2026-08-15** with `serve` running and both browser shapes live and
+`Playing` at once:
 
 ```
-pause   -> ack affected []              loggen: pausade 0 spelare
+pause   -> ack affected []              the log: paused 0 players
 ```
 
-Med skrivbords-Spotify öppen tillkommer en icke-webbläsarsession, och då blir det
-`affected ["Spotify.exe"]` — alltså är nollan uteslutningen och inte en död kodväg.
+With desktop Spotify open a non-browser session is added, and then it becomes
+`affected ["Spotify.exe"]` — so the zero is the exclusion and not a dead code path.
 
-Provet gjordes utan tillägget, med `node tools/flow-say.mjs pause` — skriptet talar
-protokollet direkt, med Origin och token som sensorn, och kringgår ingenting. Kedjan
-tillägg → app är avstängd via `desktop.available: false`, och den frågan hör inte hemma
-i det här provet. Ett försök utan Origin-headern avvisades — `avvisade anslutning med
-Origin (saknas)` — vilket blev ett oavsiktligt negativprov på vakten.
+The test was done without the extension, with `node tools/flow-say.mjs pause` — the script
+speaks the protocol directly, with Origin and token like the sensor, and goes around nothing.
+The extension → app chain is switched off via `desktop.available: false`, and that question
+does not belong in this test. An attempt without the Origin header was rejected — `rejected
+connection with Origin (missing)` — which became an unintended negative test of the guard.
 
-`id` måste vara ett **tal**. Servern läser fältet bara när `ValueKind` är `Number` och
-svarar annars `id: null`, vilket hos sensorn hade blivit fem sekunders väntan på ett svar
-som redan kommit. Tillägget skickar `nextId++` och är alltså rätt; det är värt en rad här
-eftersom protokolltabellen bara säger "bär ett `id`".
+`id` must be a **number**. The server reads the field only when `ValueKind` is `Number` and
+otherwise answers `id: null`, which at the sensor would have become five seconds of waiting
+for an answer that had already arrived. The extension sends `nextId++` and is therefore
+correct; it is worth a line here because the protocol table only says "carries an `id`".
 
-Så såg det provet ut för fliken, verifierat 2026-08-01: två turer i pausläge med musiken
-i en Chrome-flik, musiken stannade när svaret blev klart och kom tillbaka vid nästa
-skick, medan appen rapporterade "pausade 0 spelare" båda gångerna. Att den siffran är
-noll är halva provet — webbläsaren styrs inifrån sidan, och appen ska aldrig röra den.
+That is what the test looked like for the tab, verified 2026-08-01: two turns in pause mode
+with the music in a Chrome tab, the music stopped when the answer finished and came back at
+the next send, while the app reported "paused 0 players" both times. That that number is zero
+is half the test — the browser is controlled from inside the page, and the app must never
+touch it.
 
-Samma fälla väntade dämpningen, och väntan är över: den slog in 2026-08-15, se
-[Den som sänker volymen förstör sökningen efter sig själv](#den-som-sänker-volymen-förstör-sökningen-efter-sig-själv).
+The same trap awaited ducking, and the wait is over: it struck 2026-08-15, see
+[Lowering the volume destroys the search for itself](#lowering-the-volume-destroys-the-search-for-itself).
 
-## Provider-registret
+## The provider registry
 
-All sajtspecifik kunskap i en JSON-struktur, aldrig utspridd i koden. Bundlad version
-som fallback, cachad i appen, hämtad var 12:e timme från fjärr. När en sajt ändrar
-markup pushas ny JSON — ingen ominstallation.
+All site-specific knowledge in one JSON structure, never scattered through the code. A
+bundled version as fallback, cached in the app, fetched every 12 hours from remote. When a
+site changes its markup a new JSON is pushed — no reinstall.
 
-Fjärradressen är `https://elliotmarions.github.io/flow-registry/providers.json`, och
-den ligger i ett eget publikt repo (`elliotmarions/flow-registry`) sedan 2026-08-03.
-Fram till dess svarade den 404 — målet hade aldrig skapats. Eget repo och inte Pages
-på det här repot, eftersom `flow` är privat och Pages från ett privat repo kräver
-Pro. Uppdelningen är ändå den rimliga: registret innehåller per definition bara
-data, så det är det enda som behöver vara offentligt.
+The remote address is `https://elliotmarions.github.io/flow-registry/providers.json`, and it
+sits in its own public repo (`elliotmarions/flow-registry`) since 2026-08-03. Until then it
+answered 404 — the target had never been created. Its own repo rather than Pages on this
+repo, because `flow` is private and Pages from a private repo requires Pro. The split is the
+sensible one anyway: the registry contains data by definition, so it is the only thing that
+needs to be public.
 
-Att hämtningen misslyckas är ofarligt med flit — `refreshNow()` returnerar ett
-resultatobjekt i stället för att kasta, och det som redan finns ligger kvar. Registret
-är en uppdateringsväg, aldrig ett beroende.
+That the fetch fails is deliberately harmless — `refreshNow()` returns a result object
+instead of throwing, and what is already there stays. The registry is an update route, never
+a dependency.
 
-Auto-degradering: tappar en provider sin primärsignal upprepade gånger loggas det
-lokalt och visas i UI:t. Ingen telemetri lämnar maskinen utan opt-in.
+Auto-degradation: if a provider repeatedly loses its primary signal it is logged locally and
+shown in the UI. No telemetry leaves the machine without opt-in.
 
-### Varje uppmätt provider har en egen fil
+### Every measured provider has its own file
 
-Regeln gäller alla, **också musikprovidrarna** — avgjort 2026-08-09, när YouTube och
-YT Music fick sina filer och `providers/` blev komplett. Frågan hade legat öppen sedan
-2026-08-03 med de två som enda undantag.
+The rule applies to all, **including the music providers** — settled 2026-08-09, when YouTube
+and YT Music got their files and `providers/` became complete. The question had been open
+since 2026-08-03 with those two as the only exceptions.
 
-Registret bär vad Flow gör; filen bär varför, och vad som mättes för att komma dit.
-Skillnaden är inte akademisk. Innan filerna fanns låg YouTubes mätning i
-kodkommentarer kring `RAPID_REASSERT_MS` — rätt plats för att förklara raden
-nedanför, fel plats för att förklara varför flaggan blev en boolean i stället för en
-siffra, och osynlig för den som letar efter vad vi vet om en tjänst.
+The registry carries what Flow does; the file carries why, and what was measured to get
+there. The difference is not academic. Before the files existed, YouTube's measurement lived
+in code comments around `RAPID_REASSERT_MS` — the right place to explain the line below it,
+the wrong place to explain why the flag became a boolean instead of a number, and invisible
+to anyone looking for what we know about a service.
 
-En provider utan mätning behöver ingen fil. De fem musiktjänster som bara har
-`strategy: "generic"` och ingen `verified` är just sådana: de fungerar, och det finns
-inget att skriva.
+A provider without a measurement needs no file. The five music services that only have
+`strategy: "generic"` and no `verified` are exactly those: they work, and there is nothing to
+write.
 
-**Inga undantag kvar.** `claude-code` var det sista — den hade ett `verified`-block men
-ingen fil, eftersom mätningen låg i
-[När tier 1 inte finns alls](#när-tier-1-inte-finns-alls) ovan. Delningen gjordes
-2026-08-09 i stället för att flytta hela avsnittet:
-[`providers/claude-code.md`](providers/claude-code.md) bär sajtfakta — mönsterordning,
-transport, selektorer, mätvärden — och avsnittet ovan behåller mekanismen, för den
-handlar om SignalStack och inte om claude.ai. Att Copilot ärvde hela den formen utan
-att vara samma sajt är beviset på att den ligger rätt.
+**No exceptions left.** `claude-code` was the last — it had a `verified` block but no file,
+because the measurement lived in
+[When tier 1 doesn't exist at all](#when-tier-1-doesnt-exist-at-all) above. The split was
+made 2026-08-09 rather than moving the whole section:
+[`providers/claude-code.md`](providers/claude-code.md) carries site facts — pattern order,
+transport, selectors, measurements — and the section above keeps the mechanism, because that
+is about SignalStack and not about claude.ai. That Copilot inherited that whole shape without
+being the same site is the proof it sits in the right place.
 
-## Byggordning
+## Build order
 
-| Steg | Innehåll | Status |
+| Step | Contents | Status |
 |---|---|---|
-| 0 | Inspektionsscript + verifierade Claude-signaler | klart |
-| 1 | Musikstyrning för webbspelare (`media-tap` i MAIN world) | **klart, verifierat mot Spotify** |
-| 5 | Sensor: webRequest-detektion för Claude | **klart, hela slingan fungerar** |
-| — | DOM-sensor för "skickat" — tar bort återupptagningsfördröjningen | klart |
-| 8 | Popup | klart |
-| 7 | Fjärruppdatering av registret | klart |
-| 2 | WASAPI: räkna upp sessioner, ducka per process | **klart, verifierat 2026-07-31** |
-| 4 | WebSocket-server + token-handskakning | **klart, hela kedjan verifierad 2026-07-31** |
-| 3 | SMTC: play/pause och now-playing | **pausläget verifierat 2026-08-01 i båda lagren** — skrivbordsapp via SMTC, flik via media-tap; now-playing läsbart via `flow-probe smtc`, inte över protokollet |
-| — | macOS: mät om process taps räcker till dämpning per program | tappen går att skapa (uppmätt 2026-08-04), men TCC och ljudflöde kräver hårdvara — se [Plattform](#plattform) |
-| 6 | Full state-maskin i appen | |
-| 9 | Bredda registret | |
+| 0 | Inspection script + verified Claude signals | done |
+| 1 | Music control for web players (`media-tap` in MAIN world) | **done, verified against Spotify** |
+| 5 | Sensor: webRequest detection for Claude | **done, the whole loop works** |
+| — | DOM sensor for "sent" — removes the resume delay | done |
+| 8 | Popup | done |
+| 7 | Remote update of the registry | done |
+| 2 | WASAPI: enumerate sessions, duck per process | **done, verified 2026-07-31** |
+| 4 | WebSocket server + token handshake | **done, the whole chain verified 2026-07-31** |
+| 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both layers** — desktop app via SMTC, tab via media-tap; now-playing readable via `flow-probe smtc`, not over the protocol |
+| — | macOS: measure whether process taps suffice for per-application ducking | the tap can be created (measured 2026-08-04), but TCC and audio flow require hardware — see [Platform](#platform) |
+| 6 | Full state machine in the app | |
+| 9 | Broaden the registry | |
 
-Ordningen är omkastad mot den ursprungliga planen. Steg 5 gick före 2–4 därför att
-utvecklarens egen musik visade sig vara en Chrome-installerad webbapp, inte
-Spotifys desktop-app — hela hans uppspelning går via webblagret. Desktop-delen
-behövs fortfarande som tillval, men den kan inte dogfoodas här.
+The order is reversed from the original plan. Step 5 came before 2–4 because the developer's
+own music turned out to be a Chrome-installed web app, not Spotify's desktop app — his whole
+playback goes through the web layer. The desktop part is still needed as an option, but it
+cannot be dogfooded here.
 
-**Steg 6 är skrivet under den gamla produktformen.** "Full state-maskin i appen" följde
-av att appen var produkten. Med vändningen 2026-08-12 äger tillägget state-maskinen, och
-steget behöver avgöras på nytt innan det påbörjas — det är inte längre självklart att det
-ska finnas.
+**Step 6 is written under the old product shape.** "Full state machine in the app" followed
+from the app being the product. With the turn on 2026-08-12 the extension owns the state
+machine, and the step needs deciding afresh before it is started — it is no longer obvious
+that it should exist.
 
-**Verifierat i skarp körning 2026-07-30:** claude.ai → service worker → MAIN
-world-tap → frikopplat `<video>` i Spotify → dB-ramp. Musiken dämpas när svaret
-är färdigströmmat och kommer tillbaka vid nästa meddelande.
+**Verified in a live run 2026-07-30:** claude.ai → service worker → MAIN world tap →
+detached `<video>` in Spotify → dB ramp. The music is ducked when the answer has finished
+streaming and comes back at the next message.
 
-**Verifierat i skarp körning 2026-07-31:** samma sak hela vägen ut till desktop.
-claude.ai → service worker → WebSocket på loopback → token-handskakning →
-`IAudioSessionControl2.SimpleAudioVolume` → Spotifys skrivbordsapp. Rampen glider,
-den hoppar inte, och volymen kommer tillbaka till exakt utgångsvärdet.
+**Verified in a live run 2026-07-31:** the same thing all the way out to the desktop.
+claude.ai → service worker → WebSocket on loopback → token handshake →
+`IAudioSessionControl2.SimpleAudioVolume` → Spotify's desktop app. The ramp glides, it does
+not jump, and the volume comes back to exactly the starting value.
 
-Uppmätt fördröjning från att svaret är färdigt till hörbar dämpning: ~2 sekunder.
-Den är nästan helt avsiktlig — 1200 ms andrum (regel 3), ~250 ms peak-mätning innan
-appen vågar påstå att något spelar, och en 900 ms ramp som ska glida. Kortare vore
-lätt att ställa in och sämre att leva med: andrummet finns för att en tur med flera
-strömmar annars ger dämpa-och-återuppta i snabb följd.
+Measured delay from the answer finishing to an audible duck: ~2 seconds. It is almost
+entirely deliberate — 1200 ms of grace (rule 3), ~250 ms of peak measurement before the app
+dares claim something is playing, and a 900 ms ramp meant to glide. Shorter would be easy to
+set and worse to live with: the grace period exists because a turn with several streams
+otherwise gives duck-and-resume in quick succession.
 
-## Plattform
+## Platform
 
-Windows först, och det är inte tillfälligt. Men skälet är mer preciserat sedan
-2026-08-04, och formuleringen "kräver en virtuell ljudenhet, vilket är ett eget
-projekt" stämmer inte längre rakt av.
+Windows first, and that is not incidental. But the reason is more precise since
+2026-08-04, and the phrasing "requires a virtual audio device, which is a project of
+its own" no longer holds straight off.
 
-### Golvet kräver ingen Mac
+### The floor requires no Mac
 
-Webbspelare styrs av tillägget, och tillägget är samma JavaScript på alla
-plattformar. Flow på macOS *utan* desktop-delen fungerar alltså redan — Spotify i
-en flik, YouTube, allt som `media-tap` täcker. Det behöver verifieras i Chrome på
-macOS, men det behöver inte byggas.
+Web players are controlled by the extension, and the extension is the same JavaScript
+on every platform. Flow on macOS *without* the desktop part therefore already works —
+Spotify in a tab, YouTube, everything `media-tap` covers. It needs verifying in Chrome
+on macOS, but it does not need building.
 
-Det är den delen som är säljbar idag, och argumentet som avgjorde produktformen
-2026-08-12: tillägget är den enda delen som fungerar på båda plattformarna. Se
-[Distributionen ligger i tillägget](#distributionen-ligger-i-tillägget).
+That is the part that is sellable today, and the argument that settled the product
+shape on 2026-08-12: the extension is the only part that works on both platforms. See
+[Distribution lives in the extension](#distribution-lives-in-the-extension).
 
-Resten av det här avsnittet handlar bara om taket — desktop-tiern, motsvarigheten
-till `AudioSessionController.cs`.
+The rest of this section is only about the ceiling — the desktop tier, the counterpart
+to `AudioSessionController.cs`.
 
-### Vad macOS saknar
+### What macOS lacks
 
-Det finns ingen motsvarighet till `IAudioSessionControl2.SimpleAudioVolume`. Inget
-volymreglage per process, alltså ingenting att anropa på den plats där Windows-appen
-anropar WASAPI. Den delen står fast och kommer inte att lösas av ett nyare API.
+There is no equivalent of `IAudioSessionControl2.SimpleAudioVolume`. No per-process
+volume control, so nothing to call in the place where the Windows app calls WASAPI.
+That part stands and will not be solved by a newer API.
 
-### Vad macOS 14.4 lade till
+### What macOS 14.4 added
 
-CoreAudio fick process taps: `AudioHardwareCreateProcessTap` med en `CATapDescription`,
-och en processlista via `kAudioHardwarePropertyProcessObjectList`. Det är första
-gången en app kommer åt en annan apps ljud utan att installera en virtuell ljudenhet
-i systemet.
+CoreAudio got process taps: `AudioHardwareCreateProcessTap` with a `CATapDescription`,
+and a process list via `kAudioHardwarePropertyProcessObjectList`. It is the first time
+an app can reach another app's audio without installing a virtual audio device in the
+system.
 
-Men **en tap fångar ljud, den reglerar det inte.** Det finns ingen gain att sätta på
-tappen. Dämpning per program byggs i stället som en omdirigering:
+But **a tap captures audio, it does not regulate it.** There is no gain to set on the
+tap. Per-application ducking is instead built as a redirection:
 
 ```
-tap på musikprocessen, med mute-läge som tystar processens normala utgång
+tap on the music process, in mute mode which silences the process's normal output
    ↓
-aggregerad enhet som har tappen i sin kanaluppsättning
+aggregate device that has the tap in its channel set
    ↓
-egen IO-callback som skriver vidare till riktiga utgången — med gain
+our own IO callback writing on to the real output — with gain
 ```
 
-Flow blir alltså mixer för den processen så länge dämpningen varar. Det är fullt
-möjligt, och det är billigare än en installerad virtuell enhet eftersom ingenting
-läggs i `/Library` och ingen drivrutin ska godkännas. Men det är en annan sorts
-konstruktion än Windows-sidans enda anrop, och det ska räknas in i tidsuppskattningen
-för steg 6 på macOS.
+Flow therefore becomes the mixer for that process for as long as the duck lasts. It is
+entirely possible, and cheaper than an installed virtual device because nothing is put
+in `/Library` and no driver has to be approved. But it is a different kind of
+construction from the Windows side's single call, and that must be counted into the
+time estimate for step 6 on macOS.
 
-### Tre saker som kan sänka tiern
+### Three things that can lower the tier
 
-Ingen av dem är avgjord. De två första kräver hårdvara, den tredje är resonemang.
+None of them is settled. The first two require hardware, the third is reasoning.
 
-**TCC-samtycke.** En tap kräver att användaren godkänner ljudinspelning. Det är en
-helt annan förtroendefråga än "sänk volymen på Spotify", och den dyker upp som en
-systemdialog om mikrofon-liknande åtkomst. Produkten måste kunna förklara den innan
-den visas, annars tappas installationer just där. Det påverkar också texten i
-Produktform: på Windows begär Flow ingenting som ser ut som avlyssning.
+**TCC consent.** A tap requires the user to approve audio recording. That is an
+entirely different question of trust from "turn Spotify down", and it appears as a
+system dialog about microphone-like access. The product has to be able to explain it
+before it is shown, otherwise installations are lost right there. It also affects the
+text in Product shape: on Windows, Flow asks for nothing that looks like eavesdropping.
 
-**DRM-skyddat ljud kan komma ut som tystnad i en tap.** Apple Music är den uppenbara
-måltjänsten där det spelar roll. Stämmer det går den tjänsten inte att dämpa alls på
-den här vägen, och fallbacken — paus via SMTC-motsvarigheten — får bära mer på macOS
-än på Windows. Mät det tidigt; det avgör hur tiern får beskrivas.
+**DRM-protected audio may come out as silence in a tap.** Apple Music is the obvious
+target service where it matters. If that holds, that service cannot be ducked at all on
+this route, and the fallback — pause via the SMTC equivalent — has to carry more on
+macOS than on Windows. Measure it early; it decides how the tier may be described.
 
-**Flow hamnar i ljudvägen.** På Windows lämnar en krasch mitt i en dämpning volymen
-där den står: hörbart fel, men musiken spelar och användaren kan dra upp den själv.
-På macOS är processens normala utgång tystad så länge tappen lever, och ljudet går
-genom Flows egen callback. Hänger appen där blir det tyst, inte lågt. Regel 1 —
-användaren vinner alltid — måste alltså ha en väg ut som inte förutsätter att Flow
-svarar.
+**Flow ends up in the audio path.** On Windows a crash mid-duck leaves the volume where
+it stands: audibly wrong, but the music is playing and the user can raise it themselves.
+On macOS the process's normal output is silenced for as long as the tap lives, and the
+audio goes through Flow's own callback. If the app hangs there it goes silent, not
+quiet. Rule 1 — the user always wins — must therefore have a way out that does not
+assume Flow answers.
 
-### Vad som går att mäta utan Mac, och vad som inte gör det
+### What can be measured without a Mac, and what cannot
 
-`tools/macos-probe/` är steg 0 för macOS, samma roll som `tools/inspect-ai-provider.js`
-har för providers: mät, gissa aldrig. Den byggs och körs i CI
-(`.github/workflows/macos-probe.yml`), eftersom det inte finns någon Mac i projektet
-— exakt samma skäl som gör att Windows-delen bara kompileras i CI.
+`tools/macos-probe/` is step 0 for macOS, the same role `tools/inspect-ai-provider.js`
+has for providers: measure, never guess. It is built and run in CI
+(`.github/workflows/macos-probe.yml`), because there is no Mac in the project — exactly
+the same reason the Windows part is only compiled in CI.
 
-### Vad proben mätte — 2026-08-04
+### What the probe measured — 2026-08-04
 
-Första körningen, på macOS 26.5.2 arm64 (SDK 26.5):
+The first run, on macOS 26.5.2 arm64 (SDK 26.5):
 
-| | Utfall |
+| | Outcome |
 |---|---|
-| `kAudioHardwarePropertyProcessObjectList` | finns, läsbar — 12 processer |
+| `kAudioHardwarePropertyProcessObjectList` | exists, readable — 12 processes |
 | `AudioHardwareCreateProcessTap`, global | **noErr** |
 | `AudioHardwareCreateProcessTap`, per process | **noErr** |
-| Standardutgång | `Apple Virtual Sound Device` (UID `AVIODevice`) |
-| `AudioHardwareCreateAggregateDevice` med tappen | **noErr** |
-| Enhetens ingångskanaler | **2** |
+| Default output | `Apple Virtual Sound Device` (UID `AVIODevice`) |
+| `AudioHardwareCreateAggregateDevice` with the tap | **noErr** |
+| The device's input channels | **2** |
 
-Hela konstruktionen går alltså att bygga. Sista raden är den som betyder något:
-enheten skapas inte bara, den får **två ingångskanaler ur tappen** — stereo, precis
-det dämpningen skulle rendera vidare med gain. Hade tappen fallit ur listan vore
-enheten lika grön och lika tom, och det finns nu ett tal som skiljer de fallen åt.
+The whole construction can therefore be built. The last row is the one that means
+something: the device is not merely created, it gets **two input channels from the
+tap** — stereo, exactly what the duck would render on with gain. Had the tap fallen out
+of the list the device would have been just as green and just as empty, and there is now
+a number that tells those cases apart.
 
-Det är golvet under hela macOS-tiern, och det var inte givet.
+That is the floor under the whole macOS tier, and it was not a given.
 
-**Men grönt är inte ja, och det gäller särskilt TCC.** Två skäl att inte läsa in
-mer i raderna ovan än de bär:
+**But green is not yes, and that goes especially for TCC.** Two reasons not to read more
+into the rows above than they carry:
 
-En CI-runner är ingen representativ TCC-miljö. Jobbet kör utan inloggad
-GUI-session, och att ingen dialog kom och inget nekades säger ingenting om vad som
-händer på en riktig användares maskin. TCC-frågan är fortfarande helt öppen.
+A CI runner is not a representative TCC environment. The job runs without a logged-in
+GUI session, and that no dialog appeared and nothing was denied says nothing about what
+happens on a real user's machine. The TCC question is still entirely open.
 
-Proben testar dessutom bara att tappen *skapas*, aldrig att ljud kommer ut ur den.
-En tap som skapas utan fel men levererar tystnad utan behörighet ser exakt likadan
-ut härifrån. Det är den mätningen som ska göras först på hårdvara, före allt annat
-— faller den finns ingen tier att bygga.
+The probe also only tests that the tap is *created*, never that audio comes out of it. A
+tap that is created without error but delivers silence without permission looks exactly
+the same from here. That is the measurement to make first on hardware, before anything
+else — if it fails there is no tier to build.
 
-Och aggregatet är byggt mot en **virtuell** utgång. Att det går att konstruera säger
-ingenting om hur det låter genom riktig hårdvara — att rampen glider i stället för
-att hacka är fortfarande omätt.
+And the aggregate is built against a **virtual** output. That it can be constructed says
+nothing about how it sounds through real hardware — that the ramp glides rather than
+stutters is still unmeasured.
 
-Två bieffekter värda att notera för steg 6, båda hittade i probens utskrift snarare
-än sökta:
+Two side effects worth noting for step 6, both found in the probe's output rather than
+looked for:
 
-**Två av tolv processer hade tomt bundle-ID.** Windows-sidan matchar musikkällor på
-processnamn, och motsvarigheten på macOS kan alltså inte förutsätta att bundle-ID
-finns. Identifieringen behöver en väg via pid.
+**Two of twelve processes had an empty bundle ID.** The Windows side matches music
+sources on process name, and the macOS equivalent therefore cannot assume a bundle ID
+exists. Identification needs a route via pid.
 
-**Utgångens UID är inte stabil.** Över sex körningar hette standardutgången omväxlande
-`AVIODevice` och `AVIODevice 2`. Aggregatet byggs mot just den UID:n, så den måste
-slås upp vid varje dämpning och aldrig cachas. En cachad UID mot en enhet som bytt
-namn — hörlurar i, hörlurar ur — ger ett aggregat byggt mot något som inte finns, och
-dämpningen misslyckas tyst. Tyst är det värsta utfallet: regel 1 kan inte rädda en
-användare från något de inte märker.
+**The output's UID is not stable.** Over six runs the default output was alternately
+called `AVIODevice` and `AVIODevice 2`. The aggregate is built against that exact UID, so
+it has to be looked up on every duck and never cached. A cached UID against a device that
+changed name — headphones in, headphones out — gives an aggregate built against something
+that doesn't exist, and the duck fails silently. Silent is the worst outcome: rule 1
+cannot save a user from something they don't notice.
 
-Proben svarar fortfarande **inte** på: om rampen glider eller hackar, om
-DRM-skyddat ljud ger tystnad, och hur TCC beter sig mot en riktig användare. Det som
-återstår är en kort session på hyrd hårdvara, och proben finns delvis för att den
-sessionen ska gå åt till att mäta i stället för att leta.
+The probe still does **not** answer: whether the ramp glides or stutters, whether
+DRM-protected audio gives silence, and how TCC behaves towards a real user. What remains
+is a short session on rented hardware, and the probe exists partly so that session can be
+spent measuring instead of searching.

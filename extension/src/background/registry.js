@@ -109,7 +109,7 @@ export async function musicProviderFor(url) {
  *
  * Lives in the registry rather than as a constant in the code so it can be turned
  * on the day the app is downloadable, without a new store submission. See
- * `architecture.md#distributionen-ligger-i-tillägget`.
+ * `architecture.md#distribution-lives-in-the-extension`.
  *
  * Strict `=== true`: if the field is missing — an older remote file doesn't know
  * about it — the answer is no. Guessing the other way would mean offering an app

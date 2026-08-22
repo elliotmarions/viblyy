@@ -42,7 +42,7 @@ inställningssidan — tillägget försöker då inte heller ansluta. Skälet ä
 som ber om en token till en app som ännu inte finns bara kan sluta i "appen svarar
 inte". Utvecklar du lokalt pekar du registeradressen längst ned på inställningssidan
 på en fil där fältet är sant. Bakgrunden står i
-[`docs/architecture.md`](docs/architecture.md#distributionen-ligger-i-tillägget).
+[`docs/architecture.md`](docs/architecture.md#distribution-lives-in-the-extension).
 
 ```
 flow-probe serve     # startar servern — låt fönstret stå öppet
@@ -265,7 +265,7 @@ här texten förklarade tidigare felet med att den nya tappen var tom. Så var d
 tappen kör i sidans egen värld och överlever en omladdning med hela sitt minne, det är
 bron mot workern som dör. Förklaringen var resonerad, inte mätt, och den gjorde
 "musiken kommer inte tillbaka" till något man skulle stå ut med. Mätningen finns i
-[architecture.md](docs/architecture.md#tappen-överlever-en-omladdning-bron-gör-det-inte)
+[architecture.md](docs/architecture.md#the-tap-survives-a-reload-the-bridge-does-not)
 och görs om med `node tools/probe-extension-reload.mjs`.
 
 **Tillägget hittar inte appen.**
