@@ -9,13 +9,6 @@
 const send = (cmd, extra = {}) =>
   chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
 
-const RESUME_HELP = {
-  'respect-manual':
-    'Flow tar bara tillbaka musik den själv dämpat. Pausar du manuellt förblir det pausat.',
-  'always':
-    'Musiken startar vid varje skickat meddelande, oavsett vem som pausade senast.',
-};
-
 let registry = { music: [], ai: [] };
 let settings = null;
 
@@ -32,35 +25,71 @@ function labelFor(origin, kind) {
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/**
- * En tjänst som chip med ikon ur spriten i popup.html.
- *
- * Ikonen är ett `<use>` och inte en emoji: emojin ritas av systemets teckensnitt,
- * går inte att färga med tokens och står utanför resten av ikonspråket.
- */
-function chip(kind, label) {
-  const el = document.createElement('span');
-  el.className = kind === 'ai' ? 'chip ai' : 'chip';
-
+function icon(href) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'icon');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', kind === 'ai' ? '#i-ai' : '#i-music');
+  use.setAttribute('href', href);
   svg.append(use);
+  return svg;
+}
 
-  el.append(svg, document.createTextNode(label));
+/** En musiktjänst som chip. */
+function musicChip(label) {
+  const el = document.createElement('span');
+  el.className = 'chip';
+  el.append(icon('#i-music'), document.createTextNode(label));
   return el;
 }
 
 /**
- * Prick, mening, chips. Pricken bär aldrig betydelsen ensam — meningen säger
- * samma sak i klartext, annars är raden obrukbar för den som inte ser färg.
+ * Den AI-tjänst som styr musiken, i tjänstens egen märkesfärg.
+ *
+ * Chipet visade förut hur många tjänster som var insläppta — men alla ligger i
+ * manifestet och är insläppta från installation, så den siffran ändrade sig
+ * aldrig. Det som varierar är vem som styr, och det är också svaret på frågan man
+ * ställer när man öppnar popupen mitt i något: varför dämpades det just nu?
+ *
+ * Färgen bär ingenting ensam. Namnet står bredvid den, och chipet har samma form
+ * oavsett tjänst.
  */
-function showStatus(line, state, chips = []) {
-  document.getElementById('status').className = state === 'on' ? 'status' : 'status idle';
-  document.getElementById('status-dot').className = state === 'idle' ? 'dot' : `dot ${state}`;
+function serviceChip(providerId, label) {
+  const el = document.createElement('span');
+  el.className = 'chip svc';
+  el.dataset.svc = providerId;
+  el.append(icon('#i-ai'), document.createTextNode(label));
+  return el;
+}
+
+/**
+ * Ett tillstånd i taget.
+ *
+ * `sub` är null när det inte finns något att säga som inte redan står på skärmen.
+ * Underraden förklarade förut varje kontroll för sig, abstrakt och alltid — men
+ * allt den sa gick att läsa ur kontrollerna strax under. Nu talar den bara om det
+ * som inte går att läsa någon annanstans.
+ */
+function showStatus({ line, sub = null, state = '', chips = [], fix = null }) {
+  document.getElementById('status').className = state ? `status ${state}` : 'status';
   document.getElementById('status-line').textContent = line;
+
+  const subEl = document.getElementById('status-sub');
+  subEl.hidden = !sub;
+  subEl.textContent = sub ?? '';
+
+  const slot = document.getElementById('status-fix');
+  if (fix) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'fix-btn';
+    button.textContent = fix.label;
+    button.addEventListener('click', fix.onClick);
+    slot.replaceChildren(button);
+  } else {
+    slot.replaceChildren();
+  }
+
   document.getElementById('status-chips').replaceChildren(...chips);
 }
 
@@ -69,95 +98,84 @@ async function renderStatus() {
   try { s = await send('status'); } catch { s = null; }
 
   if (!s) {
-    showStatus('Kunde inte nå Flow.', 'err');
+    showStatus({ line: 'Kunde inte nå Flow.', state: 'err' });
     return;
   }
 
-  const music = (s.audibleTabs ?? [])
-    .filter(t => t.origin)
-    .map(t => labelFor(t.origin, 'music'));
+  if (!s.settings?.enabled) {
+    // Ingen underrad: brytaren bredvid står redan synligt i av-läge, och en mening
+    // som förklarar vad "avstängd" betyder är en rad till, inte hjälp.
+    showStatus({ line: 'Flow är avstängd' });
+    return;
+  }
 
+  const music = [...new Set(
+    (s.audibleTabs ?? []).filter(t => t.origin).map(t => labelFor(t.origin, 'music')),
+  )];
   const blocked = (s.blockedTabs ?? []).length;
 
-  // AI-tjänster som är insläppta och alltså kan detekteras.
-  const origins = s.grantedOrigins ?? [];
-  const ai = (registry.ai ?? [])
-    .filter(p => (p.match ?? []).some(m => origins.includes(m)))
-    .map(p => p.label);
+  // Vem styr? Ur samma lista som väljaren ritas ur, så de två aldrig kan säga
+  // olika saker om samma läge.
+  const ai = s.aiTabs ?? {};
+  const driving = (ai.tabs ?? []).find(t => t.id === ai.controllingTabId) ?? null;
+  const chips = [
+    ...music.map(musicChip),
+    ...(driving ? [serviceChip(driving.providerId, driving.label)] : []),
+  ];
 
-  // Alla fem AI-tjänsterna ligger i manifestet och är alltså insläppta från
-  // start. Radas de upp vid varje öppning fyller de statusrutan med något som
-  // aldrig ändrar sig och skymmer det som gör det: vilken musik som spelar.
-  const aiChips = ai.length > 2
-    ? [chip('ai', `${ai.length} AI-tjänster`)]
-    : ai.map(label => chip('ai', label));
+  // Håller Flow en dämpning just nu? Det är det enda tillstånd som inte går att
+  // läsa ur kontrollerna, och därför det enda som förtjänar en underrad.
+  const holding = ((s.session?.duckedTabs ?? []).length + (s.session?.pausedTabs ?? []).length) > 0;
+
+  if (holding) {
+    const nivå = Math.round((s.settings.duckVolume ?? 0.15) * 100);
+    showStatus({
+      state: 'ducking',
+      line: s.settings.mode === 'pause' ? 'Musiken är pausad' : `Dämpar till ${nivå} %`,
+      sub: driving ? `${driving.label} skriver.` : null,
+      chips,
+    });
+    return;
+  }
 
   if (!music.length && blocked) {
     // Viktig skillnad: något spelar, men Flow får inte röra det. Utan den här
-    // texten ser det ut som att musiken inte hittas alls.
-    showStatus('Något spelar, men Flow saknar åtkomst till fliken.', 'warn', aiChips);
+    // texten ser det ut som att musiken inte hittas alls. Och en varning utan
+    // utväg är en återvändsgränd, därför knappen.
+    showStatus({
+      state: 'warn',
+      line: 'Något spelar, men Flow når inte fliken',
+      sub: 'Släpp in tjänsten så kan Flow styra volymen.',
+      chips,
+      fix: { label: 'Ge åtkomst', onClick: () => chrome.runtime.openOptionsPage() },
+    });
     return;
   }
 
   if (!music.length) {
-    showStatus(
-      ai.length ? 'Ingen musik spelar just nu.' : 'Ingen musik hittad, inga tjänster insläppta än.',
-      'idle',
-      aiChips,
-    );
+    showStatus({ line: 'Ingen musik spelar', chips: driving ? [chips.at(-1)] : [] });
     return;
   }
 
-  const playing = [...new Set(music)].map(label => chip('music', label));
+  if (!driving) {
+    showStatus({
+      line: `${music[0]} spelar`,
+      sub: 'Ingen AI-flik är öppen än.',
+      chips,
+    });
+    return;
+  }
 
-  showStatus(
-    ai.length ? 'Redo — dämpar när svaret är färdigt.' : 'Musik hittad, men ingen AI-tjänst är insläppt.',
-    ai.length ? 'on' : 'idle',
-    [...playing, ...aiChips],
-  );
+  showStatus({ state: 'live', line: `${music[0]} spelar`, chips });
 }
 
 // ------------------------------------------------------------ styrande flik
 
 const CONTROL_HELP = {
-  auto: 'Flow följer den AI-flik du senast använde. Låser du en flik rör de andra ' +
-        'aldrig musiken, hur mycket de än skriver.',
-  pinned: 'Låst. Bara den här fliken dämpar och tar tillbaka musiken — andra AI-flikar ' +
-          'kan skriva klart utan att det hörs.',
-  alone: 'Bara en AI-flik är öppen, så det finns inget att välja mellan än. Öppnar du ' +
-         'fler dyker de upp här.',
+  auto: 'Flow följer den AI-flik du senast använde.',
+  pinned: 'Låst. Bara den här fliken dämpar och tar tillbaka musiken.',
+  alone: 'Bara en AI-flik är öppen. Öppnar du fler dyker de upp här.',
 };
-
-/** En rad i väljaren. `tag` är den lilla texten till höger, eller null. */
-function pickerRow({ icon, name, tag, pressed, onPick }) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.setAttribute('aria-pressed', String(pressed));
-
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', icon);
-  svg.append(use);
-
-  const label = document.createElement('span');
-  label.className = 'name';
-  label.textContent = name;
-  // Titeln kapas i layouten, så hela namnet får bo i tooltipen.
-  button.title = name;
-
-  button.append(svg, label);
-  if (tag) {
-    const badge = document.createElement('span');
-    badge.className = 'tag';
-    badge.textContent = tag;
-    button.append(badge);
-  }
-
-  button.addEventListener('click', onPick);
-  return button;
-}
 
 /**
  * Namnet på en flik. Sidans titel först — den är det enda som skiljer två flikar
@@ -174,57 +192,63 @@ function tabName(tab) {
 
 let pinnedTabId = null;
 
+/**
+ * Väljaren är en rullgardin och inte en lodrät lista.
+ *
+ * Listan växte 39 px per öppen AI-flik, så popupens höjd blev olika från dag till
+ * dag — och med tre flikar rullade den. En rullgardin kostar 34 px oavsett hur
+ * många tjänster som är igång, vilket gör höjden förutsägbar.
+ */
 async function renderTabs(info) {
   const section = document.getElementById('control-section');
   info ??= await send('ai-tabs').catch(() => null);
 
-  // Tröskeln var två öppna AI-flikar, med motiveringen att valet redan är gjort med
-  // en enda. Den motiveringen var fel om själva funktionen: en kontroll som bara
-  // finns ibland går inte att hitta när man behöver den, och den som letar efter den
-  // och inte ser den kan inte skilja "gömd med flit" från "trasig". Den visas nu så
-  // fort det finns en AI-flik alls, och säger i klartext när det inte finns fler.
+  // Visas så fort det finns en AI-flik alls. Tröskeln var två, med motiveringen
+  // att valet redan är gjort med en enda — men en kontroll som bara finns ibland
+  // går inte att hitta när man behöver den, och den som letar och inte ser den
+  // kan inte skilja "gömd med flit" från "trasig".
   if (!info || !(info.tabs ?? []).length) {
     section.hidden = true;
     return;
   }
   section.hidden = false;
-  const ensam = info.tabs.length < 2;
 
   const pinned = info.pinnedTabId;
   pinnedTabId = pinned;
-  const rows = [
-    pickerRow({
-      icon: '#i-auto',
-      name: 'Automatiskt',
-      tag: 'följer fokus',
-      pressed: pinned === null,
-      onPick: () => pick(null),
-    }),
-    ...info.tabs.map(tab => pickerRow({
-      icon: '#i-lock',
-      name: tabName(tab),
-      tag: tab.label,
-      pressed: pinned === tab.id,
-      onPick: () => pick(tab.id),
-    })),
-  ];
 
-  document.getElementById('aiTabs').replaceChildren(...rows);
+  const select = document.getElementById('aiTabs');
+  const auto = document.createElement('option');
+  auto.value = 'auto';
+  auto.textContent = 'Följ senast använda';
+
+  const options = [auto, ...info.tabs.map(tab => {
+    const option = document.createElement('option');
+    option.value = String(tab.id);
+    option.textContent = `Lås till ${tabName(tab)}`;
+    // Hela namnet i tooltipen — rullgardinen kapar långa titlar.
+    option.title = tabName(tab);
+    return option;
+  })];
+
+  select.replaceChildren(...options);
+  select.value = pinned === null ? 'auto' : String(pinned);
+
   document.getElementById('controlHelp').textContent =
-    CONTROL_HELP[pinned !== null ? 'pinned' : ensam ? 'alone' : 'auto'];
+    CONTROL_HELP[pinned !== null ? 'pinned' : info.tabs.length < 2 ? 'alone' : 'auto'];
 }
 
 /**
- * Väljer man den redan låsta fliken igen släpps låsningen — raden är en växel.
- *
  * Svaret från `pin-ai-tab` är samma form som `ai-tabs`, så ritningen görs på det i
  * stället för på ett nytt anrop. Två anrop hade kunnat visa två olika sanningar.
  */
-async function pick(tabId) {
-  const next = tabId === pinnedTabId ? null : tabId;
-  const info = await send('pin-ai-tab', { tabId: next }).catch(() => null);
+async function pick(value) {
+  const tabId = value === 'auto' ? null : Number(value);
+  const info = await send('pin-ai-tab', { tabId }).catch(() => null);
   await renderTabs(info);
+  await renderStatus();
 }
+
+document.getElementById('aiTabs').addEventListener('change', ev => pick(ev.target.value));
 
 // ------------------------------------------------------------ kontroller
 
@@ -240,21 +264,29 @@ function paintSegment(id, value) {
  */
 function paintVolume() {
   const slider = document.getElementById('duckVolume');
-  document.getElementById('duckVolumeOut').textContent = `${slider.value} %`;
-  slider.style.setProperty('--pct', `${(Number(slider.value) / Number(slider.max)) * 100}%`);
+  const värde = Number(slider.value);
+
+  const out = document.getElementById('duckVolumeOut');
+  out.replaceChildren(document.createTextNode(String(värde)));
+  const enhet = document.createElement('small');
+  enhet.textContent = ' %';
+  out.append(enhet);
+
+  slider.setAttribute('aria-valuetext', `${värde} procent av volymen`);
+  slider.style.setProperty('--pct', `${(värde / Number(slider.max)) * 100}%`);
 
   // Reglaget bottnar på 1 %, så någon som drar hela vägen ner för att få tystnad
-  // hamnar där och undrar varför. Svaret hör hemma där handen är.
-  document.getElementById('volumeHelp').textContent =
-    Number(slider.value) <= Number(slider.min)
-      ? 'Lägsta nivån är 1 %. Vill du ha tystnad, välj Pausa här ovan.'
-      : 'Andel av volymen som spelar. Dra för att höra nivån direkt.';
+  // hamnar där och undrar varför. Svaret hör hemma där handen är — men bara då.
+  // En förklaring som alltid står framme är en rad till, inte hjälp.
+  const help = document.getElementById('volumeHelp');
+  const iBotten = värde <= Number(slider.min);
+  help.hidden = !iBotten;
+  help.textContent = iBotten ? 'Lägsta nivån är 1 %. Vill du ha tystnad, välj Pausa här ovan.' : '';
 }
 
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
-  paintSegment('resumeMode', settings.resumeMode);
 
   const pct = Math.round(settings.duckVolume * 100);
   document.getElementById('duckVolume').value = String(pct);
@@ -262,24 +294,22 @@ function paint() {
 
   // Dämpningsnivån är meningslös i pausläge.
   document.getElementById('volume-section').hidden = settings.mode === 'pause';
-  document.getElementById('resumeHelp').textContent = RESUME_HELP[settings.resumeMode] ?? '';
 }
 
 async function patch(changes) {
   settings = await send('settings', { patch: changes });
   paint();
+  await renderStatus();
 }
 
 document.getElementById('enabled').addEventListener('change', ev => {
   patch({ enabled: ev.target.checked });
 });
 
-for (const id of ['mode', 'resumeMode']) {
-  document.getElementById(id).addEventListener('click', ev => {
-    const value = ev.target.closest('button')?.dataset.value;
-    if (value) patch({ [id]: value });
-  });
-}
+document.getElementById('mode').addEventListener('click', ev => {
+  const value = ev.target.closest('button')?.dataset.value;
+  if (value) patch({ mode: value });
+});
 
 // Live preview: medan reglaget dras dämpas musiken till det värdet med kort
 // fade, så man hör nivån i stället för att gissa på en procentsats.
@@ -336,8 +366,7 @@ slider.addEventListener('change', async () => {
   await send('preview-end').catch(() => {});
 });
 
-document.getElementById('openOptions').addEventListener('click', ev => {
-  ev.preventDefault();
+document.getElementById('openOptions').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 

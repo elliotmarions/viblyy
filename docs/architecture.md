@@ -632,6 +632,61 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
 
+### Popupen har en höjdbudget, och den var överskriden
+
+Omritad 2026-08-22 efter en genomgång mot Apples riktlinjer. Fyra saker höll inte,
+och den femte var en följd av att rätta dem.
+
+**Bara mörkt läge.** `theme.css` låste `color-scheme: dark`. Motiveringen var riktig
+— utan den ritar Chrome sina egna delar ljusa mitt i en mörk panel — men den löste
+fel problem: en popup öppnas ovanpå Chromes eget gränssnitt, så för den som kör ljust
+system var Flow en svart rektangel i en ljus webbläsare. `color-scheme: light dark`
+ger samma skydd åt båda hållen. Tokenlagret har nu ett komplett ljust set, och varje
+kontrastvärde står uträknat i filens huvud.
+
+**Träffytor under golvet.** Strömbrytaren låg på 38×22 och reglagets grepp på 14 px.
+Golvet för skrivbord är 28×28, absolut minimum 20×20. Nu 44×26 respektive 20 px.
+
+**Fast bredd och fasta pixlar.** `width: 300px` med `font-size: 13px` kapade innehållet
+när någon höjde Chromes minsta teckenstorlek. Bredden är min/max och typografin i rem,
+så popupen växer med texten i stället.
+
+**Spärrade versaler.** `.eyebrow` var 10,5 px versaler med 0,07 em spärr — den minsta
+texten i gränssnittet satt i den svåraste formen. `.glabel` är meningsversal med kolon.
+
+**Och så höjden.** Chrome ger popupen 600 px och rullar allt därutöver. Den gamla
+layouten låg på 590 px *med två öppna AI-flikar*, och den lodräta flikväljaren växte
+39 px per ytterligare flik — vid tre rullade den. Att bara rätta träffytorna gjorde
+det värre: 775 px. Höjden togs därför på tre ställen:
+
+| ändring | vinst | varför den är rätt oavsett höjd |
+|---|---|---|
+| väljaren blev en rullgardin | −115 px | höjden blir *förutsägbar*, inte bara lägre — samma popup varje dag |
+| statusraden tog över hjälptexterna | −64 px | de fyra texterna beskrev kontroller som stod en centimeter längre ner |
+| `resumeMode` flyttade till inställningssidan | −74 px | den sätts en gång; en sådan sak ska inte betala hyra på den dagliga ytan |
+
+Uppmätt efter, i en webbläsare med tokenlagret inbakat: **445 px** i viloläge, 360 i
+pausläge, **505 px** i det högsta tillståndet (blockerad, med varning och åtgärdsknapp).
+95 px marginal till taket i värsta fall.
+
+**Statusraden är en tillståndsmaskin nu**, inte en mening som läser upp inställningarna.
+Den är tyst när den inte har något eget att säga — och talar bara om det som *inte* går
+att läsa ur kontrollerna: att Flow håller en dämpning just nu, eller att den inte
+kommer åt fliken. Det senare har en «Ge åtkomst»-knapp; en varning utan utväg är en
+återvändsgränd. Rutan är `role="status"` med `aria-live="polite"`, vilket den inte var.
+
+**Tjänstechippet visar vem som styr**, inte hur många som är insläppta. Den gamla
+siffran («5 AI-tjänster») ändrade sig aldrig, eftersom alla ligger i manifestet från
+installation. Chipet bär tjänstens märkesfärg i en variant som klarar 4,5:1 mot båda
+grunderna — märkenas egna toner gör inte det, Anthropics lera ger 3,1:1 mot vitt.
+Färgen bär ingenting ensam: namnet står bredvid, och chipet har samma form oavsett
+tjänst.
+
+**Vad som INTE är mätt:** hur det ser ut i en riktig popup. Mätvärdena ovan kommer ur
+en webbläsare med `theme.css` inbakad i `popup.html`, eftersom förhandsvisningen läser
+relativa sökvägar ur en `data:`-URL och annars renderar popupen ostilad. Layouten är
+alltså uppmätt, utseendet är sett — men inte i Chromes egen popup-ram.
+
 ### Cowork ärvde claudes nätverkssignal och dämpade mitt i svaret
 
 Rättat 2026-08-22, efter en rapport från en riktig session: musiken startade som den

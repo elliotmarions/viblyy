@@ -394,9 +394,44 @@ async function renderDiagnostics() {
   }
 }
 
+// ------------------------------------------------------------ återupptagning
+
+/**
+ * `resumeMode` styr en enda sak: om Flow får köra över en paus som användaren
+ * gjort själv. Musiken startar i båda lägena — `restore()` går igång när AI:n
+ * börjar svara oavsett — men i `respect-manual` rör tappen bara element den själv
+ * dämpat respektive pausat. Etiketten säger därför "även", inte "starta musiken".
+ */
+const RESUME_HELP = {
+  'respect-manual':
+    'Av: Flow tar bara tillbaka musik den själv dämpat. Pausade du Spotify för hand ligger den kvar pausad.',
+  'always':
+    'På: musiken startar när AI:n börjar svara, oavsett vem som pausade senast.',
+};
+
+async function renderResume() {
+  const box = document.getElementById('resumeMode');
+  const help = document.getElementById('resume-help');
+  try {
+    const s = await control('status');
+    const mode = s?.settings?.resumeMode ?? 'respect-manual';
+    box.checked = mode === 'always';
+    help.textContent = RESUME_HELP[mode] ?? '';
+  } catch {
+    help.textContent = 'Kunde inte läsa inställningen.';
+  }
+}
+
+document.getElementById('resumeMode').addEventListener('change', async ev => {
+  const mode = ev.target.checked ? 'always' : 'respect-manual';
+  await control('settings', { patch: { resumeMode: mode } }).catch(() => {});
+  document.getElementById('resume-help').textContent = RESUME_HELP[mode] ?? '';
+});
+
 render();
 renderRegistry();
 renderDesktop();
+renderResume();
 
 // Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
 // stod tomt oavsett vad som hänt. Anropet råkade sedan bli inlagt två gånger.

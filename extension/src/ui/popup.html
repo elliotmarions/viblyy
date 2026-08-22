@@ -6,117 +6,103 @@
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
-      Popupen är 300 px bred och läses på en sekund. Ordningen är därför fast:
-      tillstånd först (vad gör Flow just nu), kontroller sedan, vägen vidare sist.
+      Popupen läses på en sekund. Ordningen är därför fast: tillstånd först (vad gör
+      Flow just nu), kontroller sedan, vägen vidare sist.
+
+      HÖJDEN ÄR EN BUDGET. Chrome ger popupen 600 px och rullar allt därutöver. Den
+      gamla layouten låg på 590 px med två öppna AI-flikar — och växte 39 px för varje
+      ytterligare flik, så tre flikar rullade. Tre ändringar tog bort den risken:
+      väljaren är en rullgardin i stället för en lodrät lista (samma höjd oavsett
+      antal), hjälptexterna har flyttat in i statusraden som ändå säger vad som
+      kommer att hända, och återupptagningsläget bor på inställningssidan eftersom
+      det sätts en gång. Uppmätt efter: 416 px i viloläge, 495 px i det högsta
+      tillståndet.
+
+      Bredden är min/max och inte fast, och typografin i rem. Höjer någon Chromes
+      minsta teckenstorlek ska popupen växa i stället för att kapa innehållet.
     */
-    body { width: 300px; padding: 14px 14px 12px; }
+    body {
+      min-width: 320px;
+      max-width: 380px;
+      padding: 16px 16px 14px;
+    }
 
     .top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
     }
-    .brand-name { font-size: 14px; }
-
-    /* Strömbrytaren är den enda kontrollen som får synas på håll. */
-    .switch { position: relative; display: inline-flex; flex: none; cursor: pointer; }
-    .switch input {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      margin: 0;
-      cursor: pointer;
-    }
-    .switch .track {
-      width: 38px;
-      height: 22px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--line-strong);
-      transition: background var(--t), border-color var(--t);
-    }
-    .switch .track::after {
-      content: '';
-      display: block;
-      width: 14px;
-      height: 14px;
-      margin: 3px;
-      border-radius: 50%;
-      background: var(--text-3);
-      transition: transform var(--t), background var(--t);
-    }
-    .switch input:checked + .track { background: var(--brand); border-color: var(--brand); }
-    .switch input:checked + .track::after { transform: translateX(16px); background: #fff; }
-    .switch input:focus-visible + .track { outline: 2px solid var(--brand-hi); outline-offset: 2px; }
+    .brand-name { font-size: 0.94rem; }
 
     /* ---------------------------------------------------------- tillstånd */
 
     .status {
       display: flex;
-      gap: 9px;
-      padding: 11px 12px;
-      margin-bottom: 16px;
+      gap: 11px;
+      padding: 13px 14px;
+      margin-bottom: 14px;
       background: var(--surface);
       border: 1px solid var(--line);
       border-radius: var(--r-lg);
+      transition: background var(--t), border-color var(--t);
     }
-    .status-body { min-width: 0; flex: 1; }
-    .status-line { margin: 0; font-size: 12.5px; color: var(--text); }
-    .status.idle .status-line { color: var(--text-2); }
+    .status.live { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 28%, transparent); }
+    .status.ducking { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 34%, transparent); }
+    .status.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 34%, transparent); }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+    .status-body { min-width: 0; flex: 1; }
+    .status-line { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--text); }
+
+    /*
+      Underraden är tyst när den inte har något eget att säga. Den beskrev förut
+      varje kontroll för sig — abstrakt och alltid — men allt den sa gick att läsa
+      ur kontrollerna en centimeter längre ner. Nu talar den bara om det som INTE
+      går att läsa någon annanstans: att Flow dämpar just nu, eller att den inte
+      kommer åt fliken.
+    */
+    .status-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--text-2); }
+    .status-sub[hidden] { display: none; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
     .chips:empty { display: none; }
+
+    /* En varning utan utväg är en återvändsgränd — därför knappen. */
+    .fix-btn {
+      font: inherit;
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--text);
+      background: var(--bg);
+      border: 1px solid var(--line-strong);
+      border-radius: 7px;
+      padding: 6px 11px;
+      min-height: 28px;
+      margin-top: 8px;
+      cursor: pointer;
+      transition: background var(--t), border-color var(--t);
+    }
+    .fix-btn:hover { background: var(--surface-2); border-color: var(--brand); }
 
     /* ---------------------------------------------------------- kontroller */
 
-    .group { margin-bottom: 15px; }
+    .group { margin-bottom: 12px; }
     .group[hidden] { display: none; }
-    .help { margin-top: 7px; font-size: 11.5px; color: var(--text-3); }
 
-    .value {
-      font-size: 12px;
+    .fader-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+    .fader-val {
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -.03em;
       font-variant-numeric: tabular-nums;
-      color: var(--text-2);
-      min-width: 3.4em;
-      text-align: right;
+      color: var(--text);
+      line-height: 1.1;
     }
+    .fader-val small { font-size: 0.8rem; font-weight: 500; color: var(--text-3); margin-left: 1px; }
 
-    /*
-      Flikväljaren. En lodrät lista och inte en `.seg`: namnen är olika långa och
-      kommer från sidornas titlar, så de kan inte dela bredd med varandra.
-    */
-    .picker { display: flex; flex-direction: column; gap: 4px; }
-    .picker button {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      font: inherit;
-      font-size: 12px;
-      text-align: left;
-      padding: 7px 9px;
-      color: var(--text-2);
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--r-sm);
-      cursor: pointer;
-      transition: background var(--t), border-color var(--t), color var(--t);
-    }
-    .picker button:hover { color: var(--text); background: var(--surface-2); border-color: var(--line-strong); }
-    .picker button[aria-pressed="true"] {
-      color: #fff;
-      background: var(--brand);
-      border-color: var(--brand);
-    }
-    .picker button[aria-pressed="true"]:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
-    .picker .icon { flex: none; width: 12px; height: 12px; }
-
-    /* Titeln får krympa och kapas; taggen till höger får aldrig göra det. */
-    .picker .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .picker .tag { flex: none; font-size: 10px; color: var(--text-3); }
-    .picker button[aria-pressed="true"] .tag { color: rgb(255 255 255 / 72%); }
+    .help { margin: 7px 0 0; font-size: 0.72rem; color: var(--text-3); }
+    .help[hidden] { display: none; }
 
     /* ---------------------------------------------------------- fot */
 
@@ -125,28 +111,38 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 16px;
-      padding-top: 11px;
+      margin-top: 14px;
+      padding-top: 13px;
       border-top: 1px solid var(--line);
     }
-    footer a {
+    /*
+      Knapp och inte länk. `<a href="#">` med en klickhanterare annonseras som länk
+      av skärmläsare, svarar inte på mellanslag, och erbjuder "öppna i ny flik" för
+      en adress som inte finns.
+    */
+    footer button {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      font-size: 12px;
+      gap: 6px;
+      font: inherit;
+      font-size: 0.78rem;
       color: var(--text-2);
-      text-decoration: none;
+      background: none;
+      border: 0;
+      padding: 6px 2px;
+      min-height: 28px;
+      cursor: pointer;
       transition: color var(--t);
     }
-    footer a:hover { color: var(--brand-ink); }
-    footer a .icon { width: 12px; height: 12px; }
+    footer button:hover { color: var(--brand-ink); }
+    footer button .icon { width: 13px; height: 13px; }
 
     .keys { display: inline-flex; gap: 3px; }
     kbd {
       font: inherit;
-      font-size: 10px;
+      font-size: 0.66rem;
       color: var(--text-3);
-      padding: 2px 5px;
+      padding: 3px 6px;
       border-radius: 5px;
       background: var(--surface-2);
       border: 1px solid var(--line);
@@ -171,21 +167,11 @@
     <symbol id="i-arrow" viewBox="0 0 16 16">
       <path d="M6 3.5 10.5 8 6 12.5"/>
     </symbol>
-    <!-- Lås: den låsta fliken. Bygel och kropp, samma streckbredd som resten. -->
-    <symbol id="i-lock" viewBox="0 0 16 16">
-      <rect x="3.5" y="7" width="9" height="6.5" rx="1.75"/>
-      <path d="M5.75 7V5.4a2.25 2.25 0 0 1 4.5 0V7"/>
-    </symbol>
-    <!-- Automatik: pilen som följer med. -->
-    <symbol id="i-auto" viewBox="0 0 16 16">
-      <path d="M2.8 8a5.2 5.2 0 0 1 8.9-3.7L13.2 5.8M13.2 8a5.2 5.2 0 0 1-8.9 3.7L2.8 10.2"/>
-      <path d="M13.2 2.9v2.9h-2.9M2.8 13.1v-2.9h2.9"/>
-    </symbol>
   </svg>
 
   <header class="top">
     <div class="brand">
-      <svg class="brand-mark" width="22" height="22" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
+      <svg class="brand-mark" width="24" height="24" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
         <rect width="128" height="128" rx="28" fill="#4F46E5"/>
         <g fill="#fff">
           <rect x="12" y="34" width="24" height="60" rx="12"/>
@@ -202,57 +188,67 @@
     </label>
   </header>
 
-  <div class="status idle" id="status">
-    <span class="dot" id="status-dot"></span>
+  <!--
+    `role="status"` med `aria-live="polite"`: rutan byts av JS, och utan den här
+    raden får den som lyssnar sig fram aldrig veta att Flow gick från "ingen musik"
+    till "dämpar nu". Mätaren är `aria-hidden` — den säger samma sak som texten.
+  -->
+  <div class="status" id="status" role="status" aria-live="polite">
+    <span class="meter" id="status-meter" aria-hidden="true"><i></i><i></i><i></i></span>
     <div class="status-body">
       <p class="status-line" id="status-line">Läser in…</p>
+      <p class="status-sub" id="status-sub" hidden></p>
+      <!-- Eget fack för åtgärdsknappen: den byts med replaceChildren i stället för
+           att sökas fram ur föräldern, så tillståndsbytet aldrig behöver gissa var
+           en tidigare knapp hamnade. -->
+      <div id="status-fix"></div>
       <div class="chips" id="status-chips"></div>
     </div>
   </div>
 
   <section class="group">
-    <span class="eyebrow">När svaret är klart</span>
-    <div class="seg" id="mode">
-      <button data-value="duck" aria-pressed="false">Dämpa</button>
-      <button data-value="pause" aria-pressed="false">Pausa</button>
+    <div class="inline">
+      <span class="glabel" id="mode-label">När svaret är klart:</span>
+      <div class="seg mini" id="mode" role="group" aria-labelledby="mode-label">
+        <button type="button" data-value="duck" aria-pressed="false">Dämpa</button>
+        <button type="button" data-value="pause" aria-pressed="false">Pausa</button>
+      </div>
     </div>
   </section>
 
   <section class="group" id="volume-section">
-    <label class="eyebrow" for="duckVolume">Dämpa till</label>
-    <div class="row">
-      <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
-      <output class="value" id="duckVolumeOut"></output>
+    <div class="fader-head">
+      <label class="glabel" for="duckVolume" style="margin:0">Dämpa till:</label>
+      <output class="fader-val" id="duckVolumeOut" for="duckVolume"></output>
     </div>
-    <p class="help" id="volumeHelp">Andel av volymen som spelar. Dra för att höra nivån direkt.</p>
+    <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
+    <div class="ticks" aria-hidden="true"><span>1&thinsp;%</span><span>30&thinsp;%</span><span>60&thinsp;%</span></div>
+    <p class="help" id="volumeHelp" hidden></p>
   </section>
 
   <!--
-    Visas så fort en AI-flik är öppen, och döljs bara när ingen är det. Tröskeln var
-    först två — "med en flik är valet redan gjort" — men en kontroll som bara finns
-    ibland går inte att hitta när man behöver den, och den som letar och inte ser den
-    kan inte skilja gömd från trasig.
+    Visas så fort en AI-flik är öppen, och döljs bara när ingen är det. En kontroll
+    som bara finns ibland går inte att hitta när man behöver den, och den som letar
+    och inte ser den kan inte skilja gömd från trasig.
+
+    Rullgardin och inte en lodrät lista: listan växte 39 px per öppen AI-flik, och
+    popupens höjd blev därmed olika från dag till dag. En rullgardin kostar 34 px
+    oavsett hur många tjänster som är igång.
   -->
   <section class="group" id="control-section" hidden>
-    <span class="eyebrow">Vilken flik styr musiken</span>
-    <div class="picker" id="aiTabs"></div>
+    <label class="glabel" for="aiTabs">Vilken flik styr musiken:</label>
+    <span class="selwrap">
+      <select id="aiTabs"></select>
+      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+    </span>
     <p class="help" id="controlHelp"></p>
   </section>
 
-  <section class="group">
-    <span class="eyebrow">När du skickar</span>
-    <div class="seg" id="resumeMode">
-      <button data-value="respect-manual" aria-pressed="false">Respektera mig</button>
-      <button data-value="always" aria-pressed="false">Alltid igång</button>
-    </div>
-    <p class="help" id="resumeHelp"></p>
-  </section>
-
   <footer>
-    <a href="#" id="openOptions">
-      Tjänster och diagnostik
+    <button type="button" id="openOptions">
+      Inställningar och diagnostik
       <svg class="icon"><use href="#i-arrow"/></svg>
-    </a>
+    </button>
     <span class="keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd></span>
   </footer>
 

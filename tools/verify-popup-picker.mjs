@@ -227,22 +227,40 @@ if (rader.some(t => (t.match(/Claude Code/g) ?? []).length > 1)) {
 if (!help.textContent) problems.push('hjälptexten under väljaren är tom');
 
 // Automatiken ska vara förvald när ingenting är låst.
-if (picker.children[0]?.getAttribute('aria-pressed') !== 'true') {
-  problems.push('"Automatiskt" är inte förvalt när ingen flik är låst');
+//
+// Väljaren är en rullgardin sedan 2026-08-22, inte en lodrät lista med knappar.
+// Valet läses därför ur `select.value` i stället för ur `aria-pressed` per rad.
+// Bytet var en höjdfråga: listan växte 39 px per öppen AI-flik, och popupen
+// rullade vid tre flikar. Innebörden provet mäter är oförändrad — att automatiken
+// är förvald, att ett val låser, och att låsningen syns i kontrollen efteråt.
+if (picker.value !== 'auto') {
+  problems.push(`"Följ senast använda" är inte förvalt när ingen flik är låst (value=${picker.value})`);
 }
 
-// ------------------------------------------------------------ ett klick låser
+// ------------------------------------------------------------ ett val låser
 
-const rad = picker.children[1];
-for (const fn of rad?._on?.click ?? []) fn();
+const aiTabId = picker.children[1]?.value;
+picker.value = aiTabId;
+for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
 
 const efter = byId.get('aiTabs');
-if (efter.children[1]?.getAttribute('aria-pressed') !== 'true') {
-  problems.push('ett klick på en flik låste den inte');
+if (efter.value !== aiTabId) {
+  problems.push(`ett val i väljaren låste inte fliken (value=${efter.value}, väntat ${aiTabId})`);
 }
-if (efter.children[0]?.getAttribute('aria-pressed') !== 'false') {
-  problems.push('"Automatiskt" står kvar som valt efter att en flik låsts');
+if (efter.value === 'auto') {
+  problems.push('"Följ senast använda" står kvar som valt efter att en flik låsts');
+}
+
+// Att välja automatiken igen ska släppa låsningen. Med knapprader var raden en
+// växel — klick på den låsta raden låste upp. En rullgardin har ingen växel, och
+// ska inte låtsas ha en: vägen tillbaka är att välja automatiken.
+picker.value = 'auto';
+for (const fn of picker._on?.change ?? []) fn({ target: picker });
+await new Promise(r => setTimeout(r, 300));
+
+if (byId.get('aiTabs').value !== 'auto') {
+  problems.push('att välja automatiken igen släppte inte låsningen');
 }
 
 // ------------------------------------------------------------ en ensam flik
