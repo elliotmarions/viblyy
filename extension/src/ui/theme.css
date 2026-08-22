@@ -220,7 +220,7 @@ body {
   `.eyebrow` was 10.5 px uppercase with 0.07 em tracking — the smallest text in the
   interface set in the hardest form to read, and screen readers sometimes spell
   uppercase runs letter by letter. The colon makes them what they are: an introduction
-  till kontrollen under eller bredvid.
+  to the control below or beside it.
 */
 .glabel {
   display: block;

@@ -116,8 +116,8 @@ const afterPatch = await send({ channel: 'flow/control', cmd: 'settings', patch:
 const stored = local.get('flow/settings') ?? {};
 
 for (const key of CODE_OWNED) {
-  if (key in stored) problems.push(`${key} skrevs till chrome.storage.local av en vanlig patch`);
-  if (typeof afterPatch?.[key] !== 'number') problems.push(`${key} saknas i svaret till popupen`);
+  if (key in stored) problems.push(`${key} was written to chrome.storage.local by an ordinary patch`);
+  if (typeof afterPatch?.[key] !== 'number') problems.push(`${key} is missing from the answer to the popup`);
 }
 if (stored.duckVolume !== 0.3) problems.push('the patch\'s own value did not reach storage');
 
@@ -159,7 +159,7 @@ if (afterThaw.duckVolume !== 0.3) problems.push('the cleanup took a user setting
 }
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

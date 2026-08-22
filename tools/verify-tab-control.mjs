@@ -166,7 +166,7 @@ if (background.length) {
   problems.push(`a background tab touched the music: ${background.join(', ')} (expected: nothing)`);
 }
 
-// ------------------------------------------------------------ 2: den man sitter i
+// -------------------------------------------------------- 2: the one you are sitting in
 
 await turn(A);
 const own = since();
@@ -233,7 +233,7 @@ if (afterwards.join() !== 'restore,duck') {
 // ------------------------------------------------------------ utfall
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

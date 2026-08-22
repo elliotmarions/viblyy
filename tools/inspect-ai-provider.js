@@ -7,7 +7,7 @@
  * and paste the result back to me.
  *
  * The script only observes. It never changes requests, responses or the DOM.
- * Avinstallera med FLOW.stop().
+ * Uninstall with FLOW.stop().
  */
 (() => {
   if (window.FLOW) {

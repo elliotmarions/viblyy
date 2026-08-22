@@ -146,7 +146,7 @@ const audible = await sw.evaluate(async () => (await chrome.tabs.query({ audible
 console.log(`the music tab is visible to the worker: ${audible === 1 ? 'yes' : 'NO'}`);
 if (audible !== 1) problems.push('the worker sees no audible tab — the rest of the test measures empty lists');
 
-// ------------------------------------------------------------ popupen, med mus
+// -------------------------------------------------------- the popup, with a mouse
 
 const popup = await ctx.newPage();
 await popup.goto(`chrome-extension://${extId}/src/ui/popup.html`);

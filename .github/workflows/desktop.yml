@@ -1,7 +1,7 @@
 name: desktop
 
-# Bygger Windows-delen. Utvecklingsmaskinen har ingen .NET-kedja, så CI är enda
-# stället koden kompileras — artefakten här är den som testas för hand.
+# Builds the Windows side. The development machine has no .NET toolchain, so CI is the
+# only place the code is compiled — the artifact here is the one tested by hand.
 
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: dotnet build desktop/Flow.Probe/Flow.Probe.csproj -c Release --no-restore
 
-      # Self-contained: användaren ska kunna köra exe:n utan att installera .NET.
+      # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
         run: >
           dotnet publish desktop/Flow.Probe/Flow.Probe.csproj

@@ -109,7 +109,7 @@ if (darkSchemes < 2) {
 // ----------------------------------------------------------------
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

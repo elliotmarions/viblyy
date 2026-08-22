@@ -551,7 +551,7 @@ async function restore() {
   return results;
 }
 
-// ------------------------------------------------------------ efter en omladdning
+// ------------------------------------------------------------- after a reload
 
 /**
  * Takes back ducks that were left standing when the extension was reloaded.
@@ -888,7 +888,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       default:         sendResponse({ ok: false, error: 'unknown command' });
     }
   })();
-  return true;   // svaret kommer asynkront
+  return true;   // the answer comes asynchronously
 });
 
 chrome.commands?.onCommand.addListener(async cmd => {

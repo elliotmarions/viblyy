@@ -203,7 +203,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
     problems.push('a patch that did not touch enabled released the duck anyway');
   }
-  if (!held().length) problems.push('duckedTabs rensades av en orelaterad patch');
+  if (!held().length) problems.push('duckedTabs was cleared by an unrelated patch');
 
   // b) off → on must not release either: that is switching on, not switching off
   sent.length = 0;
@@ -230,7 +230,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
 }
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

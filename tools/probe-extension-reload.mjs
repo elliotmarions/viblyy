@@ -11,7 +11,7 @@
  * Measured here 2026-08-20, before the fix:
  *
  *   before reload:  volume 0.12, volumeBeforeDuck 0.80, duckedByUs true
- *   efter omladdning: `Could not establish connection` mot bron, men tappen svarar
+ *   after reload:    `Could not establish connection` to the bridge, but the tap answers
  *                   still with the same three values — and a `restore` after fresh
  *                   injection takes the music all the way back to 0.80
  *   chrome.storage.session: emptied by the reload (local remains)
@@ -169,8 +169,8 @@ if (!sw) problems.push('no new service worker after the reload');
 // That the tap lives on is the whole premise for the sweep being able to succeed.
 // The values below may already have been cleaned up by the sweep — that it answers at all is the point.
 const alive = await tapState();
-console.log(`tappen efter omladdning: svarar ${!!kvar}, ` +
-  `volumeBeforeDuck ${kvar?.volumeBeforeDuck}, duckedByUs ${kvar?.duckedByUs}`);
+console.log(`the tap after the reload: answers ${!!alive}, ` +
+  `volumeBeforeDuck ${alive?.volumeBeforeDuck}, duckedByUs ${alive?.duckedByUs}`);
 if (!alive) problems.push('the tap in MAIN world no longer answers — then there is no value to go back to');
 
 // ------------------------------------------------------------ does the music come back by itself?

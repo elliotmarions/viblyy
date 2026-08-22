@@ -296,7 +296,7 @@ async function dragTo(el, target) {
 }
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

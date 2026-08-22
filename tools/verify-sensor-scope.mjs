@@ -15,7 +15,7 @@
  * immediately, with no grace period.
  *
  * The test runs the real files: the sensor in a vm context with a stubbed DOM, and
- * service workern mot ett stubbat chrome.*.
+ * the service worker against a stubbed chrome.*.
  *
  *   node tools/verify-sensor-scope.mjs
  */
@@ -258,7 +258,7 @@ if (commands.some(c => c.cmd === 'duck')) {
 // ============================================================ utfall
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

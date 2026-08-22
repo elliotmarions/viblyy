@@ -3,7 +3,7 @@
  *
  * Why this file exists: Spotify Web keeps its audio element entirely outside the
  * DOM. An element made with `new Audio()` and played directly is just a
- * JavaScript-objekt — `document.querySelectorAll('audio,video')` hittar det aldrig.
+ * JavaScript object — `document.querySelectorAll('audio,video')` never finds it.
  * Measured on open.spotify.com 2026-07-30: zero elements in the DOM while playing.
  *
  * A content script in an isolated world cannot solve this. That world has its own
@@ -306,7 +306,7 @@
       // The second clause is value-agnostic for the same reason as the guard above: a
       // player that puts back its own value never hits volumeBeforeDuck, so without
       // it the silencing wouldn't have applied to that kind of player — and that is
-      // den vi oftast ger upp om.
+      // the kind we most often give up on.
       if (s.duckingUnsupported
         && ((s.volumeBeforeDuck !== null && Math.abs(v - s.volumeBeforeDuck) < EPSILON)
           || (s.reassertWhileDucked && v > s.expected + EPSILON))) {
@@ -350,7 +350,7 @@
       // Two cases fall through on purpose. A factor of 0 (slider at the bottom) means
       // silence, and silence carries no ratio worth preserving. And the ramp up is not
       // a duck: there the turn is over and Flow on its way out, so the hand should
-      // vinna rakt av.
+      // win outright.
       if (s.restoring) {
         // Without the cancel, the ramp overwrites the hand for the rest of the way up.
         s.cancelRamp?.();

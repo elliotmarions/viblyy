@@ -143,7 +143,7 @@ function playingAt(HTMLMediaElement, volume) {
   }
 }
 
-// ---------------------------------------------------------------- 3: efter uppgivning
+// ---------------------------------------------------------------- 3: after giving up
 //
 // Here it looked as if there were an exception: giving up clears `duckedByUs` but
 // keeps `volumeBeforeDuck`, so "always" ought to be able to take back a player that
@@ -177,7 +177,7 @@ for (const mode of ['always', 'respect-manual']) {
 }
 
 if (problems.length) {
-  for (const p of problems) console.error(`FEL: ${p}`);
+  for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 

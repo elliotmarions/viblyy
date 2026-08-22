@@ -1,141 +1,145 @@
-# Överlämning — endast för kodläget vid `38ebab3`
+# Handover — for the state of the code at `38ebab3` only
 
-**Radera den här filen när punkterna nedan är avgjorda.** Den beskriver ett läge, inte
-kunskap. Svarar
+**Delete this file once the points below are settled.** It describes a state, not
+knowledge. If
 
     git log -1 --format=%h -- extension tools
 
-med något annat än `38ebab3`, eller är ställningen nedan borttagen, är filen falsk och
-ska bort — inte uppdateras. Att peka ut koden och inte den allra sista commiten är med
-flit: en överlämning som mäts mot `git log -1` blir falsk av att den själv skrivs, och
-den regeln har vi redan brutit mot tre gånger. Allt som ska överleva hör hemma i
-[`architecture.md`](architecture.md) och ligger redan där.
+answers anything other than `38ebab3`, or the scaffolding below has been removed, the file
+is false and must go — not be updated. Pointing at the code and not at the very last commit
+is deliberate: a handover measured against `git log -1` becomes false by being written at
+all, and we have already broken that rule three times. Everything meant to survive belongs
+in [`architecture.md`](architecture.md) and is already there.
 
-## Läget
+## The state
 
-`main` = `38ebab3`, allt pushat. `tools/verify-*.mjs` är grön, tolv prov.
-Utanför sviten ligger två prov som kräver playwright och en riktig Chromium:
-`probe-extension-reload.mjs` och `probe-slider-live.mjs` — det senare måste köras
-headful (`xvfb-run -a node ...`), eftersom headless aldrig rapporterar `audible: true`
-och provet då blir grönt av fel skäl.
+`main` = `38ebab3`, everything pushed. `tools/verify-*.mjs` is green, twelve tests.
+Outside the suite are two tests that need playwright and a real Chromium:
+`probe-extension-reload.mjs` and `probe-slider-live.mjs` — the latter has to be run headful
+(`xvfb-run -a node ...`), since headless never reports `audible: true` and the test then
+goes green for the wrong reason.
 
-**Receptet nedan är kört på användarens maskin, med Spotify, och gick igenom.** Det var
-det som saknades i tre överlämningar i rad. Reglaget tar tillbaka musiken efter varje
-släpp, dämpar först när svaret är klart, och bottnar på 1 %.
+**The recipe below has been run on the user's machine, with Spotify, and passed.** That was
+what was missing in three handovers in a row. The slider takes the music back after every
+release, ducks only once the answer is done, and bottoms out at 1 %.
 
-Vad som gjordes på vägen dit:
+What was done along the way:
 
-- **Omladdningsfällan är borta.** Workern sveper vid varje laddning och tar tillbaka en
-  dämpning som stod kvar. Se [Tappen överlever en omladdning, bron gör det
-  inte](architecture.md#the-tap-survives-a-reload-the-bridge-does-not).
-- **`d92e2b8` är prövad med en riktig mus i en riktig webbläsare**, och därefter för
-  hand med Spotify. Se [Ägarskapet till en dämpning kan inte läsas ur
+- **The reload trap is gone.** The worker sweeps at every load and takes back a duck that
+  was left standing. See [The tap survives a reload, the bridge does
+  not](architecture.md#the-tap-survives-a-reload-the-bridge-does-not).
+- **`d92e2b8` has been exercised with a real mouse in a real browser**, and after that by
+  hand with Spotify. See [Ownership of a duck cannot be read from
   `duckedByUs`](architecture.md#ownership-of-a-duck-cannot-be-read-from-duckedbyus).
-- **Ett fel ingen letat efter**: en dragning som stannar till i botten tappade elementet
-  i två lager samtidigt. Rättat i `130eb4b`, och vägen dit stängd med ett golv på 1 %
-  i `6207865`. Se [Previewen tappar sitt eget element mitt i
-  dragningen](architecture.md#the-preview-loses-its-own-element-mid-drag).
-- **En logg som överlever att workern dör** (`960a8c0`), eftersom de fel som är kvar är
-  de tidsberoende — och för dem ändrar en öppen DevTools det som mäts.
+- **A fault nobody was looking for**: a drag that comes to rest at the bottom dropped the
+  element in two layers at once. Fixed in `130eb4b`, and the path there closed with a floor
+  of 1 % in `6207865`. See [The preview loses its own element
+  mid-drag](architecture.md#the-preview-loses-its-own-element-mid-drag).
+- **A log that survives the worker dying** (`960a8c0`), since the faults that remain are the
+  timing-dependent ones — and for those an open DevTools changes what is being measured.
 
-## Vad som INTE är avgjort
+## What is NOT settled
 
-**En enstaka observation som inte gick att upprepa.** Rapporterad 2026-08-21: efter ett
-färdigt svar ändrades nivån flera gånger i rad, och till slut gick musiken upp till
-normal volym i stället för att stanna på den valda nivån. Vid omkörning gick allt rätt,
-och loggen var därför tom när den lästes av.
+**A single observation that could not be reproduced.** Reported 2026-08-21: after a finished
+answer the level was changed several times in a row, and in the end the music went up to
+normal volume instead of staying at the chosen level. On a re-run everything went right, and
+the log was therefore empty when it was read.
 
-Den gick inte att framkalla i provet heller: fyra dragningar i följd mitt i en tur mot
-ett rent ljudelement beter sig rätt, och släppet rapporterar `0 element återställda`
-varje gång, alltså att turen fortfarande äger dämpningen. `duckedByTurn` nollas bara av
-turens egen restore, och den vägen är läst rad för rad.
+It could not be provoked in the test either: four drags in a row mid-turn against a clean
+audio element behave correctly, and the release reports `0 elements restored` every time,
+i.e. that the turn still owns the duck. `duckedByTurn` is only cleared by the turn's own
+restore, and that path has been read line by line.
 
-Kvar står tre möjligheter, och de skiljs åt av en enda rad i `flowTrace()`:
+Three possibilities remain, and they are told apart by a single line in `flowTrace()`:
 
-| raden | vad det betyder |
+| the line | what it means |
 |---|---|
-| `... → musik tillbaka (signal: ...)` | sensorn beslöt att turen var slut. Då är full volym **rätt** beteende, inte ett fel |
-| `släpp efter N preview(ar): ... 1 element återställda` utan raden ovan | släppet tog tillbaka musiken fast en tur ägde dämpningen — ett riktigt fel |
-| `dämpningen bet inte i flik N` | Spotify skrev tillbaka sin egen volym och Flow föll tillbaka på paus |
+| `... → music back (signal: ...)` | the sensor decided the turn was over. Then full volume is **correct** behaviour, not a fault |
+| `release after N preview(s): ... 1 elements restored` without the line above | the release took the music back even though a turn owned the duck — a real fault |
+| `the duck didn't bite in tab N` | Spotify wrote its own volume back and Flow fell back on pausing |
 
-Nätet är alltså utlagt. Jaga inte spöket i kod — vänta på att det fastnar i loggen.
+So the net is out. Don't chase the ghost in code — wait for it to get caught in the log.
 
-## Nästa steg
+## Next steps
 
-Receptet är kört och grönt. Det som återstår är inte fler rättelser utan användning:
+The recipe has been run and is green. What remains is not more fixes but use:
 
-1. **Använd Flow som vanligt en tid.** Fastnar observationen ovan i loggen, läs av med
-   `flowTrace()` direkt — raderna lever tills webbläsaren stängs, inte längre.
-2. **Uteblir den, plocka bort ställningen** enligt listan nedan, och radera den här
-   filen.
-3. **Klar.** `main` bär allt igen (`cb9e443`, snabbspolad från
-   `claude/vi-fortsatter-90tphm`). Klyftan var inte kosmetisk: användarens klon stod på
-   en gammal sessionsgren, och en omladdning i Chrome hämtade då troget in veckogammal
-   kod — vilket kostade en runda och såg ut som ett kodfel. Står klonen på `main` räcker
-   `git pull` i fortsättningen.
+1. **Use Flow as usual for a while.** If the observation above gets caught in the log, read
+   it off with `flowTrace()` straight away — the lines live until the browser is closed, no
+   longer.
+2. **If it doesn't turn up, take out the scaffolding** per the list below, and delete this
+   file.
+3. **Done.** `main` carries everything again (`cb9e443`, fast-forwarded from
+   `claude/vi-fortsatter-90tphm`). The gap was not cosmetic: the user's clone sat on an old
+   session branch, and a reload in Chrome then faithfully pulled in week-old code — which
+   cost a round and looked like a code fault. With the clone on `main`, `git pull` suffices
+   from here on.
 
-**Så här mäts något som bara händer ibland:** kör `flowTraceClear()` i workerns konsol,
-**stäng DevTools**, gör det som brukar fela, öppna konsolen och kör `flowTrace()`.
-Ordningen är inte pedanteri — MV3 river workern efter en stunds stillhet och tar
-konsolen med sig, och en öppen DevTools hindrar det genom att hålla workern vaken. Är
-felet tidsberoende är det alltså borta så länge man tittar på det.
+**How to measure something that only happens sometimes:** run `flowTraceClear()` in the
+worker's console, **close DevTools**, do the thing that usually fails, open the console and
+run `flowTrace()`. The order is not pedantry — MV3 tears the worker down after a while of
+inactivity and takes the console with it, and an open DevTools prevents that by keeping the
+worker awake. If the fault is timing-dependent it is therefore gone for as long as you are
+looking at it.
 
-## Ställning som ska plockas bort — men inte än
+## Scaffolding to be removed — but not yet
 
-Ren felsökningsställning, tillagd `13db942` och `d7179ed`. Villkoret för att ta bort den
-har ändrats en gång och står nu så här: **den stannar tills observationen ovan antingen
-fastnat i loggen eller uteblivit under en tids normal användning.** Att plocka bort
-mätpunkterna direkt efter ett fel man inte lyckats fånga är att kasta nätet innan man
-sett efter om något simmat i det.
+Pure debugging scaffolding, added in `13db942` and `d7179ed`. The condition for removing it
+has changed once and now reads: **it stays until the observation above has either been
+caught in the log or failed to appear over a period of normal use.** Removing the
+measurement points right after a fault you failed to catch is throwing away the net before
+checking whether anything swam into it.
 
-Argumentet som talade för att ta bort den — "en logg per släpp är brus i normal drift" —
-gäller inte längre på samma sätt: raderna går till `storage.session` och syns bara för
-den som frågar efter dem med `flowTrace()`.
+The argument that spoke for removing it — "one log line per release is noise in normal
+operation" — no longer applies in the same way: the lines go to `storage.session` and are
+visible only to whoever asks for them with `flowTrace()`.
 
-- `extension/src/ui/popup.js` — `mark()` och dess tre anrop i `change`-hanteraren
+- `extension/src/ui/popup.js` — `mark()` and its three calls in the `change` handler
 - `extension/src/background/index.js` — `case 'log'`, `previewsSinceRelease`,
-  `previewsMissed` och loggraden i `previewEnd`
+  `previewsMissed` and the log line in `previewEnd`
 
-`trace()` och `flowTrace()` hör INTE dit. De är inte ställning utan en kanal: workern
-rivs efter en stunds stillhet och tar konsolen med sig, och att hålla DevTools öppet
-för att slippa det håller workern vaken — mätningen ändrar då det som mäts. Det är
-värt att behålla oavsett hur den här frågan slutar. Det som ska bort är bruset som
-skickas in i den, inte kanalen.
+`trace()` and `flowTrace()` do NOT belong there. They are not scaffolding but a channel: the
+worker is torn down after a while of inactivity and takes the console with it, and keeping
+DevTools open to avoid that keeps the worker awake — the measurement then changes what is
+measured. That is worth keeping however this question ends. What must go is the noise sent
+into it, not the channel.
 
-Behåll däremot `flowPreview` / `flowPreviewEnd` (`b2c9efd`), statusfälten
-`duckedByTurn` / `previewPending` (`8aedc73`) och raden i `sweepStrandedTabs` — de två
-första gjorde det möjligt att halvera problemet, den tredje svarar på hela
-beslutsträdet efter en omladdning och skrivs en gång per laddning.
+Do keep, on the other hand, `flowPreview` / `flowPreviewEnd` (`b2c9efd`), the status fields
+`duckedByTurn` / `previewPending` (`8aedc73`) and the line in `sweepStrandedTabs` — the
+first two made it possible to halve the problem, the third answers the whole decision tree
+after a reload and is written once per load.
 
-## Två saker att inte upprepa
+## Two things not to repeat
 
-**Stubba inte bort lagret felet kan bo i.** Två prov skrevs för att fånga tröskelfelet
-och båda missade det: det ena körde tappen utan worker, det andra popupen utan worker.
-`verify-slider-end-to-end.mjs` finns för att täcka skarven.
+**Don't stub away the layer the fault can live in.** Two tests were written to catch the
+threshold fault and both missed it: one ran the tap without the worker, the other the popup
+without the worker. `verify-slider-end-to-end.mjs` exists to cover the seam.
 
-**Mät före rättelse — och mät om en förklaring som bara är resonerad.** Diagnosen "den
-nya tappen är tom" stod i README i fem dagar och styrde både felsökningen och en ritual
-för användaren. Den gick att falsifiera på tjugo minuter med en riktig Chromium, och
-allt som behövdes var att fråga tappen om den fortfarande fanns.
+**Measure before fixing — and re-measure an explanation that is merely reasoned.** The
+diagnosis "the new tap is empty" stood in the README for five days and steered both the
+debugging and a ritual for the user. It could be falsified in twenty minutes with a real
+Chromium, and all it took was asking the tap whether it was still there.
 
-## Miljö
+## Environment
 
-- Tillägget laddas okompakterat från `C:\Users\ellio\Documents\flow\extension`, alltså
-  **från en klon av repot** — avläst i `chrome://extensions` 2026-08-21. Tidigare
-  överlämningar påstod `C:\Users\ELMA0022\Downloads\extension`; det stämmer inte, och
-  den felaktiga uppgiften kostade en runda. Vill du veta var koden kommer ifrån, läs
-  sökvägen under kortet i `chrome://extensions` — den är det enda som svarar på frågan.
-- **Klyftan är inte repo mot kopia, den är gren mot gren.** Klonen stod på en gammal
-  sessionsgren (`claude/flow-latest-update-c124cu`) medan arbetet låg på en ny, så en
-  omladdning i Chrome hämtade troget in kod som var flera veckor gammal. Receptet efter
-  varje push är därför: `git fetch origin` → `git checkout <grenen>` → `git pull` i
-  `C:\Users\ellio\Documents\flow`, sedan omladdningsknappen på Flow-kortet och en
-  omladdning av musikfliken. Kontrollera med `git --no-pager log --oneline -1` att
-  klonen står på den commit som väntas — inte på att omladdningen "gick igenom".
-- Spotify körs som Chrome-app i **`Profile 1`**, inte i `Default`.
-- Ingen .NET SDK på maskinen. Appen byggs i CI (`desktop.yml`, `workflow_dispatch`,
-  artefakt `flow-probe`). `dist/flow-probe.exe` är byggd från `ffd12d3`.
-- Kedjan tillägg → app är avstängd via `desktop.available: false` i registret. Appen
-  körs för hand med `tools/flow-say.mjs`, handen i mixern med `tools/vol.ps1`.
-- `probe-extension-reload.mjs` kräver playwright (`npm i -g playwright`) och en Chromium
-  med tilläggsstöd — headless shell laddar inga tillägg.
+- The extension is loaded unpacked from `C:\Users\ellio\Documents\flow\extension`, i.e.
+  **from a clone of the repo** — read off in `chrome://extensions` 2026-08-21. Earlier
+  handovers claimed `C:\Users\ELMA0022\Downloads\extension`; that is not true, and the
+  incorrect detail cost a round. If you want to know where the code comes from, read the
+  path under the card in `chrome://extensions` — it is the only thing that answers the
+  question.
+- **The gap is not repo against copy, it is branch against branch.** The clone sat on an old
+  session branch (`claude/flow-latest-update-c124cu`) while the work was on a new one, so a
+  reload in Chrome faithfully pulled in code that was several weeks old. The recipe after
+  every push is therefore: `git fetch origin` → `git checkout <the branch>` → `git pull` in
+  `C:\Users\ellio\Documents\flow`, then the reload button on the Flow card and a reload of
+  the music tab. Check with `git --no-pager log --oneline -1` that the clone is on the
+  commit you expect — not that the reload "went through".
+- Spotify runs as a Chrome app in **`Profile 1`**, not in `Default`.
+- No .NET SDK on the machine. The app is built in CI (`desktop.yml`, `workflow_dispatch`,
+  artifact `flow-probe`). `dist/flow-probe.exe` is built from `ffd12d3`.
+- The extension → app chain is switched off via `desktop.available: false` in the registry.
+  The app is run by hand with `tools/flow-say.mjs`, the hand in the mixer with
+  `tools/vol.ps1`.
+- `probe-extension-reload.mjs` needs playwright (`npm i -g playwright`) and a Chromium with
+  extension support — the headless shell loads no extensions.

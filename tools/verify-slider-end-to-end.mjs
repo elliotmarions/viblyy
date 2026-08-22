@@ -26,7 +26,7 @@ const POPUP_HTML = readFileSync(url('../extension/src/ui/popup.html'), 'utf8');
 const problems = [];
 const START = 0.8;
 
-// ------------------------------------------------------------ fliken
+// ------------------------------------------------------------- the tab
 
 const AUDIBLE_FLOOR = 0.05;
 const tab = { id: 7, url: 'https://open.spotify.com/', title: 'Spotify', volume: START, muted: false };
@@ -118,7 +118,7 @@ globalThis.fetch = async u => {
 
 await import('../extension/src/background/index.js');
 
-// ------------------------------------------------------------ popupen
+// ------------------------------------------------------------ the popup
 
 const ids = [...POPUP_HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 
@@ -209,12 +209,12 @@ async function drag(values) {
   await wait(400);
 }
 
-// ------------------------------------------------- 1: en dragning
+// ------------------------------------------------- 1: one drag
 {
   received.length = 0;
   await drag([60, 30, 15]);
   if (Math.abs(tab.volume - START) > 0.01) {
-    problems.push(`efter en dragning: ${tab.volume.toFixed(2)} mot ${START} — tappen fick ${received.join(', ')}`);
+    problems.push(`after one drag: ${tab.volume.toFixed(2)} against ${START} — the tap got ${received.join(', ')}`);
   }
 }
 
@@ -225,7 +225,7 @@ async function drag(values) {
   received.length = 0;
   for (const v of [[40], [20], [10, 5]]) await drag(v);
   if (Math.abs(tab.volume - START) > 0.01) {
-    problems.push(`efter tre dragningar: ${tab.volume.toFixed(2)} mot ${START} — tappen fick ${received.join(', ')}`);
+    problems.push(`after three drags: ${tab.volume.toFixed(2)} against ${START} — the tap got ${received.join(', ')}`);
   }
 }
 
@@ -234,16 +234,16 @@ async function drag(values) {
   received.length = 0;
   await drag([30, 10, 0]);
   if (Math.abs(tab.volume - START) > 0.01) {
-    problems.push(`efter dragning till 0: ${tab.volume.toFixed(2)} mot ${START} — tappen fick ${received.join(', ')}`);
+    problems.push(`after a drag to 0: ${tab.volume.toFixed(2)} against ${START} — the tap got ${received.join(', ')}`);
   }
 }
 
 if (popupErrors.length) {
-  for (const e of popupErrors) problems.push(`popupen klagade: ${e}`);
+  for (const e of popupErrors) problems.push(`the popup complained: ${e}`);
 }
 
 if (problems.length) {
-  console.error(`FEL (${problems.length}):`);
+  console.error(`FAIL (${problems.length}):`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }

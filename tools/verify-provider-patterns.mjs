@@ -83,7 +83,7 @@ const suites = [
     cases: [
       ['stream (completion)',            `${CONV}/completion`,                                        { net: true }],
       ['stream with query',              `${CONV}/completion?rendering_mode=messages`,                 { net: true }],
-      ['AVBROTT (stop_response)',        `${CONV}/stop_response`,                                     { abort: true }],
+      ['ABORT (stop_response)',        `${CONV}/stop_response`,                                     { abort: true }],
       // The trap: a POST under the same prefix as completion, firing ~1.4 s after send.
       // Without networkExclude it reads as a new generation and the music comes back at
       // the very moment it should be ducked.
@@ -118,7 +118,7 @@ const suites = [
     tabUrl: 'https://chatgpt.com/c/66666666-7777-8888-9999-000000000000',
     cases: [
       ['stream (/f/conversation)',       `${O}/f/conversation`,                                       { net: true }],
-      ['AVBROTT (stop_conversation)',    `${O}/stop_conversation`,                                    { abort: true }],
+      ['ABORT (stop_conversation)',    `${O}/stop_conversation`,                                    { abort: true }],
       // The dangerous one: fires within a second of the stream closing. Without the
       // exclusion on one further slash it reads as a new generation.
       ['TRAP /f/conversation/prepare',   `${O}/f/conversation/prepare`,                               {}],
@@ -137,12 +137,12 @@ const suites = [
     cases: [
       ['stream (StreamGenerate, hl=sv)', `${G}/assistant.lamda.BardFrontendService/StreamGenerate?bl=x&f.sid=-758&hl=sv&_reqid=3255834&rt=c`, { net: true }],
       ['stream (English interface)',     `${G}/assistant.lamda.BardFrontendService/StreamGenerate?bl=x&hl=en-US&_reqid=1&rt=c`,                  { net: true }],
-      ['AVBROTT rpcids=NkpXw',           `${G}/batchexecute?rpcids=NkpXw&${gq}`,                                                                  { abort: true }],
-      ['avbrott, omkastad ordning',      `${G}/batchexecute?source-path=%2Fapp%2Fx&rpcids=NkpXw&rt=c`,                                            { abort: true }],
-      ['avbrott, batchat med andra',     `${G}/batchexecute?rpcids=NkpXw,aPya6c&${gq}`,                                                           { abort: true }],
-      ['brus rpcids=ESY5D',              `${G}/batchexecute?rpcids=ESY5D&${gq}`,                                                                  {}],
-      ['brus rpcids=aPya6c',             `${G}/batchexecute?rpcids=aPya6c&${gq}`,                                                                 {}],
-      ['brus rpcids=VxUbXb',             `${G}/batchexecute?rpcids=VxUbXb&${gq}`,                                                                 {}],
+      ['ABORT rpcids=NkpXw',           `${G}/batchexecute?rpcids=NkpXw&${gq}`,                                                                  { abort: true }],
+      ['abort, reversed order',          `${G}/batchexecute?source-path=%2Fapp%2Fx&rpcids=NkpXw&rt=c`,                                            { abort: true }],
+      ['abort, batched with others',     `${G}/batchexecute?rpcids=NkpXw,aPya6c&${gq}`,                                                           { abort: true }],
+      ['noise rpcids=ESY5D',              `${G}/batchexecute?rpcids=ESY5D&${gq}`,                                                                  {}],
+      ['noise rpcids=aPya6c',             `${G}/batchexecute?rpcids=aPya6c&${gq}`,                                                                 {}],
+      ['noise rpcids=VxUbXb',             `${G}/batchexecute?rpcids=VxUbXb&${gq}`,                                                                 {}],
       ['bundle (other host)',            'https://gemini.gstatic.com/_/boq-bard-web/_/r/XytT4kFAhW4.json',                                        {}],
       ['telemetri play.google.com',      'https://play.google.com/log?format=json&hasfast=true&authuser=0',                                       {}],
     ],
@@ -153,14 +153,14 @@ const suites = [
     cases: [
       ['stream (perplexity_ask)',        `${P}/rest/sse/perplexity_ask`,                                            { net: true }],
       ['stream with query',              `${P}/rest/sse/perplexity_ask?version=2.18&source=default`,                 { net: true }],
-      ['AVBROTT (perplexity_terminate)', `${P}/rest/sse/perplexity_terminate?version=2.18&source=default`,           { abort: true }],
+      ['ABORT (perplexity_terminate)', `${P}/rest/sse/perplexity_terminate?version=2.18&source=default`,           { abort: true }],
       // The trap: the same /rest/sse/ prefix, but a long-lived stream spanning several
       // turns. If it matches network, the music is held down continuously.
       ['TRAP recent_thread_updates',     `${P}/rest/sse/recent_thread_updates`,                                      {}],
-      ['brus ask-complete',              `${P}/rest/visitor/ask-complete`,                                           {}],
-      ['brus rate-limit/status',         `${P}/rest/rate-limit/status?version=2.18&source=default`,                  {}],
-      ['brus thread/list_recent',        `${P}/rest/thread/list_recent?exclude_asi=false&version=2.18`,              {}],
-      ['brus auth/session',              `${P}/api/auth/session?version=2.18&source=default`,                        {}],
+      ['noise ask-complete',             `${P}/rest/visitor/ask-complete`,                                           {}],
+      ['noise rate-limit/status',        `${P}/rest/rate-limit/status?version=2.18&source=default`,                  {}],
+      ['noise thread/list_recent',       `${P}/rest/thread/list_recent?exclude_asi=false&version=2.18`,              {}],
+      ['noise auth/session',             `${P}/api/auth/session?version=2.18&source=default`,                        {}],
       ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser',         {}],
       ['telemetri singular',             'https://sdk-api-v1.singular.net/api/v1/event?custom_user_id=x',            {}],
       ['suggest websocket (other host)', 'wss://suggest.perplexity.ai/suggest/ws',                                   {}],
@@ -238,7 +238,7 @@ for (const suite of suites) {
     const ok = got.net === want.net && got.abort === want.abort;
     if (!ok) fail++;
     const show = o => o.abort ? `abort:${o.abort}` : o.net ? `network:${o.net}` : 'none';
-    console.log(`  ${ok ? '✓' : '✗ FEL'}  ${name.padEnd(36)} vill: ${show(want).padEnd(18)} fick: ${show(got)}`);
+    console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${name.padEnd(36)} want: ${show(want).padEnd(18)} got: ${show(got)}`);
   }
 
   // The tab URL must hit the match pattern, otherwise the provider is never found.
@@ -258,7 +258,7 @@ for (const [name, url, want] of tabCases) {
   const got = tabOwner(url);
   const ok = got === want;
   if (!ok) fail++;
-  console.log(`  ${ok ? '✓' : '✗ FEL'}  ${name.padEnd(36)} vill: ${String(want).padEnd(14)} fick: ${String(got)}`);
+  console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${name.padEnd(36)} want: ${String(want).padEnd(14)} got: ${String(got)}`);
 }
 
 // Every AI provider must have a signal that can end a turn. Without network and without
@@ -271,7 +271,7 @@ for (const p of ai) {
   const ok = viaNetwork || viaDom;
   if (!ok) fail++;
   const how = viaNetwork ? 'network' : viaDom ? 'dom (stop button)' : 'NONE';
-  console.log(`  ${ok ? '✓' : '✗ FEL'}  ${p.id.padEnd(14)} completion: ${how}`);
+  console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${p.id.padEnd(14)} completion: ${how}`);
 
   // completion "dom" without confirmWithinMs: 0 means the undo in noteUserSent waits
   // for a request that never comes, and ducks in the middle of the answer.

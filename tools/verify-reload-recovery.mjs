@@ -130,7 +130,7 @@ async function settle(ticks = 25) {
   }
 }
 
-// ------------------------------------------------------------ 1: efter en omladdning
+// ------------------------------------------------------------- 1: after a reload
 
 await import('../extension/src/background/index.js');
 await settle();
@@ -183,7 +183,7 @@ if (!sent.some(m => m.id === 1 && m.cmd === 'restore')) {
 // ------------------------------------------------------------ utfall
 
 if (problems.length) {
-  console.error('FEL:');
+  console.error('FAIL:');
   for (const p of problems) console.error(' -', p);
   process.exit(1);
 }

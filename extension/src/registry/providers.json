@@ -239,7 +239,7 @@
         "stopButtonAfterSendMs": [466, 721, 727, 982, 665],
         "stopButtonGoneAfterSendMs": [5003, 14112, 23243, 22316],
         "stopButtonFlickerMs": [357],
-        "flickerInSessions": "1 av 2",
+        "flickerInSessions": "1 of 2",
         "maxMidStreamGapMs": 2423,
         "maxIdleGapMs": 27250,
         "socketDoneLeadsDomMs": [234],

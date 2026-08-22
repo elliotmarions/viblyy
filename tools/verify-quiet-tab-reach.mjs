@@ -34,7 +34,7 @@ const AUDIBLE_FLOOR = 0.05;   // stricter than reality, see the note at the top
 const tab = { id: 7, url: 'https://open.spotify.com/', title: 'Spotify', volume: 0.8, muted: false };
 Object.defineProperty(tab, 'audible', { get: () => tab.volume > AUDIBLE_FLOOR, enumerable: true });
 
-/** Vad tappen tog emot, i ordning. */
+/** What the tap received, in order. */
 const received = [];
 
 const stores = { local: new Map(), session: new Map() };
@@ -196,7 +196,7 @@ await wait(200);
 }
 
 if (problems.length) {
-  console.error(`FEL (${problems.length}):`);
+  console.error(`FAIL (${problems.length}):`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }

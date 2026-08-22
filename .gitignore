@@ -22,6 +22,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
-# Python-cache från engångsskript
+# Python cache from one-off scripts
 __pycache__/
 *.pyc

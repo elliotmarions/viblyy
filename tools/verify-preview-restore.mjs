@@ -192,7 +192,7 @@ const check = (label, actual, expected, tol = 0.02) => {
   check('consequence of a preview mid-ramp', el.volume, START * 0.15);
 }
 
-// ------------------------------------------------- 3b: dragning mitt i en AI-tur
+// ------------------------------------------------- 3b: a drag in the middle of an AI turn
 //
 // The turn owns the duck. Trying a level should then leave the music at the level you
 // listened your way to — not raise it mid-turn — and the turn's own restore should
@@ -303,7 +303,7 @@ const check = (label, actual, expected, tol = 0.02) => {
   check("the turn's duck afterwards", el.volume, START * 0.15);
 }
 
-// ================================================================== popupen
+// ================================================================= the popup
 //
 // The tap above shows the consequence. Here the cause is measured: does the popup send
 // any restore at all when the slider is released, and does a preview arrive after it?
@@ -430,11 +430,11 @@ async function drag(slider, values) {
   }
   const last = landed.lastIndexOf('preview-end');
   if (last !== -1 && landed.slice(last + 1).includes('preview')) {
-    problems.push(`preview LANDADE efter restore: ${landed.slice(Math.max(0, last - 1)).join(' -> ')}`);
+    problems.push(`preview LANDED after the restore: ${landed.slice(Math.max(0, last - 1)).join(' -> ')}`);
   }
 }
 
-// ------------------------------------------------- 5: dragning innan status svarat
+// ------------------------------------------------- 5: a drag before status has answered
 //
 // `wasDuckedBefore` starts as null and only becomes a boolean once the startup routine's
 // status has come back. That question talks to every music tab. If the hand is faster, the
@@ -471,7 +471,7 @@ async function drag(slider, values) {
 // ----------------------------------------------------------------------- utfall
 
 if (problems.length) {
-  console.error(`FEL (${problems.length}):`);
+  console.error(`FAIL (${problems.length}):`);
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
