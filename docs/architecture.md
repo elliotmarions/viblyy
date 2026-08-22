@@ -632,6 +632,59 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
 
+### Ljusläget går att välja, och det kräver tre lägen — inte två
+
+Tillagt 2026-08-22. Att följa `prefers-color-scheme` räckte inte: den som vill ha en
+mörk popup på ett ljust system hade ingen väg dit. Inställningen `theme` är
+`'system' | 'light' | 'dark'` och bor under **Utseende** på inställningssidan.
+
+**Varför tre och inte två.** Ett kryss för "mörkt läge" hade tvingat ett val på den
+som inte vill göra ett — och riktlinjerna varnar uttryckligen för att bygga egna
+versioner av globala inställningar. Det som gör det här till ett tillägg och inte en
+dubblett är att `system` är förvalet: den som inte bryr sig får det operativsystemet
+redan bestämt, och stämpeln på `<html>` uteblir helt.
+
+**Mönstret i CSS.** `system` stämplar ingenting, så media-frågan är då det enda som
+gäller. Ett uttryckligt val stämplar `data-theme`, och måste vinna åt båda hållen:
+
+```css
+:root { color-scheme: light; /* ljus palett */ }
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark; /* mörk palett */ }
+}
+
+:root[data-theme="dark"] { color-scheme: dark; /* mörk palett igen */ }
+```
+
+Spärren `:not([data-theme="light"])` är den halva som är lätt att glömma. Utan den
+förlorar ett uttryckligt ljust val mot ett mörkt system, och felet syns bara för den
+kombinationen — alltså sällan, och aldrig hos den som skrev koden.
+
+**Den mörka paletten står på två ställen, och det går inte att undvika.** CSS har
+ingen väg att skriva en uppsättning tokens en gång och använda den både bakom en
+media-fråga och bakom en attributväljare. Två kopior glider isär, och en färg som
+bara rättas på ett ställe är osynlig tills någon byter läge — då ser felet ut som
+"temat är trasigt" i stället för "en rad saknas". `verify-theme-modes.mjs` jämför
+därför blocken token för token.
+
+**Ett fel som redan låg i filen.** Greppet i strömbrytaren hade sin enda definition
+inuti media-frågan (`.switch .track::after { background: #94a0b8 }`). Så länge lägena
+bara följde systemet fungerade det. I samma stund ett manuellt val fanns hade greppet
+blivit vitt på vit grund vid "valt ljust på mörkt system". Det är en token nu, och
+provet avvisar varje färg som står utanför tokenlagret — undantagen är `#fff` på
+fylld indigo (6,3:1 i båda lägena) och svart med alfa, som är skugga och inte färg.
+
+**Uppmätt i webbläsare**, alla fyra kombinationerna: systemet mörkt/ljust × valt
+ljust/mörkt. Var och en ger rätt palett, rätt `color-scheme` och rätt `--switch-knob`.
+
+**Vad som inte går att stänga helt:** en ruta med fel palett. `theme-init.js` läser
+valet ur `chrome.storage.local` i ett blockerande skript i `<head>`, men storage har
+ingen synkron väg. För den som valt ett läge som skiljer sig från systemets är det en
+kapplöpning mellan läsningen och första målningen. Priset för att vinna den säkert
+vore att hålla sidan osynlig tills lagret svarat, och en blank popup är värre än en
+rutas fel färg.
+
 ### Popupen har en höjdbudget, och den var överskriden
 
 Omritad 2026-08-22 efter en genomgång mot Apples riktlinjer. Fyra saker höll inte,

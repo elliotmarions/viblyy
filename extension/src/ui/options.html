@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>Flow — inställningar</title>
+  <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
@@ -127,6 +128,25 @@
       flera gånger om dagen. Etiketten är ett påstående nu: ordet "även" bär hela
       skillnaden, eftersom musiken startar i båda lägena.
     -->
+    <!--
+      Ett läge, inte en dubblett av systemets. Förvalet är "Systemets", så den som
+      inte bryr sig får det operativsystemet redan bestämt — riktlinjerna varnar
+      för att bygga egna versioner av globala inställningar, och det som gör det
+      här till ett tillägg och inte en dubblett är just att systemet är förvalt.
+    -->
+    <section class="card">
+      <h2>Utseende</h2>
+      <div class="inline">
+        <span class="glabel" id="theme-label">Ljusläge:</span>
+        <div class="seg mini" id="theme" role="group" aria-labelledby="theme-label">
+          <button type="button" data-value="system" aria-pressed="false">Systemets</button>
+          <button type="button" data-value="light" aria-pressed="false">Ljust</button>
+          <button type="button" data-value="dark" aria-pressed="false">Mörkt</button>
+        </div>
+      </div>
+      <p class="note" id="theme-help"></p>
+    </section>
+
     <section class="card">
       <h2>När du skickar</h2>
       <div class="toggle-row">

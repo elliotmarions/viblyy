@@ -66,6 +66,12 @@ const DEFAULTS = {
   fadeInMs: 800,
   resumeMode: 'respect-manual',   // 'respect-manual' | 'always'
   target: 'all',             // 'all' | 'active-only'
+
+  // Gränssnittets ljusläge. 'system' stämplar ingenting på <html> och låter
+  // prefers-color-scheme råda — se theme-init.js. Ligger bland inställningarna och
+  // inte i en egen nyckel för att få persistens och meddelandevägen gratis; workern
+  // själv bryr sig inte om värdet.
+  theme: 'system',           // 'system' | 'light' | 'dark'
 };
 
 // ------------------------------------------------------------ state

@@ -394,6 +394,46 @@ async function renderDiagnostics() {
   }
 }
 
+// ------------------------------------------------------------ ljusläge
+
+const THEME_HELP = {
+  system: 'Följer operativsystemets inställning och byter med den.',
+  light: 'Ljust oavsett vad systemet säger.',
+  dark: 'Mörkt oavsett vad systemet säger.',
+};
+
+/**
+ * Stämpeln sätts direkt, inte vid nästa sidladdning: den som byter läge vill se
+ * bytet. `theme-init.js` gör samma sak vid uppstart, och popupen läser om värdet
+ * nästa gång den öppnas.
+ */
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  else delete root.dataset.theme;
+
+  for (const button of document.querySelectorAll('#theme button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === theme));
+  }
+  document.getElementById('theme-help').textContent = THEME_HELP[theme] ?? '';
+}
+
+async function renderTheme() {
+  try {
+    const s = await control('status');
+    applyTheme(s?.settings?.theme ?? 'system');
+  } catch {
+    applyTheme('system');
+  }
+}
+
+document.getElementById('theme').addEventListener('click', async ev => {
+  const theme = ev.target.closest('button')?.dataset.value;
+  if (!theme) return;
+  applyTheme(theme);
+  await control('settings', { patch: { theme } }).catch(() => {});
+});
+
 // ------------------------------------------------------------ återupptagning
 
 /**
@@ -432,6 +472,7 @@ render();
 renderRegistry();
 renderDesktop();
 renderResume();
+renderTheme();
 
 // Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
 // stod tomt oavsett vad som hänt. Anropet råkade sedan bli inlagt två gånger.
