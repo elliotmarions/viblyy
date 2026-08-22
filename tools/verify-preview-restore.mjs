@@ -1,24 +1,24 @@
 /**
- * Kontrollerar att musiken kommer tillbaka efter att man dragit i "dämpa till".
+ * Checks that the music comes back after dragging the "turn down to" slider.
  *
- * Rapporterat 2026-08-15: drar man reglaget för att höra nivån stannar musiken kvar
- * på den låga volymen efteråt.
+ * Reported 2026-08-15: drag the slider to hear the level and the music stays at the
+ * low volume afterwards.
  *
- * Popupen skickar `preview` under dragningen och `preview-end` när reglaget släpps.
- * De två är egna asynkrona vändor genom service workern och ordningen mellan dem är
- * inte given: den sista `input` köar sin preview i en `requestAnimationFrame` medan
- * `change` redan är på väg.
+ * The popup sends `preview` during the drag and `preview-end` when the slider is
+ * released. The two are separate asynchronous round trips through the service worker
+ * and the order between them is not given: the last `input` queues its preview in a
+ * `requestAnimationFrame` while `change` is already on its way.
  *
- * Tre fel har bott här, alla med samma symtom — musiken stannar kvar lågt:
+ * Three bugs have lived here, all with the same symptom — the music stays low:
  *
- *   1. en preview som landar efter släppet dämpar om, och inget städar upp
- *   2. släppet frågade en statusbild som ännu inte kommit, och avstod då från att
- *      göra någonting alls
- *   3. var musiken redan dämpad avstod släppet med flit — vilket låste läget, för
- *      nästa dragning såg samma dämpning och avstod igen
+ *   1. a preview landing after the release ducks again, and nothing cleans up
+ *   2. the release asked a status picture that hadn't arrived yet, and therefore
+ *      abstained from doing anything at all
+ *   3. if the music was already ducked the release abstained on purpose — which locked
+ *      the state, because the next drag saw the same duck and abstained again
  *
- * Testet kör den riktiga `media-tap.js` och den riktiga `popup.js` och mäter volymen
- * respektive vad som skickas, i stället för att resonera om ordningen.
+ * The test runs the real `media-tap.js` and the real `popup.js` and measures the volume
+ * and what is sent, instead of reasoning about the order.
  *
  *   node tools/verify-preview-restore.mjs
  */
@@ -87,9 +87,9 @@ function makeTap() {
   vm.createContext(context);
   vm.runInContext(SOURCE, context);
 
-  // Flera svarslyssnare samtidigt: ett enda `docListeners.set` per anrop skriver över
-  // föregående, och då tystnar det svar som kom först. Previewen och restore ligger
-  // i luften samtidigt i just det fall testet finns för.
+  // Several response listeners at once: a single `docListeners.set` per call overwrites
+  // the previous one, and then the answer that arrived first goes silent. The preview and
+  // restore are in the air simultaneously in exactly the case this test exists for.
   docListeners.set('flow:res', ev => {
     const { id, payload } = JSON.parse(ev.detail);
     for (const w of [...resWaiters]) if (w.id === id) { resWaiters.delete(w); w.resolve(payload); }
@@ -119,16 +119,16 @@ function playingAt(HTMLMediaElement, volume) {
 
 const check = (label, actual, expected, tol = 0.02) => {
   if (Math.abs(actual - expected) > tol) {
-    problems.push(`${label}: ${actual.toFixed(3)} mot väntat ${expected.toFixed(3)}`);
+    problems.push(`${label}: ${actual.toFixed(3)} against an expected ${expected.toFixed(3)}`);
     return false;
   }
   return true;
 };
 
-// ------------------------------------------------- 1: dragning, sedan släpp i ordning
+// ------------------------------------------------- 1: drag, then release in order
 //
-// Så här är det TÄNKT att gå. Previewarna hinner fram före släppet, och musiken
-// kommer tillbaka till sin egen volym.
+// This is how it is MEANT to go. The previews arrive before the release, and the music
+// comes back to its own volume.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -143,18 +143,18 @@ const check = (label, actual, expected, tol = 0.02) => {
 
   await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('efter släpp, previewarna först', el.volume, START);
+  check('after release, previews first', el.volume, START);
 }
 
-// ------------------------------------------------- 2 och 3: varför ordningen måste hållas
+// ------------------------------------------------- 2 and 3: why the order must hold
 //
-// De här två beskriver följden, inte ett krav på tappen. En preview mot odämpad musik
-// SKA dämpa — det är hela dess uppgift, och tappen har ingen aning om att ett släpp
-// hunnit ske. Att en preview som kommer efter släppet låser musiken lågt är alltså
-// väntat, och det är just därför popupen måste garantera ordningen i stället.
+// These two describe the consequence, not a requirement on the tap. A preview against
+// unducked music SHOULD duck — that is its whole job, and the tap has no idea a release
+// has happened. That a preview arriving after the release locks the music low is
+// therefore expected, and precisely why the popup must guarantee the order instead.
 //
-// De står kvar som mätning för att den dagen någon frestas flytta ansvaret hit ska
-// siffran finnas: 0.120 av 0.800, och ingenting som tar tillbaka den.
+// They stay as a measurement so that the day someone is tempted to move the
+// responsibility here, the number exists: 0.120 of 0.800, and nothing to take it back.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -166,13 +166,13 @@ const check = (label, actual, expected, tol = 0.02) => {
 
   await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('släpp efter preview', el.volume, START);
+  check('release after preview', el.volume, START);
 
-  // Den eftersläpande previewen: släppet har nollat minnet, så den mäter den
-  // återställda volymen som ny grund och sänker därifrån.
+  // The lagging preview: the release cleared the memory, so it measures the restored
+  // volume as a new baseline and lowers from there.
   await send('preview', { volume: 0.15 });
   await wait(60);
-  check('följden av en preview efter släppet', el.volume, START * 0.15);
+  check('consequence of a preview after the release', el.volume, START * 0.15);
 }
 
 {
@@ -188,15 +188,15 @@ const check = (label, actual, expected, tol = 0.02) => {
   await send('preview', { volume: 0.15 });
   await wait(FADE_MS + 80);
 
-  // Mitt i rampen avbryts den, och minnet är kvar — samma låga nivå, andra vägen dit.
-  check('följden av en preview mitt i rampen', el.volume, START * 0.15);
+  // The ramp is cancelled mid-way, and the memory remains — the same low level, a different route there.
+  check('consequence of a preview mid-ramp', el.volume, START * 0.15);
 }
 
 // ------------------------------------------------- 3b: dragning mitt i en AI-tur
 //
-// Turen äger dämpningen. Att prova en nivå ska då lämna musiken på den nivå man
-// lyssnat sig fram till — inte höja den mitt i turen — och turens egen restore ska
-// fortfarande ta den hela vägen tillbaka efteråt.
+// The turn owns the duck. Trying a level should then leave the music at the level you
+// listened your way to — not raise it mid-turn — and the turn's own restore should
+// still take it all the way back afterwards.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -205,26 +205,26 @@ const check = (label, actual, expected, tol = 0.02) => {
 
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('turen dämpade', el.volume, START * 0.15);
+  check('the turn ducked', el.volume, START * 0.15);
 
   await send('preview', { volume: 0.40 });
   await wait(20);
   await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('efter släpp mitt i turen', el.volume, START * 0.40);
+  check('after release mid-turn', el.volume, START * 0.40);
 
   await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
   await wait(FADE_MS + 60);
-  check('turens egen restore efteråt', el.volume, START);
+  check("the turn's own restore afterwards", el.volume, START);
 }
 
-// ------------------------------------------------- 3c: två dragningar i följd
+// ------------------------------------------------- 3c: two drags in a row
 //
-// Rapporterat 2026-08-15: "många kommer att prova nya volymer under tiden AIn jobbar".
-// Uppgången efter det första släppet rampar, och `duckedByUs` nollas först när rampen
-// är klar. Läste släppet ägarskapet ur den flaggan såg den andra dragningen en sann
-// flagga, trodde att en AI-tur ägde dämpningen och lämnade musiken nere — mitt i det
-// enda arbetsflöde reglaget finns för.
+// Reported 2026-08-15: "many people will try new volumes while the AI is working".
+// The rise after the first release ramps, and `duckedByUs` is only cleared when the ramp
+// is done. If the release read ownership from that flag, the second drag saw a true flag,
+// believed an AI turn owned the duck and left the music down — in the middle of the only
+// workflow the slider exists for.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -235,27 +235,27 @@ const check = (label, actual, expected, tol = 0.02) => {
   await wait(10);
   await send('preview-end', { fadeMs: FADE_MS });
 
-  // Andra dragningen börjar MEDAN uppgången fortfarande rampar.
+  // The second drag begins WHILE the rise is still ramping.
   await wait(Math.round(FADE_MS / 3));
   await send('preview', { volume: 0.30 });
   await wait(10);
-  check('andra dragningen dämpar', el.volume, START * 0.30, 0.06);
+  check('the second drag ducks', el.volume, START * 0.30, 0.06);
 
   await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 80);
-  check('efter andra släppet', el.volume, START);
+  check('after the second release', el.volume, START);
 }
 
 // ------------------------------------------------- 3e: dragningen passerar botten
 //
-// Reglaget går till 0, och 0 betyder tystnad. Previewen väljer sina element med
-// `isPlaying`, som kräver volym över noll — alltså gör en dragning ner i botten
-// elementet osynligt för varje senare preview i samma drag. Musiken följer inte med
-// tillbaka upp, hur långt man än drar, förrän man släpper.
+// The slider goes to 0, and 0 means silence. The preview picks its elements with
+// `isPlaying`, which requires volume above zero — so a drag to the bottom makes the
+// element invisible to every later preview in the same drag. The music doesn't come back
+// up with it, however far you drag, until you release.
 //
-// Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
-// `preview(0)` ger `affected: 1`, och `preview(0.5)` direkt därefter ger
-// `affected: 0` med volymen kvar på 0.
+// Measured in real Chromium 2026-08-20 with `tools/probe-slider-live.mjs`:
+// `preview(0)` gives `affected: 1`, and `preview(0.5)` straight after gives
+// `affected: 0` with the volume still at 0.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -270,18 +270,18 @@ const check = (label, actual, expected, tol = 0.02) => {
 
   await send('preview', { volume: 0.50 });
   await wait(10);
-  check('och upp igen, utan att släppa', el.volume, START * 0.50);
+  check('and up again, without releasing', el.volume, START * 0.50);
 
   await send('preview-end', { fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('efter släpp från botten och upp', el.volume, START);
+  check('after release from the bottom and up', el.volume, START);
 }
 
-// ------------------------------------------------- 3d: dragning under strömningen
+// ------------------------------------------------- 3d: dragging while streaming
 //
-// Under ett AI-svar är musiken uppe — turen dämpar först när svaret är klart. Att
-// prova en nivå då ska alltså sluta med att musiken går tillbaka upp och stannar där
-// tills turen själv dämpar.
+// During an AI answer the music is up — the turn only ducks when the answer is done. So
+// trying a level then should end with the music going back up and staying there until
+// the turn ducks by itself.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -292,43 +292,43 @@ const check = (label, actual, expected, tol = 0.02) => {
     await send('preview', { volume: v });
     await wait(8);
     await send('preview-end', { fadeMs: FADE_MS });
-    await wait(12);                       // nästa dragning börjar mitt i rampen
+    await wait(12);                       // the next drag starts mid-ramp
   }
   await wait(FADE_MS + 80);
-  check('efter flera dragningar under strömningen', el.volume, START);
+  check('after several drags while streaming', el.volume, START);
 
-  // Och turen som kommer efteråt ska fortfarande dämpa från rätt grund.
+  // And the turn that follows should still duck from the right baseline.
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  check('turens dämpning efteråt', el.volume, START * 0.15);
+  check("the turn's duck afterwards", el.volume, START * 0.15);
 }
 
 // ================================================================== popupen
 //
-// Tappen ovan visar följden. Här mäts orsaken: skickar popupen över huvud taget
-// någon restore när reglaget släpps, och kommer det något preview efter den?
+// The tap above shows the consequence. Here the cause is measured: does the popup send
+// any restore at all when the slider is released, and does a preview arrive after it?
 //
-// Popupen körs på riktigt, mot en stubbad `chrome.runtime.sendMessage` som bara
-// bokför vad som skickas. Workern tillför ingenting till just den frågan.
+// The popup runs for real, against a stubbed `chrome.runtime.sendMessage` that only
+// records what is sent. The worker adds nothing to that particular question.
 
 const POPUP_JS = readFileSync(new URL('../extension/src/ui/popup.js', import.meta.url), 'utf8');
 const POPUP_HTML = readFileSync(new URL('../extension/src/ui/popup.html', import.meta.url), 'utf8');
 
 /**
- * @param statusDelayMs Hur länge `status` dröjer. Popupen avgör "var musiken dämpad
- *   innan?" i sin startrutin, och den frågan går genom varje musikflik — så svaret
- *   kan mycket väl komma efter att en snabb hand redan dragit i reglaget.
+ * @param statusDelayMs How long `status` takes. The popup decides "was the music ducked
+ *   before?" in its startup routine, and that question goes through every music tab — so
+ *   the answer may well arrive after a quick hand has already dragged the slider.
  */
 function runPopup({ statusDelayMs, duckedBefore = false }) {
   const sent = [];
-  // Vad som SKICKAS och vad som LANDAR är två olika listor, och det är hela poängen.
-  // Preview och restore är egna vändor genom service workern; att den ena avgick
-  // först säger ingenting om vilken som kom fram först. Previewen får därför ta
-  // längre tid än restore här — den ordningen är tillåten, och koden måste tåla den.
+  // What is SENT and what LANDS are two different lists, and that is the whole point.
+  // Preview and restore are separate round trips through the service worker; that one
+  // left first says nothing about which arrived first. The preview is therefore allowed
+  // to take longer than restore here — that order is permitted, and the code must bear it.
   const landed = [];
 
-  // Elementen hämtas ur popup.html, inte ur en lista här: byter någon ett id ska
-  // testet falla i stället för att tyst rita mot ett element som inte finns.
+  // The elements are taken from popup.html, not from a list here: if anyone changes an id
+  // the test should fail instead of silently drawing against an element that isn't there.
   const ids = [...POPUP_HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 
   class El {
@@ -392,7 +392,7 @@ function runPopup({ statusDelayMs, duckedBefore = false }) {
   const context = {
     console: { log() {}, warn() {}, error() {} },
     document, chrome,
-    fetch: async () => { throw new Error('inget nät i testet'); },
+    fetch: async () => { throw new Error('no network in the test'); },
     requestAnimationFrame: fn => setTimeout(fn, 0),
     setTimeout, clearTimeout, Promise, JSON, Math, Number, String, Object, Set, RegExp, Error,
   };
@@ -404,9 +404,9 @@ function runPopup({ statusDelayMs, duckedBefore = false }) {
 }
 
 /**
- * En dragning. Sista `input` följs av `change` utan mellanliggande väntan — så gör
- * en mus: det sista reglagesteget och släppet ligger i samma andetag, och previewen
- * för det steget hinner inte fram innan släppet är ett faktum.
+ * A drag. The last `input` is followed by `change` with no wait in between — which is
+ * what a mouse does: the final slider step and the release are in the same breath, and
+ * the preview for that step doesn't arrive before the release is a fact.
  */
 async function drag(slider, values) {
   for (const [i, v] of values.entries()) {
@@ -418,7 +418,7 @@ async function drag(slider, values) {
   await wait(300);
 }
 
-// ------------------------------------------------- 4: dragning efter att popupen läst av
+// ------------------------------------------------- 4: drag after the popup has read the state
 
 {
   const { sent, landed, slider } = runPopup({ statusDelayMs: 5 });
@@ -426,7 +426,7 @@ async function drag(slider, values) {
   await drag(slider, [60, 30, 15]);
 
   if (!sent.includes('preview-end')) {
-    problems.push('popupen skickade aldrig restore efter släpp (avläst läge)');
+    problems.push('the popup never sent restore after the release (state read)');
   }
   const last = landed.lastIndexOf('preview-end');
   if (last !== -1 && landed.slice(last + 1).includes('preview')) {
@@ -436,27 +436,27 @@ async function drag(slider, values) {
 
 // ------------------------------------------------- 5: dragning innan status svarat
 //
-// `wasDuckedBefore` börjar som null och blir boolean först när startrutinens status
-// kommit tillbaka. Den frågan pratar med varje musikflik. Hinner handen före är
-// villkoret `=== false` falskt för att värdet är null — och ingen restore skickas.
+// `wasDuckedBefore` starts as null and only becomes a boolean once the startup routine's
+// status has come back. That question talks to every music tab. If the hand is faster, the
+// condition `=== false` is false because the value is null — and no restore is sent.
 
 {
   const { sent, slider } = runPopup({ statusDelayMs: 400 });
-  await wait(10);                       // status är fortfarande i luften
+  await wait(10);                       // status is still in the air
   await drag(slider, [60, 15]);
 
   if (!sent.includes('preview-end')) {
-    problems.push('popupen skickade aldrig restore när status ännu inte svarat');
+    problems.push('the popup never sent restore when status had not answered yet');
   }
 }
 
-// ------------------------------------------------- 6: musiken var redan dämpad
+// ------------------------------------------------- 6: the music was already ducked
 //
-// Det självförstärkande läget. `wasDuckedBefore === true` gör att släppet AVSTÅR från
-// restore — tanken är att en pågående AI-tur äger dämpningen och ska få behålla den.
-// Men var den dämpningen i själva verket en preview som aldrig städades upp, ser varje
-// ny popup samma sanna flagga och avstår igen. Musiken sitter fast, och att ladda om
-// tillägget ändrar ingenting: tillståndet bor i fliken, inte i popupen.
+// The self-reinforcing state. `wasDuckedBefore === true` makes the release ABSTAIN from
+// restore — the idea being that a running AI turn owns the duck and should keep it. But
+// if that duck was in fact a preview that was never cleaned up, every new popup sees the
+// same true flag and abstains again. The music is stuck, and reloading the extension
+// changes nothing: the state lives in the tab, not in the popup.
 
 {
   const { sent, slider } = runPopup({ statusDelayMs: 5, duckedBefore: true });
@@ -464,7 +464,7 @@ async function drag(slider, values) {
   await drag(slider, [60, 15]);
 
   if (!sent.includes('preview-end')) {
-    problems.push('musiken var redan dämpad: previewen lämnades kvar, ingen restore skickades');
+    problems.push('the music was already ducked: the preview was left, no restore was sent');
   }
 }
 
@@ -475,4 +475,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log('Allt grönt: musiken kommer tillbaka efter dragning i "dämpa till".');
+console.log('All green: the music comes back after dragging "turn down to".');

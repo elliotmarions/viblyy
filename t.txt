@@ -1,77 +1,100 @@
-2|  Flow — gränssnittets tokenlager.
-4|  Delas av popupen och inställningssidan. Ingen av dem får hitta på egna färger:
-5|  en knapp som är grön på ett ställe och indigo på ett annat läser som två olika
-6|  produkter. Accenten är märkets indigo (#4F46E5 i `icons/flow.svg`).
-8|  BÅDA LJUSLÄGENA sedan 2026-08-22. Tidigare låste filen `color-scheme: dark` med
-9|  motiveringen att Chromes egna delar annars ritas ljusa mitt i en mörk panel. Den
-10|  motiveringen var riktig men löste fel problem: en popup öppnas ovanpå Chromes eget
-11|  gränssnitt, och för den som kör ljust system var Flow en svart rektangel i en ljus
-12|  webbläsare. `color-scheme: light dark` ger samma skydd åt båda hållen — Chrome ritar
-13|  rullister, reglage och fokusringar efter det läge som faktiskt gäller.
-15|  Kontraster, uppmätta mot respektive grund (WCAG 2.1, krav 4,5:1 under 18 pt):
-17|              ljust mot #FFFFFF     mörkt mot #0B0F17
-26|  Vitt på `--brand` ger 6,3:1 i båda lägena — därför är fyllda knappar samma indigo
-27|  oavsett läge. Under `--text-3` finns inget som bär betydelse.
-33|  /* ytor, från botten och uppåt */
-40|  /* text i tre steg: bärande, stödjande, sekundärt */
-45|  /* märket */
-51|  /* tillstånd — alltid tillsammans med text, aldrig färgen ensam */
-57|  /* tjänsternas märkesfärger, se `.chip.svc` längst ned */
-69|  /* Greppet i strömbrytaren. Låg tidigare bara i en media-fråga, alltså en färg
-70|     vars enda definition satt bakom `prefers-color-scheme` — den hade slutat gälla
-71|     i samma stund ett manuellt val fanns. Den är en token nu, som allt annat. */
-76|  /* En enda rytm. Allt som rör sig gör det lika fort. */
-83|  TRE LÄGEN, inte två. `theme` i inställningarna är 'system' | 'light' | 'dark'.
-85|  'system' stämplar ingenting på <html>, och då är media-frågan nedan det enda som
-86|  skiljer ljust från mörkt — precis som förr. Ett uttryckligt val stämplar
-87|  `data-theme`, och då ska det valet vinna åt BÅDA hållen: `:not([data-theme="light"])`
-88|  gör att ljust slår ett mörkt system, och blocket därunder att mörkt slår ett ljust.
-90|  De två mörka palletterna är avsiktligt identiska och måste flytta tillsammans.
-91|  `verify-theme-modes.mjs` jämför dem tecken för tecken, så de inte kan glida isär —
-92|  en färg som bara rättas på ett ställe är annars osynlig tills någon byter läge.
-109|    /* Fyllningen är samma indigo — vitt på den ger 6,3:1 i båda lägena. Bara
-110|       hovringen och textvarianten flyttar, eftersom en länk i #4338CA försvinner
-111|       mot en mörk grund. */
-144|  /* Fyllningen är samma indigo — vitt på den ger 6,3:1 i båda lägena. Bara
-145|     hovringen och textvarianten flyttar, eftersom en länk i #4338CA försvinner
-146|     mot en mörk grund. */
-170|  Typografin är i rem och inte px. Höjer någon Chromes minsta teckenstorlek, eller
-171|  zoomar sidan, ska texten växa — inte kapas. Popupen har därför min- och maxbredd
-172|  i stället för en fast, så den får flöda med texten i stället för att klippa den.
-184|/* Fokus ska synas — men bara när man tabbar, annars ringar den runt varje klick. */
-192|/* ------------------------------------------------------------ märket */
-201|  Alla ikoner är streck med samma tjocklek och rundade ändar. Blandade
-202|  streckbredder är det som får ett gränssnitt att se hopplockat ut.
-218|  Avdelningsetiketter i meningsversal, inte spärrade versaler.
-220|  `.eyebrow` var 10,5 px versaler med 0,07 em spärr — den minsta texten i
-221|  gränssnittet satt i den svåraste formen, och skärmläsare stavar ibland
-222|  versalsträngar bokstav för bokstav. Kolonet gör dem till det de är: en inledning
-252|  Träffytor. Golvet för skrivbord är 28×28 px, absolut minimum 20×20 — allt nedan
-253|  ligger på eller över det. Tidigare låg strömbrytaren på 38×22 och reglagets grepp
-254|  på 14 px, alltså under golvet.
-282|/* ------------------------------------------------------------ strömbrytare */
-285|  44×26 med ett grepp på 20. Etiketten bär 1 px luft över och under, så hela
-286|  träffytan blir 44×28 — precis på golvet.
-312|/* Påstående till vänster, brytare till höger. Ingen förklaring under. */
-326|  Två lägen som utesluter varandra. Markören är en fylld platta — fyllningen bakom
-327|  texten, aldrig en ram runt hela gruppen som ändrar bredd.
-359|/* Smalt segment som delar rad med sin etikett. */
-369|  En rad oavsett hur många tjänster som är öppna. Den lodräta listan den ersätter
-370|  växte 39 px per AI-flik, och popupens höjd blev därmed olika från dag till dag.
-405|/* ------------------------------------------------------------ chips och märkningar */
-426|  Tjänstechippet bär den styrande AI-tjänstens märkesfärg.
-428|  Färgen bär ingenting ensam — namnet står bredvid den och chipet har samma form
-429|  oavsett tjänst, så den som inte skiljer orange från petrol förlorar ingen
-430|  information. Märkenas egna toner klarar inte kravet på båda grunderna (Anthropics
-431|  lera ger 3,1:1 mot vitt), så varje ton finns i två justerade varianter i
-432|  tokenblocken ovan. Samtliga ligger över 5:1.
-442|/* `claude` och `claude-code` är skilda providers men samma märke, alltså samma ton. */
-462|/* ------------------------------------------------------------ nivåmätaren */
-465|  Märket är tre staplar — en fryst nivåmätare. Här är den levande, och den ersätter
-466|  den enfärgade pricken. Den bär fortfarande ingen betydelse ensam: statusraden
-467|  bredvid säger samma sak i klartext.
-495|/* ------------------------------------------------------------ fält */
-522|  Fyllningen till vänster om greppet ritas ur `--pct`, som skrivs av JS. Utan den
-523|  ser reglaget likadant ut vid 5 % och 55 % tills man hittar greppet. Greppet är
-524|  20 px, inte 14 — det gamla låg under golvet för träffytor.
-566|/* ------------------------------------------------------------ rörelse */
+2| * Kontrollerar att musiken kommer tillbaka efter att man dragit i "dämpa till".
+4| * Rapporterat 2026-08-15: drar man reglaget för att höra nivån stannar musiken kvar
+5| * på den låga volymen efteråt.
+7| * Popupen skickar `preview` under dragningen och `preview-end` när reglaget släpps.
+8| * De två är egna asynkrona vändor genom service workern och ordningen mellan dem är
+9| * inte given: den sista `input` köar sin preview i en `requestAnimationFrame` medan
+10| * `change` redan är på väg.
+12| * Tre fel har bott här, alla med samma symtom — musiken stannar kvar lågt:
+14| *   1. en preview som landar efter släppet dämpar om, och inget städar upp
+15| *   2. släppet frågade en statusbild som ännu inte kommit, och avstod då från att
+16| *      göra någonting alls
+17| *   3. var musiken redan dämpad avstod släppet med flit — vilket låste läget, för
+18| *      nästa dragning såg samma dämpning och avstod igen
+20| * Testet kör den riktiga `media-tap.js` och den riktiga `popup.js` och mäter volymen
+21| * respektive vad som skickas, i stället för att resonera om ordningen.
+90|  // Flera svarslyssnare samtidigt: ett enda `docListeners.set` per anrop skriver över
+91|  // föregående, och då tystnar det svar som kom först. Previewen och restore ligger
+92|  // i luften samtidigt i just det fall testet finns för.
+122|    problems.push(`${label}: ${actual.toFixed(3)} mot väntat ${expected.toFixed(3)}`);
+128|// ------------------------------------------------- 1: dragning, sedan släpp i ordning
+130|// Så här är det TÄNKT att gå. Previewarna hinner fram före släppet, och musiken
+131|// kommer tillbaka till sin egen volym.
+146|  check('efter släpp, previewarna först', el.volume, START);
+149|// ------------------------------------------------- 2 och 3: varför ordningen måste hållas
+151|// De här två beskriver följden, inte ett krav på tappen. En preview mot odämpad musik
+152|// SKA dämpa — det är hela dess uppgift, och tappen har ingen aning om att ett släpp
+153|// hunnit ske. Att en preview som kommer efter släppet låser musiken lågt är alltså
+154|// väntat, och det är just därför popupen måste garantera ordningen i stället.
+156|// De står kvar som mätning för att den dagen någon frestas flytta ansvaret hit ska
+157|// siffran finnas: 0.120 av 0.800, och ingenting som tar tillbaka den.
+169|  check('släpp efter preview', el.volume, START);
+171|  // Den eftersläpande previewen: släppet har nollat minnet, så den mäter den
+172|  // återställda volymen som ny grund och sänker därifrån.
+175|  check('följden av en preview efter släppet', el.volume, START * 0.15);
+191|  // Mitt i rampen avbryts den, och minnet är kvar — samma låga nivå, andra vägen dit.
+192|  check('följden av en preview mitt i rampen', el.volume, START * 0.15);
+197|// Turen äger dämpningen. Att prova en nivå ska då lämna musiken på den nivå man
+198|// lyssnat sig fram till — inte höja den mitt i turen — och turens egen restore ska
+199|// fortfarande ta den hela vägen tillbaka efteråt.
+208|  check('turen dämpade', el.volume, START * 0.15);
+214|  check('efter släpp mitt i turen', el.volume, START * 0.40);
+218|  check('turens egen restore efteråt', el.volume, START);
+221|// ------------------------------------------------- 3c: två dragningar i följd
+223|// Rapporterat 2026-08-15: "många kommer att prova nya volymer under tiden AIn jobbar".
+224|// Uppgången efter det första släppet rampar, och `duckedByUs` nollas först när rampen
+225|// är klar. Läste släppet ägarskapet ur den flaggan såg den andra dragningen en sann
+226|// flagga, trodde att en AI-tur ägde dämpningen och lämnade musiken nere — mitt i det
+227|// enda arbetsflöde reglaget finns för.
+238|  // Andra dragningen börjar MEDAN uppgången fortfarande rampar.
+242|  check('andra dragningen dämpar', el.volume, START * 0.30, 0.06);
+246|  check('efter andra släppet', el.volume, START);
+251|// Reglaget går till 0, och 0 betyder tystnad. Previewen väljer sina element med
+252|// `isPlaying`, som kräver volym över noll — alltså gör en dragning ner i botten
+253|// elementet osynligt för varje senare preview i samma drag. Musiken följer inte med
+254|// tillbaka upp, hur långt man än drar, förrän man släpper.
+256|// Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
+257|// `preview(0)` ger `affected: 1`, och `preview(0.5)` direkt därefter ger
+258|// `affected: 0` med volymen kvar på 0.
+273|  check('och upp igen, utan att släppa', el.volume, START * 0.50);
+277|  check('efter släpp från botten och upp', el.volume, START);
+280|// ------------------------------------------------- 3d: dragning under strömningen
+282|// Under ett AI-svar är musiken uppe — turen dämpar först när svaret är klart. Att
+283|// prova en nivå då ska alltså sluta med att musiken går tillbaka upp och stannar där
+284|// tills turen själv dämpar.
+295|    await wait(12);                       // nästa dragning börjar mitt i rampen
+298|  check('efter flera dragningar under strömningen', el.volume, START);
+300|  // Och turen som kommer efteråt ska fortfarande dämpa från rätt grund.
+303|  check('turens dämpning efteråt', el.volume, START * 0.15);
+308|// Tappen ovan visar följden. Här mäts orsaken: skickar popupen över huvud taget
+309|// någon restore när reglaget släpps, och kommer det något preview efter den?
+311|// Popupen körs på riktigt, mot en stubbad `chrome.runtime.sendMessage` som bara
+312|// bokför vad som skickas. Workern tillför ingenting till just den frågan.
+318| * @param statusDelayMs Hur länge `status` dröjer. Popupen avgör "var musiken dämpad
+319| *   innan?" i sin startrutin, och den frågan går genom varje musikflik — så svaret
+320| *   kan mycket väl komma efter att en snabb hand redan dragit i reglaget.
+324|  // Vad som SKICKAS och vad som LANDAR är två olika listor, och det är hela poängen.
+325|  // Preview och restore är egna vändor genom service workern; att den ena avgick
+326|  // först säger ingenting om vilken som kom fram först. Previewen får därför ta
+327|  // längre tid än restore här — den ordningen är tillåten, och koden måste tåla den.
+330|  // Elementen hämtas ur popup.html, inte ur en lista här: byter någon ett id ska
+331|  // testet falla i stället för att tyst rita mot ett element som inte finns.
+395|    fetch: async () => { throw new Error('inget nät i testet'); },
+407| * En dragning. Sista `input` följs av `change` utan mellanliggande väntan — så gör
+408| * en mus: det sista reglagesteget och släppet ligger i samma andetag, och previewen
+409| * för det steget hinner inte fram innan släppet är ett faktum.
+421|// ------------------------------------------------- 4: dragning efter att popupen läst av
+429|    problems.push('popupen skickade aldrig restore efter släpp (avläst läge)');
+439|// `wasDuckedBefore` börjar som null och blir boolean först när startrutinens status
+440|// kommit tillbaka. Den frågan pratar med varje musikflik. Hinner handen före är
+441|// villkoret `=== false` falskt för att värdet är null — och ingen restore skickas.
+445|  await wait(10);                       // status är fortfarande i luften
+449|    problems.push('popupen skickade aldrig restore när status ännu inte svarat');
+453|// ------------------------------------------------- 6: musiken var redan dämpad
+455|// Det självförstärkande läget. `wasDuckedBefore === true` gör att släppet AVSTÅR från
+456|// restore — tanken är att en pågående AI-tur äger dämpningen och ska få behålla den.
+457|// Men var den dämpningen i själva verket en preview som aldrig städades upp, ser varje
+458|// ny popup samma sanna flagga och avstår igen. Musiken sitter fast, och att ladda om
+459|// tillägget ändrar ingenting: tillståndet bor i fliken, inte i popupen.
+467|    problems.push('musiken var redan dämpad: previewen lämnades kvar, ingen restore skickades');
+478|console.log('Allt grönt: musiken kommer tillbaka efter dragning i "dämpa till".');
