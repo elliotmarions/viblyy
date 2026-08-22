@@ -1,18 +1,18 @@
 /**
- * Flow — media-tap (körs i MAIN world, alltså i sidans egen JS-värld)
+ * Flow — media-tap (runs in MAIN world, i.e. the page's own JS world)
  *
- * Varför den här filen finns: Spotify Web håller sitt ljudelement helt utanför
- * DOM:en. Ett element skapat med `new Audio()` och spelat direkt är bara ett
+ * Why this file exists: Spotify Web keeps its audio element entirely outside the
+ * DOM. An element made with `new Audio()` and played directly is just a
  * JavaScript-objekt — `document.querySelectorAll('audio,video')` hittar det aldrig.
- * Uppmätt på open.spotify.com 2026-07-30: noll element i DOM:en under uppspelning.
+ * Measured on open.spotify.com 2026-07-30: zero elements in the DOM while playing.
  *
- * Ett content script i isolerad värld kan inte lösa det. Den världen har egna
- * kopior av DOM-prototyperna, så den ser varken sidans objekt eller fångar dess
- * anrop. Därför äger den här filen allt: registret, volymen, rampen och
- * attributionen. music-agent.js är bara budbärare mot chrome.runtime.
+ * A content script in an isolated world cannot solve this. That world has its own
+ * copies of the DOM prototypes, so it sees neither the page's objects nor catches
+ * its calls. Hence this file owns everything: the registry, the volume, the ramp
+ * and the attribution. music-agent.js is only a messenger towards chrome.runtime.
  *
- * Regel 4 gäller extra hårt här — vi kör i sidans värld och får aldrig gå sönder
- * på ett sätt som tar sidan med sig.
+ * Rule 4 applies extra hard here — we run in the page's world and must never break
+ * in a way that takes the page down with us.
  */
 (() => {
   'use strict';
@@ -23,41 +23,41 @@
   const EPSILON = 0.005;
   const MAX_REASSERTS = 3;
 
-  // Gränsen mellan "spelaren rättar oss då och då" och "spelaren för krig".
-  // Taket ovan finns för det senare: en spelare som skriver tillbaka i en tät
-  // loop ger ett fladder användaren hör, och då ska vi lägga oss. En som gör det
-  // med mellanrum kostar bara en omedelbar rättelse, och den ska vi orka göra hur
-  // länge turen än varar. Bara täta återskrivningar räknas därför mot taket —
-  // annars ger Flow upp mitt i ett svar som fortfarande läses.
+  // The line between "the player corrects us now and then" and "the player is at war".
+  // The cap above exists for the latter: a player writing back in a tight loop
+  // produces a flutter the user hears, and then we should back off. One that does it
+  // with gaps costs only an immediate correction, and that we should manage for as
+  // long as the turn lasts. Only rapid rewrites therefore count towards the cap —
+  // otherwise Flow gives up in the middle of an answer still being read.
   //
-  // Tröskeln måste ligga UNDER den snabbaste uppmätta återskrivningen från en
-  // spelare, annars räknas spelarens rättelser som krig och taket löser ut ändå.
-  // Uppmätt på www.youtube.com: 1416 ms och 5812 ms. Den gör också det tunga
-  // arbetet med att skilja spelare från människa när värdet inte räcker: ett
-  // finger på reglaget ger events tiotals millisekunder isär och slår i taket
-  // snabbt, vilket är precis vad vi vill — användaren ska vinna.
+  // The threshold must sit BELOW the fastest measured rewrite from a player,
+  // otherwise the player's corrections count as war and the cap trips anyway.
+  // Measured on www.youtube.com: 1416 ms and 5812 ms. It also does the heavy work
+  // of telling player from human when the value isn't enough: a finger on the
+  // slider produces events tens of milliseconds apart and hits the cap fast, which
+  // is exactly what we want — the user should win.
   const RAPID_REASSERT_MS = 1000;
 
-  // Hur länge efter vår egen volymändring en återställning kan antas komma från
-  // spelaren. Utan den här gränsen tolkas användarens egen justering som att
-  // spelaren bråkar, och vi drar ner volymen igen mitt framför näsan på hen.
+  // How long after our own volume change a restore can be assumed to come from the
+  // player. Without this limit the user's own adjustment is read as the player
+  // fighting, and we pull the volume down again right in front of them.
   //
-  // Gäller bara den värdebaserade signaturen — en spelare som lägger tillbaka
-  // exakt det värde vi sparade undan gör det omedelbart, och då räcker gränsen.
+  // Applies only to the value-based signature — a player that puts back exactly the
+  // value we stored does so immediately, and then the limit is enough.
   //
-  // Den håller INTE för spelare som lägger tillbaka sitt eget sparade värde.
-  // Uppmätt på www.youtube.com 2026-08-03 kom återskrivningen efter 1416, 5812,
-  // 7254 och 14161 ms — ingen gräns fångar den spridningen utan att samtidigt
-  // sluka användarens egna justeringar. De providerna markeras i stället med
-  // `reassertWhileDucked` i registret och känns igen på tempot, inte på tiden.
+  // It does NOT hold for players that put back their own saved value. Measured on
+  // www.youtube.com 2026-08-03 the rewrite came after 1416, 5812, 7254 and 14161 ms
+  // — no limit catches that spread without also swallowing the user's own
+  // adjustments. Those providers are marked with `reassertWhileDucked` in the
+  // registry instead, and are recognised by tempo rather than by time.
   const PLAYER_FIGHT_WINDOW_MS = 1500;
 
   /**
-   * Alla media-element vi känner till, oavsett om de sitter i DOM:en.
+   * Every media element we know about, whether or not it sits in the DOM.
    *
-   * WeakRef, inte direkta referenser: sidor som YouTube skapar och släpper
+   * WeakRef, not direct references: pages like YouTube create and drop elements on
    * element vid varje navigering, och ett Set med starka referenser hade hindrat
-   * dem från att städas bort så länge fliken lever.
+   * them from being cleaned up for as long as the tab lives.
    */
   const registry = new Set();
   const known = new WeakSet();
@@ -74,9 +74,9 @@
   }
 
   /**
-   * Prototyp-patchning. Sidan anropar dessa på sina egna element, och det är enda
-   * sättet att få tag på ett element som aldrig når DOM:en. Varje wrapper släpper
-   * igenom originalanropet oförändrat — vi observerar, vi ändrar inte beteende.
+   * Prototype patching. The page calls these on its own elements, and it is the only
+   * way to get hold of an element that never reaches the DOM. Every wrapper passes
+   * the original call through unchanged — we observe, we do not change behaviour.
    */
   function patchPrototype() {
     const proto = HTMLMediaElement.prototype;
@@ -85,13 +85,13 @@
       const original = proto[method];
       if (typeof original !== 'function') continue;
       proto[method] = function (...args) {
-        try { register(this); } catch { /* aldrig störa sidan */ }
+        try { register(this); } catch { /* never disturb the page */ }
         return original.apply(this, args);
       };
     }
 
-    // Volym-settern fångar element som redan spelade när vi injicerades — vi
-    // behöver inte vänta på nästa play().
+    // The volume setter catches elements that were already playing when we were
+    // injected — we don't have to wait for the next play().
     const descriptor = Object.getOwnPropertyDescriptor(proto, 'volume');
     if (descriptor?.set) {
       Object.defineProperty(proto, 'volume', {
@@ -126,7 +126,7 @@
     };
   }
 
-  /** DOM-genomsökning inklusive öppna shadow roots — för spelare som gör rätt. */
+  /** DOM scan including open shadow roots — for players that do it properly. */
   function scanDom(root = document, depth = 0) {
     if (depth > 8) return;
     let nodes;
@@ -137,7 +137,7 @@
     }
   }
 
-  // ------------------------------------------------------------ tillstånd
+  // ------------------------------------------------------------ state
 
   function stateOf(el) {
     let s = states.get(el);
@@ -155,18 +155,18 @@
         cancelRamp: null,
         lastSelfChangeAt: 0,
         reassertWhileDucked: false,
-        // Andelen den senaste dämpningen räknades med. Sparad för att kunna räkna
-        // baklänges när handen flyttar den dämpade nivån — se ombaseringen nedan.
+        // The factor the last duck was computed with. Saved so we can work backwards
+        // when the hand moves the ducked level — see the rebase below.
         duckFactor: 0,
-        // Rampen upp pågår. Skiljer "vi håller en dämpning" från "vi är på väg
-        // bort", vilket ombaseringen måste kunna skilja på.
+        // The ramp up is running. Distinguishes "we are holding a duck" from "we are on
+        // our way out", which the rebase has to be able to tell apart.
         restoring: false,
-        // Äger en AI-tur dämpningen? Egen flagga, och inte en avläsning av
-        // `duckedByUs`, eftersom previewen sätter den flaggan själv — se previewEnd.
+        // Does an AI turn own the duck? Its own flag, and not a reading of
+        // `duckedByUs`, because the preview sets that flag itself — see previewEnd.
         duckedByTurn: false,
-        // Vad som gällde innan reglaget i popupen började dras. Null när ingen
-        // dragning pågår. Utan den går "dämpad av en AI-tur" inte att skilja från
-        // "dämpad av reglaget", och den skillnaden avgör vad släppet ska lämna kvar.
+        // What applied before the popup slider started being dragged. Null when no drag
+        // is running. Without it, "ducked by an AI turn" cannot be told from "ducked by
+        // the slider", and that difference decides what the release should leave behind.
         previewPrev: null,
       };
       states.set(el, s);
@@ -182,10 +182,11 @@
   }
 
   /**
-   * Ett element som en pågående dragning redan tagit. Samma villkor som `isPlaying`
-   * utom volymen — den äger previewen just nu, och en volym vi själva satt får inte
-   * avgöra om vi fortfarande får röra elementet. `previewPrev` sätts av första
-   * previewen och nollas av släppet, så fönstret är exakt dragningens längd.
+   * An element a running drag has already claimed. Same conditions as `isPlaying`
+   * except the volume — the preview owns that right now, and a volume we set
+   * ourselves must not decide whether we may still touch the element. `previewPrev`
+   * is set by the first preview and cleared by the release, so the window is exactly
+   * the length of the drag.
    */
   function heldByPreview(el) {
     const s = states.get(el);
@@ -195,7 +196,7 @@
     } catch { return false; }
   }
 
-  /** Levande element, och samtidigt städning av referenser som samlats in. */
+  /** Live elements, and at the same time a cleanup of references we've collected. */
   function live() {
     const out = [];
     for (const ref of registry) {
@@ -223,29 +224,29 @@
       const v = el.volume;
       if (performance.now() < s.suppressUntil && Math.abs(v - s.expected) < EPSILON) return;
 
-      // Tidsgränsen är avgörande. Utan den läses användarens egen justering
-      // tillbaka mot ursprungsvolymen som att spelaren bråkar, och vi drar ner
-      // volymen igen — precis när hen försöker höja den.
+      // The time limit is decisive. Without it the user's own adjustment reads as the
+      // player putting the original volume back, and we pull the volume down again —
+      // exactly as they are trying to raise it.
       const sinceSelfChange = performance.now() - (s.lastSelfChangeAt ?? 0);
 
-      // Två signaturer, för att spelare bråkar på två sätt.
+      // Two signatures, because players fight in two ways.
       //
-      // Den första är den som lägger tillbaka exakt det värde vi sparade undan.
-      // Den känns igen på värdet, och tidsgränsen räcker som skydd.
+      // The first is the one that puts back exactly the value we stored away. It is
+      // recognised by the value, and the time limit is protection enough.
       //
-      // Den andra är den som lägger tillbaka SITT EGET sparade värde, vilket inte
-      // är samma sak. Uppmätt på www.youtube.com 2026-08-03: dämpning från 0.96
-      // till 0.15, varpå 0.32 skrivs — varken vårt dämpade värde eller det vi
-      // dämpade från, utan spelarens eget minne. Fördröjningen mättes till 1416,
-      // 5812, 7254 och 14161 ms, alltså ingen debounce utan en periodisk
-      // avstämning. Därför finns här ingen tidsgräns: ett fönster hade behövt
-      // gissa cykeltiden, och gissar man för kort släpper dämpningen ändå.
+      // The second puts back ITS OWN saved value, which is not the same thing.
+      // Measured on www.youtube.com 2026-08-03: duck from 0.96 to 0.15, whereupon 0.32
+      // is written — neither our ducked value nor the one we ducked from, but the
+      // player's own memory. The delay measured 1416, 5812, 7254 and 14161 ms, so not
+      // a debounce but a periodic reconciliation. Hence no time limit here: a window
+      // would have had to guess the cycle, and guessing too short releases the duck
+      // anyway.
       //
-      // Det som skyddar användaren är i stället tempot, via RAPID_REASSERT_MS
-      // nedan. Ett finger på reglaget ger events tiotals millisekunder isär och
-      // slår i taket direkt; spelarens rättelse kommer ensam. Gäller bara
-      // providers som deklarerat beteendet i registret — för alla andra är
-      // beteendet oförändrat.
+      // What protects the user is the tempo instead, via RAPID_REASSERT_MS below. A
+      // finger on the slider produces events tens of milliseconds apart and hits the
+      // cap immediately; the player's correction arrives alone. Applies only to
+      // providers that declared the behaviour in the registry — for everyone else
+      // the behaviour is unchanged.
       const restoresOurValue = s.duckedByUs
         && s.volumeBeforeDuck !== null
         && Math.abs(v - s.volumeBeforeDuck) < EPSILON;
@@ -253,20 +254,20 @@
         && s.reassertWhileDucked
         && v > s.expected + EPSILON;
       const looksLikePlayer = restoresOurValue || raisesWhileDucked;
-      // Bara den värdebaserade signaturen behöver tidsgränsen. Den andra bär sin
-      // egen: den kräver att vi tror oss hålla en dämpning just nu.
+      // Only the value-based signature needs the time limit. The other carries its own:
+      // it requires that we believe we are holding a duck right now.
       const playerRestore = raisesWhileDucked
         || (restoresOurValue && sinceSelfChange < PLAYER_FIGHT_WINDOW_MS);
 
-      // Klättrar värdet mellan två höjningar är det en hand på reglaget. En spelare
-      // skriver tillbaka samma värde varje gång — sitt eget minne — och landar
-      // därför på samma tal om och om igen.
+      // If the value climbs between two raises it is a hand on the slider. A player
+      // writes back the same value every time — its own memory — and therefore lands
+      // on the same number over and over.
       //
-      // Skillnaden måste göras här, för taket kan bara slås i av täta ändringar,
-      // och en dragrörelse är tät. Utan den hamnar användarens egen höjning i
-      // uppgivningsvägen, och sedan fallbacken finns betyder uppgivning att fliken
-      // pausas: man drar upp volymen och får tystnad. Uppmätt 2026-08-03 innan den
-      // här grenen fanns — tio steg på 30 ms räckte för att pausa musiken.
+      // The distinction has to be made here, because the cap can only be hit by rapid
+      // changes, and a drag is rapid. Without it the user's own raise ends up in the
+      // give-up path, and since the fallback exists, giving up means the tab is
+      // paused: you drag the volume up and get silence. Measured 2026-08-03 before
+      // this branch existed — ten steps over 30 ms was enough to pause the music.
       let userClimbed = false;
       if (playerRestore) {
         const climbing = s.lastRaiseValue !== null
@@ -289,22 +290,22 @@
         }
 
         // Handen vinner. Ingen uppgivning och ingen fallback — det var aldrig en
-        // spelare vi förlorade mot.
+        // player we lost to.
         userClimbed = true;
         s.reasserts = 0;
         s.lastRaiseValue = null;
       }
 
-      // Spelaren vi redan gett upp om skriver vidare. `duckedByUs` är släckt av
-      // uppgivningen, så utan den här grenen faller varje sådan skrivning igenom
-      // till användar-grenen nedanför och en envis spelare bokförs som en människa
-      // vid reglaget — mätt 2026-08-03 tio gånger på 600 ms, ett meddelande var
-      // 60:e ms som väcker service workern för något den ändå inte hanterar.
-      // Volymen följer med utan att attribueras, så nästa dämpning läser rätt.
+      // The player we already gave up on keeps writing. `duckedByUs` is cleared by the
+      // give-up, so without this branch every such write falls through to the user
+      // branch below and a stubborn player is recorded as a human at the slider —
+      // measured 2026-08-03 ten times over 600 ms, a message every 60 ms waking the
+      // service worker for something it doesn't handle anyway. The volume follows
+      // along without being attributed, so the next duck reads correctly.
       //
-      // Andra ledet är värdeagnostiskt av samma skäl som spärren ovan: en spelare
-      // som lägger tillbaka sitt eget värde träffar aldrig volumeBeforeDuck, så
-      // utan det hade tystandet inte gällt just den sortens spelare — och det är
+      // The second clause is value-agnostic for the same reason as the guard above: a
+      // player that puts back its own value never hits volumeBeforeDuck, so without
+      // it the silencing wouldn't have applied to that kind of player — and that is
       // den vi oftast ger upp om.
       if (s.duckingUnsupported
         && ((s.volumeBeforeDuck !== null && Math.abs(v - s.volumeBeforeDuck) < EPSILON)
@@ -313,12 +314,12 @@
         return;
       }
 
-      // Rätt signatur, men efter fönstret. Vi behandlar det som användaren — att
-      // börja bråka sekunder efter en dämpning vore att slåss med den som drar i
-      // reglaget. Men vi säger ifrån: utan den här grenen försvinner exakt det
-      // felet tyst, och diagnostikvyn visar ingenting alls medan dämpningen
-      // släpper. Står tjänsten kvar här är svaret `reassertWhileDucked` på dess
-      // registerpost — men mät först att det verkligen är spelaren som skriver.
+      // Right signature, but after the window. We treat it as the user — starting to
+      // fight seconds after a duck would be fighting whoever is dragging the slider.
+      // But we say so: without this branch exactly that failure disappears silently,
+      // and the diagnostics view shows nothing at all while the duck slips. If the
+      // service keeps showing up here the answer is `reassertWhileDucked` on its
+      // registry entry — but measure first that it really is the player writing.
       if (looksLikePlayer && !userClimbed) {
         emit('diagnostic', {
           reason: 'player-restored-volume-late',
@@ -327,31 +328,31 @@
         });
       }
 
-      // Handen mitt i en dämpning flyttar GRUNDEN, den avslutar inte dämpningen.
+      // The hand mid-duck moves the BASELINE, it does not end the duck.
       //
-      // Fram till 2026-08-14 nollade varje användarändring `volumeBeforeDuck`, och
-      // därmed hela förhållandet mellan dämpat och odämpat. Följden var att den
-      // enda gången man faktiskt vill röra volymen — musiken är för svag under en
-      // AI-tur — kostade en att Flow släppte taget: nivån man drog till blev kvar
-      // efter turen, nästa dämpning räknade sina 15 % på den redan dämpade nivån,
-      // och musiken kröp nedåt för varje meddelande.
+      // Until 2026-08-14 every user change cleared `volumeBeforeDuck`, and with it the
+      // whole relationship between ducked and unducked. The consequence was that the
+      // one time you actually want to touch the volume — the music is too quiet
+      // during an AI turn — cost you Flow letting go: the level you dragged to stayed
+      // after the turn, the next duck computed its 15 % on the already ducked level,
+      // and the music crept downwards with every message.
       //
-      // Andelen är det som ska stå still. Drar man den dämpade musiken från 9 % till
-      // 18 % med faktorn 0.15 säger man att grunden är 18/0.15 = 120 %, alltså full
-      // volym — och att 15 % av den nya grunden är den nya dämpade nivån. Vi skriver
-      // aldrig tillbaka något: nivån är hens, vi bokför bara vad den innebär.
+      // The ratio is what should stay still. Dragging ducked music from 9 % to 18 % with
+      // a factor of 0.15 says the baseline is 18/0.15 = 120 %, i.e. full volume — and
+      // that 15 % of the new baseline is the new ducked level. We never write anything
+      // back: the level is theirs, we only record what it implies.
       //
-      // Faktorn används i stället för förhållandet mellan `v` och `expected`, som ser
-      // likadant ut efter en färdig ramp men inte mitt i den. Griper handen in medan
-      // dämpningen fortfarande fadar är `expected` ett mellanläge, och grunden hade
-      // räknats mot ett tal som aldrig var ett dämpningsmål.
+      // The factor is used instead of the ratio between `v` and `expected`, which looks
+      // the same after a finished ramp but not in the middle of one. If the hand steps
+      // in while the duck is still fading, `expected` is an intermediate value, and the
+      // baseline would have been computed against a number that was never a duck target.
       //
-      // Två fall faller igenom med flit. Faktorn 0 (reglaget i botten) betyder
-      // tystnad, och tystnad bär inget förhållande att bevara. Och rampen upp är
-      // inte en dämpning: där är turen över och Flow på väg bort, så handen ska
+      // Two cases fall through on purpose. A factor of 0 (slider at the bottom) means
+      // silence, and silence carries no ratio worth preserving. And the ramp up is not
+      // a duck: there the turn is over and Flow on its way out, so the hand should
       // vinna rakt av.
       if (s.restoring) {
-        // Utan avbrottet skriver rampen över handen resten av uppgången.
+        // Without the cancel, the ramp overwrites the hand for the rest of the way up.
         s.cancelRamp?.();
         s.restoring = false;
       } else if (s.duckedByUs && s.duckFactor > 0) {
@@ -390,9 +391,9 @@
   // ------------------------------------------------------------ ramp
 
   /**
-   * Chrome strypar timers till ~1 Hz i dolda flikar, och musikfliken är nästan
-   * alltid dold. MessageChannel ligger i den vanliga task-kön och omfattas inte
-   * av strypningen. Loopen begränsas av rampens längd och kan inte skena.
+   * Chrome throttles timers to ~1 Hz in hidden tabs, and the music tab is almost
+   * always hidden. MessageChannel sits in the ordinary task queue and is not
+   * covered by the throttling. The loop is bounded by the ramp length and cannot run away.
    */
   function ramp(durationMs, onTick, onDone) {
     const chan = new MessageChannel();
@@ -421,42 +422,42 @@
 
   const ease = t => t * t * (3 - 2 * t);
 
-  // -80 dB. Under den nivån hör ingen skillnad, och det ger exponentialkurvan
-  // ett golv att arbeta mot i stället för att gå mot minus oändligheten.
+  // -80 dB. Below that level nobody hears a difference, and it gives the exponential
+  // curve a floor to work against instead of heading for minus infinity.
   const MIN_GAIN = 0.0001;
 
   /**
-   * Interpolerar i dB i stället för i amplitud.
+   * Interpolates in dB rather than in amplitude.
    *
-   * `element.volume` är amplitud, men örat hör ungefär logaritmiskt. En rak ramp
-   * från 1,0 till 0,15 lägger nästan hela den upplevda förändringen i första
-   * ögonblicket och kryper sedan sista biten — det låter både brådstörtat och
-   * ojämnt. Exponentiell interpolation ger konstant dB-hastighet, vilket är vad
-   * man uppfattar som en jämn fade.
+   * `element.volume` is amplitude, but the ear hears roughly logarithmically. A linear
+   * ramp from 1.0 to 0.15 puts nearly all of the perceived change in the first
+   * instant and then creeps through the last stretch — it sounds both abrupt and
+   * uneven. Exponential interpolation gives a constant dB rate, which is what people
+   * perceive as a smooth fade.
    */
   function gainAt(from, to, t) {
     const a = Math.max(from, MIN_GAIN);
     const b = Math.max(to, MIN_GAIN);
     const v = a * Math.pow(b / a, t);
-    // Är målet tystnad ska den bli äkta tystnad på slutet, inte -80 dB.
+    // If the target is silence it should become real silence at the end, not -80 dB.
     return (t >= 1 && to <= MIN_GAIN) ? 0 : v;
   }
 
   // ------------------------------------------------------------ kommandon
 
   /**
-   * `volume` är en ANDEL av det som spelar, inte en nivå att sänka till.
+   * `volume` is a PROPORTION of what is playing, not a level to lower to.
    *
-   * Var ett absolut golv fram till 2026-08-12, med `to = Math.min(volume, from)` för
-   * att aldrig dämpa uppåt. Den formen faller sönder mot varje spelare som lägger en
-   * perceptuell kurva mellan sitt eget reglage och `element.volume`. Uppmätt på
-   * open.spotify.com: reglaget kring 40 % ger `element.volume` 0.086, alltså redan
-   * under golvet på 0.15. `Math.min` valde då 0.086, elementet fick det värde det
-   * redan hade, och `affected` räknades upp för en dämpning som inte fanns. Tyst
-   * nollanrop — det svåraste felet att se, eftersom allt rapporterar lyckat.
+   * It was an absolute floor until 2026-08-12, with `to = Math.min(volume, from)` so it
+   * would never duck upwards. That shape falls apart against every player that puts a
+   * perceptual curve between its own slider and `element.volume`. Measured on
+   * open.spotify.com: the slider around 40 % gives `element.volume` 0.086, i.e. already
+   * below the floor of 0.15. `Math.min` then chose 0.086, the element got the value it
+   * already had, and `affected` was incremented for a duck that never happened. A silent
+   * no-op — the hardest failure to see, because everything reports success.
    *
-   * Som faktor bär formen sitt eget skydd: faktorn är aldrig över 1, så `Math.min`
-   * behövs inte längre för att hålla löftet om att aldrig höja.
+   * As a factor the shape carries its own protection: the factor is never above 1, so
+   * `Math.min` is no longer needed to keep the promise of never raising.
    */
   function duck(volume, fadeMs, reassertWhileDucked) {
     scanDom();
@@ -466,8 +467,8 @@
     let affected = 0;
     for (const el of targets) {
       const s = stateOf(el);
-      // Sätts även för element som redan är dämpade: det är en egenskap hos
-      // tjänsten, och registret kan ha uppdaterats sedan förra dämpningen.
+      // Set even for elements that are already ducked: it is a property of the service,
+      // and the registry may have been updated since the last duck.
       s.reassertWhileDucked = reassertWhileDucked === true;
       if (s.duckedByUs) continue;
       s.cancelRamp?.();
@@ -478,7 +479,7 @@
       s.duckedByTurn = true;
       s.lastActor = 'extension';
       s.reasserts = 0;
-      // Ny omgång, ny chans: en spelare kan ha bytt spår eller state sedan sist.
+      // New round, new chance: a player may have changed track or state since last time.
       s.duckingUnsupported = false;
       s.lastRaiseValue = null;
       const from = el.volume;
@@ -490,38 +491,39 @@
   }
 
   /**
-   * Live preview från reglaget i popupen.
+   * Live preview from the slider in the popup.
    *
-   * Skiljer sig från duck() på två sätt: den hoppar inte över redan dämpade
-   * element — annars skulle bara första reglagerörelsen höras — och den rampar
-   * inte, eftersom fingret på reglaget redan är rampen.
+   * Differs from duck() in two ways: it does not skip elements that are already ducked
+   * — otherwise only the first slider movement would be audible — and it does not
+   * ramp, because the finger on the slider is already the ramp.
    *
-   * Faktorn räknas mot `volumeBeforeDuck` och aldrig mot `el.volume`. Med en andel
-   * i stället för ett golv hade den senare formen multiplicerat varje reglagesteg
-   * med det föregående, och musiken hade sjunkit mot noll medan siffran stod still.
+   * The factor is computed against `volumeBeforeDuck` and never against `el.volume`.
+   * With a proportion instead of a floor, the latter shape would have multiplied every
+   * slider step by the previous one, and the music would have sunk towards zero while
+   * the number stood still.
    */
   function preview(volume) {
     scanDom();
 
-    // `isPlaying` duger inte ensamt som urval här, och skälet är att previewen är sin
-    // egen motståndare: den kräver volym över noll, och previewen är det enda i Flow
-    // som med flit kan sätta volymen till noll. Drar man reglaget hela vägen ner blir
-    // elementet därmed osynligt för varje senare preview i SAMMA dragning — musiken
-    // följer inte med tillbaka upp, hur långt man än drar, förrän man släpper.
+    // `isPlaying` is not enough as a selection here, and the reason is that the preview
+    // is its own opponent: it requires volume above zero, and the preview is the only
+    // thing in Flow that can deliberately set the volume to zero. Drag the slider all
+    // the way down and the element becomes invisible to every later preview in the SAME
+    // drag — the music doesn't come back up however far you drag, until you release.
     //
-    // Uppmätt i riktig Chromium 2026-08-20: `preview(0)` ger `affected: 1`, och
-    // `preview(0.5)` direkt därefter ger `affected: 0` med volymen kvar på 0.
+    // Measured in real Chromium 2026-08-20: `preview(0)` gives `affected: 1`, and
+    // `preview(0.5)` straight after gives `affected: 0` with the volume still at 0.
     //
-    // Ett element vi redan håller i en dragning räknas därför som spelande. Första
-    // previewen i dragningen tar fortfarande bara det som faktiskt låter — det är där
-    // urvalet ska göras — men sedan är det vårt tills släppet.
+    // An element we already hold in a drag therefore counts as playing. The first
+    // preview in the drag still takes only what is actually audible — that is where the
+    // selection belongs — but after that it is ours until the release.
     const targets = live().filter(el => isPlaying(el) || heldByPreview(el));
     for (const el of targets) {
       const s = stateOf(el);
 
-      // Första previewen i en dragning bokför läget innan. Popupen kan inte hålla
-      // den sanningen åt oss: den läser en ögonblicksbild vid start, och den bilden
-      // är antingen inte klar än eller beskriver ett element som hunnit ändra sig.
+      // The first preview in a drag records the state before. The popup cannot hold that
+      // truth for us: it reads a snapshot at startup, and that picture is either not
+      // ready yet or describes an element that has since changed.
       s.previewPrev ??= {
         duckedByTurn: s.duckedByTurn,
         volumeBeforeDuck: s.volumeBeforeDuck,
@@ -540,31 +542,31 @@
   }
 
   /**
-   * Reglaget släpptes. Previewen lämnar tillbaka det den lånade.
+   * The slider was released. The preview hands back what it borrowed.
    *
-   * Två utfall, och skillnaden är vem som ägde dämpningen innan dragningen började.
+   * Two outcomes, and the difference is who owned the duck before the drag began.
    *
-   * Ägde en AI-tur den står musiken kvar på den nivå man just lyssnat sig fram till —
-   * det är hela poängen med att kunna prova mitt i en tur — och bokföringen är redan
-   * rätt: `volumeBeforeDuck` är turens, och `duckFactor` är den nya inställningen.
-   * Turens egen restore tar musiken hela vägen tillbaka när den är klar.
+   * If an AI turn owned it, the music stays at the level you just listened your way to —
+   * that is the whole point of being able to try mid-turn — and the bookkeeping is
+   * already right: `volumeBeforeDuck` is the turn's, and `duckFactor` is the new
+   * setting. The turn's own restore takes the music all the way back when it finishes.
    *
-   * Ägde previewen dämpningen ska den bort helt, för då finns ingen tur som städar.
+   * If the preview owned the duck it must go entirely, because then no turn will clean up.
    *
-   * Fram till 2026-08-15 avgjordes det här i popupen, utifrån en statusfråga ställd
-   * när popupen öppnades. Två fel följde av det. Hann handen före svaret var flaggan
-   * varken sann eller falsk och ingenting skickades. Och var musiken redan dämpad av
-   * en preview som aldrig städats upp, såg varje ny popup en sann flagga och avstod
-   * igen — ett läge som låste sig självt och som inte gick att ta sig ur genom att
-   * ladda om tillägget, eftersom tillståndet bor här i fliken.
+   * Until 2026-08-15 this was decided in the popup, from a status query made when the
+   * popup opened. Two failures followed. If the hand beat the answer, the flag was
+   * neither true nor false and nothing was sent. And if the music was already ducked
+   * by a preview that had never been cleaned up, every new popup saw a true flag and
+   * abstained again — a state that locked itself and could not be escaped by reloading
+   * the extension, because the state lives here in the tab.
    *
-   * ÄGARSKAPET LÄSES UR `duckedByTurn` OCH INTE UR `duckedByUs`, och skillnaden är
-   * hela poängen: previewen sätter `duckedByUs` själv. Uppgången efter ett släpp
-   * rampar i 800 ms och nollar flaggan först när rampen är klar, så en andra
-   * dragning inom det fönstret såg en sann flagga, trodde att en tur ägde
-   * dämpningen och lämnade musiken nere. Att prova flera nivåer i rad är precis vad
-   * reglaget finns för, så det fönstret träffades varje gång någon faktiskt använde
-   * det. En flagga som sätts av två avsändare kan inte svara på vem avsändaren var.
+   * OWNERSHIP IS READ FROM `duckedByTurn` AND NOT FROM `duckedByUs`, and the difference
+   * is the whole point: the preview sets `duckedByUs` itself. The ramp up after a
+   * release runs for 800 ms and only clears the flag once the ramp is done, so a
+   * second drag within that window saw a true flag, believed a turn owned the duck
+   * and left the music down. Trying several levels in a row is exactly what the
+   * slider is for, so that window was hit every time anyone actually used it. A flag
+   * set by two senders cannot answer who the sender was.
    */
   function previewEnd(fadeMs) {
     let affected = 0;
@@ -594,32 +596,33 @@
   }
 
   /**
-   * `mode` styr VEM vi tar tillbaka åt, aldrig VILKET värde vi tar tillbaka till.
+   * `mode` controls WHO we restore for, never WHICH value we restore to.
    *
-   * Skillnaden satt i ett `?? 1` här. `volumeBeforeDuck` är null för allt Flow inte
-   * dämpat — en låt som startade efter dämpningen, eller ett element där användaren
-   * själv tagit över reglaget — och i `resumeMode: "always"` betydde det att rampen
-   * gick mot 1.0. Alltså full volym på musik som stod på 30 %, vid varje skickat
-   * meddelande, för att inställningen hette "alltid".
+   * The difference sat in a `?? 1` here. `volumeBeforeDuck` is null for everything Flow
+   * didn't duck — a track that started after the duck, or an element where the user
+   * took over the slider — and in `resumeMode: "always"` that meant the ramp went
+   * towards 1.0. Full volume on music sitting at 30 %, on every sent message, because
+   * the setting was called "always".
    *
-   * Att den heter så handlar om paus: hjälptexten i popupen säger "oavsett vem som
-   * pausade senast", och `resumeAll` nedan är där lägena mest skiljer sig. Att höja
-   * volymen till max var aldrig ett designat beteende, bara vad `?? 1` råkade göra
-   * när minnet var tomt.
+   * Its name is about pausing: the help text in the popup says "whoever paused last",
+   * and `resumeAll` below is where the modes differ most. Raising the volume to maximum
+   * was never designed behaviour, only what `?? 1` happened to do when the memory was
+   * empty.
    *
-   * Utan ett uppmätt utgångsvärde finns ingenting att gå tillbaka till, och då är
-   * rätt handling att låta elementet vara. Löftet är att Flow aldrig höjer musik
-   * över den nivå den själv sänkte den från — ett värde vi aldrig mätt kan per
+   * Without a measured starting value there is nothing to go back to, and then the right
+   * action is to leave the element alone. The promise is that Flow never raises music
+   * above the level it lowered it from — a value we never measured cannot, by
+   * definition, fulfil that.
    * definition inte uppfylla det.
    *
-   * FÖLJDEN ÄR ATT LÄGENA SAMMANFALLER I DÄMPNINGSLÄGE. Det såg först ut att finnas
-   * ett undantag — uppgivningen släcker `duckedByUs` men behåller `volumeBeforeDuck`,
-   * så "alltid" skulle kunna ta tillbaka en spelare som vann volymstriden. Mätt i
-   * `tools/verify-restore-target.mjs`: nej. Ger tappen upp står volymen redan på
-   * `volumeBeforeDuck`, eftersom det var spelarens egna återskrivningar av just det
-   * värdet som fällde den — och rör spelaren volymen därefter faller händelsen till
-   * användar-grenen, som nollar minnet. Skillnaden mellan lägena lever alltså i
-   * `resumeAll` nedan, och bara där.
+   * THE CONSEQUENCE IS THAT THE MODES COINCIDE IN DUCK MODE. At first it looked like
+   * there was an exception — giving up clears `duckedByUs` but keeps
+   * `volumeBeforeDuck`, so "always" could take back a player that won the volume
+   * fight. Measured in `tools/verify-restore-target.mjs`: no. When the tap gives up
+   * the volume already sits at `volumeBeforeDuck`, because it was the player's own
+   * rewrites of exactly that value that felled it — and if the player touches the
+   * volume afterwards the event falls to the user branch, which clears the memory. The
+   * difference between the modes therefore lives in `resumeAll` below, and only there.
    */
   function restore(fadeMs, mode) {
     let affected = 0;
@@ -664,7 +667,7 @@
       s.suppressUntil = performance.now() + SELF_ECHO_MS;
       s.lastActor = 'extension';
       try { await el.play(); s.pausedByUs = false; affected++; }
-      catch { blocked++; }   // autoplay-policyn kan neka utan användargest
+      catch { blocked++; }   // the autoplay policy can refuse without a user gesture
     }
     if (blocked) emit('diagnostic', { reason: 'autoplay-blocked', count: blocked });
     return { ok: true, affected, blocked };
@@ -690,16 +693,16 @@
           readyState: el.readyState,
           detached: !inDom,
           duckedByUs: !!s?.duckedByUs,
-          // De två som avgör vad ett släpp gör. `duckedByUs` räcker inte att läsa av:
-          // både turen och previewen sätter den, och det var precis den tvetydigheten
-          // som lämnade musiken nere. Att fälten finns i svaret är dessutom enda
-          // sättet att se om fliken kör den nya tappen — content scripts återinjiceras
-          // inte, så ett gammalt script lever kvar tills sidan laddas om.
+          // The two that decide what a release does. `duckedByUs` is not enough to read:
+          // both the turn and the preview set it, and that ambiguity was exactly what
+          // left the music down. Having the fields in the answer is also the only way to
+          // see whether the tab is running the new tap — content scripts are not
+          // re-injected, so an old script lives on until the page is reloaded.
           duckedByTurn: !!s?.duckedByTurn,
           previewPending: s?.previewPrev != null,
           lastActor: s?.lastActor ?? 'user',
-          // Grunden dämpningen räknas mot. Utan den går en ombasering inte att läsa
-          // av: `volume` ensam säger inte om 18 % är en dämpning eller en grund.
+          // The baseline the duck is computed against. Without it a rebase cannot be read:
+          // `volume` alone doesn't say whether 18 % is a duck or a baseline.
           volumeBeforeDuck: s?.volumeBeforeDuck === null || s?.volumeBeforeDuck === undefined
             ? null
             : Number(s.volumeBeforeDuck.toFixed(3)),
@@ -708,10 +711,10 @@
     };
   }
 
-  // ------------------------------------------------------------ bro mot isolerad värld
+  // ------------------------------------------------------------ bridge to the isolated world
 
-  // CustomEvent-detail kan bli oåtkomlig över världsgränsen, så allt skickas som
-  // JSON-strängar. Det är tråkigt men det är det som håller.
+  // CustomEvent detail can become unreachable across the world boundary, so everything
+  // is sent as JSON strings. It is dull, but it is what holds.
   function emit(type, payload) {
     try {
       document.dispatchEvent(new CustomEvent('flow:event', {
@@ -741,7 +744,7 @@
         case 'restore': respond(msg.id, restore(msg.fadeMs ?? 400, msg.mode ?? 'respect-manual')); break;
         case 'pause':   respond(msg.id, pauseAll()); break;
         case 'resume':  resumeAll(msg.mode ?? 'respect-manual').then(r => respond(msg.id, r)); break;
-        default:        respond(msg.id, { ok: false, error: 'okänt kommando' });
+        default:        respond(msg.id, { ok: false, error: 'unknown command' });
       }
     } catch (e) {
       respond(msg.id, { ok: false, error: String(e) });
