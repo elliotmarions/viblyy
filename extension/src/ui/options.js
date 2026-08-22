@@ -1,16 +1,17 @@
 /**
- * Flow — inställningar och onboarding.
+ * Flow — settings and onboarding.
  *
- * Chrome visar ingen manuell kontroll för `optional_host_permissions`; de måste
- * begäras av extensionen själv, och `chrome.permissions.request()` kräver en
- * användargest. Därför är den här sidan inte kosmetik — den är enda vägen till
- * åtkomst, och måste finnas innan något annat går att testa.
+ * Chrome offers no manual control for `optional_host_permissions`; they must be
+ * requested by the extension itself, and `chrome.permissions.request()` requires a
+ * user gesture. This page is therefore not cosmetic — it is the only route to
+ * access, and has to exist before anything else can be tested.
  *
- * Katalogen nedan flyttar in i provider-registret i steg 7. Tills dess bor den här.
+ * The catalogue below moves into the provider registry in step 7. Until then it
+ * lives here.
  */
 
-// Importerad, inte kopierad: en origin som glider isär mellan sidan och workern hade
-// gett en behörighet som begärs men aldrig används.
+// Imported, not copied: an origin that drifted apart between the page and the
+// worker would give a permission that is requested but never used.
 import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';
 
 const CATALOG = {
@@ -47,24 +48,24 @@ async function grantedOrigins() {
 }
 
 /**
- * Tjänster vi stödjer officiellt ligger i manifestet och är beviljade från start,
- * så Flow fungerar direkt efter installation utan att man behöver göra något.
+ * Services we support officially sit in the manifest and are granted from the
+ * start, so Flow works right after installation without anyone doing anything.
  *
- * De går inte att ta bort med permissions.remove(), och ska därför inte se ut
- * som reglage — en knapp som inte gör något är sämre än ingen knapp. Vill man
- * stänga av Flow finns huvudströmbrytaren i popupen. Åtkomst är en sak,
- * aktivering en annan.
+ * They cannot be removed with permissions.remove(), and must therefore not look
+ * like toggles — a button that does nothing is worse than no button. To turn Flow
+ * off there is the main switch in the popup. Access is one thing, activation
+ * another.
  */
 const BUILT_IN = new Set(chrome.runtime.getManifest().host_permissions ?? []);
 
 /**
- * webRequest är en obligatorisk behörighet sedan 2026-07-30.
+ * webRequest has been a required permission since 2026-07-30.
  *
- * Den låg först i optional_permissions för att hålla installationsvarningen
- * liten, men vinsten fanns inte där: varningen som skrämmer kommer från host
- * permissions, och dem behåller vi valfria. Som valfri kunde den däremot
- * misslyckas tyst — beviljade origins men ingen lyssnare — och det ser för
- * användaren ut som att hela funktionen är trasig.
+ * It started in optional_permissions to keep the install warning small, but the
+ * gain wasn't there: the warning that frightens people comes from host
+ * permissions, and those we keep optional. As an optional permission it could
+ * instead fail silently — granted origins but no listener — and to the user that
+ * looks like the whole feature is broken.
  */
 async function renderWebRequest() {
   const el = document.getElementById('webrequest');
@@ -75,19 +76,19 @@ async function renderWebRequest() {
 }
 
 /**
- * Vilka AI-tjänster registret faktiskt kan detektera.
+ * Which AI services the registry can actually detect.
  *
- * Katalogen ovan är en lista över vad som går att släppa in; registret avgör om
- * något händer när man gör det. De två gick isär: katalogen erbjöd fem tjänster
- * medan registret bara kände igen Claude, så fyra av dem kunde slås på och sedan
- * inte göra någonting alls.
+ * The catalogue above lists what can be allowed; the registry decides whether
+ * anything happens once you do. The two drifted apart: the catalogue offered five
+ * services while the registry only recognised Claude, so four of them could be
+ * switched on and then do nothing at all.
  *
- * Frågan går till service workern och inte till den bundlade filen, eftersom en
- * fjärruppdatering kan ha lagt till providers sedan tillägget installerades. Då
- * ska märkningen försvinna av sig själv, utan att någon behöver ändra här.
+ * The question goes to the service worker rather than the bundled file, because a
+ * remote update may have added providers since the extension was installed. The
+ * badge should then disappear by itself, without anyone editing here.
  *
- * `null` betyder "vet inte" — då märks ingenting. Att gissa åt andra hållet vore
- * att skriva "inte stödd än" på tjänster som fungerar.
+ * `null` means "don't know" — then nothing is marked. Guessing the other way would
+ * mean writing "not supported yet" on services that work.
  */
 async function supportedAiIds() {
   try {
@@ -122,8 +123,8 @@ async function render() {
       host.textContent = item.host;
       name.append(host);
 
-      // Registret känner inte igen tjänsten än, alltså händer ingenting om man
-      // släpper in den. Säg det, i stället för att låta den se färdig ut.
+      // The registry doesn't recognise the service yet, so nothing happens if you
+      // allow it. Say so, instead of letting it look finished.
       const unmeasured = kind === 'ai' && supported && !supported.has(item.id);
 
       if (unmeasured) {
@@ -148,8 +149,8 @@ async function render() {
     }
   }
 
-  // Egna sajter som inte finns i katalogen visas ändå, annars ser det ut som om
-  // de försvunnit efter att man lagt till dem.
+  // Custom sites that aren't in the catalogue are shown anyway, otherwise it looks
+  // as if they vanished after being added.
   const el = document.getElementById('granted');
   if (!granted.size) {
     const empty = document.createElement('p');
@@ -167,8 +168,9 @@ async function render() {
 }
 
 /**
- * request() måste kallas direkt i klickhanteraren. Ligger ett await före
- * anropet räknar Chrome inte längre gesten som färsk och begäran avvisas tyst.
+ * request() must be called directly in the click handler. Put an await before the
+ * call and Chrome no longer counts the gesture as fresh, and the request is
+ * rejected silently.
  */
 function toggle(origin, isOn, label) {
   const action = isOn
@@ -190,7 +192,7 @@ document.getElementById('add').addEventListener('click', () => {
   const raw = input.value.trim();
   if (!raw) return;
 
-  // Tål att man klistrar in en hel adress i stället för bara domänen.
+  // Tolerates pasting a whole address instead of just the domain.
   let host;
   try {
     host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname;
@@ -208,7 +210,7 @@ document.getElementById('add').addEventListener('click', () => {
     .catch(e => say(String(e?.message ?? e), true));
 });
 
-// ------------------------------------------------------------ registret
+// ------------------------------------------------------------ the registry
 
 const control = (cmd, extra = {}) =>
   chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
@@ -242,7 +244,7 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
     if (url) await control('registry-url', { url });
     const result = await control('registry-refresh');
     if (!result?.ok) {
-      // Ett misslyckat försök försämrar ingenting — den gamla versionen ligger kvar.
+      // A failed attempt makes nothing worse — the old version stays in place.
       state.textContent = `No update: ${result?.reason ?? 'unknown error'}. The existing version stays in use.`;
       return;
     }
@@ -255,7 +257,7 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
   }
 });
 
-// ------------------------------------------------------------ desktop-appen
+// ------------------------------------------------------------ the desktop app
 
 let desktopConnected = false;
 
@@ -281,11 +283,11 @@ async function renderDesktop() {
   let info;
   try { info = await control('desktop-info'); } catch { info = null; }
 
-  // Registret avgör om kopplingen ens finns att erbjuda — se `desktop.available`
-  // i providers.json. Uteblir svaret vet vi inte, och då är dolt rätt gissning:
-  // en parkopplingsruta mot en app som inte går att ladda ner är det enda av de
-  // två felen användaren märker. Intervallet nedan ritar om var tredje sekund, så
-  // ett tillfälligt bortfall rättar sig självt.
+  // The registry decides whether the connection is even on offer — see
+  // `desktop.available` in providers.json. If the answer doesn't arrive we don't
+  // know, and then hidden is the right guess: a pairing box against an app that
+  // can't be downloaded is the only one of the two failures the user notices. The
+  // interval below redraws every three seconds, so a temporary gap fixes itself.
   section.hidden = !info?.available;
   if (!info?.available) return;
 
@@ -296,17 +298,18 @@ async function renderDesktop() {
 }
 
 /**
- * Statusraden måste kunna ändra sig utan att användaren rör något. Appen kan gå ner
- * och komma tillbaka medan sidan står öppen, och en rad som säger "Ansluten" om en
- * död koppling är värre än ingen rad alls.
+ * The status line must be able to change without the user touching anything. The
+ * app can go down and come back while the page is open, and a line saying
+ * "Connected" about a dead connection is worse than no line at all.
  */
 setInterval(() => {
   if (document.visibilityState === 'visible') renderDesktop();
 }, 3000);
 
 /**
- * Samma regel som för tjänsterna ovan: permissions.request() måste ligga direkt i
- * klickhanteraren. Ett await före anropet och Chrome räknar inte gesten som färsk.
+ * Same rule as for the services above: permissions.request() must sit directly in
+ * the click handler. One await before the call and Chrome stops counting the
+ * gesture as fresh.
  */
 document.getElementById('desktop-toggle').addEventListener('click', () => {
   const state = document.getElementById('desktop-state');
@@ -332,15 +335,15 @@ document.getElementById('desktop-toggle').addEventListener('click', () => {
       }
       state.textContent = 'Connecting…';
       await control('desktop-connect', { token });
-      // Fältet töms så att token inte blir stående i klartext på skärmen. Den
-      // ligger kvar i tilläggets lagring — det är där den ska bo.
+      // The field is cleared so the token isn't left in plain text on screen. It
+      // stays in the extension's storage — that is where it belongs.
       input.value = '';
       await renderDesktop();
     })
     .catch(e => { state.textContent = String(e?.message ?? e); });
 });
 
-// ------------------------------------------------------------ diagnostik
+// ------------------------------------------------------------ diagnostics
 
 async function renderDiagnostics() {
   const list = document.getElementById('diagnostics');
@@ -359,7 +362,7 @@ async function renderDiagnostics() {
     rows.push(['AI detection', 'permission missing — reload the extension']);
   }
 
-  // Auto-degradering: tjänster som visat sig behöva mer än det generiska lagret.
+  // Auto-degradation: services that turned out to need more than the generic layer.
   const seen = new Set();
   for (const d of status.session?.diagnostics ?? []) {
     const key = `${d.origin}|${d.reason}`;
@@ -368,9 +371,9 @@ async function renderDiagnostics() {
     const text = {
       'player-restored-volume': 'the player keeps resetting the volume — Flow takes it back',
       'ducking-unsupported': 'the player wins the volume fight — needs an adjustment',
-      // Fördröjningen är hela poängen med den här raden: den visar att det var
-      // spelaren och inte användaren, vilket är underlaget för att sätta
-      // reassertWhileDucked på tjänstens registerpost.
+      // The delay is the whole point of this line: it shows it was the player and
+      // not the user, which is the evidence for setting reassertWhileDucked on the
+      // service's registry entry.
       'player-restored-volume-late': d.afterMs
         ? `the player reset the volume after ${(d.afterMs / 1000).toFixed(1)} s — outside the window, the duck was released`
         : 'the player reset the volume after the window — the duck was released',
@@ -394,7 +397,7 @@ async function renderDiagnostics() {
   }
 }
 
-// ------------------------------------------------------------ ljusläge
+// ------------------------------------------------------------ appearance
 
 const THEME_HELP = {
   system: 'Follows the operating system and changes with it.',
@@ -403,9 +406,9 @@ const THEME_HELP = {
 };
 
 /**
- * Stämpeln sätts direkt, inte vid nästa sidladdning: den som byter läge vill se
- * bytet. `theme-init.js` gör samma sak vid uppstart, och popupen läser om värdet
- * nästa gång den öppnas.
+ * The stamp is applied immediately, not at the next page load: someone switching
+ * mode wants to see the switch. `theme-init.js` does the same at startup, and the
+ * popup re-reads the value the next time it opens.
  */
 function applyTheme(theme) {
   const root = document.documentElement;
@@ -434,13 +437,14 @@ document.getElementById('theme').addEventListener('click', async ev => {
   await control('settings', { patch: { theme } }).catch(() => {});
 });
 
-// ------------------------------------------------------------ återupptagning
+// ------------------------------------------------------------ resume behaviour
 
 /**
- * `resumeMode` styr en enda sak: om Flow får köra över en paus som användaren
- * gjort själv. Musiken startar i båda lägena — `restore()` går igång när AI:n
- * börjar svara oavsett — men i `respect-manual` rör tappen bara element den själv
- * dämpat respektive pausat. Etiketten säger därför "även", inte "starta musiken".
+ * `resumeMode` controls exactly one thing: whether Flow may override a pause the
+ * user made themselves. The music starts in both modes — `restore()` fires when the
+ * AI begins answering either way — but in `respect-manual` the tap only touches
+ * elements it turned down or paused itself. Hence the label says "also", not "start
+ * the music".
  */
 const RESUME_HELP = {
   'respect-manual':
@@ -474,6 +478,7 @@ renderDesktop();
 renderResume();
 renderTheme();
 
-// Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
-// stod tomt oavsett vad som hänt. Anropet råkade sedan bli inlagt två gånger.
+// The diagnostics view was never drawn: the function existed, the call was
+// missing, and the section stayed empty whatever had happened. The call then
+// happened to get added twice.
 renderDiagnostics();
