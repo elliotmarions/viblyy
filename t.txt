@@ -1,100 +1,146 @@
-2| * Kontrollerar att musiken kommer tillbaka efter att man dragit i "dämpa till".
-4| * Rapporterat 2026-08-15: drar man reglaget för att höra nivån stannar musiken kvar
-5| * på den låga volymen efteråt.
-7| * Popupen skickar `preview` under dragningen och `preview-end` när reglaget släpps.
-8| * De två är egna asynkrona vändor genom service workern och ordningen mellan dem är
-9| * inte given: den sista `input` köar sin preview i en `requestAnimationFrame` medan
-10| * `change` redan är på väg.
-12| * Tre fel har bott här, alla med samma symtom — musiken stannar kvar lågt:
-14| *   1. en preview som landar efter släppet dämpar om, och inget städar upp
-15| *   2. släppet frågade en statusbild som ännu inte kommit, och avstod då från att
-16| *      göra någonting alls
-17| *   3. var musiken redan dämpad avstod släppet med flit — vilket låste läget, för
-18| *      nästa dragning såg samma dämpning och avstod igen
-20| * Testet kör den riktiga `media-tap.js` och den riktiga `popup.js` och mäter volymen
-21| * respektive vad som skickas, i stället för att resonera om ordningen.
-90|  // Flera svarslyssnare samtidigt: ett enda `docListeners.set` per anrop skriver över
-91|  // föregående, och då tystnar det svar som kom först. Previewen och restore ligger
-92|  // i luften samtidigt i just det fall testet finns för.
-122|    problems.push(`${label}: ${actual.toFixed(3)} mot väntat ${expected.toFixed(3)}`);
-128|// ------------------------------------------------- 1: dragning, sedan släpp i ordning
-130|// Så här är det TÄNKT att gå. Previewarna hinner fram före släppet, och musiken
-131|// kommer tillbaka till sin egen volym.
-146|  check('efter släpp, previewarna först', el.volume, START);
-149|// ------------------------------------------------- 2 och 3: varför ordningen måste hållas
-151|// De här två beskriver följden, inte ett krav på tappen. En preview mot odämpad musik
-152|// SKA dämpa — det är hela dess uppgift, och tappen har ingen aning om att ett släpp
-153|// hunnit ske. Att en preview som kommer efter släppet låser musiken lågt är alltså
-154|// väntat, och det är just därför popupen måste garantera ordningen i stället.
-156|// De står kvar som mätning för att den dagen någon frestas flytta ansvaret hit ska
-157|// siffran finnas: 0.120 av 0.800, och ingenting som tar tillbaka den.
-169|  check('släpp efter preview', el.volume, START);
-171|  // Den eftersläpande previewen: släppet har nollat minnet, så den mäter den
-172|  // återställda volymen som ny grund och sänker därifrån.
-175|  check('följden av en preview efter släppet', el.volume, START * 0.15);
-191|  // Mitt i rampen avbryts den, och minnet är kvar — samma låga nivå, andra vägen dit.
-192|  check('följden av en preview mitt i rampen', el.volume, START * 0.15);
-197|// Turen äger dämpningen. Att prova en nivå ska då lämna musiken på den nivå man
-198|// lyssnat sig fram till — inte höja den mitt i turen — och turens egen restore ska
-199|// fortfarande ta den hela vägen tillbaka efteråt.
-208|  check('turen dämpade', el.volume, START * 0.15);
-214|  check('efter släpp mitt i turen', el.volume, START * 0.40);
-218|  check('turens egen restore efteråt', el.volume, START);
-221|// ------------------------------------------------- 3c: två dragningar i följd
-223|// Rapporterat 2026-08-15: "många kommer att prova nya volymer under tiden AIn jobbar".
-224|// Uppgången efter det första släppet rampar, och `duckedByUs` nollas först när rampen
-225|// är klar. Läste släppet ägarskapet ur den flaggan såg den andra dragningen en sann
-226|// flagga, trodde att en AI-tur ägde dämpningen och lämnade musiken nere — mitt i det
-227|// enda arbetsflöde reglaget finns för.
-238|  // Andra dragningen börjar MEDAN uppgången fortfarande rampar.
-242|  check('andra dragningen dämpar', el.volume, START * 0.30, 0.06);
-246|  check('efter andra släppet', el.volume, START);
-251|// Reglaget går till 0, och 0 betyder tystnad. Previewen väljer sina element med
-252|// `isPlaying`, som kräver volym över noll — alltså gör en dragning ner i botten
-253|// elementet osynligt för varje senare preview i samma drag. Musiken följer inte med
-254|// tillbaka upp, hur långt man än drar, förrän man släpper.
-256|// Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-slider-live.mjs`:
-257|// `preview(0)` ger `affected: 1`, och `preview(0.5)` direkt därefter ger
-258|// `affected: 0` med volymen kvar på 0.
-273|  check('och upp igen, utan att släppa', el.volume, START * 0.50);
-277|  check('efter släpp från botten och upp', el.volume, START);
-280|// ------------------------------------------------- 3d: dragning under strömningen
-282|// Under ett AI-svar är musiken uppe — turen dämpar först när svaret är klart. Att
-283|// prova en nivå då ska alltså sluta med att musiken går tillbaka upp och stannar där
-284|// tills turen själv dämpar.
-295|    await wait(12);                       // nästa dragning börjar mitt i rampen
-298|  check('efter flera dragningar under strömningen', el.volume, START);
-300|  // Och turen som kommer efteråt ska fortfarande dämpa från rätt grund.
-303|  check('turens dämpning efteråt', el.volume, START * 0.15);
-308|// Tappen ovan visar följden. Här mäts orsaken: skickar popupen över huvud taget
-309|// någon restore när reglaget släpps, och kommer det något preview efter den?
-311|// Popupen körs på riktigt, mot en stubbad `chrome.runtime.sendMessage` som bara
-312|// bokför vad som skickas. Workern tillför ingenting till just den frågan.
-318| * @param statusDelayMs Hur länge `status` dröjer. Popupen avgör "var musiken dämpad
-319| *   innan?" i sin startrutin, och den frågan går genom varje musikflik — så svaret
-320| *   kan mycket väl komma efter att en snabb hand redan dragit i reglaget.
-324|  // Vad som SKICKAS och vad som LANDAR är två olika listor, och det är hela poängen.
-325|  // Preview och restore är egna vändor genom service workern; att den ena avgick
-326|  // först säger ingenting om vilken som kom fram först. Previewen får därför ta
-327|  // längre tid än restore här — den ordningen är tillåten, och koden måste tåla den.
-330|  // Elementen hämtas ur popup.html, inte ur en lista här: byter någon ett id ska
-331|  // testet falla i stället för att tyst rita mot ett element som inte finns.
-395|    fetch: async () => { throw new Error('inget nät i testet'); },
-407| * En dragning. Sista `input` följs av `change` utan mellanliggande väntan — så gör
-408| * en mus: det sista reglagesteget och släppet ligger i samma andetag, och previewen
-409| * för det steget hinner inte fram innan släppet är ett faktum.
-421|// ------------------------------------------------- 4: dragning efter att popupen läst av
-429|    problems.push('popupen skickade aldrig restore efter släpp (avläst läge)');
-439|// `wasDuckedBefore` börjar som null och blir boolean först när startrutinens status
-440|// kommit tillbaka. Den frågan pratar med varje musikflik. Hinner handen före är
-441|// villkoret `=== false` falskt för att värdet är null — och ingen restore skickas.
-445|  await wait(10);                       // status är fortfarande i luften
-449|    problems.push('popupen skickade aldrig restore när status ännu inte svarat');
-453|// ------------------------------------------------- 6: musiken var redan dämpad
-455|// Det självförstärkande läget. `wasDuckedBefore === true` gör att släppet AVSTÅR från
-456|// restore — tanken är att en pågående AI-tur äger dämpningen och ska få behålla den.
-457|// Men var den dämpningen i själva verket en preview som aldrig städades upp, ser varje
-458|// ny popup samma sanna flagga och avstår igen. Musiken sitter fast, och att ladda om
-459|// tillägget ändrar ingenting: tillståndet bor i fliken, inte i popupen.
-467|    problems.push('musiken var redan dämpad: previewen lämnades kvar, ingen restore skickades');
-478|console.log('Allt grönt: musiken kommer tillbaka efter dragning i "dämpa till".');
+==== tools/probe-slider-live.mjs
+2| * Reglaget "dämpa till", draget med en riktig mus i en riktig Chromium.
+4| * Det här är den prövning `d92e2b8` aldrig fått. `verify-preview-restore.mjs` och
+5| * `verify-slider-end-to-end.mjs` kör riktig kod, men i en vm-kontext med påhittad
+6| * tid, påhittade element och en påhittad popup. Frågan de inte kan svara på är om
+7| * det håller när popupen är ett riktigt fönster, musikfliken ligger i bakgrunden med
+8| * Chromes timerstrypning på, och rutorna kommer när de kommer.
+10| * Två fall, och de är hela beslutsträdet i `previewEnd`:
+12| *   A. ingen tur äger dämpningen. Varje släpp ska ta musiken hela vägen tillbaka,
+13| *      också när nästa dragning börjar mitt i uppgångens 800 ms-ramp. Det var det
+14| *      fallet som gick sönder: `duckedByUs` sätts av både turen och previewen, så
+15| *      en andra dragning inom rampen läste previewens egen flagga som turens
+16| *      ägarskap och lämnade musiken nere. `d92e2b8` skilde flaggorna åt.
+18| *   B. en tur äger dämpningen. Då ska musiken stå kvar på den nivå man just lyssnat
+19| *      sig fram till — det är hela poängen med att kunna prova mitt i en tur — och
+20| *      turens egen `restore` tar den tillbaka när den är klar.
+22| * Kräver playwright, en Chromium med tilläggsstöd och en skärm. Headless duger inte:
+23| * uppmätt 2026-08-20 rapporterar headless aldrig `audible: true`, och då hittar
+24| * `broadcast` ingen mottagare — hela provet mäter tomma listor. Under xvfb stämmer
+29| * Samma avsteg som probe-extension-reload.mjs: tillägget kopieras till en temporär
+30| * katalog med `http://localhost/*` tillagt i host_permissions, annars finns ingen
+31| * sida vi får röra.
+44|  try { ({ chromium } = await import(from)); break; } catch { /* nästa */ }
+47|  console.error('playwright saknas. Kör: npm i -g playwright, och sedan det här provet igen.');
+60|// ------------------------------------------------------------ en sida som spelar
+78|// Lägsta volym sedan sist avläst — en dämpning mitt i en dragning är kort, och
+79|// utan den här kan provet inte se att previewen ens gjorde något.
+80|window.__lägsta = ${START};
+81|setInterval(() => { window.__lägsta = Math.min(window.__lägsta, el.volume); }, 20);
+84|  const timer = setTimeout(() => res({ ok: false, error: 'ingen tapp svarade' }), 2000);
+99|// ------------------------------------------------------------ tillägget
+110|  headless: false,             // se noten om `audible` överst
+123|// Content scripten registreras vid workerstart och gäller först från nästa
+124|// sidladdning — musikfliken måste öppnas efter det, precis som i skarp drift.
+131|  console.error('sidan spelar inte:', await music.evaluate(() => window.__fel));
+139|  const v = Number(window.__lägsta.toFixed(3));
+140|  window.__lägsta = window.__el.volume;
+146|console.log(`musikfliken syns för workern: ${audible === 1 ? 'ja' : 'NEJ'}`);
+147|if (audible !== 1) problems.push('workern ser ingen ljudande flik — resten av provet mäter tomma listor');
+157| * En dragning med riktig mus: musknappen ned på reglagets nuvarande läge, några steg i
+158| * sidled, upp. Chrome fyrar `input` under rörelsen och `change` när knappen släpps —
+159| * samma händelser popupen lyssnar på i skarp drift, och samma tempo (tiotals ms isär)
+160| * som gör att en hand går att skilja från en spelare.
+162| * Greppet tas på tummen och inte var som helst på banan: ett klick på banan hoppar
+163| * dit man klickade, och startar man vid kanten passerar varje dragning noll på vägen.
+164| * Det är ett eget fall — se C — och ska inte smyga sig in i de andra.
+173|  // Tummen är ~16 px bred; mitten når aldrig ända ut till kanten.
+195|// ------------------------------------------------------------ A: ingen tur äger dämpningen
+197|console.log('\n— A: fyra dragningar i rad, ingen AI-tur —');
+200|  // Nästa dragning börjar mitt i uppgångens 800 ms-ramp. Det är fönstret felet bodde i.
+203|  const lägst = await lowest();
+204|  console.log(`  dragning ${i}: lägsta ${lägst}, 250 ms efter släpp ${nu}`);
+205|  if (lägst >= START - EPS) problems.push(`dragning ${i} dämpade aldrig musiken — previewen nådde inte fram`);
+210|console.log(`  volym när allt lugnat sig: ${efterA} (väntat ${START})`);
+212|  problems.push(`A: musiken står kvar på ${efterA} efter sista släppet — reglaget lämnar den dämpad`);
+215|// ------------------------------------------------------------ B: en tur äger dämpningen
+221|console.log(`  turen dämpade till: ${turen}`);
+222|if (turen >= START - EPS) problems.push('B: turen dämpade inte — resten av fallet mäter ingenting');
+224|// Fyra dragningar, inte en. Rapporterat 2026-08-21: "bytte volymen flera gånger efter
+225|// att ett svar var klart, till slut kom volymen tillbaka upp till normalt". Ett släpp
+226|// får aldrig släppa turens ägarskap — `duckedByTurn` nollas bara av turens egen
+227|// restore — och en dragning som gör det ser rätt ut ända tills den inte gör det.
+229|for (const [i, nivå] of [40, 25, 50, 20].entries()) {
+230|  const släppt = await drag(nivå);
+233|  const väntat = START * släppt / 100;
+234|  console.log(`  dragning ${i + 1}, släppt på ${släppt} %: volym ${nu} (väntat ${väntat.toFixed(3)})`);
+235|  if (Math.abs(nu - väntat) > EPS) {
+236|    problems.push(`B: dragning ${i + 1} landade på ${nu} i stället för ${väntat.toFixed(3)} — släppet läste fel ägare`);
+243|console.log(`  volym efter turens restore: ${efterRestore} (väntat ${START})`);
+245|  problems.push(`B: turens restore lämnade musiken på ${efterRestore}`);
+251| * Botten är den farliga änden. Blev volymen 0 tappades elementet i två lager samtidigt
+252| * — Chrome slutar räkna fliken som `audible`, och tappens `isPlaying` kräver volym över
+253| * noll — och musiken följde inte med tillbaka upp förrän man släppte.
+255| * Reglaget bottnar därför på 1 %. Uppmätt 2026-08-20 slår `audible` om vid EXAKT noll
+256| * och ingen annanstans: 0.004 räknas fortfarande som ljudande. 1 % av en normal volym
+257| * är ~0.008, alltså på rätt sida om båda lagren. Provet drar mot 0 och kontrollerar
+258| * både att golvet håller och att fliken fortfarande finns för workern där nere.
+260|console.log('\n— C: ner i botten, paus, och upp igen utan att släppa —');
+267|if (botten < 1) problems.push(`C: reglaget gick till ${botten} % — golvet på 1 % håller inte`);
+268|// Längre än Chromes eftersläpning på `audible`. Höll golvet räknas fliken fortfarande
+269|// som ljudande här, och det är hela skälet till att golvet finns.
+271|const hörsBotten = (await sw.evaluate(() => chrome.tabs.query({ audible: true, muted: false }))).length === 1;
+272|console.log(`  fliken är ljudande i botten: ${hörsBotten ? 'ja' : 'NEJ'}`);
+273|if (!hörsBotten) problems.push('C: fliken tappades ur workerns sökning i botten');
+277|const nivåC = await sliderValue();
+278|console.log(`  uppdragen till ${nivåC} %, volym med knappen fortfarande nere: ${underDrag}`);
+279|if (underDrag < START * nivåC / 100 - EPS) {
+280|  problems.push(`C: musiken följde inte med reglaget upp (${underDrag} mot ${(START * nivåC / 100).toFixed(3)})`);
+285|console.log(`  volym efter släpp: ${efterC} (väntat ${START})`);
+286|if (efterC < START - EPS) problems.push(`C: musiken kom inte tillbaka efter släppet (${efterC})`);
+290|const släpp = workerLog.filter(l => l.includes('släpp efter'));
+291|if (släpp.length) {
+293|  for (const l of släpp) console.log('  ' + l.replace('[Flow/bg] ', ''));
+304|console.log('\nOK — reglaget lämnar aldrig musiken dämpad, och en tur behåller sin nivå');
+==== tools/probe-extension-reload.mjs
+2| * Mäter vad en omladdning av tillägget gör med musiken — i en riktig Chromium.
+4| * Frågan går inte att resonera sig till, och två felaktiga svar har redan kostat
+5| * felsökningsrundor. README påstod fram till 2026-08-20 att "den nya tappen är tom"
+6| * efter en omladdning, och att musiken därför inte kunde komma tillbaka. Det stämde
+7| * inte: `media-tap.js` kör i MAIN world, alltså i sidans egen JS-värld, och den
+8| * världen har ingen extension-kontext att ogiltigförklara. Tappen överlever med hela
+9| * sitt minne. Det som dör är bron i den isolerade världen.
+11| * Uppmätt här 2026-08-20, före rättelsen:
+13| *   före omladdning:  volym 0.12, volumeBeforeDuck 0.80, duckedByUs true
+15| *                     fortfarande med samma tre värden — och en `restore` efter ny
+16| *                     injicering tar musiken hela vägen tillbaka till 0.80
+17| *   chrome.storage.session: tömd av omladdningen (local står kvar)
+19| * Provet kör därefter hela vägen: dämpa, ladda om, och se om workern själv tar
+20| * tillbaka musiken utan att någon injicerar eller ber om det.
+22| * Kräver playwright och en Chromium med tilläggsstöd (inte headless shell):
+26| * Två avsteg från skarp drift, båda utanför det som mäts: tillägget kopieras till en
+27| * temporär katalog med `http://localhost/*` tillagt i host_permissions — annars finns
+28| * ingen sida vi får röra — och omladdningen görs via CDP `Extensions.loadUnpacked` i
+29| * stället för knappen i chrome://extensions, som inte går att klicka på härifrån.
+39|// Playwright är ingen beroendekedja repot äger, så den får hittas där den råkar
+40|// ligga: lokalt först, annars globalt. ESM bryr sig inte om NODE_PATH, därav
+41|// omvägen över `npm root -g`.
+45|  try { ({ chromium } = await import(from)); break; } catch { /* nästa */ }
+48|  console.error('playwright saknas. Kör: npm i -g playwright, och sedan det här provet igen.');
+62|// ------------------------------------------------------------ en sida som spelar
+80|/** Frågar tappen direkt, utan bron — enda sättet att se om den lever efter en omladdning. */
+83|  const timer = setTimeout(() => res({ ok: false, error: 'ingen tapp svarade' }), 2000);
+98|// ------------------------------------------------------------ tillägget
+108|  channel: 'chromium',           // headless shell laddar inga tillägg
+114|    '--enable-unsafe-extension-debugging',   // för Extensions.loadUnpacked nedan
+125|  console.error('sidan spelar inte:', await page.evaluate(() => window.__fel));
+134|// ------------------------------------------------------------ dämpa
+145|const dämpad = await volume();
+146|console.log(`dämpad: volym ${dämpad}, volumeBeforeDuck ${(await tapState())?.volumeBeforeDuck}`);
+147|if (dämpad >= START) problems.push('dämpningen tog inte — resten av provet mäter ingenting');
+149|// ------------------------------------------------------------ ladda om tillägget
+162|  // Efter tio försök väcks workern för hand. Skillnaden är värd att se: startar den
+163|  // inte själv sker svepet först när något annat väcker den.
+166|console.log(`omladdad: ny worker ${sw ? (egenStart ? 'startade själv' : 'behövde väckas') : 'startade aldrig'}`);
+167|if (!sw) problems.push('ingen ny service worker efter omladdningen');
+169|// Att tappen lever kvar är hela förutsättningen för att svepet ska kunna lyckas.
+170|// Värdena nedan kan redan vara städade av svepet — att den svarar alls är poängen.
+174|if (!kvar) problems.push('tappen i MAIN world svarar inte längre — då finns inget värde att gå tillbaka till');
+176|// ------------------------------------------------------------ kommer musiken tillbaka av sig själv?
+178|let åter = await volume();
+179|for (let i = 0; i < 40 && åter < START - 0.01; i++) {
+181|  åter = await volume();
+183|console.log(`volym efter omladdning: ${åter} (väntat ${START})`);
+184|if (åter < START - 0.01) {
+185|  problems.push(`musiken står kvar på ${åter} — svepet vid workerstart tog inte tillbaka den`);
+196|console.log('\nOK — musiken kommer tillbaka av sig själv efter en omladdning av tillägget');

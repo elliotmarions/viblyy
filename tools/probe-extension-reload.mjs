@@ -1,32 +1,32 @@
 /**
- * Mäter vad en omladdning av tillägget gör med musiken — i en riktig Chromium.
+ * Measures what a reload of the extension does to the music — in a real Chromium.
  *
- * Frågan går inte att resonera sig till, och två felaktiga svar har redan kostat
- * felsökningsrundor. README påstod fram till 2026-08-20 att "den nya tappen är tom"
- * efter en omladdning, och att musiken därför inte kunde komma tillbaka. Det stämde
- * inte: `media-tap.js` kör i MAIN world, alltså i sidans egen JS-värld, och den
- * världen har ingen extension-kontext att ogiltigförklara. Tappen överlever med hela
- * sitt minne. Det som dör är bron i den isolerade världen.
+ * The question cannot be reasoned out, and two wrong answers have already cost
+ * debugging rounds. The README claimed until 2026-08-20 that "the new tap is empty"
+ * after a reload, and that the music therefore could not come back. That wasn't true:
+ * `media-tap.js` runs in MAIN world, i.e. in the page's own JS world, and that world
+ * has no extension context to invalidate. The tap survives with all its memory. What
+ * dies is the bridge in the isolated world.
  *
- * Uppmätt här 2026-08-20, före rättelsen:
+ * Measured here 2026-08-20, before the fix:
  *
- *   före omladdning:  volym 0.12, volumeBeforeDuck 0.80, duckedByUs true
+ *   before reload:  volume 0.12, volumeBeforeDuck 0.80, duckedByUs true
  *   efter omladdning: `Could not establish connection` mot bron, men tappen svarar
- *                     fortfarande med samma tre värden — och en `restore` efter ny
- *                     injicering tar musiken hela vägen tillbaka till 0.80
- *   chrome.storage.session: tömd av omladdningen (local står kvar)
+ *                   still with the same three values — and a `restore` after fresh
+ *                   injection takes the music all the way back to 0.80
+ *   chrome.storage.session: emptied by the reload (local remains)
  *
- * Provet kör därefter hela vägen: dämpa, ladda om, och se om workern själv tar
- * tillbaka musiken utan att någon injicerar eller ber om det.
+ * The test then runs the whole way: duck, reload, and see whether the worker takes the
+ * music back by itself without anyone injecting or asking for it.
  *
- * Kräver playwright och en Chromium med tilläggsstöd (inte headless shell):
+ * Requires playwright and a Chromium with extension support (not headless shell):
  *
  *   NODE_PATH=$(npm root -g) node tools/probe-extension-reload.mjs
  *
- * Två avsteg från skarp drift, båda utanför det som mäts: tillägget kopieras till en
- * temporär katalog med `http://localhost/*` tillagt i host_permissions — annars finns
- * ingen sida vi får röra — och omladdningen görs via CDP `Extensions.loadUnpacked` i
- * stället för knappen i chrome://extensions, som inte går att klicka på härifrån.
+ * Two deviations from production, both outside what is measured: the extension is
+ * copied to a temporary directory with `http://localhost/*` added to host_permissions —
+ * otherwise there is no page we are allowed to touch — and the reload is done via CDP
+ * `Extensions.loadUnpacked` instead of the button in chrome://extensions, which cannot
  */
 
 import http from 'node:http';
@@ -36,16 +36,16 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execSync } from 'node:child_process';
 
-// Playwright är ingen beroendekedja repot äger, så den får hittas där den råkar
-// ligga: lokalt först, annars globalt. ESM bryr sig inte om NODE_PATH, därav
-// omvägen över `npm root -g`.
+// Playwright is not a dependency chain the repo owns, so it has to be found wherever it
+// happens to sit: locally first, otherwise globally. ESM doesn't care about NODE_PATH,
+// hence the detour via `npm root -g`.
 let chromium;
 for (const from of ['playwright', globalRoot()]) {
   if (!from) continue;
-  try { ({ chromium } = await import(from)); break; } catch { /* nästa */ }
+  try { ({ chromium } = await import(from)); break; } catch { /* next */ }
 }
 if (!chromium) {
-  console.error('playwright saknas. Kör: npm i -g playwright, och sedan det här provet igen.');
+  console.error('playwright is missing. Run: npm i -g playwright, then this test again.');
   process.exit(2);
 }
 
@@ -59,7 +59,7 @@ const problems = [];
 const START = 0.8;
 const DUCK = 0.15;
 
-// ------------------------------------------------------------ en sida som spelar
+// ------------------------------------------------------------ a page that plays
 
 const PAGE = `<!doctype html><meta charset=utf8><title>ton</title><body><script>
 function tone(seconds = 120, freq = 440, rate = 8000) {
@@ -75,12 +75,12 @@ function tone(seconds = 120, freq = 440, rate = 8000) {
 const el = document.createElement('audio');
 el.src = tone(); el.loop = true; el.volume = ${START};
 document.body.appendChild(el);
-el.play().then(() => { window.__spelar = true; }, e => { window.__fel = String(e); });
+el.play().then(() => { window.__spelar = true; }, e => { window.__err = String(e); });
 window.__el = el;
-/** Frågar tappen direkt, utan bron — enda sättet att se om den lever efter en omladdning. */
+/** Asks the tap directly, without the bridge — the only way to see if it lives after a reload. */
 window.__tap = (cmd, extra = {}) => new Promise(res => {
   const id = 't' + Math.random().toString(36).slice(2);
-  const timer = setTimeout(() => res({ ok: false, error: 'ingen tapp svarade' }), 2000);
+  const timer = setTimeout(() => res({ ok: false, error: 'no tap answered' }), 2000);
   const on = ev => {
     let d; try { d = JSON.parse(ev.detail); } catch { return; }
     if (d.id !== id) return;
@@ -95,7 +95,7 @@ const server = http.createServer((_q, r) => { r.writeHead(200, { 'content-type':
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 
-// ------------------------------------------------------------ tillägget
+// ------------------------------------------------------------ the extension
 
 const ext = mkdtempSync(join(tmpdir(), 'flow-ext-'));
 cpSync(new URL('../extension', import.meta.url), ext, { recursive: true });
@@ -105,13 +105,13 @@ manifest.host_permissions.push('http://localhost/*', 'http://127.0.0.1/*');
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'flow-profil-')), {
-  channel: 'chromium',           // headless shell laddar inga tillägg
+  channel: 'chromium',           // headless shell loads no extensions
   headless: true,
   args: [
     `--disable-extensions-except=${ext}`,
     `--load-extension=${ext}`,
     '--autoplay-policy=no-user-gesture-required',
-    '--enable-unsafe-extension-debugging',   // för Extensions.loadUnpacked nedan
+    '--enable-unsafe-extension-debugging',   // for Extensions.loadUnpacked below
   ],
 });
 
@@ -120,9 +120,9 @@ let sw = workers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 2000
 
 const page = await ctx.newPage();
 await page.goto(`http://localhost:${port}/`);
-await page.waitForFunction(() => window.__spelar || window.__fel, null, { timeout: 15000 });
+await page.waitForFunction(() => window.__spelar || window.__err, null, { timeout: 15000 });
 if (!await page.evaluate(() => window.__spelar)) {
-  console.error('sidan spelar inte:', await page.evaluate(() => window.__fel));
+  console.error('the page is not playing:', await page.evaluate(() => window.__err));
   process.exit(1);
 }
 await page.waitForFunction(() => window.__el.currentTime > 0, null, { timeout: 10000 });
@@ -131,7 +131,7 @@ const tabId = await sw.evaluate(async () => (await chrome.tabs.query({ url: 'htt
 const volume = () => page.evaluate(() => Number(window.__el.volume.toFixed(3)));
 const tapState = async () => (await page.evaluate(() => window.__tap('status'))).elements?.[0] ?? null;
 
-// ------------------------------------------------------------ dämpa
+// ------------------------------------------------------------ duck
 
 await sw.evaluate(async id => {
   await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/media-tap.js'], world: 'MAIN' });
@@ -142,11 +142,11 @@ await sw.evaluate(async ([id, v]) => chrome.tabs.sendMessage(id, {
 }), [tabId, DUCK]);
 await page.waitForTimeout(300);
 
-const dämpad = await volume();
-console.log(`dämpad: volym ${dämpad}, volumeBeforeDuck ${(await tapState())?.volumeBeforeDuck}`);
-if (dämpad >= START) problems.push('dämpningen tog inte — resten av provet mäter ingenting');
+const ducked = await volume();
+console.log(`ducked: volume ${ducked}, volumeBeforeDuck ${(await tapState())?.volumeBeforeDuck}`);
+if (ducked >= START) problems.push('the duck did not take — the rest of the test measures nothing');
 
-// ------------------------------------------------------------ ladda om tillägget
+// ------------------------------------------------------------ reload the extension
 
 const gammal = sw;
 const extId = new URL(sw.url()).host;
@@ -154,35 +154,35 @@ await sw.evaluate(() => chrome.runtime.reload()).catch(() => {});
 await page.waitForTimeout(1000);
 await (await ctx.browser().newBrowserCDPSession()).send('Extensions.loadUnpacked', { path: ext });
 
-let egenStart = false;
+let selfStart = false;
 for (let i = 0; i < 20; i++) {
   await page.waitForTimeout(500);
   sw = workers().find(w => w !== gammal);
-  if (sw) { egenStart = i < 10; break; }
-  // Efter tio försök väcks workern för hand. Skillnaden är värd att se: startar den
-  // inte själv sker svepet först när något annat väcker den.
+  if (sw) { selfStart = i < 10; break; }
+  // After ten attempts the worker is woken by hand. The difference is worth seeing: if
+  // it doesn't start by itself, the sweep only happens when something else wakes it.
   if (i === 10) await (await ctx.newPage()).goto(`chrome-extension://${extId}/src/ui/popup.html`).catch(() => {});
 }
-console.log(`omladdad: ny worker ${sw ? (egenStart ? 'startade själv' : 'behövde väckas') : 'startade aldrig'}`);
-if (!sw) problems.push('ingen ny service worker efter omladdningen');
+console.log(`reloaded: new worker ${sw ? (selfStart ? 'started by itself' : 'had to be woken') : 'never started'}`);
+if (!sw) problems.push('no new service worker after the reload');
 
-// Att tappen lever kvar är hela förutsättningen för att svepet ska kunna lyckas.
-// Värdena nedan kan redan vara städade av svepet — att den svarar alls är poängen.
-const kvar = await tapState();
+// That the tap lives on is the whole premise for the sweep being able to succeed.
+// The values below may already have been cleaned up by the sweep — that it answers at all is the point.
+const alive = await tapState();
 console.log(`tappen efter omladdning: svarar ${!!kvar}, ` +
   `volumeBeforeDuck ${kvar?.volumeBeforeDuck}, duckedByUs ${kvar?.duckedByUs}`);
-if (!kvar) problems.push('tappen i MAIN world svarar inte längre — då finns inget värde att gå tillbaka till');
+if (!alive) problems.push('the tap in MAIN world no longer answers — then there is no value to go back to');
 
-// ------------------------------------------------------------ kommer musiken tillbaka av sig själv?
+// ------------------------------------------------------------ does the music come back by itself?
 
-let åter = await volume();
-for (let i = 0; i < 40 && åter < START - 0.01; i++) {
+let back = await volume();
+for (let i = 0; i < 40 && back < START - 0.01; i++) {
   await page.waitForTimeout(250);
-  åter = await volume();
+  back = await volume();
 }
-console.log(`volym efter omladdning: ${åter} (väntat ${START})`);
-if (åter < START - 0.01) {
-  problems.push(`musiken står kvar på ${åter} — svepet vid workerstart tog inte tillbaka den`);
+console.log(`volume after the reload: ${back} (expected ${START})`);
+if (back < START - 0.01) {
+  problems.push(`the music is still at ${back} — the sweep at worker start did not take it back`);
 }
 
 await ctx.close();
@@ -193,4 +193,4 @@ if (problems.length) {
   for (const p of problems) console.error(' -', p);
   process.exit(1);
 }
-console.log('\nOK — musiken kommer tillbaka av sig själv efter en omladdning av tillägget');
+console.log('\nOK — the music comes back by itself after a reload of the extension');
