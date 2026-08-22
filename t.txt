@@ -1,161 +1,77 @@
-==== tools/verify-duck-rebase.mjs
-2| * Kontrollerar att handen på reglaget mitt i en dämpning flyttar GRUNDEN i stället
-3| * för att avsluta dämpningen.
-5| * Bakgrunden: varje användarändring nollade `volumeBeforeDuck`, och därmed
-6| * förhållandet mellan dämpat och odämpat. Höjde man den dämpade musiken under en
-7| * AI-tur släppte Flow taget — nivån blev kvar efter turen, och nästa dämpning
-8| * räknade sina 15 % på den redan dämpade nivån. Musiken kröp nedåt för varje
-11| * Testet kör den riktiga `media-tap.js` i en vm-kontext med ett påhittat
-12| * HTMLMediaElement, och MÄTER volymen efter ramperna i stället för att läsa koden.
-25| * Ett minimalt DOM med ett äkta accessor-par för `volume` — tappen patchar
-26| * prototypens setter, så den måste finnas som en riktig deskriptor.
-58|      // Webbläsaren fyrar volumechange som en egen uppgift, inte synkront mitt i
-59|      // tilldelningen. Attributionen i tappen räknar på tid, så ordningen spelar roll.
-86|  // Tappen skickar sina händelser samma väg som svaren. Vi lyssnar för att kunna
-87|  // skilja "ombaserad" från "handen tog över" utan att gissa ur volymen.
-110|/** Ett spelande element på given volym, registrerat hos tappen via play(). */
-113|  el.play();                 // prototyp-patchen registrerar elementet här
-119| * Handen på reglaget. Två steg med tydligt olika värden, eftersom en ENSAM ändring
-120| * som råkar landa på volymen-innan-dämpningen har spelarens signatur och dras ner
-121| * en gång — det är det medvetna valet i architecture.md, inte något det här testet
-122| * ska mäta om.
-131|// ------------------------------------------------- 1: höjning mitt i en dämpning
-133|// Grunden 0.60, faktorn 0.15 → dämpat 0.09. Handen drar till 0.18, alltså dubbelt.
-134|// Då är den nya grunden 0.18/0.15 = 1.20, klippt till 1.0.
-147|    problems.push(`handen skrevs över mitt i dämpningen: 0.18 → ${el.volume.toFixed(3)}`);
-154|    problems.push(`grunden följde inte med höjningen: kom tillbaka på ${el.volume.toFixed(2)} mot väntat 1.00`);
-158|// ------------------------------------------------- 2: andelen står still efteråt
-160|// Det är det här som gör skillnaden hörbar över en hel session: nästa dämpning ska
-161|// räkna sina 15 % på den nya grunden, inte på den dämpade nivån man just drog i.
-176|    problems.push(`ny grund blev ${grund.toFixed(2)}, väntat 0.80`);
-182|    problems.push(`andra dämpningen räknade på fel grund: ${el.volume.toFixed(3)} mot väntat 0.120`);
-186|// ------------------------------------------------- 3: sänkning är samma regel
-188|// Symmetrin är själva poängen — förhållandet står still, grunden flyttar. En
-189|// sänkning mitt i turen betyder att man vill ha tystare överlag.
-203|    problems.push(`sänkningen ombaserades inte: ${el.volume.toFixed(2)} mot väntat 0.20`);
-207|// ------------------------------------------------- 4: utan dämpning rörs ingenting
-209|// Höjer man mellan turerna finns ingen grund att flytta — nivån ÄR grunden, och
-210|// nästa dämpning läser den. Regressionsvakt för att ombaseringen inte läcker ut
-211|// till odämpade element.
-223|    problems.push(`dämpningen efter en höjning räknade på fel volym: ${el.volume.toFixed(3)} mot väntat 0.105`);
-227|// ------------------------------------------------- 5: tystnad bär inget förhållande
-229|// Faktorn 0 är reglaget i botten. Då finns ingen andel att bevara — vilket tal som
-230|// helst delat med noll är inte en grund — och handen ska ta över som förut.
-244|    problems.push(`tystnad ombaserades i stället för att lämnas: ${el.volume.toFixed(2)} mot 0.25`);
-250|// Den viktigaste regressionsvakten. En spelare som skriver tillbaka sitt eget värde
-251|// får INTE räknas som en hand — hade den fått det vore volymstriden vunnen på
-252|// walkover, och `ducking-unsupported` hade aldrig kunnat inträffa.
-267|    problems.push('tappen gav aldrig upp mot en spelare som skriver tillbaka sitt värde');
-271|    problems.push('spelarens återskrivning lästes som en hand och flyttade grunden');
-275|// ------------------------------------------------- 7: handen vinner under uppgången
-277|// Rampen upp är inte en dämpning. Griper handen in där är turen över och Flow på
-278|// väg bort — då ska nivån stå kvar, inte skrivas över resten av rampen.
-289|  await wait(60);                               // mitt i uppgången
-294|    problems.push(`rampen skrev över handen under uppgången: 0.45 → ${el.volume.toFixed(2)}`);
-303|console.log('OK — handen flyttar grunden, dämpningen står kvar i förhållandet');
-==== tools/verify-release-on-disable.mjs
-2| * Kör den riktiga service workern mot ett stubbat chrome.* och kontrollerar att en
-3| * pågående dämpning släpps när Flow slås av.
-5| * Varför det behöver en egen kontroll: `restore()` börjar med `if (!s.enabled) return []`,
-6| * och ingenting lyssnar på att inställningen ändras — `case 'settings'` sparade bara
-7| * värdet. Slog man av Flow medan musiken stod på dämpningsnivån blev den kvar där:
-8| * Flow fick inte längre röra den, och svepet som hade räddat den körs bara vid
-9| * laddning. Vägen tillbaka var att slå på Flow igen och skicka ett meddelande, eller
-10| * att skruva upp volymen för hand.
-12| * Felet syns inte i något gränssnitt. Popupen rapporterar avstängt, statusen är
-13| * riktig, och allt ser lyckat ut — musiken är bara fortfarande nere.
-15| * Provet mäter tre saker, och den tredje är den som gör de två första meningsfulla:
-16| * att flanken läses och inte sluttillståndet. En rättelse som släpper vid varje
-17| * sparande hade varit grön på 1 och 2 och fel i praktiken.
-51|  Kortkommandots lyssnare måste fångas uttryckligen: autoStub sväljer addListener
-52|  för allt utom runtime.onMessage, och `toggle-enabled` är den andra av de två
-53|  vägar som stänger av Flow. Utan den här listan mäter provet bara halva felet.
-77| * Varje kommando som går ut till en flik bokförs. Det är det provet läser: vad
-107|    // Dämpad till 15 % räknas fortfarande som audible, men fliken hittas via
-108|    // `duckedTabs` och inte via sökningen — därför tom lista här. Det är just den
-109|    // vägen som `alsoTabs` finns för, och som fällan gjorde oanvändbar.
-124|globalThis.fetch = async () => { throw new Error('nätverk avstängt i testet'); };
-129|  console.error('FEL: ingen onMessage-lyssnare registrerades — testet mäter ingenting');
-134|  const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 5000);
-142|/** Ställer upp läget: Flow på, en flik bokförd som dämpad. */
-152|// ---------------------------------------------------------------- 1. popupens väg
-159|    problems.push('att slå av Flow från popupen skickade ingen restore till den dämpade fliken');
-161|    problems.push(`restore gick med mode="${restore.mode}" — avstängningen ska aldrig ` +
-162|                  'ta tillbaka musik användaren pausat själv');
-166|    problems.push('ingen resume följde med — en dämpning som slutat som en paus blir kvar');
-169|    problems.push(`duckedTabs låg kvar som ${JSON.stringify(held())} efter avstängningen`);
-173|// ---------------------------------------------------------------- 2. kortkommandots väg
-175|// Den andra vägen till av. En dämpning som blir kvar låter likadant oavsett vilken
-176|// väg som togs dit, så båda måste släppa.
-181|    problems.push('ingen onCommand-lyssnare registrerades — kortkommandot mäts inte');
-185|      problems.push('Alt+Shift+F stängde av Flow utan att släppa dämpningen');
-188|      problems.push('duckedTabs låg kvar efter avstängning via kortkommandot');
-193|// ---------------------------------------------------------------- 3. flanken, inte tillståndet
-195|// Det här provet är skälet till att de två ovan betyder något. En rättelse som
-196|// släpper vid varje sparande — eller varje gång `enabled` råkar vara falskt — hade
-197|// varit grön på 1 och 2 och ändå fel: den hade tagit tillbaka musiken mitt i en
-198|// dämpning så fort användaren rörde reglaget.
-200|  // a) ett sparande som inte rör `enabled` får inte röra musiken
-204|    problems.push('en patch som inte rörde enabled släppte ändå dämpningen');
-208|  // b) av → på ska inte heller släppa: det är påslaget, inte avstängningen
-213|    problems.push('att slå PÅ Flow körde släppvägen');
-216|  // c) av → av ska vara en tom handling, OCH något måste ligga bokfört medan den
-217|  //    mätningen görs. Utan den bokföringen hade provet blivit grönt av att det inte
-218|  //    fanns något att släppa i stället för av att flanken lästes — samma sorts
-219|  //    falska gröna som ett prov utan worker.
-226|    problems.push('ett sparande med enabled:false på en redan avstängd Flow släppte ändå — ' +
-227|                  'villkoret läser sluttillståndet och inte flanken');
-237|console.log('OK — en dämpning släpps när Flow slås av, och bara då');
-238|console.log(`     popupens väg och Alt+Shift+F skickar båda restore+resume med respect-manual`);
-239|console.log(`     en orelaterad patch, ett påslag och ett andra av rör inte musiken`);
-==== tools/verify-theme-modes.mjs
-2| * Flow — prövar att de tre ljuslägena hänger ihop i theme.css.
-4| * Varför det behöver en egen kontroll: ett uttryckligt val kräver att den mörka
-5| * paletten står på TVÅ ställen — en gång bakom `prefers-color-scheme` för
-6| * systemläget, en gång bakom `[data-theme="dark"]` för det manuella valet. CSS har
-7| * ingen väg att skriva den en gång och använda den på båda, och två kopior glider
-8| * isär. En färg som bara rättas på ett ställe är osynlig tills någon byter läge,
-9| * och då ser felet ut som "temat är trasigt" i stället för "en rad saknas".
-11| * Provet fångar också det som faktiskt fanns i filen före 2026-08-22: en färg vars
-12| * ENDA definition satt inuti en media-fråga. Så länge lägena bara följde systemet
-13| * fungerade det; i samma stund ett manuellt val fanns hade greppet i strömbrytaren
-14| * blivit vitt på vit grund. Regeln är därför att varje färg ska komma ur en token
-15| * som är definierad i basblocket.
-25|// ---------------------------------------------------------------- 1. tre lägen
-31|  problems.push('systemläget saknar spärren :root:not([data-theme="light"]) — ' +
-32|                'ett uttryckligt ljust val skulle förlora mot ett mörkt system');
-35|  problems.push(':root[data-theme="dark"] saknas — ett uttryckligt mörkt val ' +
-36|                'skulle inte gälla på ett ljust system');
-41|/** Tokenraderna ur ett block, normaliserade så indrag inte räknas som skillnad. */
-47|const märkt = css.match(/DARK-BLOCK-START([\s\S]*?)DARK-BLOCK-SLUT/);
-48|if (!märkt) {
-49|  problems.push('markörerna DARK-BLOCK-START/SLUT saknas — provet kan inte hitta paletterna');
-51|  const [system, manuellt] = märkt[1].split(/:root\[data-theme="dark"\]/);
-53|    problems.push('hittade bara ett mörkt block mellan markörerna');
-58|    if (!a.length) problems.push('systemets mörka block innehåller inga tokens');
-64|    for (const t of iSystem) problems.push(`finns bara i systemets mörka block: ${t}`);
-65|    for (const t of iManuellt) problems.push(`finns bara i det manuella mörka blocket: ${t}`);
-69|// ---------------------------------------------------------------- 3. inga lösa färger
-72|  Varje färg ska komma ur en token. En literal utanför tokenblocken gäller i båda
-73|  lägena, och den som ser rätt ut i det ena ser fel ut i det andra — det var precis
-74|  vad greppet i strömbrytaren gjorde.
-76|  Undantagen är medvetna: #fff på en fylld indigoknapp ger 6,3:1 i båda lägena, och
-77|  svart med alfa är skugga, inte färg.
-79|// Kommentarerna rensas ur HELA texten först. Rad för rad räcker inte: en
-80|// blockkommentar spänner över flera rader, och en färg som nämns i prosa
-81|// — som märkets #4F46E5 i filhuvudet — hade då lästs som kod.
-84|// En rad som DEFINIERAR en token är tokenlagret, oavsett var i filen den står.
-85|// Det är färger i vanliga egenskaper som är felet: `background: #94a0b8` gäller i
-86|// båda lägena och kan bara se rätt ut i ett av dem.
-87|const ÄR_TOKEN = /^\s*--[a-z0-9-]+\s*:/i;
-91|  if (ÄR_TOKEN.test(rad)) continue;
-94|  problems.push(`färg utanför tokenlagret: ${rad.trim()}`);
-100|  problems.push(':root saknar color-scheme: light — Chrome ritar då sina egna ' +
-101|                'delar efter systemet även när användaren valt ljust');
-103|const mörkaSchemas = (css.match(/color-scheme:\s*dark\s*;/g) ?? []).length;
-104|if (mörkaSchemas < 2) {
-105|  problems.push(`color-scheme: dark står ${mörkaSchemas} gång(er), väntat 2 — ` +
-106|                'både systemläget och det manuella valet behöver den');
-116|console.log('OK — tre ljuslägen, och de två mörka paletterna är identiska');
-117|console.log('     systemet stämplar ingenting; ett val vinner åt båda hållen');
-118|console.log('     varje färg utanför tokenlagret är ett medvetet undantag');
+2|  Flow — gränssnittets tokenlager.
+4|  Delas av popupen och inställningssidan. Ingen av dem får hitta på egna färger:
+5|  en knapp som är grön på ett ställe och indigo på ett annat läser som två olika
+6|  produkter. Accenten är märkets indigo (#4F46E5 i `icons/flow.svg`).
+8|  BÅDA LJUSLÄGENA sedan 2026-08-22. Tidigare låste filen `color-scheme: dark` med
+9|  motiveringen att Chromes egna delar annars ritas ljusa mitt i en mörk panel. Den
+10|  motiveringen var riktig men löste fel problem: en popup öppnas ovanpå Chromes eget
+11|  gränssnitt, och för den som kör ljust system var Flow en svart rektangel i en ljus
+12|  webbläsare. `color-scheme: light dark` ger samma skydd åt båda hållen — Chrome ritar
+13|  rullister, reglage och fokusringar efter det läge som faktiskt gäller.
+15|  Kontraster, uppmätta mot respektive grund (WCAG 2.1, krav 4,5:1 under 18 pt):
+17|              ljust mot #FFFFFF     mörkt mot #0B0F17
+26|  Vitt på `--brand` ger 6,3:1 i båda lägena — därför är fyllda knappar samma indigo
+27|  oavsett läge. Under `--text-3` finns inget som bär betydelse.
+33|  /* ytor, från botten och uppåt */
+40|  /* text i tre steg: bärande, stödjande, sekundärt */
+45|  /* märket */
+51|  /* tillstånd — alltid tillsammans med text, aldrig färgen ensam */
+57|  /* tjänsternas märkesfärger, se `.chip.svc` längst ned */
+69|  /* Greppet i strömbrytaren. Låg tidigare bara i en media-fråga, alltså en färg
+70|     vars enda definition satt bakom `prefers-color-scheme` — den hade slutat gälla
+71|     i samma stund ett manuellt val fanns. Den är en token nu, som allt annat. */
+76|  /* En enda rytm. Allt som rör sig gör det lika fort. */
+83|  TRE LÄGEN, inte två. `theme` i inställningarna är 'system' | 'light' | 'dark'.
+85|  'system' stämplar ingenting på <html>, och då är media-frågan nedan det enda som
+86|  skiljer ljust från mörkt — precis som förr. Ett uttryckligt val stämplar
+87|  `data-theme`, och då ska det valet vinna åt BÅDA hållen: `:not([data-theme="light"])`
+88|  gör att ljust slår ett mörkt system, och blocket därunder att mörkt slår ett ljust.
+90|  De två mörka palletterna är avsiktligt identiska och måste flytta tillsammans.
+91|  `verify-theme-modes.mjs` jämför dem tecken för tecken, så de inte kan glida isär —
+92|  en färg som bara rättas på ett ställe är annars osynlig tills någon byter läge.
+109|    /* Fyllningen är samma indigo — vitt på den ger 6,3:1 i båda lägena. Bara
+110|       hovringen och textvarianten flyttar, eftersom en länk i #4338CA försvinner
+111|       mot en mörk grund. */
+144|  /* Fyllningen är samma indigo — vitt på den ger 6,3:1 i båda lägena. Bara
+145|     hovringen och textvarianten flyttar, eftersom en länk i #4338CA försvinner
+146|     mot en mörk grund. */
+170|  Typografin är i rem och inte px. Höjer någon Chromes minsta teckenstorlek, eller
+171|  zoomar sidan, ska texten växa — inte kapas. Popupen har därför min- och maxbredd
+172|  i stället för en fast, så den får flöda med texten i stället för att klippa den.
+184|/* Fokus ska synas — men bara när man tabbar, annars ringar den runt varje klick. */
+192|/* ------------------------------------------------------------ märket */
+201|  Alla ikoner är streck med samma tjocklek och rundade ändar. Blandade
+202|  streckbredder är det som får ett gränssnitt att se hopplockat ut.
+218|  Avdelningsetiketter i meningsversal, inte spärrade versaler.
+220|  `.eyebrow` var 10,5 px versaler med 0,07 em spärr — den minsta texten i
+221|  gränssnittet satt i den svåraste formen, och skärmläsare stavar ibland
+222|  versalsträngar bokstav för bokstav. Kolonet gör dem till det de är: en inledning
+252|  Träffytor. Golvet för skrivbord är 28×28 px, absolut minimum 20×20 — allt nedan
+253|  ligger på eller över det. Tidigare låg strömbrytaren på 38×22 och reglagets grepp
+254|  på 14 px, alltså under golvet.
+282|/* ------------------------------------------------------------ strömbrytare */
+285|  44×26 med ett grepp på 20. Etiketten bär 1 px luft över och under, så hela
+286|  träffytan blir 44×28 — precis på golvet.
+312|/* Påstående till vänster, brytare till höger. Ingen förklaring under. */
+326|  Två lägen som utesluter varandra. Markören är en fylld platta — fyllningen bakom
+327|  texten, aldrig en ram runt hela gruppen som ändrar bredd.
+359|/* Smalt segment som delar rad med sin etikett. */
+369|  En rad oavsett hur många tjänster som är öppna. Den lodräta listan den ersätter
+370|  växte 39 px per AI-flik, och popupens höjd blev därmed olika från dag till dag.
+405|/* ------------------------------------------------------------ chips och märkningar */
+426|  Tjänstechippet bär den styrande AI-tjänstens märkesfärg.
+428|  Färgen bär ingenting ensam — namnet står bredvid den och chipet har samma form
+429|  oavsett tjänst, så den som inte skiljer orange från petrol förlorar ingen
+430|  information. Märkenas egna toner klarar inte kravet på båda grunderna (Anthropics
+431|  lera ger 3,1:1 mot vitt), så varje ton finns i två justerade varianter i
+432|  tokenblocken ovan. Samtliga ligger över 5:1.
+442|/* `claude` och `claude-code` är skilda providers men samma märke, alltså samma ton. */
+462|/* ------------------------------------------------------------ nivåmätaren */
+465|  Märket är tre staplar — en fryst nivåmätare. Här är den levande, och den ersätter
+466|  den enfärgade pricken. Den bär fortfarande ingen betydelse ensam: statusraden
+467|  bredvid säger samma sak i klartext.
+495|/* ------------------------------------------------------------ fält */
+522|  Fyllningen till vänster om greppet ritas ur `--pct`, som skrivs av JS. Utan den
+523|  ser reglaget likadant ut vid 5 % och 55 % tills man hittar greppet. Greppet är
+524|  20 px, inte 14 — det gamla låg under golvet för träffytor.
+566|/* ------------------------------------------------------------ rörelse */

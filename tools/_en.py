@@ -33,9 +33,15 @@ def _inside_block(L):
     return inside
 
 
-def apply(path, repl, code=None):
-    """repl: {radnr: ny text}. code: {radnr: fragment som maste overleva}."""
+def apply(path, repl, code=None, prose=None):
+    """repl: {radnr: ny text}. code: {radnr: fragment som maste overleva}.
+
+    prose: radnr som ar prosa inuti en kommentar men saknar kommentartecken i
+    marginalen -- CSS- och HTML-block. De ar avlasta for hand; vakten kan inte
+    avgora saken sjalv utan att kunna bada sprakens kommentarsyntax.
+    """
     code = code or {}
+    prose = set(prose or ())
     L = io.open(path, encoding='utf-8').read().split('\n')
     inside = _inside_block(L)
     bad = []
@@ -57,7 +63,7 @@ def apply(path, repl, code=None):
                        % (path, i, t[:50]))
             continue
 
-        if i in inside:
+        if i in inside or i in prose:
             continue
 
         if not (t.startswith('//') or t.startswith('*') or t.startswith('/*')):

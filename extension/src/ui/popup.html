@@ -7,20 +7,20 @@
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
-      Popupen läses på en sekund. Ordningen är därför fast: tillstånd först (vad gör
-      Flow just nu), kontroller sedan, vägen vidare sist.
+      The popup is read in a second. The order is therefore fixed: state first (what
+      Flow is doing right now), controls next, the way onward last.
 
-      HÖJDEN ÄR EN BUDGET. Chrome ger popupen 600 px och rullar allt därutöver. Den
-      gamla layouten låg på 590 px med två öppna AI-flikar — och växte 39 px för varje
-      ytterligare flik, så tre flikar rullade. Tre ändringar tog bort den risken:
-      väljaren är en rullgardin i stället för en lodrät lista (samma höjd oavsett
-      antal), hjälptexterna har flyttat in i statusraden som ändå säger vad som
-      kommer att hända, och återupptagningsläget bor på inställningssidan eftersom
-      det sätts en gång. Uppmätt efter: 416 px i viloläge, 495 px i det högsta
-      tillståndet.
+      HEIGHT IS A BUDGET. Chrome gives the popup 600 px and scrolls everything beyond.
+      The old layout sat at 590 px with two open AI tabs — and grew 39 px for every
+      further tab, so three tabs scrolled. Three changes removed that risk: the picker
+      is a dropdown instead of a vertical list (the same height whatever the count),
+      the help texts moved into the status line which says what will happen anyway,
+      and the resume mode lives on the settings page because it is set once.
+      Measured after: 416 px at rest, 495 px in the tallest state.
 
-      Bredden är min/max och inte fast, och typografin i rem. Höjer någon Chromes
-      minsta teckenstorlek ska popupen växa i stället för att kapa innehållet.
+
+      The width is min/max rather than fixed, and the typography is in rem. If someone
+      raises Chrome's minimum font size the popup should grow rather than clip.
     */
     body {
       min-width: 320px;
@@ -37,7 +37,7 @@
     }
     .brand-name { font-size: 0.94rem; }
 
-    /* ---------------------------------------------------------- tillstånd */
+    /* ---------------------------------------------------------- state */
 
     .status {
       display: flex;
@@ -57,11 +57,11 @@
     .status-line { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--text); }
 
     /*
-      Underraden är tyst när den inte har något eget att säga. Den beskrev förut
-      varje kontroll för sig — abstrakt och alltid — men allt den sa gick att läsa
-      ur kontrollerna en centimeter längre ner. Nu talar den bara om det som INTE
-      går att läsa någon annanstans: att Flow dämpar just nu, eller att den inte
-      kommer åt fliken.
+      The sub-line is silent when it has nothing of its own to say. It used to describe
+      every control separately — abstractly and always — but everything it said could
+      be read off the controls a centimetre further down. Now it only speaks about what
+      canNOT be read anywhere else: that Flow is ducking right now, or that it can't
+      reach the tab.
     */
     .status-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--text-2); }
     .status-sub[hidden] { display: none; }
@@ -69,7 +69,7 @@
     .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
     .chips:empty { display: none; }
 
-    /* En varning utan utväg är en återvändsgränd — därför knappen. */
+    /* A warning without a way out is a dead end — hence the button. */
     .fix-btn {
       font: inherit;
       font-size: 0.75rem;
@@ -117,9 +117,9 @@
       border-top: 1px solid var(--line);
     }
     /*
-      Knapp och inte länk. `<a href="#">` med en klickhanterare annonseras som länk
-      av skärmläsare, svarar inte på mellanslag, och erbjuder "öppna i ny flik" för
-      en adress som inte finns.
+      A button, not a link. `<a href="#">` with a click handler is announced as a link
+      by screen readers, doesn't respond to space, and offers "open in new tab" for an
+      address that doesn't exist.
     */
     footer button {
       display: inline-flex;
@@ -152,15 +152,15 @@
 </head>
 <body>
   <!--
-    Ikonerna bor i en sprite i stället för i JS-strängar: markupen håller ihop
-    med resten av sidan, och `<use>` går att skapa utan innerHTML.
+    The icons live in a sprite rather than in JS strings: the markup stays together
+    with the rest of the page, and `<use>` can be created without innerHTML.
   -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <!-- Musik: samma tre staplar som märket, men som streck. -->
+    <!-- Music: the same three bars as the brand mark, but as strokes. -->
     <symbol id="i-music" viewBox="0 0 16 16">
       <path d="M3 6.5v3M6.5 3.5v9M10 5.5v5M13.5 7v2"/>
     </symbol>
-    <!-- AI: en gnista. Inte en robot — roboten är en klyscha och blir gröt i 12 px. -->
+    <!-- AI: a spark. Not a robot — the robot is a cliché and turns to mush at 12 px. -->
     <symbol id="i-ai" viewBox="0 0 16 16">
       <path d="M8 2.2 9.3 5.9 13 7.2 9.3 8.5 8 12.2 6.7 8.5 3 7.2 6.7 5.9Z"/>
       <path d="M12.6 11.4v2.4M11.4 12.6h2.4"/>
@@ -190,17 +190,17 @@
   </header>
 
   <!--
-    `role="status"` med `aria-live="polite"`: rutan byts av JS, och utan den här
-    raden får den som lyssnar sig fram aldrig veta att Flow gick från "ingen musik"
-    till "dämpar nu". Mätaren är `aria-hidden` — den säger samma sak som texten.
+    `role="status"` with `aria-live="polite"`: the box is swapped by JS, and without
+    this line anyone navigating by ear never learns that Flow went from "no music" to
+    "ducking now". The meter is `aria-hidden` — it says the same thing as the text.
   -->
   <div class="status" id="status" role="status" aria-live="polite">
     <span class="meter" id="status-meter" aria-hidden="true"><i></i><i></i><i></i></span>
     <div class="status-body">
       <p class="status-line" id="status-line">Loading…</p>
       <p class="status-sub" id="status-sub" hidden></p>
-      <!-- Eget fack för åtgärdsknappen: den byts med replaceChildren i stället för
-           att sökas fram ur föräldern, så tillståndsbytet aldrig behöver gissa var
+      <!-- Its own slot for the action button: it is swapped with replaceChildren rather
+           than searched out of the parent, so the state change never has to guess where
            en tidigare knapp hamnade. -->
       <div id="status-fix"></div>
       <div class="chips" id="status-chips"></div>
@@ -228,13 +228,13 @@
   </section>
 
   <!--
-    Visas så fort en AI-flik är öppen, och döljs bara när ingen är det. En kontroll
-    som bara finns ibland går inte att hitta när man behöver den, och den som letar
-    och inte ser den kan inte skilja gömd från trasig.
+    Shown as soon as an AI tab is open, and hidden only when none is. A control that
+    only exists sometimes cannot be found when you need it, and someone who looks and
+    doesn't see it cannot tell hidden from broken.
 
-    Rullgardin och inte en lodrät lista: listan växte 39 px per öppen AI-flik, och
-    popupens höjd blev därmed olika från dag till dag. En rullgardin kostar 34 px
-    oavsett hur många tjänster som är igång.
+    A dropdown and not a vertical list: the list grew 39 px per open AI tab, and the
+    popup's height therefore differed from day to day. A dropdown costs 34 px whatever
+    the number of services running.
   -->
   <section class="group" id="control-section" hidden>
     <label class="glabel" for="aiTabs">Which tab controls the music:</label>
