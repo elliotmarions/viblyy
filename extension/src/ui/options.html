@@ -1,27 +1,51 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Flow — inställningar</title>
+  <title>Flow settings</title>
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
-      En kolumn, kort under varandra. Sidan är en referens man scrollar i, inte
-      en instrumentpanel — två kolumner hade bara gett ögat två ställen att leta på.
+      One column, cards stacked. The page is a reference you scroll, not a
+      dashboard — two columns would only give the eye two places to search.
+
+      What changed 2026-08-22: the nine cards used to sit in a flat list, so a
+      privacy explainer, a theme switch and a debug log all read as equally
+      important. They are grouped in three now — what you change, what Flow can
+      reach, and what you only open when something is wrong. Grouping is the
+      cheapest hierarchy there is: no new controls, no new page, just headers
+      that say which pile you are looking at.
     */
-    body { font-size: 14px; }
+    body { font-size: 0.875rem; }
 
-    .page { max-width: 660px; margin: 0 auto; padding: 40px 24px 80px; }
+    .page { max-width: 680px; margin: 0 auto; padding: 40px 24px 96px; }
 
-    .page-head { margin-bottom: 28px; }
+    .page-head { margin-bottom: 36px; }
     .page-head .brand { margin-bottom: 12px; }
-    .brand-name { font-size: 20px; }
+    .brand-name { font-size: 1.25rem; }
     .lead {
       margin: 0;
       max-width: 58ch;
       color: var(--text-2);
-      font-size: 14px;
+      font-size: 0.9rem;
+    }
+
+    /* ---------------------------------------------------------- sections */
+
+    .section { margin-bottom: 34px; }
+    .section > h2 {
+      margin: 0 0 4px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: -.01em;
+      color: var(--text);
+    }
+    .section > .section-note {
+      margin: 0 0 14px;
+      max-width: 62ch;
+      font-size: 0.8rem;
+      color: var(--text-3);
     }
 
     .card {
@@ -29,31 +53,38 @@
       border: 1px solid var(--line);
       border-radius: var(--r-lg);
       padding: 18px 20px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .card[hidden] { display: none; }
-    .card h2 {
+
+    /*
+      Sentence case, not tracked uppercase. Same reason the popup's labels
+      changed: the smallest text in the interface should not also be set in the
+      hardest form to read, and screen readers sometimes spell uppercase runs
+      letter by letter.
+    */
+    .card h3 {
       margin: 0 0 10px;
-      font-size: 13px;
+      font-size: 0.85rem;
       font-weight: 600;
-      letter-spacing: .04em;
-      text-transform: uppercase;
-      color: var(--text-2);
+      color: var(--text);
     }
     .card > .note + .note { margin-top: 8px; }
     .card > * + .row { margin-top: 12px; }
     .card > * + .list { margin-top: 4px; }
+    .card > * + .inline { margin-top: 4px; }
+    .card > .toggle-row:first-of-type { margin-top: -4px; }
 
     .divider { height: 1px; background: var(--line); margin: 18px -20px; }
 
-    /* ---------------------------------------------------------- rader */
+    /* ---------------------------------------------------------- rows */
 
     .list { list-style: none; padding: 0; margin: 0; }
     .list li {
       display: flex;
       align-items: center;
       gap: 12px;
-      padding: 10px 0;
+      padding: 11px 0;
       border-top: 1px solid var(--line);
     }
     .list li:first-child { border-top: 0; }
@@ -67,24 +98,24 @@
     }
     .host {
       font-weight: 400;
-      font-size: 12px;
+      font-size: 0.75rem;
       color: var(--text-3);
     }
-    /* Diagnostikens högerkolumn — den ligger som eget barn, inte inuti namnet. */
+    /* The diagnostics column — it sits as its own child, not inside the name. */
     .list li > .host { flex: 1; text-align: right; max-width: 60%; }
 
-    /* ---------------------------------------------------------- meddelanden */
+    /* ---------------------------------------------------------- messages */
 
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    /* Adressmönster, inte namn — de läses tecken för tecken och hör hemma i monospace. */
+    /* Match patterns, not names — they are read character by character. */
     #granted .chip {
       padding-left: 9px;
       font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-      font-size: 11.5px;
+      font-size: 0.72rem;
       color: var(--text-2);
     }
 
-    #msg { min-height: 1.4em; margin-top: 10px; font-size: 12.5px; color: var(--brand-ink); }
+    #msg { min-height: 1.4em; margin-top: 10px; font-size: 0.78rem; color: var(--brand-ink); }
     #msg.err { color: var(--danger); }
 
     #registry-state, #desktop-state, #webrequest { color: var(--text); }
@@ -105,126 +136,145 @@
         <h1 class="brand-name">Flow</h1>
       </div>
       <p class="lead">
-        Dämpar musiken när AI:n svarat färdigt. Tjänsterna nedan fungerar direkt — du
-        behöver inte ställa in någonting. Lägg bara till om du använder något som inte
-        står med.
+        Turns the music down when the AI has finished answering, and brings it back
+        when you send. The services below work out of the box — you only need to come
+        here if you use something that isn't listed.
       </p>
     </header>
 
-    <section class="card">
-      <h2>AI-detektion</h2>
-      <p class="note">
-        Flow ser när ett svar är färdigströmmat genom att observera förfrågan till
-        AI-tjänsten — att den öppnas och stängs, aldrig vad den innehåller. Inget i
-        trafiken ändras, och det sker bara på tjänsterna nedan.
-      </p>
-      <p class="note" id="webrequest"></p>
+    <!-- ============================================================ 1 -->
+    <section class="section">
+      <h2>Preferences</h2>
+      <p class="section-note">The two things worth changing. Everything else has a sensible default.</p>
+
+      <!--
+        Three modes, not a checkbox. "System" is the default and stamps nothing on
+        the page, which is what keeps this an addition rather than a duplicate of a
+        global setting — the guidelines warn against building your own version of
+        something the operating system already owns.
+      -->
+      <div class="card">
+        <h3>Appearance</h3>
+        <div class="inline">
+          <span class="glabel" id="theme-label">Theme:</span>
+          <div class="seg mini" id="theme" role="group" aria-labelledby="theme-label">
+            <button type="button" data-value="system" aria-pressed="false">System</button>
+            <button type="button" data-value="light" aria-pressed="false">Light</button>
+            <button type="button" data-value="dark" aria-pressed="false">Dark</button>
+          </div>
+        </div>
+        <p class="note" id="theme-help"></p>
+      </div>
+
+      <!--
+        Lived in the popup as a segmented control with two cryptic labels and two
+        lines of explanation. It is set once and then never touched, and something
+        like that should not pay rent on the surface you open several times a day.
+        The label is a statement now: the word "also" carries the whole difference,
+        because the music starts either way.
+      -->
+      <div class="card">
+        <h3>When you send</h3>
+        <div class="toggle-row">
+          <span class="lbl" id="resume-label">Also start music I paused myself</span>
+          <label class="switch">
+            <input type="checkbox" id="resumeMode" aria-labelledby="resume-label">
+            <span class="track"></span>
+          </label>
+        </div>
+        <p class="note" id="resume-help"></p>
+      </div>
     </section>
 
-    <!--
-      Bodde tidigare i popupen som ett segment med två etiketter — "Respektera mig"
-      och "Alltid igång" — plus två rader förklaring. Den sätts en gång och rörs
-      sedan aldrig, och en sådan sak ska inte betala hyra på den yta man öppnar
-      flera gånger om dagen. Etiketten är ett påstående nu: ordet "även" bär hela
-      skillnaden, eftersom musiken startar i båda lägena.
-    -->
-    <!--
-      Ett läge, inte en dubblett av systemets. Förvalet är "Systemets", så den som
-      inte bryr sig får det operativsystemet redan bestämt — riktlinjerna varnar
-      för att bygga egna versioner av globala inställningar, och det som gör det
-      här till ett tillägg och inte en dubblett är just att systemet är förvalt.
-    -->
-    <section class="card">
-      <h2>Utseende</h2>
-      <div class="inline">
-        <span class="glabel" id="theme-label">Ljusläge:</span>
-        <div class="seg mini" id="theme" role="group" aria-labelledby="theme-label">
-          <button type="button" data-value="system" aria-pressed="false">Systemets</button>
-          <button type="button" data-value="light" aria-pressed="false">Ljust</button>
-          <button type="button" data-value="dark" aria-pressed="false">Mörkt</button>
+    <!-- ============================================================ 2 -->
+    <section class="section">
+      <h2>Services</h2>
+      <p class="section-note">What Flow is allowed to see, and what it does with it.</p>
+
+      <div class="card">
+        <h3>How Flow knows an answer is done</h3>
+        <p class="note">
+          Flow watches the request to the AI service — that it opens and closes, never
+          what it contains. Nothing in the traffic is changed, and it only happens on
+          the services listed below.
+        </p>
+        <p class="note" id="webrequest"></p>
+      </div>
+
+      <div class="card">
+        <h3>Music services</h3>
+        <ul class="list" id="music"></ul>
+      </div>
+
+      <div class="card">
+        <h3>AI services</h3>
+        <ul class="list" id="ai"></ul>
+      </div>
+
+      <div class="card">
+        <h3>Add a site</h3>
+        <p class="note">For services that aren't listed. Enter the domain, for example <code>music.example.com</code>.</p>
+        <div class="row">
+          <input class="input" id="custom" type="text" placeholder="example.com" spellcheck="false">
+          <button class="btn" id="add">Add</button>
+        </div>
+        <div id="msg"></div>
+
+        <div class="divider"></div>
+
+        <h3>Granted access</h3>
+        <div class="chips" id="granted"></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ 3 -->
+    <section class="section">
+      <h2>Advanced</h2>
+      <p class="section-note">You only need these when something looks wrong, or when you play music outside the browser.</p>
+
+      <div class="card">
+        <h3>Provider registry</h3>
+        <p class="note">
+          Everything Flow knows about individual services lives in a data file — match
+          patterns and selectors, never code. If a service changes its interface, a new
+          file is enough; you don't have to reinstall anything.
+        </p>
+        <p class="note" id="registry-state">Loading…</p>
+        <div class="row">
+          <input class="input" id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
+          <button class="btn" id="registry-refresh">Update now</button>
         </div>
       </div>
-      <p class="note" id="theme-help"></p>
-    </section>
 
-    <section class="card">
-      <h2>När du skickar</h2>
-      <div class="toggle-row">
-        <span class="lbl" id="resume-label">Starta även musik jag pausat själv</span>
-        <label class="switch">
-          <input type="checkbox" id="resumeMode" aria-labelledby="resume-label">
-          <span class="track"></span>
-        </label>
+      <!--
+        Hidden until the registry says the app is downloadable (desktop.available).
+        Hidden from the start rather than visible while we wait for an answer: a
+        pairing box that flashes past on every page load offers something that
+        doesn't exist.
+      -->
+      <div class="card" id="desktop-section" hidden>
+        <h3>Flow Desktop</h3>
+        <p class="note">
+          If you play music in an <em>application</em> — the Spotify desktop app, Tidal,
+          foobar2000, VLC — the extension can't reach it. The Windows app can, and this
+          connection is the way there. If you only play in the browser, you don't need it.
+        </p>
+        <p class="note">
+          Start the app with <code>flow-probe serve</code> and run <code>flow-probe pair</code>
+          to get your token. The connection only goes to your own machine.
+        </p>
+        <p class="note" id="desktop-state">Loading…</p>
+        <div class="row">
+          <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token from flow-probe pair">
+          <button class="btn" id="desktop-toggle">Connect</button>
+        </div>
       </div>
-      <p class="note" id="resume-help"></p>
-    </section>
 
-    <section class="card">
-      <h2>Musiktjänster</h2>
-      <ul class="list" id="music"></ul>
-    </section>
-
-    <section class="card">
-      <h2>AI-tjänster</h2>
-      <ul class="list" id="ai"></ul>
-    </section>
-
-    <section class="card">
-      <h2>Egen sajt</h2>
-      <p class="note">För tjänster som inte finns i listan. Ange domänen, till exempel <code>music.example.com</code>.</p>
-      <div class="row">
-        <input class="input" id="custom" type="text" placeholder="exempel.se" spellcheck="false">
-        <button class="btn" id="add">Lägg till</button>
+      <div class="card">
+        <h3>Diagnostics</h3>
+        <p class="note">Which signal is carrying right now, and what has gone wrong recently.</p>
+        <ul class="list" id="diagnostics"></ul>
       </div>
-      <div id="msg"></div>
-
-      <div class="divider"></div>
-
-      <h2>Beviljad åtkomst</h2>
-      <div class="chips" id="granted"></div>
-    </section>
-
-    <section class="card">
-      <h2>Registret</h2>
-      <p class="note">
-        Allt Flow vet om enskilda tjänster ligger i en datafil — adressmönster och
-        selektorer, aldrig kod. Ändrar en tjänst sitt gränssnitt räcker en ny fil;
-        du behöver inte installera om något.
-      </p>
-      <p class="note" id="registry-state">Läser in…</p>
-      <div class="row">
-        <input class="input" id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
-        <button class="btn" id="registry-refresh">Uppdatera nu</button>
-      </div>
-    </section>
-
-    <!--
-      Dold tills registret säger att appen går att ladda ner (desktop.available).
-      Hidden från start, inte synlig i väntan på svar: en parkopplingsruta som hinner
-      blinka förbi vid varje sidladdning erbjuder något som inte finns.
-    -->
-    <section class="card" id="desktop-section" hidden>
-      <h2>Flow Desktop</h2>
-      <p class="note">
-        Spelar du musik i ett <em>program</em> — Spotifys skrivbordsapp, Tidal, foobar2000,
-        VLC — kan tillägget inte nå den. Windows-appen kan, och den här kopplingen är vägen
-        dit. Spelar du bara i webbläsaren behöver du inte det här.
-      </p>
-      <p class="note">
-        Starta appen med <code>flow-probe serve</code> och kör <code>flow-probe pair</code>
-        för att få din token. Anslutningen går bara till din egen maskin.
-      </p>
-      <p class="note" id="desktop-state">Läser in…</p>
-      <div class="row">
-        <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token från flow-probe pair">
-        <button class="btn" id="desktop-toggle">Anslut</button>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2>Diagnostik</h2>
-      <p class="note">Vilken signal som bär just nu, och vad som gått fel den senaste tiden.</p>
-      <ul class="list" id="diagnostics"></ul>
     </section>
   </div>
 

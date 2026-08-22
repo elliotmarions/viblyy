@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <title>Flow</title>
@@ -184,7 +184,7 @@
     </div>
 
     <label class="switch">
-      <input type="checkbox" id="enabled" aria-label="Slå av eller på Flow">
+      <input type="checkbox" id="enabled" aria-label="Turn Flow on or off">
       <span class="track"></span>
     </label>
   </header>
@@ -197,7 +197,7 @@
   <div class="status" id="status" role="status" aria-live="polite">
     <span class="meter" id="status-meter" aria-hidden="true"><i></i><i></i><i></i></span>
     <div class="status-body">
-      <p class="status-line" id="status-line">Läser in…</p>
+      <p class="status-line" id="status-line">Loading…</p>
       <p class="status-sub" id="status-sub" hidden></p>
       <!-- Eget fack för åtgärdsknappen: den byts med replaceChildren i stället för
            att sökas fram ur föräldern, så tillståndsbytet aldrig behöver gissa var
@@ -209,17 +209,17 @@
 
   <section class="group">
     <div class="inline">
-      <span class="glabel" id="mode-label">När svaret är klart:</span>
+      <span class="glabel" id="mode-label">When the answer is done:</span>
       <div class="seg mini" id="mode" role="group" aria-labelledby="mode-label">
-        <button type="button" data-value="duck" aria-pressed="false">Dämpa</button>
-        <button type="button" data-value="pause" aria-pressed="false">Pausa</button>
+        <button type="button" data-value="duck" aria-pressed="false">Turn down</button>
+        <button type="button" data-value="pause" aria-pressed="false">Pause</button>
       </div>
     </div>
   </section>
 
   <section class="group" id="volume-section">
     <div class="fader-head">
-      <label class="glabel" for="duckVolume" style="margin:0">Dämpa till:</label>
+      <label class="glabel" for="duckVolume" style="margin:0">Turn down to:</label>
       <output class="fader-val" id="duckVolumeOut" for="duckVolume"></output>
     </div>
     <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
@@ -237,7 +237,7 @@
     oavsett hur många tjänster som är igång.
   -->
   <section class="group" id="control-section" hidden>
-    <label class="glabel" for="aiTabs">Vilken flik styr musiken:</label>
+    <label class="glabel" for="aiTabs">Which tab controls the music:</label>
     <span class="selwrap">
       <select id="aiTabs"></select>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
@@ -247,7 +247,7 @@
 
   <footer>
     <button type="button" id="openOptions">
-      Inställningar och diagnostik
+      Settings and diagnostics
       <svg class="icon"><use href="#i-arrow"/></svg>
     </button>
     <span class="keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd></span>

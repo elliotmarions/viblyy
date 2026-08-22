@@ -98,14 +98,14 @@ async function renderStatus() {
   try { s = await send('status'); } catch { s = null; }
 
   if (!s) {
-    showStatus({ line: 'Kunde inte nå Flow.', state: 'err' });
+    showStatus({ line: "Couldn't reach Flow.", state: 'err' });
     return;
   }
 
   if (!s.settings?.enabled) {
     // Ingen underrad: brytaren bredvid står redan synligt i av-läge, och en mening
     // som förklarar vad "avstängd" betyder är en rad till, inte hjälp.
-    showStatus({ line: 'Flow är avstängd' });
+    showStatus({ line: 'Flow is off' });
     return;
   }
 
@@ -131,8 +131,8 @@ async function renderStatus() {
     const nivå = Math.round((s.settings.duckVolume ?? 0.15) * 100);
     showStatus({
       state: 'ducking',
-      line: s.settings.mode === 'pause' ? 'Musiken är pausad' : `Dämpar till ${nivå} %`,
-      sub: driving ? `${driving.label} skriver.` : null,
+      line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${nivå} %`,
+      sub: driving ? `${driving.label} is writing.` : null,
       chips,
     });
     return;
@@ -144,37 +144,37 @@ async function renderStatus() {
     // utväg är en återvändsgränd, därför knappen.
     showStatus({
       state: 'warn',
-      line: 'Något spelar, men Flow når inte fliken',
-      sub: 'Släpp in tjänsten så kan Flow styra volymen.',
+      line: "Something is playing, but Flow can't reach the tab",
+      sub: 'Allow the service and Flow can control the volume.',
       chips,
-      fix: { label: 'Ge åtkomst', onClick: () => chrome.runtime.openOptionsPage() },
+      fix: { label: 'Grant access', onClick: () => chrome.runtime.openOptionsPage() },
     });
     return;
   }
 
   if (!music.length) {
-    showStatus({ line: 'Ingen musik spelar', chips: driving ? [chips.at(-1)] : [] });
+    showStatus({ line: 'No music playing', chips: driving ? [chips.at(-1)] : [] });
     return;
   }
 
   if (!driving) {
     showStatus({
-      line: `${music[0]} spelar`,
-      sub: 'Ingen AI-flik är öppen än.',
+      line: `${music[0]} is playing`,
+      sub: 'No AI tab is open yet.',
       chips,
     });
     return;
   }
 
-  showStatus({ state: 'live', line: `${music[0]} spelar`, chips });
+  showStatus({ state: 'live', line: `${music[0]} is playing`, chips });
 }
 
 // ------------------------------------------------------------ styrande flik
 
 const CONTROL_HELP = {
-  auto: 'Flow följer den AI-flik du senast använde.',
-  pinned: 'Låst. Bara den här fliken dämpar och tar tillbaka musiken.',
-  alone: 'Bara en AI-flik är öppen. Öppnar du fler dyker de upp här.',
+  auto: 'Flow follows the AI tab you used last.',
+  pinned: 'Locked. Only this tab turns the music down and brings it back.',
+  alone: 'Only one AI tab is open. Open more and they show up here.',
 };
 
 /**
@@ -219,12 +219,12 @@ async function renderTabs(info) {
   const select = document.getElementById('aiTabs');
   const auto = document.createElement('option');
   auto.value = 'auto';
-  auto.textContent = 'Följ senast använda';
+  auto.textContent = 'Follow last used';
 
   const options = [auto, ...info.tabs.map(tab => {
     const option = document.createElement('option');
     option.value = String(tab.id);
-    option.textContent = `Lås till ${tabName(tab)}`;
+    option.textContent = `Lock to ${tabName(tab)}`;
     // Hela namnet i tooltipen — rullgardinen kapar långa titlar.
     option.title = tabName(tab);
     return option;
@@ -272,7 +272,7 @@ function paintVolume() {
   enhet.textContent = ' %';
   out.append(enhet);
 
-  slider.setAttribute('aria-valuetext', `${värde} procent av volymen`);
+  slider.setAttribute('aria-valuetext', `${värde} percent of the volume`);
   slider.style.setProperty('--pct', `${(värde / Number(slider.max)) * 100}%`);
 
   // Reglaget bottnar på 1 %, så någon som drar hela vägen ner för att få tystnad
@@ -281,7 +281,7 @@ function paintVolume() {
   const help = document.getElementById('volumeHelp');
   const iBotten = värde <= Number(slider.min);
   help.hidden = !iBotten;
-  help.textContent = iBotten ? 'Lägsta nivån är 1 %. Vill du ha tystnad, välj Pausa här ovan.' : '';
+  help.textContent = iBotten ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
 }
 
 function paint() {

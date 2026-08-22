@@ -70,8 +70,8 @@ async function renderWebRequest() {
   const el = document.getElementById('webrequest');
   const has = await chrome.permissions.contains({ permissions: ['webRequest'] });
   el.textContent = has
-    ? 'Detektionen är aktiv.'
-    : 'Behörigheten saknas — ladda om tillägget på chrome://extensions.';
+    ? 'Detection is active.'
+    : 'Permission missing — reload the extension at chrome://extensions.';
 }
 
 /**
@@ -129,16 +129,16 @@ async function render() {
       if (unmeasured) {
         const badge = document.createElement('span');
         badge.className = 'badge';
-        badge.textContent = 'inte stödd än';
+        badge.textContent = 'not supported yet';
         li.append(name, badge);
       } else if (BUILT_IN.has(origin)) {
         const badge = document.createElement('span');
         badge.className = 'badge included';
-        badge.textContent = 'ingår';
+        badge.textContent = 'included';
         li.append(name, badge);
       } else {
         const button = document.createElement('button');
-        button.textContent = on ? 'Påslagen' : 'Slå på';
+        button.textContent = on ? 'Enabled' : 'Enable';
         button.className = on ? 'btn on' : 'btn';
         button.addEventListener('click', () => toggle(origin, on, item.name));
         li.append(name, button);
@@ -154,7 +154,7 @@ async function render() {
   if (!granted.size) {
     const empty = document.createElement('p');
     empty.className = 'note';
-    empty.textContent = 'Inga tjänster insläppta än.';
+    empty.textContent = 'No services allowed yet.';
     el.replaceChildren(empty);
     return;
   }
@@ -177,9 +177,9 @@ function toggle(origin, isOn, label) {
 
   action.then(ok => {
     if (ok) {
-      say(isOn ? `${label} borttagen.` : `${label} insläppt.`);
+      say(isOn ? `${label} removed.` : `${label} allowed.`);
     } else {
-      say(isOn ? `Kunde inte ta bort ${label}.` : `Du avböjde åtkomst till ${label}.`, true);
+      say(isOn ? `Could not remove ${label}.` : `You declined access to ${label}.`, true);
     }
     return render();
   }).catch(e => say(String(e?.message ?? e), true));
@@ -195,14 +195,14 @@ document.getElementById('add').addEventListener('click', () => {
   try {
     host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname;
   } catch {
-    say('Det där ser inte ut som en domän.', true);
+    say("That doesn't look like a domain.", true);
     return;
   }
 
   chrome.permissions.request({ origins: [pattern(host)] })
     .then(ok => {
-      if (ok) { input.value = ''; say(`${host} insläppt.`); }
-      else say(`Du avböjde åtkomst till ${host}.`, true);
+      if (ok) { input.value = ''; say(`${host} allowed.`); }
+      else say(`You declined access to ${host}.`, true);
       return render();
     })
     .catch(e => say(String(e?.message ?? e), true));
@@ -215,10 +215,10 @@ const control = (cmd, extra = {}) =>
 
 function describeSource(info) {
   if (info.source === 'bundlad') {
-    return `Version ${info.version}, levererad med tillägget. Ingen fjärrversion hämtad ännu.`;
+    return `Version ${info.version}, shipped with the extension. No remote version fetched yet.`;
   }
-  const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString('sv-SE') : 'okänt';
-  return `Version ${info.version}, hämtad ${when}.`;
+  const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString() : 'unknown';
+  return `Version ${info.version}, fetched ${when}.`;
 }
 
 async function renderRegistry() {
@@ -229,7 +229,7 @@ async function renderRegistry() {
     state.textContent = describeSource(info);
     if (document.activeElement !== input) input.value = info.url ?? '';
   } catch {
-    state.textContent = 'Kunde inte läsa registret.';
+    state.textContent = 'Could not read the registry.';
   }
 }
 
@@ -237,18 +237,18 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
   const state = document.getElementById('registry-state');
   const url = document.getElementById('registry-url').value.trim();
 
-  state.textContent = 'Hämtar…';
+  state.textContent = 'Fetching…';
   try {
     if (url) await control('registry-url', { url });
     const result = await control('registry-refresh');
     if (!result?.ok) {
       // Ett misslyckat försök försämrar ingenting — den gamla versionen ligger kvar.
-      state.textContent = `Ingen uppdatering: ${result?.reason ?? 'okänt fel'}. Den befintliga versionen används.`;
+      state.textContent = `No update: ${result?.reason ?? 'unknown error'}. The existing version stays in use.`;
       return;
     }
     state.textContent = result.changed
-      ? `Uppdaterat från version ${result.from} till ${result.version}.`
-      : `Redan aktuell (version ${result.version}).`;
+      ? `Updated from version ${result.from} to ${result.version}.`
+      : `Already up to date (version ${result.version}).`;
     setTimeout(renderRegistry, 2500);
   } catch (e) {
     state.textContent = String(e?.message ?? e);
@@ -260,17 +260,17 @@ document.getElementById('registry-refresh').addEventListener('click', async () =
 let desktopConnected = false;
 
 function describeDesktop(info) {
-  if (!info.enabled) return 'Inte påslagen. Tillägget pratar bara med flikar.';
+  if (!info.enabled) return 'Not enabled. The extension only talks to tabs.';
   if (info.connected) {
     const names = info.sources.map(s => s.name).join(', ');
     return names
-      ? `Ansluten på port ${info.port}. Styr just nu: ${names}.`
-      : `Ansluten på port ${info.port}. Inget program spelar just nu.`;
+      ? `Connected on port ${info.port}. Currently controlling: ${names}.`
+      : `Connected on port ${info.port}. No application is playing right now.`;
   }
-  if (info.error === 'appen avvisade token') return 'Appen avvisade din token. Kör flow-probe pair igen.';
-  if (info.error === 'åtkomst till 127.0.0.1 saknas') return 'Åtkomsten till din egen maskin togs bort. Tryck Anslut igen.';
-  if (!info.hasToken) return 'Ingen token angiven.';
-  return 'Appen svarar inte — är flow-probe serve igång? Flow fortsätter försöka.';
+  if (info.error === 'appen avvisade token') return 'The app rejected your token. Run flow-probe pair again.';
+  if (info.error === 'åtkomst till 127.0.0.1 saknas') return 'Access to your own machine was removed. Press Connect again.';
+  if (!info.hasToken) return 'No token entered.';
+  return 'The app is not responding — is flow-probe serve running? Flow keeps trying.';
 }
 
 async function renderDesktop() {
@@ -291,7 +291,7 @@ async function renderDesktop() {
 
   desktopConnected = info.enabled;
   state.textContent = describeDesktop(info);
-  button.textContent = info.enabled ? 'Koppla från' : 'Anslut';
+  button.textContent = info.enabled ? 'Disconnect' : 'Connect';
   button.className = info.connected ? 'btn on' : 'btn';
 }
 
@@ -313,24 +313,24 @@ document.getElementById('desktop-toggle').addEventListener('click', () => {
   const input = document.getElementById('desktop-token');
 
   if (desktopConnected) {
-    state.textContent = 'Kopplar från…';
+    state.textContent = 'Disconnecting…';
     control('desktop-disconnect').then(renderDesktop).catch(e => { state.textContent = String(e?.message ?? e); });
     return;
   }
 
   const token = input.value.trim();
   if (!token) {
-    state.textContent = 'Klistra in token du fick av flow-probe pair.';
+    state.textContent = 'Paste the token you got from flow-probe pair.';
     return;
   }
 
   chrome.permissions.request({ origins: [LOOPBACK_ORIGIN] })
     .then(async ok => {
       if (!ok) {
-        state.textContent = 'Du avböjde åtkomst till din egen maskin. Kopplingen kan inte öppnas utan den.';
+        state.textContent = "You declined access to your own machine. The connection can't open without it.";
         return;
       }
-      state.textContent = 'Ansluter…';
+      state.textContent = 'Connecting…';
       await control('desktop-connect', { token });
       // Fältet töms så att token inte blir stående i klartext på skärmen. Den
       // ligger kvar i tilläggets lagring — det är där den ska bo.
@@ -356,7 +356,7 @@ async function renderDiagnostics() {
     rows.push([p.label ?? p.id, `signal: ${p.signal}`]);
   }
   if (!status.detection?.hasWebRequest) {
-    rows.push(['AI-detektion', 'behörighet saknas — ladda om tillägget']);
+    rows.push(['AI detection', 'permission missing — reload the extension']);
   }
 
   // Auto-degradering: tjänster som visat sig behöva mer än det generiska lagret.
@@ -366,20 +366,20 @@ async function renderDiagnostics() {
     if (seen.has(key)) continue;
     seen.add(key);
     const text = {
-      'player-restored-volume': 'spelaren återställer volymen — Flow tar tillbaka den',
-      'ducking-unsupported': 'spelaren vinner volymstriden — behöver en anpassning',
+      'player-restored-volume': 'the player keeps resetting the volume — Flow takes it back',
+      'ducking-unsupported': 'the player wins the volume fight — needs an adjustment',
       // Fördröjningen är hela poängen med den här raden: den visar att det var
       // spelaren och inte användaren, vilket är underlaget för att sätta
       // reassertWhileDucked på tjänstens registerpost.
       'player-restored-volume-late': d.afterMs
-        ? `spelaren återställde volymen efter ${(d.afterMs / 1000).toFixed(1)} s — utanför fönstret, dämpningen släpptes`
-        : 'spelaren återställde volymen efter fönstret — dämpningen släpptes',
-      'autoplay-blocked': 'webbläsaren blockerade automatisk uppspelning',
+        ? `the player reset the volume after ${(d.afterMs / 1000).toFixed(1)} s — outside the window, the duck was released`
+        : 'the player reset the volume after the window — the duck was released',
+      'autoplay-blocked': 'the browser blocked autoplay',
     }[d.reason] ?? d.reason;
-    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'okänd', text]);
+    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'unknown', text]);
   }
 
-  if (!rows.length) rows.push(['Allt ser bra ut', 'inga avvikelser registrerade']);
+  if (!rows.length) rows.push(['Everything looks fine', 'no anomalies recorded']);
 
   for (const [name, detail] of rows) {
     const li = document.createElement('li');
@@ -397,9 +397,9 @@ async function renderDiagnostics() {
 // ------------------------------------------------------------ ljusläge
 
 const THEME_HELP = {
-  system: 'Följer operativsystemets inställning och byter med den.',
-  light: 'Ljust oavsett vad systemet säger.',
-  dark: 'Mörkt oavsett vad systemet säger.',
+  system: 'Follows the operating system and changes with it.',
+  light: 'Light, whatever the system says.',
+  dark: 'Dark, whatever the system says.',
 };
 
 /**
@@ -444,9 +444,9 @@ document.getElementById('theme').addEventListener('click', async ev => {
  */
 const RESUME_HELP = {
   'respect-manual':
-    'Av: Flow tar bara tillbaka musik den själv dämpat. Pausade du Spotify för hand ligger den kvar pausad.',
+    'Off: Flow only brings back music it turned down itself. If you paused Spotify by hand, it stays paused.',
   'always':
-    'På: musiken startar när AI:n börjar svara, oavsett vem som pausade senast.',
+    'On: the music starts when the AI begins answering, no matter who paused it last.',
 };
 
 async function renderResume() {
@@ -458,7 +458,7 @@ async function renderResume() {
     box.checked = mode === 'always';
     help.textContent = RESUME_HELP[mode] ?? '';
   } catch {
-    help.textContent = 'Kunde inte läsa inställningen.';
+    help.textContent = 'Could not read the setting.';
   }
 }
 
