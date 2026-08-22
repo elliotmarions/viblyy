@@ -1,9 +1,9 @@
 # Provider: YouTube Music (music.youtube.com)
 
-Verifierat 2026-08-03, samma dag som [`youtube.md`](youtube.md) och med samma metod.
-Mätdatan har fram till nu bara funnits i registrets `verified`-block.
+Verified 2026-08-03, the same day as [`youtube.md`](youtube.md) and by the same method.
+Until now the measurement data existed only in the registry's `verified` block.
 
-Registerpost:
+Registry entry:
 
 ```json
 {
@@ -15,65 +15,65 @@ Registerpost:
 }
 ```
 
-## Samma familj, samma signatur
+## The same family, the same signature
 
-Samma spelarfamilj som YouTube — `#movie_player` finns här också — och samma
-grundbeteende: **skriver tillbaka sitt eget sparade värde i ett enda hopp**, inte det
-värde som gällde före dämpningen. Därav samma flagga, och hela resonemanget bakom den
-står i [`youtube.md`](youtube.md).
+The same player family as YouTube — `#movie_player` exists here too — and the same basic
+behaviour: **writes back its own saved value in a single jump**, not the value that applied
+before the duck. Hence the same flag, and the whole reasoning behind it is in
+[`youtube.md`](youtube.md).
 
-Skillnaden är *när* det sker.
+The difference is *when* it happens.
 
-## Mätningen: åtta försök, tre utfall
+## The measurement: eight attempts, three outcomes
 
-Mätt isolerat med Flow utanför bilden — volymen sattes till 0.15 direkt på elementet,
-och sedan observerades vem som rörde den.
+Measured in isolation with Flow out of the picture — the volume was set to 0.15 directly on
+the element, and then we observed who touched it.
 
-| Utfall | Antal | |
+| Outcome | Count | |
 |---|---|---|
-| Skrev tillbaka | 3 | alltid till **1.0**, spelarens sparade värde, aldrig till värdet före ändringen |
-| Ingen åtgärd alls | 3 | inom 35–40 s |
-| Förkastade | 2 | spårbyte under mätningen |
+| Wrote back | 3 | always to **1.0**, the player's saved value, never to the value before the change |
+| No action at all | 3 | within 35–40 s |
+| Discarded | 2 | track change during the measurement |
 
-Fördröjningen för de tre som skrev:
+The delay for the three that wrote:
 
 ```
 21002 ms   25801 ms   26832 ms
 ```
 
-Långsammare och tätare samlade än YouTubes 1416–14161 ms — men det viktiga är inte
-talen, det är att tre av sex giltiga försök inte gav något alls.
+Slower and more tightly grouped than YouTube's 1416–14161 ms — but the important thing is
+not the numbers, it is that three of six valid attempts gave nothing at all.
 
-### De två förkastade är en egen lärdom
+### The two discarded ones are a lesson of their own
 
-YouTube Music **byter media-element vid spårbyte**, och volymen börjar då om på 1.0.
-Det ser ut som en återskrivning och är det inte. Räknas det som en får man en
-signatur som inte finns.
+YouTube Music **swaps media element on a track change**, and the volume then restarts at
+1.0. It looks like a rewrite and is not. Count it as one and you get a signature that
+doesn't exist.
 
-Att skilja dem åt kräver att man vet vilket element man tittar på — vilket är precis
-vad `media-tap`s register gör, och vilket en mätning för hand måste göra medvetet.
+Telling them apart requires knowing which element you are looking at — which is exactly
+what `media-tap`'s registry does, and what a measurement by hand has to do deliberately.
 
-## Varför intermittent är skäl att flagga, inte att avvakta
+## Why intermittent is a reason to flag, not to wait
 
-Hälften av försöken gav ingen åtgärd. Frestelsen är att kalla det "fungerar oftast" och
-vänta på mer data.
+Half the attempts gave no action. The temptation is to call it "works most of the time" and
+wait for more data.
 
-Motargumentet står i registret och är värt att upprepa: **en dämpning som släpper
-ibland är svårare att förstå än en som alltid gör det.** Ett fel som går att återskapa
-blir rapporterat och fixat. Ett som slår var tredje gång blir "Flow är buggigt".
+The counter-argument is in the registry and is worth repeating: **a duck that slips
+sometimes is harder to understand than one that always does.** A fault that can be
+reproduced gets reported and fixed. One that strikes every third time becomes "Flow is
+buggy".
 
-Samma resonemang gäller Copilots flimrande stopp-knapp — se
-[`copilot.md`](copilot.md), där utmaningen som orsakar flimret bara inträffade i en av
-två körningar.
+The same reasoning applies to Copilot's flickering stop button — see
+[`copilot.md`](copilot.md), where the challenge causing the flicker occurred in only one of
+two runs.
 
-## Vad som inte mättes
+## What was not measured
 
-**Vad som avgör om spelaren skriver tillbaka eller inte.** Tre av sex gjorde det, tre
-gjorde det inte, och det finns ingen observation om vad som skilde dem åt. Cykeltiden
-är alltså inte känd här heller — vilket är samma skäl som på YouTube att flaggan är en
-boolean och inte en siffra.
+**What decides whether the player writes back or not.** Three of six did, three did not, and
+there is no observation about what separated them. So the cycle time is not known here
+either — which is the same reason as on YouTube that the flag is a boolean and not a number.
 
-**Hålet i fallback-kedjan gäller även här.** En flaggad tjänst når aldrig pausen,
-eftersom `s.reasserts` bara räknas upp av återskrivningar snabbare än
-`RAPID_REASSERT_MS` (1000 ms) och de uppmätta ligger på 21 sekunder och uppåt. Rätt så
-länge dämpningen fungerar, vilket den gör — men det är ingen väg vidare om den slutar.
+**The hole in the fallback chain applies here too.** A flagged service never reaches the
+pause, because `s.reasserts` is only incremented by rewrites faster than
+`RAPID_REASSERT_MS` (1000 ms) and the measured ones sit at 21 seconds and up. Fine as long
+as ducking works, which it does — but it is no way onward if it stops.

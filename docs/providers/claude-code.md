@@ -1,96 +1,96 @@
 # Provider: Claude Code (claude.ai/code)
 
-Verifierat 2026-07-31, kompletterat 2026-08-03. Chrome 150.
+Verified 2026-07-31, supplemented 2026-08-03. Chrome 150.
 
-Den här filen bär sajtfakta. **Mekanismen bakom posten står i
-[`../architecture.md`](../architecture.md#when-tier-1-doesnt-exist-at-all)** och hör hemma
-där, för den handlar om SignalStack och inte om claude.ai: varför tier 2 finns när
-`webRequest` inte ser transporten, varför `confirmWithinMs: 0` följer av det, och
-varför idempotensen sitter på turen i stället för på klockan. Copilot ärvde hela den
-formen 2026-08-09 utan att vara samma sajt.
+This file carries site facts. **The mechanism behind the entry is in
+[`../architecture.md`](../architecture.md#when-tier-1-doesnt-exist-at-all)** and belongs
+there, because it is about SignalStack and not about claude.ai: why tier 2 exists when
+`webRequest` doesn't see the transport, why `confirmWithinMs: 0` follows from that, and
+why the idempotence sits on the turn rather than on the clock. Copilot inherited that
+whole shape on 2026-08-09 without being the same site.
 
-## Ordningen i registret är inte kosmetisk
+## The order in the registry is not cosmetic
 
 ```json
 "match": ["*://claude.ai/code", "*://claude.ai/code?*", "*://claude.ai/code/*"]
 ```
 
-Posten ligger **före** `claude` med flit. `providerForTabUrl` tar första träffen, och
-claudes `*://claude.ai/*` matchar även `/code/`. Kastas ordningen om blir Claude Code
-tyst behandlad som vanliga Claude — med en nätverkssignal som inte finns för den.
+The entry sits **before** `claude` deliberately. `providerForTabUrl` takes the first hit,
+and claude's `*://claude.ai/*` matches `/code/` too. Swap the order and Claude Code is
+silently treated as ordinary Claude — with a network signal that doesn't exist for it.
 
-Alla tre mönstren behövs:
+All three patterns are needed:
 
-| Mönster | Varför |
+| Pattern | Why |
 |---|---|
-| `/code` | ingången utan session, där man landar innan man väljer en |
-| `/code?*` | samma ingång med query |
-| `/code/*` | en vald session — och den matchar **inte** `/code` |
+| `/code` | the entrance without a session, where you land before choosing one |
+| `/code?*` | the same entrance with a query |
+| `/code/*` | a chosen session — and it does **not** match `/code` |
 
-## Transporten
+## The transport
 
 ```
 wss://claude.ai/v1/sessions/ws/…/subscribe
 ```
 
-Hela svaret går över WebSocket. `chrome.webRequest` ser den inte, så det finns ingen
-completion-endpoint att lyssna på och ingen `network`-rad i posten. Claude Code var
-den **första** providern i det läget; Copilot blev den andra.
+The whole answer goes over WebSocket. `chrome.webRequest` doesn't see it, so there is no
+completion endpoint to listen to and no `network` line in the entry. Claude Code was the
+**first** provider in that situation; Copilot became the second.
 
-Följdriktigt saknas också `abort`: det finns ingen request att matcha.
+Consistently, `abort` is missing too: there is no request to match.
 
-## Selektorer — och deras svaghet
+## Selectors — and their weakness
 
 ```
 stopButton: button[aria-label="Stop"]
 input:      div[aria-label="Prompt"]
 ```
 
-**Båda** är `aria-label`, alltså engelska strängar. Det är sämre ställt än hos vanliga
-Claude, som åtminstone har `data-testid` på inmatningsfältet — se
-[`claude.md`](claude.md). Byter Claude Code UI-språk slutar båda matcha samtidigt, och
-eftersom stopp-knappen *är* completion-signalen här slutar detektionen fungera helt,
-inte bara tappa skärpa.
+**Both** are `aria-label`, i.e. English strings. That is worse off than ordinary Claude,
+which at least has a `data-testid` on the input field — see [`claude.md`](claude.md). If
+Claude Code changes UI language both stop matching at once, and since the stop button *is*
+the completion signal here, detection stops working entirely rather than merely losing
+precision.
 
-Att det går att laga med en registeruppdatering utan ominstallation är hela skälet att
-sajtspecifik kunskap bor i registret.
+That it can be repaired with a registry update without a reinstall is the whole reason
+site-specific knowledge lives in the registry.
 
-## Mätvärden
+## Measurements
 
 | | ms |
 |---|---|
-| Stopp-knappen syns efter send | 3639, 261, 262 |
-| Stopp-knappen borta efter send | 14986, 28741 |
-| Knappen borta efter avbrottsklick | 208 |
+| Stop button visible after send | 3639, 261, 262 |
+| Stop button gone after send | 14986, 28741 |
+| Button gone after an abort click | 208 |
 
-**Det första värdet är inte representativt.** 3639 ms mättes medan miljön startade —
-provisionering och clone. De två följande, 261 och 262 ms, är vad en varm session ger.
-Samma uppvärmningsmönster syns hos Gemini (2500 → 290–299) och Perplexity
+**The first value is not representative.** 3639 ms was measured while the environment was
+starting — provisioning and clone. The two that follow, 261 and 262 ms, are what a warm
+session gives. The same warm-up pattern shows in Gemini (2500 → 290–299) and Perplexity
 (2059 → 1105–1161).
 
-Just det värdet är däremot inte harmlöst, och det är skälet att dubbel-restore-buggen
-blev allvarlig i stället för kosmetisk. Se arkitekturavsnittet.
+That value is not harmless, though, and it is the reason the double-restore bug became
+serious rather than cosmetic. See the architecture section.
 
-## Knappen ligger kvar genom verktygsanrop
+## The button stays up through tool calls
 
-Genom hela turen, inklusive verktygsanrop. **Ingen flimmerrisk mellan verktyg** — en
-Code-tur kan innehålla många, och hade knappen försvunnit mellan dem hade varje
-verktygsanrop lästs som ett färdigt svar.
+Through the whole turn, including tool calls. **No flicker risk between tools** — a Code
+turn can contain many, and if the button had disappeared between them every tool call
+would have been read as a finished answer.
 
-Det är värt att ställa mot Copilot, som har samma tier och samma sorts signal men
-**flimrar** vid turens början när en hashcash-utmaning slår till — se
-[`copilot.md`](copilot.md). Två providers med identisk arkitektur och motsatt
-stabilitet i just den detalj signalen vilar på. Det är också därför
-`STOP_SETTLE_MS`-kommentaren i `ai-sensor.js` refererar Claude Code: fönstret sattes
-med Code som förebild, och Copilot är det första fallet som prövar det.
+That is worth setting against Copilot, which has the same tier and the same kind of signal
+but **flickers** at the start of a turn when a hashcash challenge strikes — see
+[`copilot.md`](copilot.md). Two providers with identical architecture and opposite
+stability in exactly the detail the signal rests on. It is also why the `STOP_SETTLE_MS`
+comment in `ai-sensor.js` references Claude Code: the window was set with Code as the
+model, and Copilot is the first case that tests it.
 
-## Vad som inte mättes
+## What was not measured
 
-**Pauser mitt i strömmen.** Transporten är WebSocket, och inspektionsscriptet fick
-sin gap-analys för sockets först 2026-08-09. Mätningen här är äldre än så, så
-`maxGapMs` finns inte för Claude Code. Utan betydelse i dag — heuristiken är av och
-completion är DOM — men luckan är densamma som Copilot hade före omkörningen, och den
-går att stänga med en ny körning av `tools/inspect-ai-provider.js`.
+**Pauses mid-stream.** The transport is WebSocket, and the inspection script only got its
+gap analysis for sockets on 2026-08-09. The measurement here is older than that, so
+`maxGapMs` does not exist for Claude Code. Immaterial today — the heuristic is off and
+completion is DOM — but the gap is the same one Copilot had before its re-run, and it can
+be closed with a new run of `tools/inspect-ai-provider.js`.
 
-**Sentinel för en tier 1.5-tap.** `tap` saknas i posten. Vanliga Claude har
-`message_stop` uppmätt; vad Code skickar på sin socket är inte inspekterat.
+**A sentinel for a tier 1.5 tap.** `tap` is absent from the entry. Ordinary Claude has
+`message_stop` measured; what Code sends on its socket has not been inspected.
