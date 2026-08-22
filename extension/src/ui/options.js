@@ -214,7 +214,7 @@ const control = (cmd, extra = {}) =>
   chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
 
 function describeSource(info) {
-  if (info.source === 'bundlad') {
+  if (info.source === 'bundled') {
     return `Version ${info.version}, shipped with the extension. No remote version fetched yet.`;
   }
   const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString() : 'unknown';
@@ -267,8 +267,8 @@ function describeDesktop(info) {
       ? `Connected on port ${info.port}. Currently controlling: ${names}.`
       : `Connected on port ${info.port}. No application is playing right now.`;
   }
-  if (info.error === 'appen avvisade token') return 'The app rejected your token. Run flow-probe pair again.';
-  if (info.error === 'åtkomst till 127.0.0.1 saknas') return 'Access to your own machine was removed. Press Connect again.';
+  if (info.error === 'bad-token') return 'The app rejected your token. Run flow-probe pair again.';
+  if (info.error === 'no-loopback-permission') return 'Access to your own machine was removed. Press Connect again.';
   if (!info.hasToken) return 'No token entered.';
   return 'The app is not responding — is flow-probe serve running? Flow keeps trying.';
 }

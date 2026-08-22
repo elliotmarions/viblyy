@@ -1,25 +1,26 @@
 /**
- * Flow — stämplar det valda ljusläget på <html> innan sidan ritas.
+ * Flow — stamps the chosen appearance on <html> before the page is painted.
  *
- * Delas av popupen och inställningssidan, och laddas som ett vanligt (icke-modul)
- * skript i <head> med flit: en modul är `defer` per definition och körs först när
- * dokumentet är färdigparsat, alltså efter att första rutan redan kan ha ritats i
- * fel läge. Ett blockerande skript i huvudet startar läsningen så tidigt det går.
+ * Shared by the popup and the settings page, and loaded as a plain (non-module)
+ * script in <head> on purpose: a module is `defer` by definition and runs only
+ * once the document is fully parsed, which is after the first frame may already
+ * have been painted in the wrong mode. A blocking script in the head starts the
+ * read as early as possible.
  *
- * Läsningen är ändå asynkron — chrome.storage har ingen synkron väg — så för den
- * som valt ett läge som INTE matchar systemet finns ett teoretiskt fönster på en
- * ruta där fel palett syns. Uppmätt i praktiken är läsningen klar långt före
- * första målning i en popup av den här storleken, men det är en kapplöpning och
- * inte en garanti. Priset för att stänga den helt vore att hålla sidan osynlig
- * tills lagret svarat, och en blank popup är värre än en rutas fel färg.
+ * The read is still asynchronous — chrome.storage has no synchronous path — so
+ * anyone who picked a mode that does NOT match their system has a theoretical
+ * one-frame window where the wrong palette shows. In practice the read finishes
+ * well before first paint for a page this size, but it is a race and not a
+ * guarantee. The price of closing it entirely would be holding the page invisible
+ * until storage answers, and a blank popup is worse than one frame of wrong color.
  *
- * Värdet läses direkt ur storage och inte genom service workern: workern kan sova,
- * och att väcka den kostar långt mer än den här läsningen.
+ * The value is read straight from storage rather than through the service worker:
+ * the worker may be asleep, and waking it costs far more than this read.
  */
 (() => {
   const KEY = 'flow/settings';
 
-  /** 'system' stämplar ingenting — då är prefers-color-scheme det enda som gäller. */
+  /** 'system' stamps nothing — then prefers-color-scheme is the only thing in play. */
   function apply(theme) {
     const root = document.documentElement;
     if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
@@ -28,9 +29,9 @@
 
   try {
     chrome.storage.local.get(KEY, stored => {
-      // Regel 4: ett lager som inte svarar ska inte kosta sidan dess utseende.
+      // Rule 4: storage failing to answer must not cost the page its appearance.
       if (chrome.runtime.lastError) return;
       apply(stored?.[KEY]?.theme ?? 'system');
     });
-  } catch { /* ingen storage — systemläget gäller, vilket är rätt förval ändå */ }
+  } catch { /* no storage — the system mode applies, which is the right default anyway */ }
 })();

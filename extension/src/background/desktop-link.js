@@ -111,16 +111,16 @@ async function connect() {
     // det finns inget att komma tillbaka till förrän fältet ändras, och nästa
     // registerhämtning väcker ändå workern.
     if (!await desktopAvailable()) {
-      lastError = 'desktop-kopplingen är avstängd i registret';
+      lastError = 'disabled-in-registry';
       return;
     }
 
     const cfg = await config();
     if (!cfg.enabled) return;
-    if (!cfg.token) { lastError = 'ingen token'; return; }
+    if (!cfg.token) { lastError = 'no-token'; return; }
 
     if (!await chrome.permissions.contains({ origins: [LOOPBACK_ORIGIN] })) {
-      lastError = 'åtkomst till 127.0.0.1 saknas';
+      lastError = 'no-loopback-permission';
       return;
     }
 
@@ -137,9 +137,9 @@ async function connect() {
       }
       // Fel token är ett svar, inte tystnad: appen finns och säger nej. Att fortsätta
       // prova portar hade bara gett samma nej fem gånger.
-      if (lastError === 'appen avvisade token') break;
+      if (lastError === 'bad-token') break;
     }
-    lastError ??= 'appen svarar inte';
+    lastError ??= 'no-answer';
     scheduleRetry();
   } finally {
     connecting = false;
@@ -187,7 +187,7 @@ function tryPort(port, token) {
         adopt(ws, port);
         finish(true);
       } else if (msg.type === 'error') {
-        lastError = msg.code === 'bad-token' ? 'appen avvisade token' : (msg.code ?? 'okänt fel');
+        lastError = msg.code ?? 'unknown-error';
         finish(false);
       }
     });
@@ -197,7 +197,7 @@ function tryPort(port, token) {
     ws.addEventListener('error', () => finish(false));
 
     ws.addEventListener('close', () => {
-      if (socket === ws) drop('anslutningen stängdes');
+      if (socket === ws) drop('connection-closed');
       finish(false);
     });
   });
@@ -293,7 +293,7 @@ function request(payload) {
 
   const id = nextId++;
   if (!send(socket, { ...payload, id })) {
-    drop('kunde inte skicka');
+    drop('send-failed');
     return Promise.resolve(null);
   }
 
@@ -348,7 +348,7 @@ export async function enableDesktop(token) {
   // Gränssnittet är dolt när fältet är falskt, så det här är bältet till hängslena:
   // kommandot går över runtime-meddelanden och ska inte gå att nå runt UI:t.
   if (!await desktopAvailable()) {
-    lastError = 'desktop-kopplingen är avstängd i registret';
+    lastError = 'disabled-in-registry';
     return desktopInfo();
   }
 

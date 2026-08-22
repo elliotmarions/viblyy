@@ -1,18 +1,18 @@
 /**
- * Flow — provider-registret
+ * Flow — the provider registry
  *
- * All sajtspecifik kunskap på ett ställe, hämtningsbar utan ominstallation.
- * När en tjänst byter markup eller endpoint pushas en ny JSON i stället för en
- * ny version av tillägget.
+ * All site-specific knowledge in one place, fetchable without a reinstall. When a
+ * service changes its markup or endpoint we push a new JSON instead of a new
+ * version of the extension.
  *
- * Tre källor, högsta version vinner:
- *   1. bundlad fil — finns alltid, fungerar utan nät
- *   2. cache i storage.local — senast hämtade fjärrversion
- *   3. fjärr — hämtas var 12:e timme
+ * Three sources, highest version wins:
+ *   1. bundled file — always present, works offline
+ *   2. cache in storage.local — the most recently fetched remote version
+ *   3. remote — fetched every 12 hours
  *
- * Registret innehåller bara data: match-mönster och selektorer, aldrig kod. Det
- * är avsiktligt. En fjärrhämtad fil som kunde köra något vore en bakdörr in i
- * varje installation, och den sortens produkt är inte värd att sälja.
+ * The registry contains data only: match patterns and selectors, never code. That
+ * is deliberate. A remotely fetched file that could execute something would be a
+ * back door into every installation, and that kind of product isn't worth selling.
  */
 
 const CACHE_KEY = 'flow/registry-cache';
@@ -24,53 +24,53 @@ const DEFAULT_URL = 'https://elliotmarions.github.io/flow-registry/providers.jso
 
 let memo = null;
 
-// ------------------------------------------------------------ validering
+// ------------------------------------------------------------ validation
 
 /**
- * Släpper bara igenom en fjärrfil som ser ut som ett register. Utan det här
- * skulle en trasig eller kapad fil kunna tömma alla mönster och tyst stänga av
- * detektionen — ett fel som är mycket svårare att förstå än ett nätverksfel.
+ * Only lets through a remote file that looks like a registry. Without this a
+ * broken or hijacked file could empty every pattern and silently turn detection
+ * off — a failure much harder to understand than a network error.
  */
 function validate(data) {
-  if (!data || typeof data !== 'object') return 'inte ett objekt';
-  if (typeof data.version !== 'number') return 'version saknas eller är inte ett tal';
-  if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai eller music är inte listor';
-  if (!data.ai.length) return 'inga AI-providers';
+  if (!data || typeof data !== 'object') return 'not an object';
+  if (typeof data.version !== 'number') return 'version is missing or not a number';
+  if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai or music is not a list';
+  if (!data.ai.length) return 'no AI providers';
 
-  // Fältet får saknas — en äldre fjärrfil känner inte till det, och då gäller
-  // "inte tillgänglig". Men finns det måste det vara en äkta boolean, av samma
-  // skäl som reassertWhileDucked nedan: strängen "false" är sann, och då erbjuds
-  // en parkoppling mot en app som ännu inte går att ladda ner.
+  // The field may be absent — an older remote file doesn't know about it, and then
+  // "not available" applies. But if it is present it must be a real boolean, for
+  // the same reason as reassertWhileDucked below: the string "false" is truthy, and
+  // then we offer pairing against an app that can't be downloaded yet.
   if (data.desktop != null) {
-    if (typeof data.desktop !== 'object' || Array.isArray(data.desktop)) return 'desktop är inte ett objekt';
-    if (typeof data.desktop.available !== 'boolean') return 'desktop.available är inte en boolean';
+    if (typeof data.desktop !== 'object' || Array.isArray(data.desktop)) return 'desktop is not an object';
+    if (typeof data.desktop.available !== 'boolean') return 'desktop.available is not a boolean';
   }
 
   for (const p of [...data.ai, ...data.music]) {
-    if (typeof p?.id !== 'string' || !p.id) return 'en provider saknar id';
-    if (!Array.isArray(p.match) || !p.match.length) return `${p.id} saknar match-mönster`;
+    if (typeof p?.id !== 'string' || !p.id) return 'a provider is missing an id';
+    if (!Array.isArray(p.match) || !p.match.length) return `${p.id} has no match patterns`;
     for (const pattern of [...(p.match ?? []), ...(p.network ?? []), ...(p.abort ?? [])]) {
-      if (typeof pattern !== 'string') return `${p.id} har ett mönster som inte är en sträng`;
-      // Ett mönster utan schema matchar bredare än avsett.
-      if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} har mönstret ${pattern} utan schema`;
+      if (typeof pattern !== 'string') return `${p.id} has a pattern that is not a string`;
+      // A pattern without a scheme matches more broadly than intended.
+      if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} has the pattern ${pattern} without a scheme`;
     }
-    // Flaggan får bara vara en äkta boolean. Kommer den in som strängen "false"
-    // är den sann i tappen, och då börjar Flow ta tillbaka volymen på en spelare
-    // som aldrig bad om det — inklusive när användaren själv drar i reglaget.
+    // The flag may only be a real boolean. If it arrives as the string "false" it
+    // is truthy in the tap, and then Flow starts taking the volume back on a player
+    // that never asked for it — including while the user is dragging the slider.
     if (p.reassertWhileDucked != null && typeof p.reassertWhileDucked !== 'boolean') {
-      return `${p.id} har reassertWhileDucked som inte är en boolean`;
+      return `${p.id} has reassertWhileDucked that is not a boolean`;
     }
   }
   return null;
 }
 
-// ------------------------------------------------------------ mönstermatchning
+// ------------------------------------------------------------ pattern matching
 
 /**
- * Chromes match patterns i regex-form.
+ * Chrome's match patterns in regex form.
  *
- * Bor här och inte hos konsumenterna: mönstren är registrets format, och två
- * kopior av tolkningen hade kunnat glida isär utan att något test märkte det.
+ * Lives here and not with the consumers: the patterns are the registry's format,
+ * and two copies of the interpretation could drift apart without any test noticing.
  */
 function patternToRegex(pattern) {
   const escaped = pattern
@@ -92,11 +92,11 @@ export function matchesPatterns(url, patterns) {
 }
 
 /**
- * Musikprovidern för en flik-URL, eller null.
+ * The music provider for a tab URL, or null.
  *
- * Finns för att tappen ska kunna få sajtspecifika värden med i kommandot i
- * stället för att bära konstanter som bara stämmer för vissa spelare. Första
- * träffen vinner, precis som på AI-sidan — ordningen i registret betyder något.
+ * Exists so the tap can receive site-specific values with the command instead of
+ * carrying constants that only hold for some players. First match wins, just like
+ * on the AI side — the order in the registry means something.
  */
 export async function musicProviderFor(url) {
   if (!url) return null;
@@ -105,32 +105,39 @@ export async function musicProviderFor(url) {
 }
 
 /**
- * Får parkopplingen mot Flow Desktop erbjudas, och får tillägget ansluta?
+ * May pairing with Flow Desktop be offered, and may the extension connect?
  *
- * Ligger i registret och inte som en konstant i koden för att den ska kunna tändas
- * den dag appen går att ladda ner, utan en ny butiksinlämning. Se
+ * Lives in the registry rather than as a constant in the code so it can be turned
+ * on the day the app is downloadable, without a new store submission. See
  * `architecture.md#distributionen-ligger-i-tillägget`.
  *
- * Strikt `=== true`: saknas fältet — en äldre fjärrfil känner inte till det — är
- * svaret nej. Att gissa åt andra hållet vore att erbjuda en app som inte finns.
+ * Strict `=== true`: if the field is missing — an older remote file doesn't know
+ * about it — the answer is no. Guessing the other way would mean offering an app
+ * that doesn't exist.
  */
 export async function desktopAvailable() {
   const registry = await getRegistry();
   return registry.desktop?.available === true;
 }
 
-// ------------------------------------------------------------ läsning
+// ------------------------------------------------------------ reading
 
 async function loadBundled() {
   try {
     return await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
   } catch (e) {
-    log('kunde inte läsa den bundlade filen', e?.message ?? e);
+    log('could not read the bundled file', e?.message ?? e);
     return { version: 0, ai: [], music: [] };
   }
 }
 
-/** Bundlad eller cachad — den med högst version. */
+/**
+ * Bundled or cached — whichever has the higher version.
+ *
+ * `source` is a machine code, not prose: the settings page compares against it.
+ * It used to be Swedish text, which invites the next person to reword it and
+ * breaks the comparison silently.
+ */
 export async function getRegistry() {
   if (memo) return memo;
 
@@ -138,9 +145,9 @@ export async function getRegistry() {
   const stored = (await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY];
 
   if (stored?.data && stored.data.version > bundled.version) {
-    memo = { ...stored.data, source: 'fjärr', fetchedAt: stored.fetchedAt };
+    memo = { ...stored.data, source: 'remote', fetchedAt: stored.fetchedAt };
   } else {
-    memo = { ...bundled, source: 'bundlad', fetchedAt: null };
+    memo = { ...bundled, source: 'bundled', fetchedAt: null };
   }
   return memo;
 }
@@ -153,11 +160,11 @@ export async function setRegistryUrl(url) {
   await chrome.storage.local.set({ [URL_KEY]: url || DEFAULT_URL });
 }
 
-// ------------------------------------------------------------ hämtning
+// ------------------------------------------------------------ fetching
 
 /**
- * Returnerar alltid ett resultatobjekt i stället för att kasta. Ett misslyckat
- * försök får aldrig försämra något — den gamla versionen ligger kvar.
+ * Always returns a result object instead of throwing. A failed attempt must never
+ * make anything worse — the old version stays in place.
  */
 export async function refreshNow() {
   const url = await getRegistryUrl();
@@ -165,16 +172,16 @@ export async function refreshNow() {
   let data;
   try {
     const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return { ok: false, reason: `servern svarade ${res.status}` };
+    if (!res.ok) return { ok: false, reason: `the server answered ${res.status}` };
     data = await res.json();
   } catch (e) {
-    return { ok: false, reason: `kunde inte hämtas: ${e?.message ?? e}` };
+    return { ok: false, reason: `could not be fetched: ${e?.message ?? e}` };
   }
 
   const problem = validate(data);
   if (problem) {
-    log('fjärregistret avvisades:', problem);
-    return { ok: false, reason: `filen såg fel ut: ${problem}` };
+    log('the remote registry was rejected:', problem);
+    return { ok: false, reason: `the file looked wrong: ${problem}` };
   }
 
   const current = await getRegistry();
@@ -184,13 +191,13 @@ export async function refreshNow() {
 
   await chrome.storage.local.set({ [CACHE_KEY]: { data, fetchedAt: Date.now() } });
   memo = null;
-  log(`registret uppdaterat: version ${current.version} → ${data.version}`);
+  log(`registry updated: version ${current.version} → ${data.version}`);
   return { ok: true, changed: true, version: data.version, from: current.version };
 }
 
 /**
- * chrome.alarms, inte setTimeout. Tolv timmar överlever inte en service worker
- * som somnar efter trettio sekunder.
+ * chrome.alarms, not setTimeout. Twelve hours does not survive a service worker
+ * that falls asleep after thirty seconds.
  */
 export function initRegistryUpdates() {
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: REFRESH_MINUTES });
