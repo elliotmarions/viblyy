@@ -632,6 +632,41 @@ nollar minnet. Skillnaden mellan lägena lever alltså bara i `resumeAll`.
 påhittat `HTMLMediaElement` och **mäter volymen efter rampen**. Mot den gamla koden:
 0.30 → 1.00.
 
+### Cowork ärvde claudes nätverkssignal och dämpade mitt i svaret
+
+Rättat 2026-08-22, efter en rapport från en riktig session: musiken startade som den
+skulle vid skicket, men dämpades sedan medan stopp-knappen fortfarande stod kvar.
+
+Cowork ligger på `claude.ai/cowork/cse_…`, och claudes `*://claude.ai/*` matchar det.
+Utan egen post ärvde Cowork alltså claudes `network`-mönster —
+`chat_conversations/*/completion` — som Cowork aldrig går genom.
+
+Följden blev inte tystnad, vilket hade varit det uppenbara felet. Den blev värre:
+DOM-skicket startade musiken, och tio sekunder senare löste ångern i `noteUserSent` ut,
+eftersom ingen request bekräftat skicket. `dom-send-rollback` → `onIdle` → dämpning,
+mitt i ett svar som fortfarande skrevs.
+
+Det är samma fälla som Claude Code redan hade, och koden beskrev den redan i
+kommentaren till `confirmWithinMs`: *"ångerknappen nedan hade då alltid löst ut — tio
+sekunder in i ett svar som fortfarande skrevs."* Vad som saknades var inte insikten
+utan en post för ytan.
+
+Rättelsen är därför en registerpost och ingen kod: `cowork` före `claude`,
+`completion: "dom"`, `confirmWithinMs: 0`, och claudes egna DOM-selektorer — som
+mätningen visade träffar även här.
+
+**Invarianten som fångar klassen fanns redan.** `verify-provider-patterns.mjs` provar
+att `completion: "dom"` alltid följs av `confirmWithinMs: 0`, med exakt den här
+motiveringen. Den skyddade inte Cowork, för Cowork hade ingen post — den föll igenom
+till `claude`, som har nätverkssignal och därför inte omfattas. Lärdomen är att ett
+prov över registrets poster inte säger något om en yta som saknas ur registret.
+
+**Vad som inte är avgjort:** transporten. Att `chrome.webRequest` inte ser strömmen är
+en slutsats av att ångern löste ut, inte en avläsning. Om det är WebSocket som i Claude
+Code är oprövat, och `verified` i registret säger det rakt ut i stället för att gissa.
+Det spelar ingen roll för rättelsen — tier 2 är rätt oavsett vilken osynlig transport
+det är — men det ska inte stå som mätt.
+
 ### Att slå av Flow lämnade dämpningen kvar
 
 Rättat 2026-08-21. `restore()` börjar med `if (!s.enabled) return []`, och ingenting

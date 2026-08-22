@@ -193,6 +193,13 @@ const tabCases = [
   ['claude.ai/code (utan session)',   'https://claude.ai/code',                              'claude-code'],
   ['claude.ai/code?query',            'https://claude.ai/code?onboarding=1',                 'claude-code'],
   ['claude.ai/code/<session>',        'https://claude.ai/code/66666666-7777-8888-9999-0000', 'claude-code'],
+  // Cowork har samma fälla som Code: claudes `*://claude.ai/*` sväljer /cowork/,
+  // och ärver Cowork claudes nätverksmönster fyrar det aldrig — Cowork går inte
+  // genom chat_conversations. Följden är inte tystnad utan att ångern i
+  // noteUserSent löser ut mitt i svaret och dämpar medan stopp-knappen står kvar.
+  ['claude.ai/cowork (utan session)', 'https://claude.ai/cowork',                            'cowork'],
+  ['claude.ai/cowork?query',          'https://claude.ai/cowork?new=1',                      'cowork'],
+  ['claude.ai/cowork/<session>',      'https://claude.ai/cowork/cse_01KksfzsJ9RaamniePCLinc5', 'cowork'],
   ['claude.ai/chat/<id>',             'https://claude.ai/chat/66666666-7777-8888-9999-0000', 'claude'],
   ['claude.ai/ (rot)',                'https://claude.ai/',                                  'claude'],
   ['claude.ai/new',                   'https://claude.ai/new',                               'claude'],
