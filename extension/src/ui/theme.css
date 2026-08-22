@@ -360,8 +360,28 @@ body {
 .seg.mini { flex: none; padding: 2px; }
 .seg.mini button { flex: none; padding: 6px 12px; min-height: 28px; }
 
-.inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.inline .glabel { margin: 0; flex: 1; min-width: 0; }
+/*
+  Wraps rather than overflows. Measured after the interface moved to English: the label
+  and the segment together came to 288 px of 288 available at the 320 px minimum width —
+  exactly full, with no slack at all. Swedish was shorter and hid that. One notch of
+  Chrome's minimum font size, or one longer label, and the row would have pushed the
+  popup sideways.
+
+  Wrapping is the graceful failure here: the segment drops below its own label, and the
+  popup grows in height, which it has room for. That also keeps the promise of
+  supporting 200 % text, which a single fixed row could not.
+*/
+.inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+/* `1 1 0` and not `1 1 auto`: the label must give way first and wrap its own text.
+   With `auto` as the basis it refuses to shrink, and the whole segment drops to a new
+   line already at the 320 px minimum — a worse trade than a two-line label. */
+.inline .glabel { margin: 0; flex: 1 1 0; min-width: 0; }
 
 /* ------------------------------------------------------------ rullgardin */
 
