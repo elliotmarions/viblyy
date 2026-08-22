@@ -1,31 +1,31 @@
 /**
- * Flow — AI-sensor (isolerad värld)
+ * Flow — AI sensor (isolated world)
  *
- * Fångar ögonblicket då användaren skickar ett meddelande, så musiken kan komma
- * tillbaka direkt i stället för att vänta på att nätverksrequesten går ut.
+ * Catches the moment the user sends a message, so the music can come back right
+ * away instead of waiting for the network request to go out.
  *
- * Varför det behövs: uppmätt tid från Enter till completion-request på claude.ai
- * var 71, 80 och 71 ms i tre fall — men 4081 ms i det fjärde. Väntar vi på
- * requesten sitter man med dämpad musik i fyra sekunder efter att ha tryckt Enter.
+ * Why it's needed: measured time from Enter to the completion request on claude.ai
+ * was 71, 80 and 71 ms in three cases — but 4081 ms in the fourth. If we wait for
+ * the request, you sit with the music turned down for four seconds after pressing
+ * Enter.
  *
- * Signalen är avsiktligt godtrogen. Ett Enter som inte ledde till något skick
- * återkallas av service workern efter tio sekunder. Att ha musiken igång några
- * sekunder för tidigt är ett mycket mildare fel än att sakna den när man börjat
- * skriva igen.
+ * The signal is deliberately credulous. An Enter that led to no send is revoked by
+ * the service worker after ten seconds. Having the music on a few seconds too early
+ * is a far milder failure than missing it once you've started typing again.
  */
 (() => {
   'use strict';
   if (window.__flowAiSensor) return;
   window.__flowAiSensor = true;
 
-  // Två skick inom det här fönstret räknas som ett. Skyddar mot att både
-  // knappklick och Enter fyrar för samma meddelande.
+  // Two sends within this window count as one. Guards against both a button click
+  // and Enter firing for the same message.
   const DEDUPE_MS = 700;
 
-  // Stopp-knappen byts ut i DOM:en, inte bara döljs, så den kan hinna försvinna
-  // och komma tillbaka inom ett par bildrutor. Vi väntar tills läget står stilla
-  // innan vi säger något. Uppmätt i Claude Code låg den kvar genom hela turen
-  // inklusive verktygsanrop, så fönstret behöver inte vara långt.
+  // The stop button is swapped out in the DOM, not merely hidden, so it can vanish
+  // and come back within a couple of frames. We wait until the state settles before
+  // saying anything. Measured in Claude Code it stayed up through the whole turn
+  // including tool calls, so the window doesn't need to be long.
   const STOP_SETTLE_MS = 800;
 
   let lastSentAt = 0;
@@ -34,76 +34,76 @@
   let stopTimer = null;
 
   /**
-   * Providerns id, eller null om fliken inte är någon känd AI-tjänst.
+   * The provider's id, or null if this tab is not a known AI service.
    *
-   * Egen variabel och inte `config !== null`, trots att varje post i registret har
-   * ett `dom`-block i dag. De två frågorna är olika — "vilken tjänst är det här?"
-   * och "vilka selektorer gäller?" — och en provider som en dag saknar `dom` ska
-   * göra fallbacken nedan trubbigare, inte tysta sensorn helt.
+   * Its own variable and not `config !== null`, even though every entry in the
+   * registry has a `dom` block today. The two questions are different — "which
+   * service is this?" and "which selectors apply?" — and a provider that one day
+   * lacks `dom` should make the fallback below blunter, not silence the sensor.
    */
   let providerId = null;
 
   /**
-   * Tystnad är fel svar här.
+   * Silence is the wrong answer here.
    *
-   * Laddas tillägget om medan sidan är öppen lever content scriptet kvar men
-   * tappar sin kanal till workern, och sendMessage kastar "Extension context
-   * invalidated". Med ett tyst catch fortsätter sensorn logga som vanligt i
-   * sidans konsol medan ingenting når fram — den ser frisk ut och är döv. Det
-   * kostade en felsökningsrunda 2026-07-31.
+   * If the extension is reloaded while the page is open, the content script lives
+   * on but loses its channel to the worker, and sendMessage throws "Extension
+   * context invalidated". With a silent catch the sensor keeps logging as usual in
+   * the page console while nothing arrives — it looks healthy and is deaf. That
+   * cost a debugging round on 2026-07-31.
    */
   function post(message) {
     try {
       chrome.runtime.sendMessage({ ...message, origin: location.origin });
     } catch (e) {
-      console.warn('[Flow/sensor] nådde inte tillägget:', e?.message ?? e,
-        '— ladda om sidan om tillägget nyss uppdaterades.');
+      console.warn('[Flow/sensor] could not reach the extension:', e?.message ?? e,
+        '— reload the page if the extension was just updated.');
     }
   }
 
   function report(reason) {
     const now = Date.now();
     if (now - lastSentAt < DEDUPE_MS) {
-      console.log('[Flow/sensor] skick ignorerat (dubblett):', reason);
+      console.log('[Flow/sensor] send ignored (duplicate):', reason);
       return;
     }
     lastSentAt = now;
-    console.log('[Flow/sensor] skickat:', reason);
+    console.log('[Flow/sensor] sent:', reason);
     post({ channel: 'flow/ai-sent', reason });
   }
 
   /**
-   * Är den här fliken över huvud taget en AI-tjänst?
+   * Is this tab an AI service at all?
    *
-   * Sensorn registreras på VARJE origin Flow har host permission till — alltså
-   * även open.spotify.com, www.youtube.com och allt användaren själv släppt in.
-   * Kommentaren längst ned lovade att den "förblir passiv" på en okänd sajt; det
-   * stämde inte, och skillnaden hördes. Enter i ett anteckningsfält räknades som
-   * ett skick, och tio sekunder senare dämpade ångerknappen i `noteUserSent`
-   * musik som ingen AI-tur hade rört. Ett klick på en knapp märkt "Avbryt" — de
-   * finns i var och varannan dialog — dämpade direkt, utan andrum.
+   * The sensor is registered on EVERY origin Flow has host permission to — which
+   * includes open.spotify.com, www.youtube.com and everything the user allowed
+   * themselves. The comment at the bottom used to promise it "stays passive" on an
+   * unknown site; that wasn't true, and the difference was audible. Enter in a notes
+   * field counted as a send, and ten seconds later the undo in `noteUserSent` turned
+   * down music no AI turn had touched. A click on a button labelled "Cancel" — they
+   * are in every other dialog — turned it down immediately, with no grace period.
    *
-   * Svaret kommer asynkront vid injektionen, så ett tangenttryck i de första
-   * millisekunderna av sidans liv tappas. Det är rätt väg att fela: det som går
-   * förlorat är en tidigareläggning av musiken med några hundra millisekunder,
-   * och nätverkssignalen tar turen ändå.
+   * The answer arrives asynchronously at injection, so a keystroke in the first few
+   * milliseconds of the page's life is lost. That is the right way to fail: what's
+   * lost is bringing the music back a few hundred milliseconds early, and the
+   * network signal carries the turn anyway.
    */
   function isAiTab() {
     return providerId !== null;
   }
 
-  /** Sitter noden i eller under kompositionsfältet? */
+  /** Does the node sit inside or below the composer field? */
   function inComposer(node) {
     if (!config?.input || !node?.closest) return false;
     try { return !!node.closest(config.input); } catch { return false; }
   }
 
   /**
-   * Finns registrets kompositionsfält på sidan just nu?
+   * Is the registry's composer field on the page right now?
    *
-   * Det är frågan som avgör om fallbacken nedan får slå till. Gör fältet det är
-   * selektorn färsk, och ett Enter någon annanstans är ett Enter någon annanstans
-   * — inte ett skick.
+   * That's the question deciding whether the fallback below may fire. If the field
+   * is there, the selector is current, and an Enter somewhere else is an Enter
+   * somewhere else — not a send.
    */
   function composerExists() {
     if (!config?.input) return false;
@@ -117,30 +117,31 @@
     const el = ev.target;
     if (!el) return;
 
-    // Kompositionsfältet enligt registret först. Faller det bort — sajten har
-    // ändrat markup — duger vilket redigerbart fält som helst. Sämre precision,
-    // men bättre än att sluta fungera helt tills registret uppdaterats.
+    // The registry's composer field first. If that falls away — the site changed its
+    // markup — any editable field will do. Worse precision, but better than ceasing
+    // to work entirely until the registry is updated.
     //
-    // Två spärrar runt den fallbacken, båda för att den annars gällde långt utanför
-    // sitt syfte. `isAiTab()` ovan håller den på AI-tjänsterna: utan den träffade
-    // "vilket redigerbart fält som helst" precis vad det låter som — varje textarea
-    // på varje origin Flow har åtkomst till, alltså även musiksajterna i manifestet.
+    // Two guards around that fallback, both because it otherwise applied far outside
+    // its purpose. `isAiTab()` above keeps it on the AI services: without it, "any
+    // editable field" hit exactly what that sounds like — every textarea on every
+    // origin Flow has access to, including the music sites in the manifest.
     //
-    // Och här: fallbacken förutsätter att selektorn är föråldrad. Hittas fältet på
-    // sidan är den inte det, och då är ett Enter i en annan ruta — döp om en chatt,
-    // ett sökfält, ett anteckningsfält — inget skick. Det var den vägen musiken
-    // dämpades av att man skrev i en kladdflik: ångerknappen i `noteUserSent`
-    // annonserar ett skick direkt och dämpar tio sekunder senare när ingen request
-    // kommit, och den dämpningen läser som att den kom ur ingenstans.
+    // And here: the fallback assumes the selector is outdated. If the field is found
+    // on the page it isn't, and then an Enter in another box — renaming a chat, a
+    // search field, a notes field — is not a send. That was the path by which the
+    // music got turned down because you typed in a scratch tab: the undo in
+    // `noteUserSent` announces a send immediately and turns the music down ten
+    // seconds later when no request arrived, and that duck reads as if it came out
+    // of nowhere.
     if (!inComposer(el)) {
       const stale = !composerExists();
       const editable = el.isContentEditable || /^(textarea)$/i.test(el.tagName ?? '');
       if (!stale || !editable) {
-        console.log('[Flow/sensor] Enter utanför skrivfältet, ignoreras:', el.tagName);
+        console.log('[Flow/sensor] Enter outside the composer, ignored:', el.tagName);
         return;
       }
-      console.log('[Flow/sensor] skrivfältet hittades inte —', config?.input,
-        '— faller tillbaka på redigerbart fält. Registret kan behöva uppdateras.');
+      console.log('[Flow/sensor] composer not found —', config?.input,
+        '— falling back to any editable field. The registry may need updating.');
     }
 
     report('enter');
@@ -158,12 +159,15 @@
       button.getAttribute('title'),
     ].filter(Boolean).join(' ');
 
-    // Stopp-knappen sitter på samma plats som skicka-knappen och byter ut den
-    // under generering. Ett klick på den är motsatsen till ett skick — och den
-    // snabbaste signal som finns om att turen är slut, snabbare än både
-    // stop_response-requesten och att strömmen stängs.
+    // The stop button sits in the same place as the send button and replaces it
+    // during generation. A click on it is the opposite of a send — and the fastest
+    // signal there is that the turn is over, faster than both the stop_response
+    // request and the stream closing.
+    //
+    // The Swedish words stay in the pattern: the label comes from the page, not from
+    // us, and a Swedish user interface on an AI service still says "Avbryt".
     if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) {
-      console.log('[Flow/sensor] stopp-knapp klickad');
+      console.log('[Flow/sensor] stop button clicked');
       post({ channel: 'flow/ai-stopped' });
       return;
     }
@@ -173,18 +177,18 @@
   }
 
   /**
-   * SignalStack tier 2 — stopp-knappen som completion-signal.
+   * SignalStack tier 2 — the stop button as the completion signal.
    *
-   * Bara för providers som saknar användbar nätverkssignal. Claude Code strömmar
-   * över WebSocket, och chrome.webRequest ser inte WebSocket-trafik: utan det här
-   * finns ingen signal alls om att svaret blivit klart.
+   * Only for providers without a usable network signal. Claude Code streams over
+   * WebSocket, and chrome.webRequest does not see WebSocket traffic: without this
+   * there is no signal at all that the answer finished.
    *
-   * För providers med nätverkssignal ska den här aldrig slås på. Nätverket ligger
-   * uppmätt 0,5–8,9 s före DOM:en, och två signaler som säger samma sak vid olika
-   * tidpunkter är sämre än en.
+   * For providers that do have a network signal this must never be turned on. The
+   * network is measured 0.5–8.9 s ahead of the DOM, and two signals saying the same
+   * thing at different times are worse than one.
    */
   function watchStopButton() {
-    if (stopObserver) return;                 // redan igång, byt inte ut den
+    if (stopObserver) return;                 // already running, don't replace it
     let visible = !!document.querySelector(config.stopButton);
 
     function check() {
@@ -193,13 +197,13 @@
 
       clearTimeout(stopTimer);
       stopTimer = setTimeout(() => {
-        // Läs om: hann det svänga tillbaka under fönstret var det ett byte i
-        // DOM:en, inte att turen började eller slutade.
+        // Read again: if it swung back during the window it was a swap in the DOM,
+        // not the turn starting or ending.
         const settled = !!document.querySelector(config.stopButton);
         if (settled === visible) return;
         visible = settled;
 
-        console.log('[Flow/sensor] stopp-knappen', settled ? 'syns — genererar' : 'borta — klart');
+        console.log('[Flow/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
           channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
           signal: 'dom-stopbutton',
@@ -212,9 +216,10 @@
   }
 
   /**
-   * Måste gå att stänga av igen. Går man från Code till vanliga Claude i samma flik
-   * har den nya providern en nätverkssignal, och en kvarglömd stopp-knappsövervakare
-   * hade då gett två bud om samma tur — det som SignalStack uttryckligen undviker.
+   * Must be possible to turn off again. Going from Code to regular Claude in the
+   * same tab means the new provider has a network signal, and a forgotten stop
+   * button watcher would then give two bids on the same turn — exactly what
+   * SignalStack sets out to avoid.
    */
   function unwatchStopButton() {
     if (!stopObserver) return;
@@ -225,27 +230,28 @@
   }
 
   /**
-   * Sensorns identitet är inte given en gång för alla. claude.ai är en SPA där
-   * /chat och /code är två providers på samma origin, och bytet mellan dem sker utan
-   * sidladdning — alltså utan ny injektion. Frågade vi bara vid start satt sensorn
-   * kvar som fel provider resten av flikens liv, och tier 2 kunde varken slås på
-   * eller av. Service workern ser bytet och skickar hit den nya konfigurationen.
+   * The sensor's identity is not settled once and for all. claude.ai is an SPA where
+   * /chat and /code are two providers on the same origin, and switching between them
+   * happens without a page load — that is, without a new injection. If we only asked
+   * at startup, the sensor stayed as the wrong provider for the rest of the tab's
+   * life, and tier 2 could be neither turned on nor off. The service worker sees the
+   * switch and sends the new configuration here.
    */
   function applyConfig(res) {
     providerId = res?.id ?? null;
     config = res?.dom ?? null;
 
-    // Alltid om från början. Den gamla övervakaren minns om knappen syntes, och det
-    // minnet gäller föregående tjänst — inte den vi just bytte till.
+    // Always off first. The old watcher remembers whether the button was visible,
+    // and that memory belongs to the previous service — not the one we just moved to.
     unwatchStopButton();
 
-    console.log('[Flow/sensor]', providerId ? `aktiv på ${location.pathname}` : 'passiv',
-      providerId ? `(${providerId}) — skrivfält: ${config?.input ?? 'okänt'}`
-        : '— ingen känd AI-tjänst på den här sajten');
+    console.log('[Flow/sensor]', providerId ? `active on ${location.pathname}` : 'passive',
+      providerId ? `(${providerId}) — composer: ${config?.input ?? 'unknown'}`
+        : '— no known AI service on this site');
 
     if (res?.completion === 'dom' && config?.stopButton) {
       watchStopButton();
-      console.log('[Flow/sensor] stopp-knappen är completion-signal här (tier 2)');
+      console.log('[Flow/sensor] the stop button is the completion signal here (tier 2)');
     } else {
       unwatchStopButton();
     }
@@ -254,23 +260,24 @@
   document.addEventListener('keydown', onKeydown, true);
   document.addEventListener('click', onClick, true);
 
-  // Konfigurationen kommer från registret via service workern. Uteblir den är
-  // sajten ingen känd AI-tjänst, och sensorn förblir passiv — lyssnarna ligger
-  // kvar men matchar ingenting.
+  // The configuration comes from the registry via the service worker. If it doesn't
+  // arrive, the site is not a known AI service, and the sensor stays passive — the
+  // listeners remain but match nothing.
   try {
     chrome.runtime.sendMessage({ channel: 'flow/ai-config', origin: location.origin }, res => {
       if (chrome.runtime.lastError) {
-        console.log('[Flow/sensor] fick ingen konfiguration:', chrome.runtime.lastError.message);
+        console.log('[Flow/sensor] got no configuration:', chrome.runtime.lastError.message);
         return;
       }
       applyConfig(res);
     });
-  } catch { /* tyst */ }
+  } catch { /* silent */ }
 
-  // Bytt läge i samma flik? Service workern har redan slagit upp den nya providern.
+  // Switched mode in the same tab? The service worker has already looked up the new
+  // provider.
   chrome.runtime.onMessage.addListener(msg => {
     if (msg?.channel !== 'flow/ai-config-changed') return;
-    console.log('[Flow/sensor] fliken bytte tjänst —', msg.config?.id ?? 'okänd');
+    console.log('[Flow/sensor] tab switched service —', msg.config?.id ?? 'unknown');
     applyConfig(msg.config);
   });
 })();

@@ -1,9 +1,9 @@
 /**
  * Flow — popup.
  *
- * Håller ingen egen sanning. Allt tillstånd bor i service workern; popupen läser
- * och skriver. Den lever bara så länge den är öppen, så den får aldrig bli det
- * ställe där något viktigt sparas.
+ * Holds no truth of its own. All state lives in the service worker; the popup
+ * reads and writes. It only exists while it's open, so it must never become the
+ * place where anything important is stored.
  */
 
 const send = (cmd, extra = {}) =>
@@ -35,7 +35,7 @@ function icon(href) {
   return svg;
 }
 
-/** En musiktjänst som chip. */
+/** A music service as a chip. */
 function musicChip(label) {
   const el = document.createElement('span');
   el.className = 'chip';
@@ -44,15 +44,15 @@ function musicChip(label) {
 }
 
 /**
- * Den AI-tjänst som styr musiken, i tjänstens egen märkesfärg.
+ * The AI service controlling the music, in that service's own brand colour.
  *
- * Chipet visade förut hur många tjänster som var insläppta — men alla ligger i
- * manifestet och är insläppta från installation, så den siffran ändrade sig
- * aldrig. Det som varierar är vem som styr, och det är också svaret på frågan man
- * ställer när man öppnar popupen mitt i något: varför dämpades det just nu?
+ * The chip used to show how many services were allowed — but they all sit in the
+ * manifest and are allowed from install, so that number never changed. What varies
+ * is who is driving, and that is also the answer to the question you ask when you
+ * open the popup in the middle of something: why did it turn down just now?
  *
- * Färgen bär ingenting ensam. Namnet står bredvid den, och chipet har samma form
- * oavsett tjänst.
+ * The colour carries nothing on its own. The name sits next to it, and the chip
+ * has the same shape whatever the service.
  */
 function serviceChip(providerId, label) {
   const el = document.createElement('span');
@@ -63,12 +63,12 @@ function serviceChip(providerId, label) {
 }
 
 /**
- * Ett tillstånd i taget.
+ * One state at a time.
  *
- * `sub` är null när det inte finns något att säga som inte redan står på skärmen.
- * Underraden förklarade förut varje kontroll för sig, abstrakt och alltid — men
- * allt den sa gick att läsa ur kontrollerna strax under. Nu talar den bara om det
- * som inte går att läsa någon annanstans.
+ * `sub` is null when there is nothing to say that isn't already on screen. The
+ * sub-line used to explain every control on its own, abstractly and always — but
+ * everything it said could be read off the controls just below. Now it only speaks
+ * about what cannot be read anywhere else.
  */
 function showStatus({ line, sub = null, state = '', chips = [], fix = null }) {
   document.getElementById('status').className = state ? `status ${state}` : 'status';
@@ -103,8 +103,8 @@ async function renderStatus() {
   }
 
   if (!s.settings?.enabled) {
-    // Ingen underrad: brytaren bredvid står redan synligt i av-läge, och en mening
-    // som förklarar vad "avstängd" betyder är en rad till, inte hjälp.
+    // No sub-line: the switch next to it is visibly off already, and a sentence
+    // explaining what "off" means is one more line, not help.
     showStatus({ line: 'Flow is off' });
     return;
   }
@@ -114,8 +114,8 @@ async function renderStatus() {
   )];
   const blocked = (s.blockedTabs ?? []).length;
 
-  // Vem styr? Ur samma lista som väljaren ritas ur, så de två aldrig kan säga
-  // olika saker om samma läge.
+  // Who is driving? From the same list the picker is drawn from, so the two can
+  // never say different things about the same situation.
   const ai = s.aiTabs ?? {};
   const driving = (ai.tabs ?? []).find(t => t.id === ai.controllingTabId) ?? null;
   const chips = [
@@ -123,15 +123,15 @@ async function renderStatus() {
     ...(driving ? [serviceChip(driving.providerId, driving.label)] : []),
   ];
 
-  // Håller Flow en dämpning just nu? Det är det enda tillstånd som inte går att
-  // läsa ur kontrollerna, och därför det enda som förtjänar en underrad.
+  // Is Flow holding a duck right now? That is the only state you cannot read off
+  // the controls, and therefore the only one that earns a sub-line.
   const holding = ((s.session?.duckedTabs ?? []).length + (s.session?.pausedTabs ?? []).length) > 0;
 
   if (holding) {
-    const nivå = Math.round((s.settings.duckVolume ?? 0.15) * 100);
+    const level = Math.round((s.settings.duckVolume ?? 0.15) * 100);
     showStatus({
       state: 'ducking',
-      line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${nivå} %`,
+      line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${level} %`,
       sub: driving ? `${driving.label} is writing.` : null,
       chips,
     });
@@ -139,9 +139,9 @@ async function renderStatus() {
   }
 
   if (!music.length && blocked) {
-    // Viktig skillnad: något spelar, men Flow får inte röra det. Utan den här
-    // texten ser det ut som att musiken inte hittas alls. Och en varning utan
-    // utväg är en återvändsgränd, därför knappen.
+    // An important distinction: something is playing, but Flow may not touch it.
+    // Without this text it looks as if no music was found at all. And a warning
+    // without a way out is a dead end, hence the button.
     showStatus({
       state: 'warn',
       line: "Something is playing, but Flow can't reach the tab",
@@ -169,7 +169,7 @@ async function renderStatus() {
   showStatus({ state: 'live', line: `${music[0]} is playing`, chips });
 }
 
-// ------------------------------------------------------------ styrande flik
+// ------------------------------------------------------------ controlling tab
 
 const CONTROL_HELP = {
   auto: 'Flow follows the AI tab you used last.',
@@ -178,10 +178,10 @@ const CONTROL_HELP = {
 };
 
 /**
- * Namnet på en flik. Sidans titel först — den är det enda som skiljer två flikar
- * på samma tjänst åt, och det är precis det fallet väljaren finns för. Chrome
- * hänger på tjänstens namn i titeln, så det tas bort igen för att inte stå två
- * gånger på en rad som ändå är för smal.
+ * The name of a tab. The page title first — it is the only thing that tells two
+ * tabs on the same service apart, and that is exactly the case the picker exists
+ * for. Chrome appends the service name to the title, so it is stripped again to
+ * avoid saying it twice on a row that is already too narrow.
  */
 function tabName(tab) {
   const title = (tab.title ?? '').trim();
@@ -193,20 +193,20 @@ function tabName(tab) {
 let pinnedTabId = null;
 
 /**
- * Väljaren är en rullgardin och inte en lodrät lista.
+ * The picker is a dropdown, not a vertical list.
  *
- * Listan växte 39 px per öppen AI-flik, så popupens höjd blev olika från dag till
- * dag — och med tre flikar rullade den. En rullgardin kostar 34 px oavsett hur
- * många tjänster som är igång, vilket gör höjden förutsägbar.
+ * The list grew 39 px per open AI tab, so the popup's height differed from day to
+ * day — and with three tabs it scrolled. A dropdown costs 34 px however many
+ * services are running, which makes the height predictable.
  */
 async function renderTabs(info) {
   const section = document.getElementById('control-section');
   info ??= await send('ai-tabs').catch(() => null);
 
-  // Visas så fort det finns en AI-flik alls. Tröskeln var två, med motiveringen
-  // att valet redan är gjort med en enda — men en kontroll som bara finns ibland
-  // går inte att hitta när man behöver den, och den som letar och inte ser den
-  // kan inte skilja "gömd med flit" från "trasig".
+  // Shown as soon as there is an AI tab at all. The threshold used to be two, on
+  // the grounds that the choice is already made with a single one — but a control
+  // that only exists sometimes cannot be found when you need it, and someone who
+  // looks and doesn't see it cannot tell "hidden on purpose" from "broken".
   if (!info || !(info.tabs ?? []).length) {
     section.hidden = true;
     return;
@@ -225,7 +225,7 @@ async function renderTabs(info) {
     const option = document.createElement('option');
     option.value = String(tab.id);
     option.textContent = `Lock to ${tabName(tab)}`;
-    // Hela namnet i tooltipen — rullgardinen kapar långa titlar.
+    // The full name in the tooltip — the dropdown truncates long titles.
     option.title = tabName(tab);
     return option;
   })];
@@ -238,8 +238,9 @@ async function renderTabs(info) {
 }
 
 /**
- * Svaret från `pin-ai-tab` är samma form som `ai-tabs`, så ritningen görs på det i
- * stället för på ett nytt anrop. Två anrop hade kunnat visa två olika sanningar.
+ * The answer from `pin-ai-tab` has the same shape as `ai-tabs`, so the redraw is
+ * done on that instead of on a fresh call. Two calls could have shown two
+ * different truths.
  */
 async function pick(value) {
   const tabId = value === 'auto' ? null : Number(value);
@@ -250,7 +251,7 @@ async function pick(value) {
 
 document.getElementById('aiTabs').addEventListener('change', ev => pick(ev.target.value));
 
-// ------------------------------------------------------------ kontroller
+// ------------------------------------------------------------ controls
 
 function paintSegment(id, value) {
   for (const button of document.querySelectorAll(`#${id} button`)) {
@@ -259,29 +260,29 @@ function paintSegment(id, value) {
 }
 
 /**
- * Siffran och den fyllda delen av reglaget kommer ur samma värde. Låg man dem
- * på var sitt ställe hann de glida isär medan man drog.
+ * The number and the filled part of the slider come from the same value. Keeping
+ * them in two places let them drift apart mid-drag.
  */
 function paintVolume() {
   const slider = document.getElementById('duckVolume');
-  const värde = Number(slider.value);
+  const value = Number(slider.value);
 
   const out = document.getElementById('duckVolumeOut');
-  out.replaceChildren(document.createTextNode(String(värde)));
-  const enhet = document.createElement('small');
-  enhet.textContent = ' %';
-  out.append(enhet);
+  out.replaceChildren(document.createTextNode(String(value)));
+  const unit = document.createElement('small');
+  unit.textContent = ' %';
+  out.append(unit);
 
-  slider.setAttribute('aria-valuetext', `${värde} percent of the volume`);
-  slider.style.setProperty('--pct', `${(värde / Number(slider.max)) * 100}%`);
+  slider.setAttribute('aria-valuetext', `${value} percent of the volume`);
+  slider.style.setProperty('--pct', `${(value / Number(slider.max)) * 100}%`);
 
-  // Reglaget bottnar på 1 %, så någon som drar hela vägen ner för att få tystnad
-  // hamnar där och undrar varför. Svaret hör hemma där handen är — men bara då.
-  // En förklaring som alltid står framme är en rad till, inte hjälp.
+  // The slider bottoms out at 1 %, so someone dragging all the way down to get
+  // silence ends up there and wonders why. The answer belongs where the hand is —
+  // but only then. An explanation always on screen is one more line, not help.
   const help = document.getElementById('volumeHelp');
-  const iBotten = värde <= Number(slider.min);
-  help.hidden = !iBotten;
-  help.textContent = iBotten ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
+  const atFloor = value <= Number(slider.min);
+  help.hidden = !atFloor;
+  help.textContent = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
 }
 
 function paint() {
@@ -292,7 +293,7 @@ function paint() {
   document.getElementById('duckVolume').value = String(pct);
   paintVolume();
 
-  // Dämpningsnivån är meningslös i pausläge.
+  // The duck level is meaningless in pause mode.
   document.getElementById('volume-section').hidden = settings.mode === 'pause';
 }
 
@@ -311,8 +312,8 @@ document.getElementById('mode').addEventListener('click', ev => {
   if (value) patch({ mode: value });
 });
 
-// Live preview: medan reglaget dras dämpas musiken till det värdet med kort
-// fade, så man hör nivån i stället för att gissa på en procentsats.
+// Live preview: while the slider is dragged the music is turned down to that value
+// with a short fade, so you hear the level instead of guessing at a percentage.
 const slider = document.getElementById('duckVolume');
 let previewQueued = false;
 let previewInFlight = null;
@@ -322,47 +323,47 @@ slider.addEventListener('input', () => {
   paintVolume();
   released = false;
 
-  // Reglaget fyrar snabbare än ett meddelande hinner tur och retur. Utan
-  // strypning köas de på hög och siffran springer ifrån ljudet — det låter som
-  // lagg fast det är kö. En i taget per animationsruta räcker gott för örat.
+  // The slider fires faster than a message can go there and back. Without throttling
+  // they pile up in a queue and the number runs ahead of the sound — it sounds like
+  // lag when it is a queue. One per animation frame is plenty for the ear.
   if (previewQueued) return;
   previewQueued = true;
   requestAnimationFrame(() => {
     previewQueued = false;
 
-    // Släppt sedan rutan köades. Då är restore redan på väg, och en preview som
-    // landar efter den dämpar om musiken utan att något tar tillbaka den:
-    // `restore` nollar `volumeBeforeDuck` när rampen är klar, så nästa preview
-    // mäter den återställda volymen som ny grund och sänker därifrån. Musiken
-    // stannar då på dämpad nivå tills nästa AI-tur råkar städa upp.
+    // Released since the frame was queued. Then restore is already on its way, and a
+    // preview landing after it turns the music down again with nothing to bring it
+    // back: `restore` clears `volumeBeforeDuck` once the ramp finishes, so the next
+    // preview measures the restored volume as a new baseline and lowers from there.
+    // The music then stays at the ducked level until some later AI turn cleans up.
     if (released) return;
     previewInFlight = send('preview', { volume: Number(slider.value) / 100 }).catch(() => {});
   });
 });
 
-// Skickas utan att inväntas, och till workern och inte till popupens egen konsol:
-// popupen är ett fönster som kan rivas mitt i hanteraren nedan, och då försvinner
-// dess konsol med den. Markörerna visar hur långt släppet hann.
+// Sent without being awaited, and to the worker rather than the popup's own console:
+// the popup is a window that can be torn down mid-handler, and its console goes with
+// it. The markers show how far the release got.
 const mark = text => { send('log', { text }).catch(() => {}); };
 
 slider.addEventListener('change', async () => {
-  mark(`släpp på ${slider.value} %`);
+  mark(`release at ${slider.value} %`);
   released = true;
 
-  // Den sista previewen måste ha landat innan restore går iväg. De är två egna
-  // vändor genom service workern och ordningen dem emellan är inte given —
-  // uppmätt i tools/verify-preview-restore.mjs, där en preview efter restore
-  // lämnar musiken på 0.120 av 0.800.
+  // The last preview must have landed before restore goes out. They are two separate
+  // round trips through the service worker and the order between them is not given —
+  // measured in tools/verify-preview-restore.mjs, where a preview after restore
+  // leaves the music at 0.120 of 0.800.
   await previewInFlight;
   previewInFlight = null;
-  mark('previewen inväntad');
+  mark('preview awaited');
 
   await patch({ duckVolume: Number(slider.value) / 100 });
-  mark('nivån sparad');
+  mark('level saved');
 
-  // Villkorslöst. Vad som ska lämnas kvar avgörs per element i tappen, som är den
-  // enda som vet vem som ägde dämpningen när dragningen började — popupen läste förr
-  // en ögonblicksbild vid start och gissade utifrån den.
+  // Unconditional. What to leave behind is decided per element in the tap, which is
+  // the only party that knows who owned the duck when the drag began — the popup used
+  // to read a snapshot at the start and guess from that.
   await send('preview-end').catch(() => {});
 });
 
@@ -375,7 +376,7 @@ document.getElementById('openOptions').addEventListener('click', () => {
 (async () => {
   try {
     registry = await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
-  } catch { /* etiketterna faller tillbaka på domännamnet */ }
+  } catch { /* labels fall back to the domain name */ }
 
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
