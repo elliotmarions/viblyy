@@ -1,9 +1,9 @@
 # Provider: YouTube (www.youtube.com)
 
-Verifierat 2026-08-03. Mätdatan har fram till nu bara funnits i registrets
-`verified`-block och i kommentarerna i `media-tap.js`.
+Verified 2026-08-03. Until now the measurement data existed only in the registry's
+`verified` block and in the comments in `media-tap.js`.
 
-Registerpost:
+Registry entry:
 
 ```json
 {
@@ -15,99 +15,97 @@ Registerpost:
 }
 ```
 
-## Fyndet: spelaren skriver tillbaka sitt EGET värde
+## The finding: the player writes back its OWN value
 
-Det generiska lagret räknar med två signaturer när någon rör volymen under en
-dämpning. Den ena är en spelare som lägger tillbaka exakt det värde vi sparade undan
-— den känns igen på värdet. YouTube gör något annat:
+The generic layer allows for two signatures when someone touches the volume during a duck.
+One is a player putting back exactly the value we stored away — that is recognised by the
+value. YouTube does something else:
 
 | | |
 |---|---|
-| Volym före dämpning | 0.96 |
-| Vi dämpade till | 0.15 |
-| YouTube skrev | **0.32** |
+| Volume before the duck | 0.96 |
+| We ducked to | 0.15 |
+| YouTube wrote | **0.32** |
 
-Varken vårt dämpade värde eller det vi dämpade från, utan spelarens eget minne. Den
-matchar därför ingen känd signatur, läses som att användaren höjde volymen, och
-**dämpningen släpps tyst**.
+Neither our ducked value nor the one we ducked from, but the player's own memory. It
+therefore matches no known signature, is read as the user raising the volume, and **the
+duck is released silently**.
 
-En isolerad mätning gjorde det värre innan det blev bättre: där skrevs 0.95 efter en
-ändring från 0.95, vilket först fick de två signaturerna att se identiska ut. Det är
-skälet att den skarpa körningen med 0.96 → 0.15 → 0.32 är den som gäller.
+An isolated measurement made it worse before it got better: there, 0.95 was written after a
+change from 0.95, which at first made the two signatures look identical. That is why the
+live run with 0.96 → 0.15 → 0.32 is the one that counts.
 
-## Varför det blev en flagga och inte en siffra
+## Why it became a flag and not a number
 
-Fördröjningen till återskrivningen:
+The delay before the rewrite:
 
 ```
 1416 ms   5812 ms   7254 ms   14161 ms
 ```
 
-Spridningen är hela poängen. Ett tidsfönster provades först och räckte inte: satt till
-12000 ms släppte dämpningen ändå, eftersom återskrivningen den gången kom efter
-14161 ms.
+The spread is the whole point. A time window was tried first and was not enough: set to
+12000 ms the duck slipped anyway, because that time the rewrite came after 14161 ms.
 
-Mönstret ser ut att bero på **var i en periodisk avstämning på ~15 s vår ändring
-landar**, inte på en debounce. Och en cykeltid som inte är uppmätt ska inte gissas
-till ett tal i registret. Därför `reassertWhileDucked: true` och ingen siffra.
+The pattern appears to depend on **where in a periodic reconciliation of ~15 s our change
+lands**, not on a debounce. And a cycle time that has not been measured must not be guessed
+into a number in the registry. Hence `reassertWhileDucked: true` and no number.
 
-`PLAYER_FIGHT_WINDOW_MS` (1500 ms) gäller alltså bara den värdebaserade signaturen.
-Den håller inte för den här sortens spelare, och det står utskrivet i koden.
+`PLAYER_FIGHT_WINDOW_MS` (1500 ms) therefore applies only to the value-based signature. It
+does not hold for this kind of player, and that is written out in the code.
 
-## Vad som skyddar användaren i stället: tempot
+## What protects the user instead: the tempo
 
-Flaggan säger åt tappen att räkna **varje** höjning under en pågående dämpning som
-spelaren, oavsett värde. Skyddet ligger då helt på hur tätt ändringarna kommer:
+The flag tells the tap to count **every** raise during a running duck as the player,
+whatever the value. The protection then rests entirely on how closely the changes arrive:
 
 ```js
 const RAPID_REASSERT_MS = 1000;   // media-tap.js
 ```
 
-Tröskeln måste ligga **under** den snabbaste uppmätta återskrivningen — 1416 ms — annars
-räknas spelarens rättelser som krig och taket löser ut ändå. Ett finger på reglaget ger
-events tiotals millisekunder isär och slår i taket direkt; spelarens rättelse kommer
-ensam.
+The threshold has to sit **below** the fastest measured rewrite — 1416 ms — otherwise the
+player's corrections count as war and the cap trips anyway. A finger on the slider produces
+events tens of milliseconds apart and hits the cap immediately; the player's correction
+arrives alone.
 
-### Klättrings-grenen, och vad som händer utan den
+### The climbing branch, and what happens without it
 
-Tempot räcker inte ensamt. En dragrörelse *är* tät. Skillnaden görs på om värdet
-klättrar mellan två höjningar:
+The tempo is not enough on its own. A drag *is* rapid. The distinction is made on whether
+the value climbs between two raises:
 
-- **Klättrar det** — hand på reglaget. Handen vinner, ingen uppgivning.
-- **Samma tal om och om igen** — spelarens eget minne.
+- **If it climbs** — a hand on the slider. The hand wins, no giving up.
+- **The same number over and over** — the player's own memory.
 
-Utan den grenen hamnar användarens egen höjning i uppgivningsvägen, och eftersom
-uppgivning betyder att fliken **pausas** blir följden att man drar upp volymen och får
-tystnad. Mätt 2026-08-03 innan grenen fanns: **tio steg på 30 ms räckte för att pausa
-musiken.**
+Without that branch the user's own raise ends up in the give-up path, and since giving up
+means the tab is **paused**, the consequence is that you drag the volume up and get
+silence. Measured 2026-08-03 before the branch existed: **ten steps over 30 ms was enough
+to pause the music.**
 
-## Hålet i fallback-kedjan
+## The hole in the fallback chain
 
-En flaggad tjänst rättar spelaren i stället för att ge upp — och når därför aldrig
-pausen.
+A flagged service corrects the player instead of giving up — and therefore never reaches
+the pause.
 
-`s.reasserts` räknas bara upp när återskrivningen kommer snabbare än
-`RAPID_REASSERT_MS`. YouTubes kommer efter 1416 ms och uppåt, alltså långsammare.
-Räknaren står därmed still, `MAX_REASSERTS` (3) nås aldrig, och `ducking-unsupported`
-utlöses aldrig.
+`s.reasserts` is only incremented when the rewrite comes faster than `RAPID_REASSERT_MS`.
+YouTube's comes after 1416 ms and up, so slower. The counter therefore stands still,
+`MAX_REASSERTS` (3) is never reached, and `ducking-unsupported` never fires.
 
-Det är rätt för YouTube, där dämpningen faktiskt fungerar. Men det betyder att kedjan
-har ett hål: **en flaggad tjänst som ändå inte går att dämpa har ingen väg vidare.**
-Se [`../architecture.md`](../architecture.md) om värdeagnostisk igenkänning.
+That is right for YouTube, where ducking actually works. But it means the chain has a hole:
+**a flagged service that still cannot be ducked has no way onward.** See
+[`../architecture.md`](../architecture.md) on value-agnostic recognition.
 
-## Detaljer som hör till samma sida
+## Details belonging to the same page
 
-`media-tap` håller elementen i `WeakRef` och inte som direkta referenser, just för att
-sidor som YouTube skapar och släpper element vid varje navigering. Ett `Set` med starka
-referenser hade hindrat dem från att städas så länge fliken lever.
+`media-tap` holds the elements in `WeakRef` rather than as direct references, precisely
+because sites like YouTube create and drop elements on every navigation. A `Set` of strong
+references would have kept them from being cleaned up for as long as the tab lives.
 
-När vi väl gett upp om en spelare fortsätter den skriva. Den grenen är
-värdeagnostisk av samma skäl som spärren ovan: en spelare som lägger tillbaka sitt eget
-värde träffar aldrig `volumeBeforeDuck`. Utan den bokförs en envis spelare som en
-människa vid reglaget — mätt 2026-08-03 till tio gånger på 600 ms, ett meddelande var
-60:e ms som väcker service workern för något den ändå inte hanterar.
+Once we have given up on a player it keeps writing. That branch is value-agnostic for the
+same reason as the guard above: a player putting back its own value never hits
+`volumeBeforeDuck`. Without it a stubborn player is recorded as a human at the slider —
+measured 2026-08-03 at ten times over 600 ms, a message every 60 ms waking the service
+worker for something it doesn't handle anyway.
 
-## Systertjänsten
+## The sister service
 
-`music.youtube.com` är samma spelarfamilj och samma signatur, men skriver tillbaka
-intermittent i stället för på en jämn cykel. Se [`ytmusic.md`](ytmusic.md).
+`music.youtube.com` is the same player family and the same signature, but writes back
+intermittently rather than on an even cycle. See [`ytmusic.md`](ytmusic.md).

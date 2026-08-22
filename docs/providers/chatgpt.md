@@ -1,111 +1,111 @@
 # Provider: ChatGPT (chatgpt.com)
 
-Verifierat 2026-08-03 med ett inline-instrument likvärdigt med
-`tools/inspect-ai-provider.js`, inloggat konto, 3 meddelanden (ett kort, ett långt,
-ett avbrutet).
+Verified 2026-08-03 with an inline instrument equivalent to
+`tools/inspect-ai-provider.js`, logged-in account, 3 messages (one short, one long,
+one aborted).
 
-Konversations-ID nedan är utbytt mot `{convId}`.
+Conversation IDs below are replaced with `{convId}`.
 
-## Primärsignal — nätverk
+## Primary signal — network
 
 ```
 POST https://chatgpt.com/backend-api/f/conversation
 content-type: text/event-stream
 ```
 
-Match-mönster och uteslutning:
+Match pattern and exclusion:
 
 ```
 network:        *://chatgpt.com/backend-api/f/conversation*
 networkExclude: *://chatgpt.com/backend-api/f/conversation/*
 ```
 
-Uteslutningen är formulerad som "allt med ytterligare ett snedstreck", inte som en
-lista över kända sökvägar. Completion-strömmen ligger direkt på `/f/conversation`,
-så uteslutningen kan aldrig råka träffa den — och den täcker det OpenAI lägger under
-prefixet i framtiden utan att posten behöver röras.
+The exclusion is written as "anything with one more slash", not as a list of known
+paths. The completion stream sits directly on `/f/conversation`, so the exclusion can
+never hit it by accident — and it covers whatever OpenAI puts under the prefix in the
+future without the entry having to be touched.
 
-Requests i samma fönster som INTE är completions:
+Requests in the same window that are NOT completions:
 
-| Request | Metod | Varför den inte är en completion |
+| Request | Method | Why it isn't a completion |
 |---|---|---|
-| `/backend-api/f/conversation/prepare` | POST | fyrar inom en sekund från att strömmen stänger — **den farliga** |
-| `/backend-api/stop_conversation` | POST | avbrottskommando, se nedan |
-| `/backend-api/conversation/{convId}/stream_status` | GET | annan sökväg, matchar inte mönstret |
-| `/backend-api/conversation/{convId}/textdocs` | GET | annan sökväg |
-| `/backend-api/sentinel/ping` · `chat-requirements/{prepare,finalize}` | POST | bot-kontroll, fyrar flera gånger per tur |
+| `/backend-api/f/conversation/prepare` | POST | fires within a second of the stream closing — **the dangerous one** |
+| `/backend-api/stop_conversation` | POST | abort command, see below |
+| `/backend-api/conversation/{convId}/stream_status` | GET | different path, doesn't match the pattern |
+| `/backend-api/conversation/{convId}/textdocs` | GET | different path |
+| `/backend-api/sentinel/ping` · `chat-requirements/{prepare,finalize}` | POST | bot check, fires several times per turn |
 | `/backend-api/apps/sources_dropdown` · `/settings/is_adult` · `/lat/r` | GET/POST | bootstrap |
-| `/ces/v1/{t,p,m}` · `/ces/statsc/flush` · `/ces/v1/rgstr` | POST | telemetri, egen prefix |
+| `/ces/v1/{t,p,m}` · `/ces/statsc/flush` · `/ces/v1/rgstr` | POST | telemetry, own prefix |
 
-`prepare` är den som spelar roll. Den ligger under samma prefix som completion, är
-POST, och fyrade 19 ms *före* strömmens stängning i det långa fallet och ~150 ms
-*efter* i det korta. Utan uteslutningen läses den som att en ny generering börjat, och
-musiken kommer tillbaka i samma ögonblick som den skulle dämpas.
+`prepare` is the one that matters. It sits under the same prefix as the completion, is
+a POST, and fired 19 ms *before* the stream closed in the long case and ~150 ms *after*
+in the short one. Without the exclusion it reads as a new generation having started, and
+the music comes back at the very moment it should be ducked.
 
-## Mätvärden
+## Measurements
 
-| Meddelande | Enter→request | Ström stängd efter send | Stopp-knapp borta efter send | Chunks |
+| Message | Enter→request | Stream closed after send | Stop button gone after send | Chunks |
 |---|---|---|---|---|
-| kort | 25 ms | 5166 ms | 4166 ms | 14 |
-| långt | 5 ms | 12307 ms | 11995 ms | 56 |
-| avbrutet | 16 ms | 4455 ms (fel) | 4507 ms | 18 |
+| short | 25 ms | 5166 ms | 4166 ms | 14 |
+| long | 5 ms | 12307 ms | 11995 ms | 56 |
+| aborted | 16 ms | 4455 ms (error) | 4507 ms | 18 |
 
-Tre saker att läsa ut ur tabellen:
+Three things to read out of the table:
 
-1. **DOM är snabbare här — tvärtemot Claude.** Stopp-knappen försvann 1000 ms före
-   strömmens stängning på det korta svaret och 312 ms före på det långa. Försprånget
-   *krymper* med längden i stället för att växa. Hos Claude leder nätverket med
-   1068–8891 ms åt andra hållet.
+1. **DOM is faster here — the opposite of Claude.** The stop button disappeared 1000 ms
+   before the stream closed on the short answer and 312 ms before on the long one. The
+   lead *shrinks* with length instead of growing. With Claude the network leads by
+   1068–8891 ms the other way.
 
-2. **Nätverket är ändå primärsignal.** Det är sanningen om när strömmen faktiskt
-   stängde, och halvsekunden extra försvinner i andrummet på 1200 ms som ändå ligger
-   där. Att byta till `completion: "dom"` vore att vinna en halv sekund mot att förlora
-   ground truth.
+2. **The network is still the primary signal.** It is the truth about when the stream
+   actually closed, and the extra half second disappears into the 1200 ms of headroom
+   that is there anyway. Switching to `completion: "dom"` would be winning half a second
+   against losing ground truth.
 
-3. **Enter→request är pålitligt snabb.** 5–25 ms i alla tre fallen, mot Claudes
-   71–4081 ms. Ångerknappen i `noteUserSent` behövs därför i praktiken aldrig här,
-   men `confirmWithinMs: 10000` står kvar som skydd.
+3. **Enter→request is reliably fast.** 5–25 ms in all three cases, against Claude's
+   71–4081 ms. The undo in `noteUserSent` is therefore never needed here in practice,
+   but `confirmWithinMs: 10000` stays as a safeguard.
 
-## Sentinel — för MAIN-world-tappen
+## Sentinel — for the MAIN-world tap
 
-Kompletta strömmar avslutas med:
+Complete streams end with:
 
 ```
 data: [DONE]
 ```
 
-Den avbrutna strömmen saknade den och dog i förtid efter 18 chunks — läsaren fick ett
-fel i stället för ett rent slut. Det är vad `chrome.webRequest.onErrorOccurred` fångar,
-och detektorn behandlar redan den vägen som ett slut.
+The aborted stream lacked it and died early after 18 chunks — the reader got an error
+instead of a clean end. That is what `chrome.webRequest.onErrorOccurred` catches, and
+the detector already treats that path as an end.
 
-## Avbrott
+## Abort
 
 ```
 abort: *://chatgpt.com/backend-api/stop_conversation*
 ```
 
-Fyrade 31 ms efter klicket på stopp-knappen. Till skillnad från Claude, där
-`stop_response` ligger under samma prefix som completion och därför måste uteslutas,
-ligger `stop_conversation` på en egen sökväg — den behöver alltså ingen uteslutning,
-bara sitt eget mönster.
+Fired 31 ms after the click on the stop button. Unlike Claude, where `stop_response`
+sits under the same prefix as the completion and therefore has to be excluded,
+`stop_conversation` sits on a path of its own — so it needs no exclusion, only its own
+pattern.
 
-## Sekundärsignal — DOM
+## Secondary signal — DOM
 
 ```
 stopButton: button[data-testid="stop-button"]
 input:      #prompt-textarea
 ```
 
-**Båda är språkoberoende**, till skillnad från Claudes `aria-label="Stop response"`.
-Mätningen gjordes på ett svenskt gränssnitt där knappens `aria-label` var
-"Sluta svara" — hade posten byggts på den hade den slutat fungera för alla andra språk.
-`data-testid` och `id` är stabila oavsett språkval.
+**Both are language-independent**, unlike Claude's `aria-label="Stop response"`. The
+measurement was made on a Swedish interface where the button's `aria-label` was
+"Sluta svara" — had the entry been built on that it would have stopped working for every
+other language. `data-testid` and `id` are stable whatever language is chosen.
 
-`#prompt-textarea` är ett `contenteditable`-element. Det finns dessutom en
-`textarea[name="prompt-textarea"]` som reserv i DOM:en; sensorns fallback för
-redigerbara fält täcker den om id:t någon gång försvinner.
+`#prompt-textarea` is a `contenteditable` element. There is also a
+`textarea[name="prompt-textarea"]` as a backup in the DOM; the sensor's fallback for
+editable fields covers it should the id ever disappear.
 
-## Registerpost
+## Registry entry
 
 ```json
 {
@@ -125,12 +125,12 @@ redigerbara fält täcker den om id:t någon gång försvinner.
 }
 ```
 
-`heuristic` är av, som för alla providers med användbar nätverkssignal. Ingen mätning
-av tysta pauser mitt i svar gjordes här — ChatGPTs resonemangslägen kan mycket väl ge
-samma flerasekunderstystnad som Claudes extended thinking, och heuristiken ska inte
-slås på utan att det är uppmätt.
+`heuristic` is off, as for every provider with a usable network signal. No measurement
+of silent pauses mid-answer was made here — ChatGPT's reasoning modes may well produce
+the same multi-second silence as Claude's extended thinking, and the heuristic must not
+be switched on without that being measured.
 
-## Otestat
+## Untested
 
-Domänen `chat.openai.com` ingår inte i mönstret. Den omdirigerar till `chatgpt.com`
-i dag, men det är inte verifierat att den alltid gör det.
+The domain `chat.openai.com` is not part of the pattern. It redirects to `chatgpt.com`
+today, but it is not verified that it always does.

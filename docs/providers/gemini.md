@@ -1,157 +1,158 @@
 # Provider: Gemini (gemini.google.com)
 
-Verifierat 2026-08-04 med `tools/inspect-ai-provider.js`, inloggat konto, **svenskt
-gränssnitt**. Två sessioner: först 4 meddelanden (kort, långt, långt, resonemang), sedan
-en avbrottssession — se [Avbrott](#avbrott).
+Verified 2026-08-04 with `tools/inspect-ai-provider.js`, logged-in account, **Swedish
+interface**. Two sessions: first 4 messages (short, long, long, reasoning), then an abort
+session — see [Abort](#abort).
 
-Att gränssnittet var svenskt är inte en detalj — det är det som avslöjade att Gemini
-saknar språkoberoende DOM-handtag. Se [DOM](#sekundärsignal--dom).
+That the interface was in Swedish is not a detail — it is what revealed that Gemini has no
+language-independent DOM handles. See [DOM](#secondary-signal--dom).
 
-Konversations-ID nedan är utbytt mot `{convId}`.
+Conversation IDs below are replaced with `{convId}`.
 
-## Primärsignal — nätverk
+## Primary signal — network
 
 ```
 POST https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate
 ```
 
-Match-mönster:
+Match pattern:
 
 ```
 network: *://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate*
 ```
 
-**Ingen `networkExclude` behövs**, till skillnad från både Claude och ChatGPT. Bruset
-ligger visserligen under samma prefix `/_/BardChatUi/data/`, men på `batchexecute` —
-och den fullständiga RPC-sökvägen till `StreamGenerate` skiljer dem åt utan hjälp.
+**No `networkExclude` is needed**, unlike both Claude and ChatGPT. The noise does sit under
+the same prefix `/_/BardChatUi/data/`, but on `batchexecute` — and the full RPC path to
+`StreamGenerate` separates them without help.
 
-Requests i samma fönster som INTE är completions:
+Requests in the same window that are NOT completions:
 
-| Request | Metod | Varför den inte är en completion |
+| Request | Method | Why it isn't a completion |
 |---|---|---|
-| `/_/BardChatUi/data/batchexecute?rpcids=ESY5D` | POST | fyrar under och efter strömmen |
-| `/_/BardChatUi/data/batchexecute?rpcids=VxUbXb` | POST | flera gånger per tur |
-| `/_/BardChatUi/data/batchexecute?rpcids=aPya6c` | POST | flera gånger per tur |
-| `/_/BardChatUi/data/batchexecute?rpcids=NkpXw` | POST | **inte brus** — det är avbrottet, se [Avbrott](#avbrott) |
-| `gemini.gstatic.com/_/boq-bard-web/_/r/*.json` | GET | annan värd, bundle |
-| `play.google.com/log` | POST | telemetri, ~40 anrop per session |
-| `region1.google-analytics.com/g/collect` | POST | telemetri |
+| `/_/BardChatUi/data/batchexecute?rpcids=ESY5D` | POST | fires during and after the stream |
+| `/_/BardChatUi/data/batchexecute?rpcids=VxUbXb` | POST | several times per turn |
+| `/_/BardChatUi/data/batchexecute?rpcids=aPya6c` | POST | several times per turn |
+| `/_/BardChatUi/data/batchexecute?rpcids=NkpXw` | POST | **not noise** — it is the abort, see [Abort](#abort) |
+| `gemini.gstatic.com/_/boq-bard-web/_/r/*.json` | GET | different host, bundle |
+| `play.google.com/log` | POST | telemetry, ~40 calls per session |
+| `region1.google-analytics.com/g/collect` | POST | telemetry |
 
-**Mönstret får inte pinna `hl=`.** URL:en bär gränssnittsspråket som query-parameter —
-`hl=sv` i mätningen — och en post som låser den fungerar bara för ett språk.
+**The pattern must not pin `hl=`.** The URL carries the interface language as a query
+parameter — `hl=sv` in the measurement — and an entry that locks it works for one language
+only.
 
-Strömmen går över **XHR**, inte `fetch`. Det spelar ingen roll för `chrome.webRequest`,
-men det betyder att inspektionsverktyget inte gör gap-analys på den; se
-[Otestat](#otestat).
+The stream goes over **XHR**, not `fetch`. That makes no difference to `chrome.webRequest`,
+but it means the inspection tool does no gap analysis on it; see [Untested](#untested).
 
-## Mätvärden
+## Measurements
 
-| Meddelande | Enter→request | Ström stängd efter send | Chunks | Nätverket före DOM |
+| Message | Enter→request | Stream closed after send | Chunks | Network before DOM |
 |---|---|---|---|---|
-| kort | 30 ms | 3474 ms | 5 | 532 ms |
-| långt | 22 ms | 7941 ms | 42 | 778 ms |
-| långt | 18 ms | 8793 ms | 37 | 231 ms |
-| resonemang | 15 ms | 3572 ms | 8 | 797 ms |
+| short | 30 ms | 3474 ms | 5 | 532 ms |
+| long | 22 ms | 7941 ms | 42 | 778 ms |
+| long | 18 ms | 8793 ms | 37 | 231 ms |
+| reasoning | 15 ms | 3572 ms | 8 | 797 ms |
 
-1. **Nätverket leder DOM med 231–797 ms** — samma ordning som Claude, tvärtemot
-   ChatGPT där DOM är snabbare. Nätverket är primärsignal här av båda skälen: det är
-   både sanningen om när strömmen stängde och det snabbare av de två.
+1. **The network leads DOM by 231–797 ms** — the same order as Claude, the opposite of
+   ChatGPT where DOM is faster. The network is the primary signal here for both reasons: it
+   is both the truth about when the stream closed and the faster of the two.
 
-2. **Enter→request är 15–30 ms**, alltså ännu stabilare än ChatGPTs 5–25 ms och långt
-   från Claudes spann upp till 4081 ms. Ångerknappen i `noteUserSent` behövs i
-   praktiken aldrig, men `confirmWithinMs: 10000` står kvar som skydd.
+2. **Enter→request is 15–30 ms**, so even steadier than ChatGPT's 5–25 ms and far from
+   Claude's range up to 4081 ms. The undo in `noteUserSent` is never needed in practice, but
+   `confirmWithinMs: 10000` stays as a safeguard.
 
-3. **Stopp-knappen dök upp efter 2500 ms i första turen och 290–299 ms i de tre
-   följande.** Samma mönster som Claude Code, där första mätningen togs innan sidan
-   var varm. Den är oanvänd här, men värdet är noterat om någon senare överväger
-   `completion: "dom"`.
+3. **The stop button appeared after 2500 ms on the first turn and 290–299 ms on the three
+   following ones.** The same pattern as Claude Code, where the first measurement was taken
+   before the page was warm. It is unused here, but the value is noted should anyone later
+   consider `completion: "dom"`.
 
-## Sekundärsignal — DOM
+## Secondary signal — DOM
 
 ```
 input: div.ql-editor
 ```
 
-**Ingen `stopButton`, och det är avsikten.**
+**No `stopButton`, and that is deliberate.**
 
-Gemini märker stopp-knappen enbart med ett lokaliserat `aria-label` — `"Stoppa svar"`
-i mätningen. Det finns inget `data-testid`. Och klasserna går inte att använda, för de
-är **identiska** med skicka-knappens:
+Gemini marks the stop button with a localised `aria-label` only — `"Stoppa svar"` in the
+measurement. There is no `data-testid`. And the classes cannot be used, because they are
+**identical** to the send button's:
 
 ```
-stopp:  mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
-skicka: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
+stop: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
+send: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
 ```
 
-Det finns alltså ingen språkoberoende selektor att skriva. Fältet läses ändå bara när
-`completion === "dom"` ([`ai-sensor.js`](../../extension/src/content/ai-sensor.js)),
-och Gemini har nätverkssignal — så att skriva in den svenska strängen vore dött värde
-*och* en fälla: den dagen någon växlar `completion` hit skulle detektionen tyst sluta
-fungera för alla utom svenska användare.
+So there is no language-independent selector to write. The field is only read when
+`completion === "dom"` ([`ai-sensor.js`](../../extension/src/content/ai-sensor.js)), and
+Gemini has a network signal — so writing in the Swedish string would be dead weight *and* a
+trap: the day someone switches `completion` here, detection would quietly stop working for
+everyone but Swedish users.
 
-`input` använder Quills egen klass av samma skäl. Fältets `aria-label` är
-`"Ange en prompt för Gemini"`, alltså också lokaliserat. Elementet bär klasserna
-`ql-editor ql-blank textarea new-input-ui`, och syskonnoden `div.ql-clipboard` saknar
-`ql-editor` — så `.ql-editor` träffar bara det riktiga fältet.
+`input` uses Quill's own class for the same reason. The field's `aria-label` is
+`"Ange en prompt för Gemini"`, so also localised. The element carries the classes
+`ql-editor ql-blank textarea new-input-ui`, and the sibling node `div.ql-clipboard` lacks
+`ql-editor` — so `.ql-editor` hits only the real field.
 
-## Avbrott
+## Abort
 
-Gemini **skickar** ett avbrottskommando. Det ligger på `batchexecute` med
-`rpcids=NkpXw` — en RPC som förekom exakt en gång i hela fångsten.
+Gemini **sends** an abort command. It sits on `batchexecute` with `rpcids=NkpXw` — an RPC
+that appeared exactly once in the whole capture.
 
 ```
 abort: *://gemini.google.com/_/BardChatUi/data/batchexecute*rpcids=NkpXw*
 ```
 
-Tidslinjen kring klicket:
+The timeline around the click:
 
-| t (ms) | Händelse |
+| t (ms) | Event |
 |---|---|
-| 9311 | `StreamGenerate` startar |
+| 9311 | `StreamGenerate` starts |
 | 12263 | `stopbutton:click` |
-| **12266** | **`batchexecute?rpcids=NkpXw`** — 3 ms efter klicket |
-| 12791 | avbrottet svarar 200 |
-| 14006 | `StreamGenerate` stänger, 16 chunks |
+| **12266** | **`batchexecute?rpcids=NkpXw`** — 3 ms after the click |
+| 12791 | the abort answers 200 |
+| 14006 | `StreamGenerate` closes, 16 chunks |
 
-**Signalen är värd sin egen post.** Strömmen levde 1740 ms efter klicket. Utan `abort`
-går Flow till IDLE först när strömmen stängt plus andrummet på 1200 ms — alltså
-2940 ms efter att användaren tryckte. Med `abort` hoppas andrummet över helt
-([`noteAborted`](../../extension/src/background/ai-detector.js)), och musiken kommer
-tillbaka i samma stund som knappen trycks.
+**The signal is worth an entry of its own.** The stream lived 1740 ms after the click.
+Without `abort`, Flow goes to IDLE only once the stream has closed plus the 1200 ms of
+headroom — so 2940 ms after the user pressed. With `abort` the headroom is skipped entirely
+([`noteAborted`](../../extension/src/background/ai-detector.js)), and the music comes back
+the moment the button is pressed.
 
-Mönstret pinnar inte parameterordningen, så det håller även om `rpcids` flyttas i
-query-strängen eller batchas ihop med andra anrop. RPC-id:t är däremot Googles: det kan
-ändras med en serverutrullning. Slutar det matcha blir följden bara det gamla andrummet
-på 1200 ms — inte trasig detektion.
+The pattern doesn't pin the parameter order, so it holds even if `rpcids` moves in the query
+string or is batched together with other calls. The RPC id, on the other hand, is Google's:
+it can change with a server rollout. If it stops matching, the consequence is merely the old
+1200 ms of headroom — not broken detection.
 
-### Bara en mätpunkt — och varför
+### Only one data point — and why
 
-Sessionen skulle ge två avbrott. Den gav ett.
+The session was meant to give two aborts. It gave one.
 
-Efter det första stoppet **slutade Geminis gränssnitt skicka `StreamGenerate`**. De två
-följande sändningarna registrerades som `SEND` (Enter i fältet fångades) men gav noll
-requests på 20 sekunder. Stopp-knappen försvann heller aldrig ur DOM:en — det finns
-inget enda `stopbutton:disappear` i hela fångsten. Andra stoppklicket träffade alltså en
-knapp utan ström bakom sig, och fyrade bara `ESY5D`.
+After the first stop **Gemini's interface stopped sending `StreamGenerate`**. The two
+following sends were recorded as `SEND` (Enter in the field was captured) but produced zero
+requests over 20 seconds. Nor did the stop button ever disappear from the DOM — there is not
+a single `stopbutton:disappear` in the whole capture. The second stop click therefore hit a
+button with no stream behind it, and fired only `ESY5D`.
 
-Två följder, och de drar åt olika håll:
+Two consequences, and they pull in different directions:
 
-1. **`abortRpcId` vilar på n=1** och tål att bekräftas nästa gång någon mäter Gemini.
-   Publicerat ändå: RPC-id:t är distinkt, förekom aldrig annars i fångsten, och
-   avståndet till klicket är 3 ms.
+1. **`abortRpcId` rests on n=1** and deserves confirming the next time someone measures
+   Gemini. Published anyway: the RPC id is distinct, never appeared otherwise in the
+   capture, and the distance to the click is 3 ms.
 
-2. **Det stärker beslutet att inte skriva någon `stopButton`.** En knapp som ligger kvar
-   i DOM:en efter att turen tagit slut skulle, med `completion: "dom"`, läsas som att
-   Gemini genererar för alltid — och musiken vore dämpad tills fliken stängdes. Skälet
-   var tidigare att selektorn är språkberoende; nu finns ett andra, oberoende skäl.
+2. **It strengthens the decision not to write any `stopButton`.** A button that stays in the
+   DOM after the turn has ended would, with `completion: "dom"`, be read as Gemini
+   generating forever — and the music would be ducked until the tab was closed. The reason
+   before was that the selector is language-dependent; now there is a second, independent
+   one.
 
-Flow tar ingen skada av det låsta läget: `noteAborted` returnerar utan åtgärd när inga
-requests är pågående, så ett avbrott utan ström är en no-op.
+Flow takes no harm from the stuck state: `noteAborted` returns without action when no
+requests are in flight, so an abort with no stream is a no-op.
 
-Om läget är en Gemini-bugg eller avsiktligt är inte utrett, och det behöver det inte
-vara — Flow reagerar på strömmar, inte på att gränssnittet mår bra.
+Whether the state is a Gemini bug or deliberate is not established, and it doesn't need to
+be — Flow reacts to streams, not to the interface being well.
 
-## Registerpost
+## Registry entry
 
 ```json
 {
@@ -166,34 +167,34 @@ vara — Flow reagerar på strömmar, inte på att gränssnittet mår bra.
 }
 ```
 
-Publicerad i registret som **version 9**, 2026-08-04. (Version 8 var samma post utan
-`abort`.)
+Published in the registry as **version 9**, 2026-08-04. (Version 8 was the same entry
+without `abort`.)
 
-Båda mönstren är prövade av
-[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) mot
-registrets egen `patternToRegex` — extraherad ur
-[`registry.js`](../../extension/src/background/registry.js) i testet, så tolkningen inte
-kan glida isär från koden — med de exakta URL:erna ur rapporten:
+Both patterns are exercised by
+[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) against the
+registry's own `patternToRegex` — extracted from
+[`registry.js`](../../extension/src/background/registry.js) in the test, so the
+interpretation cannot drift apart from the code — with the exact URLs from the report:
 
-- strömmen träffar `network`, även med `hl=en-US`
-- avbrottet träffar `abort`, även med omkastad parameterordning och i en batch med flera `rpcids`
-- allt brus (`ESY5D`, `aPya6c`, `VxUbXb`, bundle, telemetri) faller utanför båda
-- `abort` och `network` överlappar inte
-- en Gemini-flik landar på rätt provider
+- the stream hits `network`, even with `hl=en-US`
+- the abort hits `abort`, even with the parameter order reversed and in a batch with several `rpcids`
+- all the noise (`ESY5D`, `aPya6c`, `VxUbXb`, bundle, telemetry) falls outside both
+- `abort` and `network` do not overlap
+- a Gemini tab lands on the right provider
 
-## Otestat
+## Untested
 
-**Tysta pauser mitt i svar.** En resonemangsprompt kördes, men Gemini strömmar över
-XHR och inspektionsverktyget gör bara gap-analys på `fetch`-strömmar — `xhr:end` bär
-varken `maxGapMs`, `longGaps` eller `tail`. Vi vet därför inte om Gemini går tyst i
-flera sekunder mitt i ett svar som Claudes extended thinking gör.
+**Silent pauses mid-answer.** A reasoning prompt was run, but Gemini streams over XHR and
+the inspection tool only does gap analysis on `fetch` streams — `xhr:end` carries neither
+`maxGapMs`, `longGaps` nor `tail`. We therefore don't know whether Gemini goes silent for
+several seconds mid-answer the way Claude's extended thinking does.
 
-Det saknar betydelse så länge `heuristic` är av och nätverkssignalen är strömmens
-faktiska stängning. Men heuristiken får aldrig slås på här förrän det är uppmätt, och
-att mäta det kräver först att verktyget får gap-analys på XHR.
+That doesn't matter for as long as `heuristic` is off and the network signal is the stream's
+actual close. But the heuristic must never be switched on here until it has been measured,
+and measuring it first requires the tool to get gap analysis on XHR.
 
-**Sentinel för MAIN-world-tappen.** Av samma skäl finns ingen `tail` fångad, så posten
-har inget `tap.sentinel`. Tappen är avstängd för alla AI-providers i dag.
+**Sentinel for the MAIN-world tap.** For the same reason no `tail` is captured, so the entry
+has no `tap.sentinel`. The tap is switched off for every AI provider today.
 
-**`bard.google.com`** ingår inte i mönstret. Den omdirigerar till `gemini.google.com`
-i dag, men det är inte verifierat att den alltid gör det.
+**`bard.google.com`** is not part of the pattern. It redirects to `gemini.google.com` today,
+but it is not verified that it always does.

@@ -1,129 +1,132 @@
 # Provider: Perplexity (www.perplexity.ai)
 
-Verifierat 2026-08-04 med `tools/inspect-ai-provider.js`, inloggat konto, 3 meddelanden
-(kort, långt, avbrutet). Gränssnittet var engelskt trots svensk maskin.
+Verified 2026-08-04 with `tools/inspect-ai-provider.js`, logged-in account, 3 messages
+(short, long, aborted). The interface was in English despite a Swedish machine.
 
-Konversations-ID nedan är utbytt mot `{threadId}`.
+Conversation IDs below are replaced with `{threadId}`.
 
-## Primärsignal — nätverk
+## Primary signal — network
 
 ```
 POST https://www.perplexity.ai/rest/sse/perplexity_ask
 ```
 
-Match-mönster:
+Match patterns:
 
 ```
 network: *://www.perplexity.ai/rest/sse/perplexity_ask*
 abort:   *://www.perplexity.ai/rest/sse/perplexity_terminate*
 ```
 
-### Mönstret får ALDRIG breddas till `/rest/sse/*`
+### The pattern must NEVER be widened to `/rest/sse/*`
 
-Det här är providerns viktigaste rad. Prefixet `/rest/sse/` är inte svarets ensamt —
-under det ligger också:
+This is the provider's most important line. The prefix `/rest/sse/` is not the answer's
+alone — under it also sit:
 
-| Sökväg | Vad den är |
+| Path | What it is |
 |---|---|
-| `perplexity_ask` | **svaret** — primärsignalen |
-| `perplexity_terminate` | **avbrottet** — fyrar när användaren trycker stopp |
-| `recent_thread_updates` | långlivad avisering, ingen generering |
+| `perplexity_ask` | **the answer** — the primary signal |
+| `perplexity_terminate` | **the abort** — fires when the user hits stop |
+| `recent_thread_updates` | long-lived notification, no generation |
 
-`recent_thread_updates` är fällan. I mätningen låg en enda sådan ström öppen i
-**47 sekunder**, spände över tre turer och hölls vid liv med `: ping` var femtonde
-sekund — luckor på 14712, 15008 och 15011 ms. Ett mönster på `/rest/sse/*` hade läst den
-som pågående generering och hållit musiken dämpad kontinuerligt, långt efter att svaren
-var klara.
+`recent_thread_updates` is the trap. In the measurement a single such stream stayed open
+for **47 seconds**, spanned three turns and was kept alive with `: ping` every fifteen
+seconds — gaps of 14712, 15008 and 15011 ms. A pattern on `/rest/sse/*` would have read
+it as ongoing generation and held the music ducked continuously, long after the answers
+were done.
 
-Där ChatGPT behövde `networkExclude` för att skilja syskonvägar åt räcker här den
-fullständiga sökvägen. Ingen uteslutning behövs — men bara så länge mönstret nämner
-`perplexity_ask` i klartext.
+Where ChatGPT needed `networkExclude` to tell sibling paths apart, the full path suffices
+here. No exclusion is needed — but only for as long as the pattern names `perplexity_ask`
+in plain text.
 
-Övrigt brus i samma fönster, allt utanför båda mönstren:
+Other noise in the same window, all outside both patterns:
 
-| Request | Metod | Varför den inte är en completion |
+| Request | Method | Why it isn't a completion |
 |---|---|---|
-| `/rest/visitor/ask-complete` | POST | fyrar direkt efter strömmen, annan sökväg |
-| `/rest/rate-limit/status` | GET | fyrar före varje send |
-| `/rest/thread/list_recent`, `/rest/thread/mark_viewed` | GET/POST | trådlistan |
-| `/rest/homepage-widgets/upsell`, `/rest/ping`, `/api/auth/session` | GET | bakgrund |
-| `browser-intake-datadoghq.com`, `sdk-api-v1.singular.net` | POST | telemetri |
-| `wss://suggest.perplexity.ai/suggest/ws` | WS | skrivförslag, annan värd |
+| `/rest/visitor/ask-complete` | POST | fires right after the stream, different path |
+| `/rest/rate-limit/status` | GET | fires before every send |
+| `/rest/thread/list_recent`, `/rest/thread/mark_viewed` | GET/POST | the thread list |
+| `/rest/homepage-widgets/upsell`, `/rest/ping`, `/api/auth/session` | GET | background |
+| `browser-intake-datadoghq.com`, `sdk-api-v1.singular.net` | POST | telemetry |
+| `wss://suggest.perplexity.ai/suggest/ws` | WS | typing suggestions, different host |
 
-## En tur är en ström
+## One turn is one stream
 
-Perplexity söker i flera steg, men **det sker inuti samma SSE-ström** — svansen visar
-`"search_implementation_mode": "multi_step"`. Det finns alltså inga separata sök- och
-svarsrequests, och därmed ingen risk att musiken studsar mitt i en tur.
+Perplexity searches in several steps, but **that happens inside the same SSE stream** —
+the tail shows `"search_implementation_mode": "multi_step"`. So there are no separate
+search and answer requests, and therefore no risk of the music bouncing mid-turn.
 
-Det var den öppna frågan inför mätningen, och den är besvarad åt det enkla hållet.
+That was the open question going into the measurement, and it is answered on the simple
+side.
 
-## Mätvärden
+## Measurements
 
-| Meddelande | Enter→request | Ström stängd efter send | Chunks | Längsta lucka | Nätverket före DOM |
+| Message | Enter→request | Stream closed after send | Chunks | Longest gap | Network before DOM |
 |---|---|---|---|---|---|
-| kort | 10 ms | 2299 ms | 3 | 362 ms | 109 ms |
-| långt | 6 ms | 16428 ms | 77 | **2405 ms** | 274 ms |
-| avbrutet | 6 ms | 6971 ms | 19 | 1561 ms | 298 ms |
+| short | 10 ms | 2299 ms | 3 | 362 ms | 109 ms |
+| long | 6 ms | 16428 ms | 77 | **2405 ms** | 274 ms |
+| aborted | 6 ms | 6971 ms | 19 | 1561 ms | 298 ms |
 
-1. **Pauserna mitt i svar är faktiskt mätta.** Till skillnad från Gemini går strömmen
-   över `fetch`, så inspektionsverktygets gap-analys fungerar. Längsta lucka var
-   2405 ms — under Claudes 3864 ms, men långt över en sekund. `heuristic` är därför av
-   på mätning i stället för på försiktighet.
+1. **The mid-answer pauses are actually measured.** Unlike Gemini the stream goes over
+   `fetch`, so the inspection tool's gap analysis works. The longest gap was 2405 ms —
+   below Claude's 3864 ms, but well over a second. `heuristic` is therefore off on
+   measurement rather than on caution.
 
-2. **Enter→request är 6–10 ms**, det stabilaste av alla providers hittills.
-   `confirmWithinMs: 10000` står kvar som skydd, men behövs i praktiken aldrig.
+2. **Enter→request is 6–10 ms**, the steadiest of all providers so far.
+   `confirmWithinMs: 10000` stays as a safeguard, but is never needed in practice.
 
-3. **Nätverket leder DOM med 109–298 ms**, mätt som `stream:end` till
-   `stopbutton:disappear`. Samma ordning som Claude och Gemini, tvärtom mot ChatGPT.
+3. **The network leads DOM by 109–298 ms**, measured as `stream:end` to
+   `stopbutton:disappear`. The same order as Claude and Gemini, the opposite of ChatGPT.
 
-4. **Stopp-knappen dök upp efter 2059 ms i första turen och 1105–1161 ms i de
-   följande** — samma uppvärmningsmönster som Claude Code och Gemini.
+4. **The stop button appeared after 2059 ms on the first turn and 1105–1161 ms on the
+   following ones** — the same warm-up pattern as Claude Code and Gemini.
 
-## Sekundärsignal — DOM
+## Secondary signal — DOM
 
 ```
 input: #ask-input
 ```
 
-Ett **id**, alltså språkoberoende. Bättre handtag än både Claude (engelskt `aria-label`)
-och Gemini (Quill-klass). Composern hade ingen konkurrerande kandidat i fångsten.
+An **id**, so language-independent. A better handle than both Claude (English
+`aria-label`) and Gemini (Quill class). The composer had no competing candidate in the
+capture.
 
-**Ingen `stopButton`**, av samma skäl som Gemini. Knappen bär `aria-label`
-`"Stop response (Esc)"` och inget `data-testid`; klasserna är Tailwind-verktygsklasser
-(`reset interactable select-none …`) som inte identifierar något.
+**No `stopButton`**, for the same reason as Gemini. The button carries the `aria-label`
+`"Stop response (Esc)"` and no `data-testid`; the classes are Tailwind utility classes
+(`reset interactable select-none …`) that identify nothing.
 
-Labelet var **engelskt trots svensk maskin**, vilket antyder att Perplexity inte
-lokaliserar sitt gränssnitt — men det är inte verifierat, och fältet läses ändå bara när
-`completion === "dom"`. Att skriva in en engelsk sträng som kan visa sig vara lokaliserad
-vore samma fälla som Gemini-posten undviker.
+The label was **in English despite a Swedish machine**, which suggests Perplexity does
+not localise its interface — but that is not verified, and the field is only read when
+`completion === "dom"` anyway. Writing in an English string that may turn out to be
+localised would be the same trap the Gemini entry avoids.
 
-## Avbrott
+## Abort
 
-Perplexity har ett **uttryckligt avbrottskommando** på egen sökväg:
+Perplexity has an **explicit abort command** on a path of its own:
 
-| t (ms) | Händelse |
+| t (ms) | Event |
 |---|---|
-| 62280 | `perplexity_ask` startar |
+| 62280 | `perplexity_ask` starts |
 | 68539 | `stopbutton:click` |
-| **68557** | **`POST /rest/sse/perplexity_terminate`** — 18 ms efter klicket |
-| 68819 | avbrottet svarar 200 |
-| 69245 | `perplexity_ask` stänger |
+| **68557** | **`POST /rest/sse/perplexity_terminate`** — 18 ms after the click |
+| 68819 | the abort answers 200 |
+| 69245 | `perplexity_ask` closes |
 
-Strömmen levde 688 ms efter att `terminate` fyrat. Utan `abort` går Flow till IDLE först
-när strömmen stängt plus andrummet på 1200 ms — alltså 1888 ms senare än nödvändigt.
+The stream lived 688 ms after `terminate` fired. Without `abort`, Flow goes to IDLE only
+once the stream has closed plus the 1200 ms of headroom — so 1888 ms later than
+necessary.
 
-**Svansen på en avbruten ström är oskiljbar från en färdig.** Båda slutar med
-`"status": "COMPLETED"`, `"final_sse_message": true` och `event: end_of_stream`. En
-sentinel-baserad tap hade alltså inte kunnat se skillnad. Utan betydelse i dag — tappen
-är av för alla AI-providers — men det är skälet att avbrottet läses på nätverket och
-inte på svansen.
+**The tail of an aborted stream is indistinguishable from a finished one.** Both end with
+`"status": "COMPLETED"`, `"final_sse_message": true` and `event: end_of_stream`. A
+sentinel-based tap could therefore not have told them apart. Of no consequence today —
+the tap is off for every AI provider — but it is the reason the abort is read on the
+network and not on the tail.
 
-Mätt en gång. Till skillnad från Gemini finns ingen anledning att misstro siffran:
-sökvägen heter `perplexity_terminate` i klartext, den förekom bara vid stoppklicket, och
-den är inte ett ogenomskinligt RPC-id som kan bytas i en utrullning.
+Measured once. Unlike Gemini there is no reason to distrust the number: the path is
+called `perplexity_terminate` in plain text, it appeared only at the stop click, and it
+is not an opaque RPC id that can change in a rollout.
 
-## Registerpost
+## Registry entry
 
 ```json
 {
@@ -139,26 +142,26 @@ den är inte ett ogenomskinligt RPC-id som kan bytas i en utrullning.
 }
 ```
 
-Publicerad i registret som **version 10**, 2026-08-04.
+Published in the registry as **version 10**, 2026-08-04.
 
-Mönstren är prövade av
-[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) mot
-registrets egen `patternToRegex`, med URL:erna oförändrade ur rapporten: strömmen
-träffar `network`, avbrottet träffar `abort`, `recent_thread_updates` faller utanför
-båda, allt brus faller utanför, och mönstren överlappar inte.
+The patterns are exercised by
+[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) against
+the registry's own `patternToRegex`, with the URLs unchanged from the report: the stream
+hits `network`, the abort hits `abort`, `recent_thread_updates` falls outside both, all
+the noise falls outside, and the patterns do not overlap.
 
-## Otestat
+## Untested
 
-**Pro / Research.** Kontot saknade Pro, så resonemangsläget är omätt. Det som mättes var
-`pro_search_mode: "auto"` med `subscription_tier: null`. Ett Pro-svar kan ha längre
-tysta pauser än de 2405 ms som mättes här, och kan i värsta fall dela upp turen i flera
-strömmar — vilket skulle vara det enda som ändrar posten. Mät det innan `heuristic`
-någonsin slås på.
+**Pro / Research.** The account had no Pro, so the reasoning mode is unmeasured. What was
+measured was `pro_search_mode: "auto"` with `subscription_tier: null`. A Pro answer may
+have longer silent pauses than the 2405 ms measured here, and could in the worst case
+split the turn into several streams — which would be the only thing that changes the
+entry. Measure it before `heuristic` is ever switched on.
 
-**`perplexity.ai` utan `www`.** Mätningen låg på `www.perplexity.ai`, och både
-manifestet och posten pinnar den värden. Sajten omdirigerar dit i dag, men det är inte
-verifierat att den alltid gör det.
+**`perplexity.ai` without `www`.** The measurement was on `www.perplexity.ai`, and both
+the manifest and the entry pin that host. The site redirects there today, but it is not
+verified that it always does.
 
-**Sentinel för MAIN-world-tappen.** `end_of_stream` är noterad, men delas med
-`recent_thread_updates` och skiljer inte avbrott från färdigt svar. Tappen är avstängd
-för alla AI-providers i dag.
+**Sentinel for the MAIN-world tap.** `end_of_stream` is noted, but is shared with
+`recent_thread_updates` and does not tell an abort from a finished answer. The tap is
+switched off for every AI provider today.
