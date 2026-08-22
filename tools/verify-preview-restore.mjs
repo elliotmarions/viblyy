@@ -422,7 +422,7 @@ async function drag(slider, values) {
 
 {
   const { sent, landed, slider } = runPopup({ statusDelayMs: 5 });
-  await wait(60);                       // startrutinen hinner klart
+  await wait(60);                       // the startup routine has time to finish
   await drag(slider, [60, 30, 15]);
 
   if (!sent.includes('preview-end')) {

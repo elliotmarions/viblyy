@@ -1,14 +1,14 @@
 /**
- * Talar protokollet mot en körande `flow-probe serve`, utan tillägget.
+ * Speaks the protocol to a running `flow-probe serve`, without the extension.
  *
- * Finns för att kedjan tillägg -> app är avstängd i registret
- * (`desktop.available: false`), medan appens egen uteslutning ändå behöver kunna
- * prövas. Skickar det som skickas, läser det som svaras, gissar ingenting.
+ * Exists because the extension -> app chain is switched off in the registry
+ * (`desktop.available: false`), while the app's own exclusion still needs to be
+ * testable. Sends what is sent, reads what is answered, guesses nothing.
  *
- * Handskakningen görs på råsocket i stället för med Nodes inbyggda WebSocket:
- * servern kräver `Origin: chrome-extension://<id>`, och den inbyggda klienten kan
- * inte sätta headers. Origin är hälften av vakten — token är den andra — så att
- * sätta den här är att härma sensorn, inte att gå runt något.
+ * The handshake is done on a raw socket rather than with Node's built-in WebSocket:
+ * the server requires `Origin: chrome-extension://<id>`, and the built-in client
+ * cannot set headers. Origin is half the guard — the token is the other — so setting
+ * it here is imitating the sensor, not going around anything.
  *
  *   node flow-say.mjs status
  *   node flow-say.mjs pause
@@ -28,7 +28,7 @@ const token = link.Token ?? link.token;
 const port = link.Port ?? link.port;
 
 if (!token || !port) {
-  console.error(`Ingen token eller port i ${LINK}. Kör 'flow-probe serve' först.`);
+  console.error(`No token or port in ${LINK}. Run 'flow-probe serve' first.`);
   process.exit(1);
 }
 
@@ -50,7 +50,7 @@ const encode = (text) => {
   return Buffer.concat([head, mask, masked]);
 };
 
-/** Returnerar [meddelanden, resten] — resten är en ofullständig ram att spara. */
+/** Returns [messages, rest] — the rest is an incomplete frame to keep. */
 const decode = (buf) => {
   const out = [];
   let off = 0;
@@ -80,17 +80,17 @@ const decode = (buf) => {
 
 const printSources = (sources) => {
   if (!Array.isArray(sources) || sources.length === 0) {
-    console.log('   (inga källor)');
+    console.log('   (no sources)');
     return;
   }
   for (const s of sources) {
-    const flags = `${s.playing ? 'spelar' : 'tyst  '} ${s.browser ? 'WEBBLÄSARE' : 'app'}`;
+    const flags = `${s.playing ? 'playing' : 'silent '} ${s.browser ? 'BROWSER' : 'app'}`;
     console.log(`   pid ${String(s.pid).padEnd(7)} ${String(s.name).padEnd(16)} ` +
                 `vol ${String(Math.round((s.volume ?? 0) * 100) + '%').padEnd(5)} ${flags}   ${s.device ?? ''}`);
   }
 };
 
-// ---------------------------------------------------------------- körning
+// ---------------------------------------------------------------- run
 
 const key = randomBytes(16).toString('base64');
 const accept = createHash('sha1')
@@ -123,12 +123,12 @@ const next = () => {
   const cmd = pending.shift();
   if (!cmd) {
     clearTimeout(deadline);
-    console.log('\nKlart.');
+    console.log('\nDone.');
     sock.end();
     process.exit(0);
   }
-  // Numeriskt id, inte en sträng. Servern läser fältet bara när ValueKind är Number
-  // och svarar annars med id: null — tillägget skickar `nextId++`, alltså ett tal.
+  // A numeric id, not a string. The server reads the field only when ValueKind is
+  // Number and otherwise answers with id: null — the extension sends `nextId++`, a number.
   console.log(`\n>> ${cmd}  (id ${++id})`);
   send({ type: cmd, id });
 };
@@ -147,7 +147,7 @@ sock.on('data', (chunk) => {
       process.exit(3);
     }
     if (!head.includes(accept)) {
-      console.error('Sec-WebSocket-Accept stämmer inte — det är inte vår handskakning.');
+      console.error("Sec-WebSocket-Accept doesn't match — this is not our handshake.");
       process.exit(3);
     }
     upgraded = true;
@@ -159,12 +159,12 @@ sock.on('data', (chunk) => {
   buf = rest;
 
   for (const raw of messages) {
-    if (raw === null) { console.log('<< servern stängde'); process.exit(0); }
+    if (raw === null) { console.log('<< the server closed'); process.exit(0); }
     const msg = JSON.parse(raw);
 
     if (msg.type === 'welcome') {
       console.log(`<< welcome  app ${msg.app}  protokoll ${msg.protocol}`);
-      console.log('   sources vid handskakning (vaktens senaste, inte en mätning på plats):');
+      console.log('   sources at handshake (the guard\'s latest, not a measurement on the spot):');
       printSources(msg.sources);
       next();
     } else if (msg.type === 'status') {

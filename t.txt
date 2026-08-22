@@ -1,146 +1,70 @@
-==== tools/probe-slider-live.mjs
-2| * Reglaget "dämpa till", draget med en riktig mus i en riktig Chromium.
-4| * Det här är den prövning `d92e2b8` aldrig fått. `verify-preview-restore.mjs` och
-5| * `verify-slider-end-to-end.mjs` kör riktig kod, men i en vm-kontext med påhittad
-6| * tid, påhittade element och en påhittad popup. Frågan de inte kan svara på är om
-7| * det håller när popupen är ett riktigt fönster, musikfliken ligger i bakgrunden med
-8| * Chromes timerstrypning på, och rutorna kommer när de kommer.
-10| * Två fall, och de är hela beslutsträdet i `previewEnd`:
-12| *   A. ingen tur äger dämpningen. Varje släpp ska ta musiken hela vägen tillbaka,
-13| *      också när nästa dragning börjar mitt i uppgångens 800 ms-ramp. Det var det
-14| *      fallet som gick sönder: `duckedByUs` sätts av både turen och previewen, så
-15| *      en andra dragning inom rampen läste previewens egen flagga som turens
-16| *      ägarskap och lämnade musiken nere. `d92e2b8` skilde flaggorna åt.
-18| *   B. en tur äger dämpningen. Då ska musiken stå kvar på den nivå man just lyssnat
-19| *      sig fram till — det är hela poängen med att kunna prova mitt i en tur — och
-20| *      turens egen `restore` tar den tillbaka när den är klar.
-22| * Kräver playwright, en Chromium med tilläggsstöd och en skärm. Headless duger inte:
-23| * uppmätt 2026-08-20 rapporterar headless aldrig `audible: true`, och då hittar
-24| * `broadcast` ingen mottagare — hela provet mäter tomma listor. Under xvfb stämmer
-29| * Samma avsteg som probe-extension-reload.mjs: tillägget kopieras till en temporär
-30| * katalog med `http://localhost/*` tillagt i host_permissions, annars finns ingen
-31| * sida vi får röra.
-44|  try { ({ chromium } = await import(from)); break; } catch { /* nästa */ }
-47|  console.error('playwright saknas. Kör: npm i -g playwright, och sedan det här provet igen.');
-60|// ------------------------------------------------------------ en sida som spelar
-78|// Lägsta volym sedan sist avläst — en dämpning mitt i en dragning är kort, och
-79|// utan den här kan provet inte se att previewen ens gjorde något.
-80|window.__lägsta = ${START};
-81|setInterval(() => { window.__lägsta = Math.min(window.__lägsta, el.volume); }, 20);
-84|  const timer = setTimeout(() => res({ ok: false, error: 'ingen tapp svarade' }), 2000);
-99|// ------------------------------------------------------------ tillägget
-110|  headless: false,             // se noten om `audible` överst
-123|// Content scripten registreras vid workerstart och gäller först från nästa
-124|// sidladdning — musikfliken måste öppnas efter det, precis som i skarp drift.
-131|  console.error('sidan spelar inte:', await music.evaluate(() => window.__fel));
-139|  const v = Number(window.__lägsta.toFixed(3));
-140|  window.__lägsta = window.__el.volume;
-146|console.log(`musikfliken syns för workern: ${audible === 1 ? 'ja' : 'NEJ'}`);
-147|if (audible !== 1) problems.push('workern ser ingen ljudande flik — resten av provet mäter tomma listor');
-157| * En dragning med riktig mus: musknappen ned på reglagets nuvarande läge, några steg i
-158| * sidled, upp. Chrome fyrar `input` under rörelsen och `change` när knappen släpps —
-159| * samma händelser popupen lyssnar på i skarp drift, och samma tempo (tiotals ms isär)
-160| * som gör att en hand går att skilja från en spelare.
-162| * Greppet tas på tummen och inte var som helst på banan: ett klick på banan hoppar
-163| * dit man klickade, och startar man vid kanten passerar varje dragning noll på vägen.
-164| * Det är ett eget fall — se C — och ska inte smyga sig in i de andra.
-173|  // Tummen är ~16 px bred; mitten når aldrig ända ut till kanten.
-195|// ------------------------------------------------------------ A: ingen tur äger dämpningen
-197|console.log('\n— A: fyra dragningar i rad, ingen AI-tur —');
-200|  // Nästa dragning börjar mitt i uppgångens 800 ms-ramp. Det är fönstret felet bodde i.
-203|  const lägst = await lowest();
-204|  console.log(`  dragning ${i}: lägsta ${lägst}, 250 ms efter släpp ${nu}`);
-205|  if (lägst >= START - EPS) problems.push(`dragning ${i} dämpade aldrig musiken — previewen nådde inte fram`);
-210|console.log(`  volym när allt lugnat sig: ${efterA} (väntat ${START})`);
-212|  problems.push(`A: musiken står kvar på ${efterA} efter sista släppet — reglaget lämnar den dämpad`);
-215|// ------------------------------------------------------------ B: en tur äger dämpningen
-221|console.log(`  turen dämpade till: ${turen}`);
-222|if (turen >= START - EPS) problems.push('B: turen dämpade inte — resten av fallet mäter ingenting');
-224|// Fyra dragningar, inte en. Rapporterat 2026-08-21: "bytte volymen flera gånger efter
-225|// att ett svar var klart, till slut kom volymen tillbaka upp till normalt". Ett släpp
-226|// får aldrig släppa turens ägarskap — `duckedByTurn` nollas bara av turens egen
-227|// restore — och en dragning som gör det ser rätt ut ända tills den inte gör det.
-229|for (const [i, nivå] of [40, 25, 50, 20].entries()) {
-230|  const släppt = await drag(nivå);
-233|  const väntat = START * släppt / 100;
-234|  console.log(`  dragning ${i + 1}, släppt på ${släppt} %: volym ${nu} (väntat ${väntat.toFixed(3)})`);
-235|  if (Math.abs(nu - väntat) > EPS) {
-236|    problems.push(`B: dragning ${i + 1} landade på ${nu} i stället för ${väntat.toFixed(3)} — släppet läste fel ägare`);
-243|console.log(`  volym efter turens restore: ${efterRestore} (väntat ${START})`);
-245|  problems.push(`B: turens restore lämnade musiken på ${efterRestore}`);
-251| * Botten är den farliga änden. Blev volymen 0 tappades elementet i två lager samtidigt
-252| * — Chrome slutar räkna fliken som `audible`, och tappens `isPlaying` kräver volym över
-253| * noll — och musiken följde inte med tillbaka upp förrän man släppte.
-255| * Reglaget bottnar därför på 1 %. Uppmätt 2026-08-20 slår `audible` om vid EXAKT noll
-256| * och ingen annanstans: 0.004 räknas fortfarande som ljudande. 1 % av en normal volym
-257| * är ~0.008, alltså på rätt sida om båda lagren. Provet drar mot 0 och kontrollerar
-258| * både att golvet håller och att fliken fortfarande finns för workern där nere.
-260|console.log('\n— C: ner i botten, paus, och upp igen utan att släppa —');
-267|if (botten < 1) problems.push(`C: reglaget gick till ${botten} % — golvet på 1 % håller inte`);
-268|// Längre än Chromes eftersläpning på `audible`. Höll golvet räknas fliken fortfarande
-269|// som ljudande här, och det är hela skälet till att golvet finns.
-271|const hörsBotten = (await sw.evaluate(() => chrome.tabs.query({ audible: true, muted: false }))).length === 1;
-272|console.log(`  fliken är ljudande i botten: ${hörsBotten ? 'ja' : 'NEJ'}`);
-273|if (!hörsBotten) problems.push('C: fliken tappades ur workerns sökning i botten');
-277|const nivåC = await sliderValue();
-278|console.log(`  uppdragen till ${nivåC} %, volym med knappen fortfarande nere: ${underDrag}`);
-279|if (underDrag < START * nivåC / 100 - EPS) {
-280|  problems.push(`C: musiken följde inte med reglaget upp (${underDrag} mot ${(START * nivåC / 100).toFixed(3)})`);
-285|console.log(`  volym efter släpp: ${efterC} (väntat ${START})`);
-286|if (efterC < START - EPS) problems.push(`C: musiken kom inte tillbaka efter släppet (${efterC})`);
-290|const släpp = workerLog.filter(l => l.includes('släpp efter'));
-291|if (släpp.length) {
-293|  for (const l of släpp) console.log('  ' + l.replace('[Flow/bg] ', ''));
-304|console.log('\nOK — reglaget lämnar aldrig musiken dämpad, och en tur behåller sin nivå');
-==== tools/probe-extension-reload.mjs
-2| * Mäter vad en omladdning av tillägget gör med musiken — i en riktig Chromium.
-4| * Frågan går inte att resonera sig till, och två felaktiga svar har redan kostat
-5| * felsökningsrundor. README påstod fram till 2026-08-20 att "den nya tappen är tom"
-6| * efter en omladdning, och att musiken därför inte kunde komma tillbaka. Det stämde
-7| * inte: `media-tap.js` kör i MAIN world, alltså i sidans egen JS-värld, och den
-8| * världen har ingen extension-kontext att ogiltigförklara. Tappen överlever med hela
-9| * sitt minne. Det som dör är bron i den isolerade världen.
-11| * Uppmätt här 2026-08-20, före rättelsen:
-13| *   före omladdning:  volym 0.12, volumeBeforeDuck 0.80, duckedByUs true
-15| *                     fortfarande med samma tre värden — och en `restore` efter ny
-16| *                     injicering tar musiken hela vägen tillbaka till 0.80
-17| *   chrome.storage.session: tömd av omladdningen (local står kvar)
-19| * Provet kör därefter hela vägen: dämpa, ladda om, och se om workern själv tar
-20| * tillbaka musiken utan att någon injicerar eller ber om det.
-22| * Kräver playwright och en Chromium med tilläggsstöd (inte headless shell):
-26| * Två avsteg från skarp drift, båda utanför det som mäts: tillägget kopieras till en
-27| * temporär katalog med `http://localhost/*` tillagt i host_permissions — annars finns
-28| * ingen sida vi får röra — och omladdningen görs via CDP `Extensions.loadUnpacked` i
-29| * stället för knappen i chrome://extensions, som inte går att klicka på härifrån.
-39|// Playwright är ingen beroendekedja repot äger, så den får hittas där den råkar
-40|// ligga: lokalt först, annars globalt. ESM bryr sig inte om NODE_PATH, därav
-41|// omvägen över `npm root -g`.
-45|  try { ({ chromium } = await import(from)); break; } catch { /* nästa */ }
-48|  console.error('playwright saknas. Kör: npm i -g playwright, och sedan det här provet igen.');
-62|// ------------------------------------------------------------ en sida som spelar
-80|/** Frågar tappen direkt, utan bron — enda sättet att se om den lever efter en omladdning. */
-83|  const timer = setTimeout(() => res({ ok: false, error: 'ingen tapp svarade' }), 2000);
-98|// ------------------------------------------------------------ tillägget
-108|  channel: 'chromium',           // headless shell laddar inga tillägg
-114|    '--enable-unsafe-extension-debugging',   // för Extensions.loadUnpacked nedan
-125|  console.error('sidan spelar inte:', await page.evaluate(() => window.__fel));
-134|// ------------------------------------------------------------ dämpa
-145|const dämpad = await volume();
-146|console.log(`dämpad: volym ${dämpad}, volumeBeforeDuck ${(await tapState())?.volumeBeforeDuck}`);
-147|if (dämpad >= START) problems.push('dämpningen tog inte — resten av provet mäter ingenting');
-149|// ------------------------------------------------------------ ladda om tillägget
-162|  // Efter tio försök väcks workern för hand. Skillnaden är värd att se: startar den
-163|  // inte själv sker svepet först när något annat väcker den.
-166|console.log(`omladdad: ny worker ${sw ? (egenStart ? 'startade själv' : 'behövde väckas') : 'startade aldrig'}`);
-167|if (!sw) problems.push('ingen ny service worker efter omladdningen');
-169|// Att tappen lever kvar är hela förutsättningen för att svepet ska kunna lyckas.
-170|// Värdena nedan kan redan vara städade av svepet — att den svarar alls är poängen.
-174|if (!kvar) problems.push('tappen i MAIN world svarar inte längre — då finns inget värde att gå tillbaka till');
-176|// ------------------------------------------------------------ kommer musiken tillbaka av sig själv?
-178|let åter = await volume();
-179|for (let i = 0; i < 40 && åter < START - 0.01; i++) {
-181|  åter = await volume();
-183|console.log(`volym efter omladdning: ${åter} (väntat ${START})`);
-184|if (åter < START - 0.01) {
-185|  problems.push(`musiken står kvar på ${åter} — svepet vid workerstart tog inte tillbaka den`);
-196|console.log('\nOK — musiken kommer tillbaka av sig själv efter en omladdning av tillägget');
+==== tools/flow-say.mjs
+2| * Talar protokollet mot en körande `flow-probe serve`, utan tillägget.
+4| * Finns för att kedjan tillägg -> app är avstängd i registret
+5| * (`desktop.available: false`), medan appens egen uteslutning ändå behöver kunna
+6| * prövas. Skickar det som skickas, läser det som svaras, gissar ingenting.
+8| * Handskakningen görs på råsocket i stället för med Nodes inbyggda WebSocket:
+9| * servern kräver `Origin: chrome-extension://<id>`, och den inbyggda klienten kan
+10| * inte sätta headers. Origin är hälften av vakten — token är den andra — så att
+11| * sätta den här är att härma sensorn, inte att gå runt något.
+31|  console.error(`Ingen token eller port i ${LINK}. Kör 'flow-probe serve' först.`);
+53|/** Returnerar [meddelanden, resten] — resten är en ofullständig ram att spara. */
+83|    console.log('   (inga källor)');
+87|    const flags = `${s.playing ? 'spelar' : 'tyst  '} ${s.browser ? 'WEBBLÄSARE' : 'app'}`;
+93|// ---------------------------------------------------------------- körning
+130|  // Numeriskt id, inte en sträng. Servern läser fältet bara när ValueKind är Number
+131|  // och svarar annars med id: null — tillägget skickar `nextId++`, alltså ett tal.
+150|      console.error('Sec-WebSocket-Accept stämmer inte — det är inte vår handskakning.');
+162|    if (raw === null) { console.log('<< servern stängde'); process.exit(0); }
+167|      console.log('   sources vid handskakning (vaktens senaste, inte en mätning på plats):');
+==== tools/vol.ps1
+1|# Läser och skriver per-process-volym via samma COM-gränssnitt som appen använder
+2|# (ISimpleAudioVolume). Finns för att härma handen i Windows mixer: proven av
+3|# ombaseringen kräver att någon flyttar reglaget mitt i en tur, och en hand går inte att
+4|# schemalägga. Utan det här går mätningarna under "Uppmätt i appen" i architecture.md
+5|# inte att upprepa.
+7|#   .\vol.ps1 -ProcessId 1234             läser
+10|# Parametern heter `ProcessId` och inte `Pid` därför att `$PID` är PowerShells egen
+11|# automatiska variabel för den körande processen.
+13|# Skriver med en nollad event-context, precis som en användare som drar i mixern:
+14|# appen ska se en volym den inte satt själv.
+16|# Bara standardenheten (eRender/eConsole). Faller AirPods ur mitt i en mätning byter
+17|# Windows utenhet under fötterna på spelaren, och då hittas ingen session alls — det
+18|# hände 2026-08-15 och såg först ut som att dämpningen slutat fungera.
+61|  // Get/SetIconPath, Get/SetGroupingParam, Register/UnregisterNotification — och
+62|  // IAudioSessionControl2 ärver dem. Tio platshållare här sköt hela vtabellen ett
+63|  // steg och GetProcessId läste fel slot.
+81|    // 0 = eRender, 0 = eConsole. Bara standardenheten: proven körs mot den enhet
+82|    // ljudet faktiskt går ut på, och att svepa alla hade gjort utfallet tvetydigt.
+124|  Write-Error "Ingen ljudsession for pid $ProcessId pa standardenheten."
+==== tools/build-icons.py
+3|Flow — genererar tilläggets PNG-ikoner ur extension/icons/flow.svg.
+5|Chrome Web Store kräver PNG och manifestet kan inte peka på en SVG. Källan är ändå
+6|vektor: PNG:erna är byggartefakter som råkar vara spårade — de måste ligga i repot
+7|eftersom tillägget läses in okompakterat, men de ska aldrig redigeras för hand.
+8|Ändra flow.svg och kör om det här.
+10|Geometrin läses ur SVG:n i stället för att upprepas här. Två uppsättningar
+11|koordinater som ska hållas i synk är ett ställe att glömma, och ikonen skulle glida
+12|isär mellan källan och det som faktiskt visas.
+14|Ingen bildkedja krävs, och avsiktligt inte heller en webbläsare: Chromium finns i
+15|miljön men renderar ingenting under headless här — även en helröd div gav en tom
+16|skärmdump, vilket är ett fel som ser ut som en fungerande build. Rasteriseringen
+17|nedan är i stället deterministisk och beroendefri.
+19|Varje storlek rastreras ur vektorn med övertäckning, inte genom att skala ned 128:an.
+20|Nedskalning av en färdig raster mjukar upp kanterna, och 16 px är den storlek som
+21|avgör — det är den användaren ser i verktygsfältet.
+23|Kör:  python3 tools/build-icons.py
+33|SAMPLES = 8  # per axel, alltså 64 punkter per pixel
+41|    """Plockar ut viewBox och rektanglarna. SVG:n är vår egen och avsiktligt enkel."""
+44|        sys.exit("flow.svg saknar en viewBox som börjar på 0 0")
+47|        sys.exit("ikonen förutsätts vara kvadratisk")
+66|                sys.exit(f"rect utan fill: {tag}")
+74|        sys.exit("hittade inga rektanglar i flow.svg")
+83|        sys.exit(f"kan bara läsa hexfärger, inte {text!r}")
+88|    """Rundad rektangel: krymp lådan med radien och mät avståndet till hörnkärnan."""
+107|            # Övertäckning per rektangel: hur stor del av pixeln den fyller.
+117|            # Måla i dokumentordning: senare rektanglar ligger över tidigare.
+160|        # En tom fil är det fel den här sortens skript oftast producerar, och den
+161|        # ser ut som en lyckad build. Räkna pixlarna i stället för att hoppas.
+164|            sys.exit(f"{path.name} blev helt genomskinlig — bygget är trasigt")
+165|        print(f"{path.name:14} {size:>3}×{size:<3} {opaque * 100 // (size * size):>3}% täckt")

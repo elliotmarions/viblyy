@@ -1,21 +1,21 @@
-# Läser och skriver per-process-volym via samma COM-gränssnitt som appen använder
-# (ISimpleAudioVolume). Finns för att härma handen i Windows mixer: proven av
-# ombaseringen kräver att någon flyttar reglaget mitt i en tur, och en hand går inte att
-# schemalägga. Utan det här går mätningarna under "Uppmätt i appen" i architecture.md
-# inte att upprepa.
+# Reads and writes per-process volume through the same COM interface the app uses
+# (ISimpleAudioVolume). Exists to imitate the hand in the Windows mixer: the rebase
+# tests require someone to move the slider mid-turn, and a hand cannot be scheduled.
+# Without this, the measurements under "Measured in the app" in architecture.md cannot
+# be repeated.
 #
-#   .\vol.ps1 -ProcessId 1234             läser
+#   .\vol.ps1 -ProcessId 1234             reads
 #   .\vol.ps1 -ProcessId 1234 -Set 0.10   skriver
 #
-# Parametern heter `ProcessId` och inte `Pid` därför att `$PID` är PowerShells egen
-# automatiska variabel för den körande processen.
+# The parameter is called `ProcessId` and not `Pid` because `$PID` is PowerShell's own
+# automatic variable for the running process.
 #
-# Skriver med en nollad event-context, precis som en användare som drar i mixern:
-# appen ska se en volym den inte satt själv.
+# Writes with a zeroed event context, exactly like a user dragging the mixer: the app
+# should see a volume it did not set itself.
 #
-# Bara standardenheten (eRender/eConsole). Faller AirPods ur mitt i en mätning byter
-# Windows utenhet under fötterna på spelaren, och då hittas ingen session alls — det
-# hände 2026-08-15 och såg först ut som att dämpningen slutat fungera.
+# The default device only (eRender/eConsole). If AirPods drop out mid-measurement,
+# Windows swaps the output device under the player's feet, and then no session is found
+# at all — that happened 2026-08-15 and at first looked like ducking had stopped working.
 
 param(
   [Parameter(Mandatory = $true)][int]$ProcessId,
@@ -58,9 +58,9 @@ public static class Vol {
 
   [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   // IAudioSessionControl har nio metoder — GetState, Get/SetDisplayName,
-  // Get/SetIconPath, Get/SetGroupingParam, Register/UnregisterNotification — och
-  // IAudioSessionControl2 ärver dem. Tio platshållare här sköt hela vtabellen ett
-  // steg och GetProcessId läste fel slot.
+  // Get/SetIconPath, Get/SetGroupingParam, Register/UnregisterNotification — and
+  // IAudioSessionControl2 inherits them. Ten placeholders here shifted the whole vtable
+  // by one step and GetProcessId read the wrong slot.
   interface IAudioSessionControl2 {
     int NotUsed1(); int NotUsed2(); int NotUsed3(); int NotUsed4(); int NotUsed5();
     int NotUsed6(); int NotUsed7(); int NotUsed8(); int NotUsed9();
@@ -78,8 +78,9 @@ public static class Vol {
   public static float Run(int wantPid, double set) {
     var enumerator = (IMMDeviceEnumerator)(new MMDeviceEnumerator());
     IMMDevice device;
-    // 0 = eRender, 0 = eConsole. Bara standardenheten: proven körs mot den enhet
-    // ljudet faktiskt går ut på, och att svepa alla hade gjort utfallet tvetydigt.
+    // 0 = eRender, 0 = eConsole. The default device only: the tests run against the
+    // device the audio actually leaves through, and sweeping all would have made the
+    // outcome ambiguous.
     Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 0, out device));
 
     var iid = typeof(IAudioSessionManager2).GUID;
@@ -121,7 +122,7 @@ Add-Type -TypeDefinition $code -Language CSharp
 
 $level = [Vol]::Run($ProcessId, $Set)
 if ($level -lt 0) {
-  Write-Error "Ingen ljudsession for pid $ProcessId pa standardenheten."
+  Write-Error "No audio session for pid $ProcessId on the default device."
   exit 1
 }
 "{0:P1}" -f $level
