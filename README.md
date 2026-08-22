@@ -1,89 +1,90 @@
 # Flow
 
-Dämpar musiken när ett AI-svar är färdigströmmat och tar tillbaka den när du
-skickar nästa meddelande.
+Turns the music down when an AI answer has finished streaming, and brings it back when
+you send the next message.
 
-Inte vid första token — musiken ska spela under hela genereringen. Det är efteråt,
-när du ska läsa och tänka, tystnaden behövs.
+Not at the first token — the music should play through the whole generation. It is
+afterwards, when you are going to read and think, that the quiet is needed.
 
-## Vad som finns
+## What exists
 
-| Del | Var | Status |
+| Part | Where | Status |
 |---|---|---|
-| Chrome-tillägg (MV3) | `extension/` | fungerar: Claude + webbaserade musikspelare |
-| Windows-app (WASAPI) | `desktop/` | fungerar: ducking per process verifierad |
-| Kopplingen dem emellan | WebSocket på loopback | fungerar: hela kedjan verifierad |
-| Provider-registret | `extension/src/registry/providers.json` | fungerar: fjärruppdatering på plats, publikt repo live |
+| Chrome extension (MV3) | `extension/` | works: Claude + web-based music players |
+| Windows app (WASAPI) | `desktop/` | works: per-process ducking verified |
+| The link between them | WebSocket on loopback | works: the whole chain verified |
+| The provider registry | `extension/src/registry/providers.json` | works: remote updates in place, public repo live |
 
-Arkitekturen och skälen bakom den finns i [`docs/architecture.md`](docs/architecture.md).
-Verifierade mätningar per tjänst i [`docs/providers/`](docs/providers/).
+The architecture and the reasons behind it are in
+[`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
+[`docs/providers/`](docs/providers/).
 
 ## Installation
 
-Tillägget:
+The extension:
 
-1. `chrome://extensions` → slå på **Utvecklarläge**
-2. **Läs in okompakterat tillägg** → välj mappen `extension`
-3. Öppna tilläggets inställningar och släpp in de tjänster du använder
+1. `chrome://extensions` → turn on **Developer mode**
+2. **Load unpacked** → choose the `extension` folder
+3. Open the extension's settings and allow the services you use
 
-Tillägget begär inga host permissions vid installation. Du godkänner varje tjänst
-själv i inställningarna, och Flow ser aldrig adresser till sajter du inte valt.
+The extension requests no host permissions at installation. You approve each service
+yourself in the settings, and Flow never sees addresses to sites you didn't choose.
 
-Windows-appen behövs bara om du spelar musik i ett **program** — Spotifys
-skrivbordsapp, Tidal, foobar2000, VLC. Spelar du i webbläsaren, inklusive
-Spotify installerad som webbapp, räcker tillägget. Appen byggs i GitHub Actions;
-hämta artefakten `flow-probe` från senaste körningen.
+The Windows app is only needed if you play music in an **application** — the Spotify
+desktop app, Tidal, foobar2000, VLC. If you play in the browser, including Spotify
+installed as a web app, the extension is enough. The app is built in GitHub Actions;
+fetch the `flow-probe` artefact from the latest run.
 
-## Koppla ihop tillägget med appen
+## Connecting the extension to the app
 
-**Parkopplingen är dold tills appen går att ladda ner.** Registret bär fältet
-`desktop.available`, och är det falskt visas ingen parkopplingsruta på
-inställningssidan — tillägget försöker då inte heller ansluta. Skälet är att en ruta
-som ber om en token till en app som ännu inte finns bara kan sluta i "appen svarar
-inte". Utvecklar du lokalt pekar du registeradressen längst ned på inställningssidan
-på en fil där fältet är sant. Bakgrunden står i
+**Pairing is hidden until the app can be downloaded.** The registry carries the field
+`desktop.available`, and if it is false no pairing box is shown on the settings page —
+the extension then doesn't try to connect either. The reason is that a box asking for a
+token to an app that doesn't exist yet can only end in "the app is not responding". If
+you are developing locally, point the registry address at the bottom of the settings
+page at a file where the field is true. The background is in
 [`docs/architecture.md`](docs/architecture.md#distribution-lives-in-the-extension).
 
 ```
-flow-probe serve     # startar servern — låt fönstret stå öppet
-flow-probe pair      # visar din token, i ett ANDRA fönster
+flow-probe serve     # starts the server — leave the window open
+flow-probe pair      # shows your token, in a SECOND window
 ```
 
-`serve` skriver aldrig ut token. Att visa den i fönstret som måste förbli öppet
-bjuder in till att man markerar och trycker Ctrl+C, vilket utan markering är avbryt
-och inte kopiera — och då dör servern medan du står och undrar varför tillägget
-säger att appen inte svarar.
+`serve` never prints the token. Showing it in the window that has to stay open invites
+you to select it and press Ctrl+C, which without a selection is cancel and not copy —
+and then the server dies while you stand there wondering why the extension says the app
+isn't responding.
 
-Kopiera token, öppna tilläggets inställningar, klistra in den under **Flow Desktop**
-och tryck Anslut. Chrome frågar då om åtkomst till `127.0.0.1` — det är kopplingen
-till din egen maskin, och den begärs först här just för att den inte ska stå i
-installationsdialogen för alla som bara spelar musik i webbläsaren.
+Copy the token, open the extension's settings, paste it under **Flow Desktop** and press
+Connect. Chrome then asks about access to `127.0.0.1` — that is the link to your own
+machine, and it is requested only here precisely so that it doesn't appear in the
+install dialog for everyone who only plays music in the browser.
 
-Anslutningen går bara över loopback. Två saker krävs för att den ska släppas in:
-`Origin` måste vara just det här tillägget, och token måste stämma. Varför båda, och
-vad som skickas fram och tillbaka, står i [`docs/protocol.md`](docs/protocol.md).
+The connection goes over loopback only. Two things are required for it to be let in:
+`Origin` must be this exact extension, and the token must match. Why both, and what is
+sent back and forth, is in [`docs/protocol.md`](docs/protocol.md).
 
-Token ligger i `%LOCALAPPDATA%\Flow\link.json` och överlever omstart. Tappar du bort
-den räcker `flow-probe pair`.
+The token lives in `%LOCALAPPDATA%\Flow\link.json` and survives a restart. If you lose
+it, `flow-probe pair` is enough.
 
-## Lägga till en ny tjänst
+## Adding a new service
 
-All kunskap om enskilda sajter ligger i `providers.json`. Ingen kod ska behöva
-ändras.
+All knowledge about individual sites lives in `providers.json`. No code should need
+changing.
 
-**Gissa aldrig endpoints eller selektorer.** Kör inspektionsscriptet och mät:
-se [`docs/inspection.md`](docs/inspection.md).
+**Never guess endpoints or selectors.** Run the inspection script and measure: see
+[`docs/inspection.md`](docs/inspection.md).
 
-En AI-tjänst:
+An AI service:
 
 ```json
 {
-  "id": "exempel",
-  "label": "Exempel",
-  "match": ["*://exempel.se/*"],
-  "network": ["*://exempel.se/api/*/completion*"],
-  "networkExclude": ["*://exempel.se/api/*/title*"],
-  "abort": ["*://exempel.se/api/*/stop*"],
+  "id": "example",
+  "label": "Example",
+  "match": ["*://example.com/*"],
+  "network": ["*://example.com/api/*/completion*"],
+  "networkExclude": ["*://example.com/api/*/title*"],
+  "abort": ["*://example.com/api/*/stop*"],
   "send": { "source": "dom", "confirmWithinMs": 10000 },
   "dom": {
     "stopButton": "button[aria-label=\"Stop\"]",
@@ -93,8 +94,8 @@ En AI-tjänst:
 }
 ```
 
-Saknar tjänsten användbar nätverkssignal — strömmen går över WebSocket, som
-`chrome.webRequest` inte ser — sätter posten i stället:
+If the service has no usable network signal — the stream goes over WebSocket, which
+`chrome.webRequest` doesn't see — the entry instead sets:
 
 ```json
 {
@@ -104,224 +105,224 @@ Saknar tjänsten användbar nätverkssignal — strömmen går över WebSocket, 
 }
 ```
 
-Då är stopp-knappen completion-signalen. `confirmWithinMs: 0` är inte en detalj:
-utan den väntar Flow på en request som aldrig kommer och dämpar musiken mitt i
-svaret. **Ordningen i `ai`-listan spelar roll** — första matchande posten vinner,
-så en post med snävare `match` måste ligga före den bredare.
+Then the stop button is the completion signal. `confirmWithinMs: 0` is not a detail:
+without it Flow waits for a request that never comes and ducks the music mid-answer.
+**The order in the `ai` list matters** — the first matching entry wins, so an entry with
+a narrower `match` has to come before the broader one.
 
-Det som gör eller stjälper posten:
+What makes or breaks the entry:
 
-- **`network` måste vara snävt.** Under samma prefix ligger nästan alltid
-  titelgenerering och avbrottskommandon, ofta som POST. Träffar mönstret dem
-  dämpas musiken vid fel tillfälle. Använd `networkExclude` när prefixet inte går
-  att särskilja.
-- **`abort` hoppar över andrummet.** Ett användaravbrott är entydigt och ska ge
-  tystnad direkt, utan de 1200 ms som skyddar mot flerströmsturer.
-- **`heuristic` ska normalt vara av.** Tystnadsheuristiken tolkar en paus som att
-  svaret är slut, och tjänster med resonemangsläge är tysta i flera sekunder mitt
-  i ett svar. Slå bara på den för tjänster utan användbar nätverkssignal, och då
-  med tröskel kring 15 sekunder.
+- **`network` has to be narrow.** Under the same prefix there is almost always title
+  generation and abort commands, often as POST. If the pattern hits them, the music is
+  ducked at the wrong moment. Use `networkExclude` when the prefix can't be told apart.
+- **`abort` skips the grace period.** A user abort is unambiguous and should give quiet
+  immediately, without the 1200 ms that protect against multi-stream turns.
+- **`heuristic` should normally be off.** The silence heuristic reads a pause as the
+  answer being over, and services with a reasoning mode are silent for several seconds
+  mid-answer. Only turn it on for services without a usable network signal, and then
+  with a threshold around 15 seconds.
 
-En musiktjänst behöver oftast bara detta:
+A music service usually needs only this:
 
 ```json
-{ "id": "exempel", "label": "Exempel", "match": ["*://exempel.se/*"], "strategy": "generic" }
+{ "id": "example", "label": "Example", "match": ["*://example.com/*"], "strategy": "generic" }
 ```
 
-Det generiska lagret klarar nästan allt. En anpassning behövs bara om spelaren
-skriver tillbaka sin egen volym, och det märks i diagnostikvyn.
+The generic layer handles almost everything. An adjustment is only needed if the player
+writes its own volume back, and that shows in the diagnostics view.
 
-Skriver den tillbaka **sitt eget sparade värde** i stället för värdet före dämpningen
-räcker inte den generiska spärren — den letar efter fel tal och släpper dämpningen
-tyst. Då sätts `"reassertWhileDucked": true` på posten, som för `youtube` och
-`ytmusic`. Flaggan låter tappen ta tillbaka volymen utan att titta på vilket värde den
-landat på, så den ska aldrig sättas på en gissning: mät först, och läs
-`player-restored-volume-late` i diagnostikvyn som bevis på att det verkligen är
-spelaren och inte du som höjer.
+If it writes back **its own saved value** instead of the value before the duck, the
+generic guard is not enough — it looks for the wrong number and releases the duck
+silently. Then `"reassertWhileDucked": true` is set on the entry, as for `youtube` and
+`ytmusic`. The flag lets the tap take the volume back without looking at the value it
+landed on, so it must never be set on a guess: measure first, and read
+`player-restored-volume-late` in the diagnostics view as proof that it really is the
+player and not you raising it.
 
-Lägg också till tjänsten i katalogen överst i `extension/src/ui/options.js` så den
-går att slå på i gränssnittet.
+Also add the service to the catalogue at the top of `extension/src/ui/options.js` so it
+can be switched on in the interface.
 
-## Hur registret uppdateras
+## How the registry is updated
 
-Tre källor, högsta versionsnummer vinner:
+Three sources, the highest version number wins:
 
-1. **bundlad** — `extension/src/registry/providers.json`, fungerar utan nät
-2. **cache** — senast hämtade fjärrversion, i `storage.local`
-3. **fjärr** — hämtas var tolfte timme
+1. **bundled** — `extension/src/registry/providers.json`, works offline
+2. **cache** — the most recently fetched remote version, in `storage.local`
+3. **remote** — fetched every twelve hours
 
-För att publicera en ändring: höj `version`, pusha filen till
-[`elliotmarions/flow-registry`](https://github.com/elliotmarions/flow-registry) — som
-serveras på `https://elliotmarions.github.io/flow-registry/providers.json` — klart.
-Användarna får den inom tolv timmar utan att installera om. Glöm inte höjningen: en
-fjärrfil med samma eller lägre version än den bundlade räknas som redan känd och
-ignoreras utan att det ser ut som ett fel.
+To publish a change: raise `version`, push the file to
+[`elliotmarions/flow-registry`](https://github.com/elliotmarions/flow-registry) — which
+is served at `https://elliotmarions.github.io/flow-registry/providers.json` — done.
+Users get it within twelve hours without reinstalling. Don't forget the version bump: a
+remote file with the same or a lower version than the bundled one counts as already
+known and is ignored without looking like an error.
 
-Fjärrfilen valideras innan den accepteras — saknade mönster, fel typer eller tom
-provider-lista avvisas och den gamla versionen ligger kvar. **Registret innehåller
-bara data, aldrig kod.** En fjärrhämtad fil som kunde köra något vore en bakdörr
-in i varje installation.
+The remote file is validated before it is accepted — missing patterns, wrong types or an
+empty provider list are rejected and the old version stays. **The registry contains data
+only, never code.** A remotely fetched file that could execute something would be a back
+door into every installation.
 
-URL:en ställs in längst ned på inställningssidan, tillsammans med aktuell version
-och en knapp för att hämta direkt.
+The URL is set at the bottom of the settings page, together with the current version and
+a button to fetch immediately.
 
-## Felsökning
+## Troubleshooting
 
-Öppna service workerns konsol: `chrome://extensions` → **tjänstefunktion** på
-Flow-kortet.
+Open the service worker console: `chrome://extensions` → **service worker** on the Flow
+card.
 
-**Ingenting händer när ett svar blir klart.**
-Kontrollera `(await flowStatus()).detection.hasWebRequest`. Är den `false`, ladda
-om tillägget. Kontrollera sedan att AI-tjänsten finns i `grantedOrigins` — utan
-host permission levererar Chrome inga nätverkshändelser för sajten, oavsett att
-behörigheten finns.
+**Nothing happens when an answer finishes.**
+Check `(await flowStatus()).detection.hasWebRequest`. If it is `false`, reload the
+extension. Then check that the AI service is in `grantedOrigins` — without host
+permission Chrome delivers no network events for the site, whatever the permission says.
 
-**"Något spelar, men Flow saknar åtkomst."**
-Musikfliken är inte insläppt. Öppna inställningarna och slå på tjänsten. Flow kan
-inte se vilken sajt det är innan du gjort det — det är avsikten.
+**"Something is playing, but Flow can't reach the tab."**
+The music tab isn't allowed. Open the settings and switch the service on. Flow cannot see
+which site it is before you have done so — that is the intent.
 
-**Musiken dämpas inte fast svaret är klart.**
-Kör `(await flowStatus()).agents` och titta på `elements`. Är listan tom hittar
-tappen inget media-element. Kontrollera att sidan laddats om efter att tjänsten
-släpptes in; content scripts injiceras bara vid sidladdning.
+**The music isn't ducked even though the answer is finished.**
+Run `(await flowStatus()).agents` and look at `elements`. If the list is empty the tap
+finds no media element. Check that the page has been reloaded since the service was
+allowed; content scripts are only injected at page load.
 
-**Volymen studsar tillbaka när Flow dämpar.**
-Spelaren skriver tillbaka sitt eget värde. Diagnostikvyn visar
-`player-restored-volume`. Flow tar tillbaka volymen tre gånger och ger sedan upp
-med `ducking-unsupported` — då behöver tjänsten en anpassning.
+**The volume bounces back when Flow ducks.**
+The player writes its own value back. The diagnostics view shows
+`player-restored-volume`. Flow takes the volume back three times and then gives up with
+`ducking-unsupported` — then the service needs an adjustment.
 
-**Dämpningen släpper efter några sekunder, utan att något syns i diagnostikvyn.**
-Spelaren lägger tillbaka sitt eget sparade värde, vilket inte matchar det Flow letar
-efter, så händelsen bokförs som att du höjde volymen. Står det
-`spelaren återställde volymen efter N s` i diagnostikvyn är det bekräftat, och
-tjänsten behöver `"reassertWhileDucked": true` i registret.
+**The duck slips after a few seconds, with nothing showing in the diagnostics view.**
+The player puts back its own saved value, which doesn't match what Flow is looking for,
+so the event is recorded as you raising the volume. If the diagnostics view says
+`the player reset the volume after N s` it is confirmed, and the service needs
+`"reassertWhileDucked": true` in the registry.
 
-**Volymen jag själv drar upp åker ner igen.**
-På en tjänst med `reassertWhileDucked` känns handen igen först när värdet klättrar,
-alltså vid andra höjningen. Dra i reglaget så vinner du direkt; ett enstaka tryck på
-piltangenten dras ner en gång först.
+**The volume I raise myself goes back down.**
+On a service with `reassertWhileDucked` the hand is only recognised once the value
+climbs, i.e. at the second raise. Drag the slider and you win immediately; a single press
+of the arrow key is pulled down once first.
 
-**Höjer jag volymen mitt i en AI-tur, vad händer då?**
-Grunden flyttar med, och andelen står still. Drar du den dämpade musiken till dubbla
-nivån säger du att hela volymen ska vara dubbelt så hög: musiken går upp dit när turen
-är slut, och nästa dämpning räknar sina procent på den nya grunden. Flow skriver aldrig
-tillbaka nivån du ställde in — den är din, det enda som ändras är vad Flow tror att den
-betyder. Sänkning fungerar likadant.
+**If I raise the volume mid AI turn, what happens?**
+The baseline moves with it, and the proportion holds still. If you drag the ducked music
+to twice the level you are saying the whole volume should be twice as high: the music
+goes up there when the turn ends, and the next duck computes its percentage on the new
+baseline. Flow never writes back the level you set — it is yours, the only thing that
+changes is what Flow believes it means. Lowering works the same way.
 
-Före 2026-08-14 släppte Flow i stället taget: nivån du drog till blev kvar som den nya
-normalvolymen, och nästa dämpning räknade sina 15 % på den redan dämpade nivån. Musiken
-kröp nedåt för varje meddelande. Ser du det beteendet är tillägget inte omladdat.
+Before 2026-08-14 Flow let go instead: the level you dragged to stayed as the new normal
+volume, and the next duck computed its 15 % on the already ducked level. The music crept
+downwards with every message. If you see that behaviour, the extension has not been
+reloaded.
 
-Ett undantag med flit: rör du volymen medan musiken redan fadar tillbaka upp vinner
-handen rakt av — då är turen slut och det finns ingen dämpning kvar att flytta.
+One deliberate exception: if you touch the volume while the music is already fading back
+up, the hand wins outright — then the turn is over and there is no duck left to move.
 
-Vill du se vad Flow tror om grunden: `(await flowStatus()).agents` visar
-`volumeBeforeDuck` per element. Det är den volymen musiken går tillbaka till, och det
-är den nästa dämpning räknar sina procent på.
+To see what Flow believes about the baseline: `(await flowStatus()).agents` shows
+`volumeBeforeDuck` per element. That is the volume the music returns to, and the one the
+next duck computes its percentage on.
 
-**Musiken kom tillbaka fast jag inte skickade något.**
-DOM-sensorn tolkar varje Enter i skrivfältet som ett skick, med flit: att vänta på
-bekräftelse skulle kosta de sekunder den finns för att vinna. Följer ingen
-förfrågan inom tio sekunder dämpar Flow igen.
+**The music came back although I didn't send anything.**
+The DOM sensor reads every Enter in the composer as a send, deliberately: waiting for
+confirmation would cost the very seconds it exists to win. If no request follows within
+ten seconds, Flow ducks again.
 
-**Musiken sänks fast ingen AI-tur pågår.**
-Enter i skrivfältet är det enda som ska kunna ge det, via ångerknappen ovan — och
-dämpningen kommer då tio sekunder senare, vilket är långt nog efter tangenttrycket
-för att inte läsa som en följd av det. Sker det utan att du rört ett skrivfält på en
-AI-tjänst är det ett fel: sensorn körde tidigare på varje insläppt origin och
-räknade Enter i vilket textfält som helst — och klick på vilken knapp som helst
-märkt "Avbryt" — som AI-signaler. Rättat 2026-08-14. Sidans konsol ska säga
-`[Flow/sensor] passiv — ingen känd AI-tjänst på den här sajten` på en musiksajt.
-Gör den inte det är fliken inte omladdad sedan uppdateringen; content scripts
-återinjiceras inte av Chrome.
+**The music is turned down although no AI turn is running.**
+Enter in the composer is the only thing that should be able to cause that, via the undo
+above — and the duck then comes ten seconds later, which is far enough after the
+keystroke not to read as a consequence of it. If it happens without you having touched a
+composer on an AI service, it is a bug: the sensor used to run on every allowed origin
+and counted Enter in any text field — and a click on any button labelled "Cancel" — as AI
+signals. Fixed 2026-08-14. The page console should say
+`[Flow/sensor] passive — no known AI service on this site` on a music site. If it
+doesn't, the tab hasn't been reloaded since the update; content scripts are not
+re-injected by Chrome.
 
-**Reglaget "dämpa till" går inte längre ner än 1 %.**
+**The "turn down to" slider won't go below 1 %.**
 
-Med flit. 0 % är inte en dämpning utan tystnad, och för tystnad finns pausläget — det
-gör dessutom det spelaren förväntar sig i stället för att låta den spela vidare för
-döva öron. Det finns ett tekniskt skäl också: vid exakt 0 slutar Chrome räkna fliken
-som ljudande, och då hittar Flow den inte medan du fortfarande drar. Musiken följde
-inte med tillbaka upp förrän du släppte. 1 % ligger på rätt sida om den gränsen.
+Deliberate. 0 % is not a duck but silence, and for silence there is pause mode — which
+also does what the player expects instead of letting it play on for deaf ears. There is a
+technical reason too: at exactly 0 Chrome stops counting the tab as audible, and then Flow
+can't find it while you are still dragging. The music didn't follow back up until you
+released. 1 % sits on the right side of that line.
 
-**Musiken står kvar på en dämpad nivå efter att du laddat om tillägget.**
-Ska inte hända sedan 2026-08-20: workern tar själv tillbaka dämpningen vid varje
-laddning, och loggen säger då `svep efter omladdning: N element tillbaka i M flik(ar)`.
-Gör den inte det, kontrollera i den ordningen:
+**The music stays at a ducked level after you reload the extension.**
+Should not happen since 2026-08-20: the worker takes the duck back itself at every load,
+and the log then says `sweep after reload: N element(s) back in M tab(s)`. If it doesn't,
+check in this order:
 
-1. **Står raden i workerns konsol?** Uteblir den helt kom svepet aldrig igång — öppna
-   `chrome://extensions`, klicka på *service worker* och kör `flowRecover()` för hand.
-2. **Står det 0 element?** Då nådde svepet fram men tappen hade inget att lämna
-   tillbaka. Är musikfliken laddad efter att tappen senast ändrades? Content scripts
-   återinjiceras inte av Chrome, och en tapp från före `duckedByTurn` känner inte igen
-   sitt eget ägarskap.
-3. **Nämns inte fliken alls?** Svepet rör bara flikar vars adress Flow ser, alltså
-   origins du släppt in i inställningarna — och aldrig bortkastade flikar.
+1. **Is the line in the worker's console?** If it is absent entirely the sweep never
+   started — open `chrome://extensions`, click *service worker* and run `flowRecover()`
+   by hand.
+2. **Does it say 0 elements?** Then the sweep arrived but the tap had nothing to hand
+   back. Has the music tab been loaded since the tap last changed? Content scripts are
+   not re-injected by Chrome, and a tap from before `duckedByTurn` doesn't recognise its
+   own ownership.
+3. **Is the tab not mentioned at all?** The sweep only touches tabs whose address Flow
+   can see, i.e. origins you allowed in the settings — and never discarded tabs.
 
-Sista utvägen är densamma som förr: dra upp spelarens eget reglage, eller ladda om
-musikfliken.
+The last resort is the same as before: drag the player's own slider up, or reload the
+music tab.
 
-Att fällan fick stå kvar kostade dyrt, och skälet är värt att minnas: den
-här texten förklarade tidigare felet med att den nya tappen var tom. Så var det inte —
-tappen kör i sidans egen värld och överlever en omladdning med hela sitt minne, det är
-bron mot workern som dör. Förklaringen var resonerad, inte mätt, och den gjorde
-"musiken kommer inte tillbaka" till något man skulle stå ut med. Mätningen finns i
-[architecture.md](docs/architecture.md#the-tap-survives-a-reload-the-bridge-does-not)
-och görs om med `node tools/probe-extension-reload.mjs`.
+That the trap was allowed to stand cost dearly, and the reason is worth remembering: this
+text used to explain the failure by saying the new tap was empty. It wasn't — the tap runs
+in the page's own world and survives a reload with all its memory; it is the bridge to the
+worker that dies. The explanation was reasoned, not measured, and it turned "the music
+doesn't come back" into something you were supposed to put up with. The measurement is in
+[architecture.md](docs/architecture.md#the-tap-survives-a-reload-the-bridge-does-not) and
+can be repeated with `node tools/probe-extension-reload.mjs`.
 
-**Tillägget hittar inte appen.**
-Kontrollera `(await flowStatus()).desktop`. `error` säger vilket av tre fel det är:
-*appen svarar inte* (inget `flow-probe serve` igång, eller alla fem portar upptagna),
-*appen avvisade token* (token bytt sedan du parkopplade — kör `flow-probe pair` igen),
-eller *åtkomst till 127.0.0.1 saknas* (behörigheten togs bort). Flow fortsätter
-försöka i bakgrunden; du behöver inte trycka Anslut om igen för de två första.
+**The extension can't find the app.**
+Check `(await flowStatus()).desktop`. `error` says which of three failures it is:
+`no-answer` (no `flow-probe serve` running, or all five ports occupied), `bad-token` (the
+token has changed since you paired — run `flow-probe pair` again), or
+`no-loopback-permission` (the permission was removed). Flow keeps trying in the
+background; you don't have to press Connect again for the first two.
 
-**Loggen säger "musiken rörs inte (regel 5)".**
-Signalen kom från en annan AI-flik än den som styr. Bakgrundsflikar får inte röra
-musiken — varken dämpa den eller ta tillbaka den.
+**The log says "the music is left alone (rule 5)".**
+The signal came from an AI tab other than the one in control. Background tabs may not
+touch the music — neither duck it nor bring it back.
 
-**Med två AI-flikar öppna hoppar musiken upp och ner.**
-Regel 5 följer den flik du senast använde, så att klicka över till den andra fliken
-flyttar styrningen dit. Öppna popupen och välj flik under **Vilken flik styr musiken**
-— den låsta fliken styr tills du släpper låsningen, och andra AI-flikar kan skriva
-klart utan att det hörs. Står det `(regel 5, låst)` i loggen är det låsningen som
-stoppar en signal, inte fokus.
+**With two AI tabs open the music jumps up and down.**
+Rule 5 follows the tab you used last, so clicking over to the other tab moves control
+there. Open the popup and choose a tab under **Which tab controls the music** — the
+locked tab controls until you release the lock, and other AI tabs can finish writing
+without it being heard. If the log says `(rule 5, locked)` it is the lock stopping a
+signal, not focus.
 
-**Väljaren "Vilken flik styr musiken" syns inte.**
-Den döljs bara när Flow inte ser någon AI-flik alls. Kör `await flowTabs()` i service
-workerns konsol. Musik behöver inte spela — väljaren listar AI-flikar och tittar aldrig
-på ljud.
+**The "Which tab controls the music" picker isn't visible.**
+It is only hidden when Flow sees no AI tab at all. Run `await flowTabs()` in the service
+worker console. Music does not have to be playing — the picker lists AI tabs and never
+looks at audio.
 
-- `flowTabs is not defined` → tillägget kör äldre kod än den här. Ladda om det på
-  `chrome://extensions`, och flikarna efter det.
-- `tabs: []` → Flow ser inga AI-flikar. Antingen är tjänsten inte insläppt, eller så
-  står fliken på en adress som inte matchar providerns mönster.
-- full lista men ingen sektion i popupen → popupen är gammal, ladda om som ovan.
+- `flowTabs is not defined` → the extension is running older code than this. Reload it at
+  `chrome://extensions`, and the tabs after that.
+- `tabs: []` → Flow sees no AI tabs. Either the service isn't allowed, or the tab is on an
+  address that doesn't match the provider's pattern.
+- a full list but no section in the popup → the popup is old, reload as above.
 
-Kör inte `chrome.runtime.sendMessage` från workerns konsol för att fråga samma sak: ett
-meddelande från workern levereras aldrig till workerns egen lyssnare, så det ser ut som
-att tillägget är trasigt fast det bara är fel väg att fråga.
+Don't run `chrome.runtime.sendMessage` from the worker's console to ask the same thing: a
+message from the worker is never delivered to the worker's own listener, so it looks like
+the extension is broken when it is only the wrong way to ask.
 
-**Musiken slås upp till full volym när jag skickar.**
-Fanns i `resumeMode: "always"` fram till 2026-08-14: `restore` gick till volym 1.0 på
-allt Flow inte själv dämpat. Rättat — utan en uppmätt utgångsvolym rörs elementet inte
-alls. Händer det ändå är tillägget inte omladdat.
+**The music is pushed to full volume when I send.**
+Existed in `resumeMode: "always"` until 2026-08-14: `restore` went to volume 1.0 on
+everything Flow hadn't ducked itself. Fixed — without a measured starting volume the
+element isn't touched at all. If it still happens, the extension hasn't been reloaded.
 
-## Utveckling
+## Development
 
-Windows-delen byggs i GitHub Actions — det finns ingen lokal .NET-kedja. Se
+The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
 `.github/workflows/desktop.yml`.
 
-### Tilläggets identitet
+### The extension's identity
 
-`key`-fältet i `extension/manifest.json` låser tilläggets ID till
-`fkfinomohnahlbcnpfaehlhpmelkhdgo` oavsett var mappen ligger. Utan det härleds
-ID:t ur sökvägen och byts varje gång projektet flyttas — vilket nollställer alla
-beviljade behörigheter och bryter desktop-appens handskakning, som kontrollerar
-`Origin` mot just det ID:t.
+The `key` field in `extension/manifest.json` locks the extension's ID to
+`fkfinomohnahlbcnpfaehlhpmelkhdgo` wherever the folder sits. Without it the ID is derived
+from the path and changes every time the project moves — which clears every granted
+permission and breaks the desktop app's handshake, which checks `Origin` against exactly
+that ID.
 
-Motsvarande privata nyckel är `flow-key.pem` i repo-roten. Den är gitignorerad,
-committas aldrig, och måste säkerhetskopieras: utan den går det inte att publicera
-uppdateringar till samma tillägg — Chrome Web Store skulle se en ny produkt.
+The corresponding private key is `flow-key.pem` in the repo root. It is gitignored, never
+committed, and must be backed up: without it, updates cannot be published to the same
+extension — the Chrome Web Store would see a new product.
 
-Lägg inga kommentarer i manifestet. JSON saknar kommentarssyntax, och Chrome
-flaggar varje okänd nyckel — även knep som `"//key"`.
+Put no comments in the manifest. JSON has no comment syntax, and Chrome flags every
+unknown key — including tricks like `"//key"`.
