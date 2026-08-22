@@ -321,7 +321,7 @@ public sealed class LinkServer : IDisposable
                 try { paused = await _media.PauseAsync(ct).ConfigureAwait(false); }
                 finally { _gate.Release(); }
 
-                Log($"paused {paused.Count} player(s)");
+                Log($"paused {paused.Count} players");
                 await SendAsync(socket, new { type = "ack", id, of = "pause", affected = paused }, ct)
                     .ConfigureAwait(false);
                 break;
@@ -334,7 +334,7 @@ public sealed class LinkServer : IDisposable
                 try { resumed = await _media.ResumeAsync(ct).ConfigureAwait(false); }
                 finally { _gate.Release(); }
 
-                Log($"resumed {resumed.Count} player(s)");
+                Log($"resumed {resumed.Count} players");
                 await SendAsync(socket, new { type = "ack", id, of = "resume", resumed }, ct)
                     .ConfigureAwait(false);
                 break;
