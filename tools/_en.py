@@ -11,10 +11,33 @@ Raderas nar steg 2 ar klart.
 import io
 
 
+def _inside_block(L):
+    """Radnr (1-baserat) som ligger INUTI ett /* ... */ men inte ar dess kanter.
+
+    Behovs for prosa utan `*` i marginalen. Utan den avvisar vakten rader som ar
+    kommentar men inte ser ut som det tecken for tecken.
+    """
+    inside = set()
+    depth = 0
+    for i, l in enumerate(L, 1):
+        t = l.strip()
+        starts = t.startswith('/*')
+        ends = t.endswith('*/')
+        if depth and not starts:
+            inside.add(i)
+        if starts and not (ends and len(t) > 3):
+            depth = 1
+        if ends and depth:
+            depth = 0
+            inside.discard(i)
+    return inside
+
+
 def apply(path, repl, code=None):
     """repl: {radnr: ny text}. code: {radnr: fragment som maste overleva}."""
     code = code or {}
     L = io.open(path, encoding='utf-8').read().split('\n')
+    inside = _inside_block(L)
     bad = []
 
     for i, new in repl.items():
@@ -32,6 +55,9 @@ def apply(path, repl, code=None):
         if t.endswith('*/') and not t.startswith('/*'):
             bad.append('%s rad %d ar en blockavslutare — deklarera den i `code`: %s'
                        % (path, i, t[:50]))
+            continue
+
+        if i in inside:
             continue
 
         if not (t.startswith('//') or t.startswith('*') or t.startswith('/*')):

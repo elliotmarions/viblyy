@@ -134,7 +134,7 @@ async function findAudibleTabs() {
   try {
     tabs = await chrome.tabs.query({ audible: true, muted: false });
   } catch (e) {
-    log('kunde inte lista flikar', e);
+    log('could not list tabs', e);
     return { granted: [], blocked: [] };
   }
 
@@ -172,7 +172,7 @@ async function ensureAgent(tabId) {
   } catch (e) {
     // Missing host permission, a chrome:// page, or a tab that just closed.
     // Rule 4: log quietly, do nothing.
-    log(`kunde inte injicera i flik ${tabId}`, e?.message ?? e);
+    log(`could not inject into tab ${tabId}`, e?.message ?? e);
     return false;
   }
 }
@@ -210,7 +210,7 @@ async function syncNow() {
   // and that is not what the user said yes to.
   const matches = (origins ?? []).filter(o => o !== LOOPBACK_ORIGIN);
 
-  // Avregistrera bara det som faktiskt finns.
+  // Only unregister what actually exists.
   //
   // unregisterContentScripts is atomic: list an ID that doesn't exist and it throws and
   // removes nothing. Then the following registration crashes on duplicates, both errors
@@ -222,7 +222,7 @@ async function syncNow() {
     const ours = existing.filter(s => [TAP_ID, BRIDGE_ID, SENSOR_ID].includes(s.id)).map(s => s.id);
     if (ours.length) await chrome.scripting.unregisterContentScripts({ ids: ours });
   } catch (e) {
-    log('kunde inte avregistrera tidigare content scripts', e?.message ?? e);
+    log('could not unregister previous content scripts', e?.message ?? e);
   }
 
   if (!matches.length) return;
@@ -259,7 +259,7 @@ async function syncNow() {
     ]);
     log(`content scripts registered for ${matches.length} origin(s)`);
   } catch (e) {
-    log('kunde inte registrera content scripts', e?.message ?? e);
+    log('could not register content scripts', e?.message ?? e);
   }
 }
 
@@ -336,9 +336,9 @@ async function broadcast(payload, alsoTabs = []) {
       // Without this branch Flow logs "no tab is playing audio" at the very moment it
       // ducks the Spotify desktop app. The web layer doesn't know about the desktop
       // layer, and that ignorance must not leak out as a claim that nothing happened.
-      log('ingen flik spelar ljud — kommandot gick till desktop-appen');
+      log('no tab is playing audio — the command went to the desktop app');
     } else {
-      log('ingen flik spelar ljud');
+      log('no tab is playing audio');
     }
   }
   return results;
@@ -383,7 +383,7 @@ function safeOrigin(url) {
  * of answering must not delay ducking the music in the browser.
  *
  * The mode now applies to both layers alike. Previously the app ducked even when the
- * "pausa", eftersom SMTC inte fanns.
+ * "pause", because SMTC did not exist.
  */
 async function duck() {
   const s = await getSettings();
@@ -628,7 +628,7 @@ async function sweepStrandedTabs() {
   // line is absent the sweep never started, if it says 0 tab(s) we were not allowed to
   // touch any, and if it says 0 elements the command arrived and the tap had nothing to
   // hand back. The same lesson as the log line in `previewEnd`: three failures alike.
-  trace(`svep efter omladdning: ${affected} element tillbaka i ${swept} flik(ar)`);
+  trace(`sweep after reload: ${affected} element(s) back in ${swept} tab(s)`);
   return { swept, affected };
 }
 
@@ -732,7 +732,7 @@ chrome.tabs.onRemoved.addListener(tabId => forgetTab(tabId));
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (!changeInfo.url) return;
 
-  // Bara klientsidesnavigering. En riktig sidladdning bar med sig `status` och fyrar
+  // Client-side navigation only. A real page load carries `status` with it and fires
   // and several times along the way at that — among others on intermediate addresses
   // like https://claude.ai/ before /code is in place. Without this line we looked the
   // provider up on the intermediate step and pushed `claude` on top of the correct
@@ -867,7 +867,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         break;
       }
       // THE PREVIEW DESTROYS ITS OWN SEARCH, just as the pause did. `broadcast` looks up
-      // letar upp flikar med `tabs.query({ audible: true })`, och en flik som dragits
+      // up tabs with `tabs.query({ audible: true })`, and a tab dragged
       // below Chrome's threshold doesn't count as audible — the slider goes to 0. At the
       // release, preview-end would then have searched a list the drag had just emptied,
       // and the music would have stayed where it was dragged. The tabs are therefore

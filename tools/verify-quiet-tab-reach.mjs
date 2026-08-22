@@ -1,10 +1,10 @@
 /**
  * Does the command reach a tab that has become too quiet to count as audible?
  *
- * `broadcast` letar upp mottagare med `chrome.tabs.query({ audible: true })`, och en
+ * `broadcast` finds recipients with `chrome.tabs.query({ audible: true })`, and a
  * a tab turned down far enough no longer counts as audible. Every command that
  * LOWERS the volume therefore destroys the search for itself, and whatever should
- * musiken hittar ingen att prata med.
+ * the music finds nobody to talk to.
  *
  * The stub below is deliberately stricter than the browser that was measured: in real
  * Chromium 2026-08-20 the flag flips at EXACTLY zero and nowhere else — 0.004 still
@@ -137,14 +137,14 @@ await wait(200);
     problems.push(`preview-end never reached the tab. The tap got: ${received.join(', ') || '(nothing)'}`);
   }
   if (tab.volume < 0.7) {
-    problems.push(`musiken kom inte tillbaka: ${tab.volume.toFixed(2)} mot 0.80`);
+    problems.push(`the music did not come back: ${tab.volume.toFixed(2)} against 0.80`);
   }
 }
 
 // ------------------------------------------------- 2: an ordinary turn, deeply ducked
 //
 // The same trap in the main flow. With a duck below the threshold, restore finds no
-// flik att prata med, och musiken blir kvar nere resten av sessionen.
+// tab to talk to, and the music stays down for the rest of the session.
 
 {
   received.length = 0;
@@ -162,7 +162,7 @@ await wait(200);
     problems.push(`restore never reached the tab. The tap got: ${received.join(', ') || '(nothing)'}`);
   }
   if (tab.volume < 0.7) {
-    problems.push(`musiken kom inte tillbaka efter turen: ${tab.volume.toFixed(2)} mot 0.80`);
+    problems.push(`the music did not come back after the turn: ${tab.volume.toFixed(2)} against 0.80`);
   }
 }
 

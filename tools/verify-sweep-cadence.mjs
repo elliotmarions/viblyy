@@ -4,7 +4,7 @@
  * The handover on 2026-08-03 left an open point after 61f0c91: that the cadence
  * returns to a sweep every fifth retry was *computed but never seen*. If it isn't
  * true, a moved port is never found again until the extension is reloaded, and that
- * felet ser ut som att desktop-kopplingen bara slutat fungera.
+ * the failure looks like the desktop connection has simply stopped working.
  *
  * The script imports `portOrder` and `retryDelayMs` from desktop-link.js and runs
  * them. It therefore tests the code that runs in the extension, not a copy of the
@@ -94,9 +94,9 @@ console.log(firstLines === 9 && firstWindow === 104
 
 // The rest is the second number in the handover: 1.8 lines/min against 5.0 before the change.
 const settledLines = sweeps[sweeps.length - 1].lines - sweeps[sweeps.length - 2].lines;
-console.log(`\ni vila: ${(settledLines / (settled / 60)).toFixed(1)} rader/min`);
+console.log(`\nat rest: ${(settledLines / (settled / 60)).toFixed(1)} lines/min`);
 // The old code swept every round: five ports per round, five rounds per window.
-console.log(`gamla koden hade gett: ${(5 * 5 / (settled / 60)).toFixed(1)} rader/min`);
+console.log(`the old code would have given: ${(5 * 5 / (settled / 60)).toFixed(1)} lines/min`);
 
 console.log('\nOK — the sweep returns, the cadence is even, and a moved port is found');
 console.log(`within ${(settled / 60).toFixed(1)} minutes once settled.`);

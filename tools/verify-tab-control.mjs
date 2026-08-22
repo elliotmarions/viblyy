@@ -210,7 +210,7 @@ if (before.pinnedTabId !== B.id) problems.push(`the lock is not visible in ai-ta
 if (before.tabs.length !== 2) problems.push(`ai-tabs listed ${before.tabs.length} tabs, expected 2 (the music tab must not be included)`);
 
 // `tabs.onRemoved` doesn't go via onMessage, so the cleanup is called directly — the same
-// funktion som index.js kopplar till lyssnaren.
+// function index.js wires to the listener.
 openTabs = openTabs.filter(t => t !== B);
 const { forgetTab } = await import('../extension/src/background/ai-detector.js');
 await forgetTab(B.id);
@@ -220,7 +220,7 @@ if (after.pinnedTabId !== null) {
   problems.push(`the lock stayed on a closed tab (${after.pinnedTabId}) — the music would never be touched again`);
 }
 
-// Och styrningen fungerar igen.
+// And control works again.
 focus(A);
 await wait(50);
 commands.length = 0;

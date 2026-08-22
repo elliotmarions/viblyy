@@ -45,7 +45,7 @@ function autoStub(name) {
   const fn = () => undefined;
   return new Proxy(fn, {
     get(_t, prop) {
-      if (prop === 'then') return undefined;               // inte en thenable
+      if (prop === 'then') return undefined;               // not a thenable
       if (prop === 'addListener') {
         return name === 'runtime.onMessage' ? l => messageListeners.push(l) : () => {};
       }
@@ -104,7 +104,7 @@ const send = msg => new Promise((resolve, reject) => {
   const done = value => { clearTimeout(timer); resolve(value); };
   for (const l of messageListeners) {
     try { l(msg, { id: 'flow-test' }, done); }
-    catch (e) { console.error('lyssnare kastade:', e); }
+    catch (e) { console.error('listener threw:', e); }
   }
 });
 

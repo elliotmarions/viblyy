@@ -112,7 +112,7 @@ await import('../extension/src/background/index.js');
 
 /**
  * The elements are taken from popup.html rather than enumerated here. If anyone changes one
- * id i markupen ska testet falla, inte tyst rita mot ett element som inte finns.
+ * id in the markup the test should fail, not silently draw against an element that isn't there.
  */
 const ids = [...POPUP_HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
 
@@ -199,7 +199,7 @@ if (threw) problems.push(`popup.js kastade vid start: ${threw.message}`);
 
 await new Promise(r => setTimeout(r, 400));
 
-// ------------------------------------------------------------ vad blev det
+// ------------------------------------------------------------ what came out
 
 const section = byId.get('control-section');
 const picker = byId.get('aiTabs');
@@ -263,7 +263,7 @@ if (byId.get('aiTabs').value !== 'auto') {
   problems.push('choosing the automatic option again did not release the lock');
 }
 
-// ------------------------------------------------------------ en ensam flik
+// ------------------------------------------------------------ a single tab
 
 openTabs = [A, M];
 stores.session.clear();
@@ -281,7 +281,7 @@ if (info.tabs.length !== 1) {
 if (typeof globalThis.flowTabs !== 'function') {
   problems.push('flowTabs() is missing from the worker — the debugging path in the README does not work');
 } else if (!Array.isArray((await globalThis.flowTabs())?.tabs)) {
-  problems.push('flowTabs() svarade inte med en fliklista');
+  problems.push('flowTabs() did not answer with a tab list');
 }
 
 const status = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'status' });

@@ -1,20 +1,20 @@
 /**
- * Kör den riktiga service workern mot ett stubbat chrome.* och kontrollerar att en
- * pågående dämpning släpps när Flow slås av.
+ * Runs the real service worker against a stubbed chrome.* and checks that a running
+ * duck is released when Flow is turned off.
  *
- * Varför det behöver en egen kontroll: `restore()` börjar med `if (!s.enabled) return []`,
- * och ingenting lyssnar på att inställningen ändras — `case 'settings'` sparade bara
- * värdet. Slog man av Flow medan musiken stod på dämpningsnivån blev den kvar där:
- * Flow fick inte längre röra den, och svepet som hade räddat den körs bara vid
- * laddning. Vägen tillbaka var att slå på Flow igen och skicka ett meddelande, eller
- * att skruva upp volymen för hand.
+ * Why this needs its own check: `restore()` begins with `if (!s.enabled) return []`,
+ * and nothing listens for the setting changing — `case 'settings'` only saved the
+ * value. Turn Flow off while the music sat at the duck level and it stayed there:
+ * Flow was no longer allowed to touch it, and the sweep that would have rescued it
+ * only runs at load. The way back was to turn Flow on again and send a message, or
+ * turn the volume up by hand.
  *
- * Felet syns inte i något gränssnitt. Popupen rapporterar avstängt, statusen är
- * riktig, och allt ser lyckat ut — musiken är bara fortfarande nere.
+ * The failure shows in no interface. The popup reports off, the status is correct,
+ * and everything looks successful — the music is just still down.
  *
- * Provet mäter tre saker, och den tredje är den som gör de två första meningsfulla:
- * att flanken läses och inte sluttillståndet. En rättelse som släpper vid varje
- * sparande hade varit grön på 1 och 2 och fel i praktiken.
+ * The test measures three things, and the third is what makes the first two mean
+ * something: that the edge is read and not the end state. A fix that releases on every
+ * save would have been green on 1 and 2 and wrong in practice.
  *
  *   node tools/verify-release-on-disable.mjs
  */
@@ -48,13 +48,13 @@ function area(store) {
 const messageListeners = [];
 
 /*
-  Kortkommandots lyssnare måste fångas uttryckligen: autoStub sväljer addListener
-  för allt utom runtime.onMessage, och `toggle-enabled` är den andra av de två
-  vägar som stänger av Flow. Utan den här listan mäter provet bara halva felet.
+  The shortcut's listener has to be captured explicitly: autoStub swallows addListener
+  for everything except runtime.onMessage, and `toggle-enabled` is the second of the two
+  routes that turn Flow off. Without this list the test measures only half the failure.
 */
 const commandListeners = [];
 
-/** Samma platta stubb som i verify-settings-persistence.mjs. */
+/** The same flat stub as in verify-settings-persistence.mjs. */
 function autoStub(name) {
   const fn = () => undefined;
   return new Proxy(fn, {
@@ -74,8 +74,8 @@ const ns = (name, obj) => new Proxy(obj, {
 });
 
 /**
- * Varje kommando som går ut till en flik bokförs. Det är det provet läser: vad
- * workern faktiskt bad tappen om, inte vad den svarade popupen.
+ * Every command going out to a tab is recorded. That is what the test reads: what
+ * the worker actually asked the tap for, not what it answered the popup.
  */
 const sent = [];
 
@@ -104,11 +104,11 @@ globalThis.chrome = new Proxy({
     onCommand: { addListener: l => commandListeners.push(l) },
   }),
   tabs: ns('tabs', {
-    // Dämpad till 15 % räknas fortfarande som audible, men fliken hittas via
-    // `duckedTabs` och inte via sökningen — därför tom lista här. Det är just den
-    // vägen som `alsoTabs` finns för, och som fällan gjorde oanvändbar.
+    // Ducked to 15 % still counts as audible, but the tab is found via `duckedTabs`
+    // and not via the search — hence an empty list here. That is precisely the path
+    // `alsoTabs` exists for, and the one the trap made unusable.
     query: async () => [],
-    get: async id => (id === DUCKED_TAB ? TAB : (() => { throw new Error('ingen flik'); })()),
+    get: async id => (id === DUCKED_TAB ? TAB : (() => { throw new Error('no such tab'); })()),
     sendMessage: async (tabId, payload) => {
       sent.push({ tabId, ...payload });
       return { ok: true, affected: 1 };
@@ -121,25 +121,25 @@ globalThis.chrome = new Proxy({
   },
 });
 
-globalThis.fetch = async () => { throw new Error('nätverk avstängt i testet'); };
+globalThis.fetch = async () => { throw new Error('network disabled in the test'); };
 
 await import('../extension/src/background/index.js');
 
 if (!messageListeners.length) {
-  console.error('FEL: ingen onMessage-lyssnare registrerades — testet mäter ingenting');
+  console.error('FAIL: no onMessage listener was registered — the test measures nothing');
   process.exit(1);
 }
 
 const send = msg => new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 5000);
+  const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
   const done = value => { clearTimeout(timer); resolve(value); };
   for (const l of messageListeners) {
     try { l(msg, { id: 'flow-test' }, done); }
-    catch (e) { console.error('lyssnare kastade:', e); }
+    catch (e) { console.error('listener threw:', e); }
   }
 });
 
-/** Ställer upp läget: Flow på, en flik bokförd som dämpad. */
+/** Sets up the situation: Flow on, one tab recorded as ducked. */
 async function armDuck() {
   sent.length = 0;
   local.set('flow/settings', { enabled: true, mode: 'duck', duckVolume: 0.15 });
@@ -149,84 +149,84 @@ async function armDuck() {
 const problems = [];
 const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
 
-// ---------------------------------------------------------------- 1. popupens väg
+// ---------------------------------------------------------------- 1. the popup's route
 {
   await armDuck();
   await send({ channel: 'flow/control', cmd: 'settings', patch: { enabled: false } });
 
   const restore = sent.find(m => m.cmd === 'restore' && m.tabId === DUCKED_TAB);
   if (!restore) {
-    problems.push('att slå av Flow från popupen skickade ingen restore till den dämpade fliken');
+    problems.push('turning Flow off from the popup sent no restore to the ducked tab');
   } else if (restore.mode !== 'respect-manual') {
-    problems.push(`restore gick med mode="${restore.mode}" — avstängningen ska aldrig ` +
-                  'ta tillbaka musik användaren pausat själv');
+    problems.push(`restore went with mode="${restore.mode}" — turning off must never ` +
+                  'take back music the user paused themselves');
   }
 
   if (!sent.some(m => m.cmd === 'resume' && m.tabId === DUCKED_TAB)) {
-    problems.push('ingen resume följde med — en dämpning som slutat som en paus blir kvar');
+    problems.push('no resume followed — a duck that ended as a pause is left standing');
   }
   if (held().length) {
-    problems.push(`duckedTabs låg kvar som ${JSON.stringify(held())} efter avstängningen`);
+    problems.push(`duckedTabs was still ${JSON.stringify(held())} after the shutdown`);
   }
 }
 
-// ---------------------------------------------------------------- 2. kortkommandots väg
+// ---------------------------------------------------------------- 2. the shortcut's route
 //
-// Den andra vägen till av. En dämpning som blir kvar låter likadant oavsett vilken
-// väg som togs dit, så båda måste släppa.
+// The second route to off. A duck left standing sounds the same whichever route took it
+// there, so both must release.
 {
   await armDuck();
 
   if (!commandListeners.length) {
-    problems.push('ingen onCommand-lyssnare registrerades — kortkommandot mäts inte');
+    problems.push('no onCommand listener was registered — the shortcut is not measured');
   } else {
     for (const l of commandListeners) await l('toggle-enabled');
     if (!sent.some(m => m.cmd === 'restore' && m.tabId === DUCKED_TAB)) {
-      problems.push('Alt+Shift+F stängde av Flow utan att släppa dämpningen');
+      problems.push('Alt+Shift+F turned Flow off without releasing the duck');
     }
     if (held().length) {
-      problems.push('duckedTabs låg kvar efter avstängning via kortkommandot');
+      problems.push('duckedTabs was still there after turning off via the shortcut');
     }
   }
 }
 
-// ---------------------------------------------------------------- 3. flanken, inte tillståndet
+// ---------------------------------------------------------------- 3. the edge, not the state
 //
-// Det här provet är skälet till att de två ovan betyder något. En rättelse som
-// släpper vid varje sparande — eller varje gång `enabled` råkar vara falskt — hade
-// varit grön på 1 och 2 och ändå fel: den hade tagit tillbaka musiken mitt i en
-// dämpning så fort användaren rörde reglaget.
+// This test is the reason the two above mean anything. A fix that releases on every save
+// — or every time `enabled` happens to be false — would have been green on 1 and 2 and
+// still wrong: it would have brought the music back mid-duck as soon as the user touched
+// the slider.
 {
-  // a) ett sparande som inte rör `enabled` får inte röra musiken
+  // a) a save that doesn't touch `enabled` must not touch the music
   await armDuck();
   await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0.3 } });
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
-    problems.push('en patch som inte rörde enabled släppte ändå dämpningen');
+    problems.push('a patch that did not touch enabled released the duck anyway');
   }
   if (!held().length) problems.push('duckedTabs rensades av en orelaterad patch');
 
-  // b) av → på ska inte heller släppa: det är påslaget, inte avstängningen
+  // b) off → on must not release either: that is switching on, not switching off
   sent.length = 0;
   local.set('flow/settings', { enabled: false, mode: 'duck', duckVolume: 0.15 });
   await send({ channel: 'flow/control', cmd: 'settings', patch: { enabled: true } });
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
-    problems.push('att slå PÅ Flow körde släppvägen');
+    problems.push('turning Flow ON ran the release path');
   }
 
-  // c) av → av ska vara en tom handling, OCH något måste ligga bokfört medan den
-  //    mätningen görs. Utan den bokföringen hade provet blivit grönt av att det inte
-  //    fanns något att släppa i stället för av att flanken lästes — samma sorts
-  //    falska gröna som ett prov utan worker.
+  // c) off → off must be an empty action, AND something must be recorded while that
+  //    measurement is made. Without that bookkeeping the test would have gone green
+  //    because there was nothing to release rather than because the edge was read —
+  //    the same kind of false green as a test without a worker.
   sent.length = 0;
   local.set('flow/settings', { enabled: false, mode: 'duck', duckVolume: 0.15 });
   session.set(SESSION_KEY, { duckedTabs: [DUCKED_TAB], pausedTabs: [] });
 
   await send({ channel: 'flow/control', cmd: 'settings', patch: { enabled: false } });
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
-    problems.push('ett sparande med enabled:false på en redan avstängd Flow släppte ändå — ' +
-                  'villkoret läser sluttillståndet och inte flanken');
+    problems.push('a save with enabled:false on an already-off Flow released anyway — ' +
+                  'the condition reads the end state and not the edge');
   }
-  if (!held().length) problems.push('duckedTabs rensades trots att ingen flank passerades');
+  if (!held().length) problems.push('duckedTabs was cleared although no edge was crossed');
 }
 
 if (problems.length) {
@@ -234,6 +234,6 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — en dämpning släpps när Flow slås av, och bara då');
-console.log(`     popupens väg och Alt+Shift+F skickar båda restore+resume med respect-manual`);
-console.log(`     en orelaterad patch, ett påslag och ett andra av rör inte musiken`);
+console.log('OK — a duck is released when Flow is turned off, and only then');
+console.log(`     the popup's route and Alt+Shift+F both send restore+resume with respect-manual`);
+console.log(`     an unrelated patch, a switch-on and a second off do not touch the music`);

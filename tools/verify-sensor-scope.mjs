@@ -12,7 +12,7 @@
  * The consequence was audible: an Enter in a notes field on an allowed site read as a
  * send, the music came back, and ten seconds later the undo ducked music no AI turn
  * had touched. A click on a button labelled "Cancel" ducked
- * direkt, utan andrum.
+ * immediately, with no grace period.
  *
  * The test runs the real files: the sensor in a vm context with a stubbed DOM, and
  * service workern mot ett stubbat chrome.*.
@@ -72,7 +72,7 @@ function runSensor(configResponse, { origin, act, composerOnPage = false }) {
 }
 
 // An ordinary text field on a site that is not an AI service. This is
-// "kladdfliken": man skriver en rad och trycker Enter.
+// the "scratch tab": you type a line and press Enter.
 const enterInTextarea = listeners => listeners.get('keydown')?.({
   key: 'Enter',
   shiftKey: false,
@@ -237,7 +237,7 @@ deliver({ channel: 'flow/ai-sent', reason: 'enter' }, SCRATCH_TAB);
 await wait(500);
 const restores = commands.filter(c => c.cmd === 'restore');
 if (restores.length) {
-  problems.push(`ett Enter i en icke-AI-flik tog tillbaka musiken (${restores.length} restore)`);
+  problems.push(`an Enter in a non-AI tab brought the music back (${restores.length} restore)`);
 }
 
 // The undo in noteUserSent: ten seconds later the music is ducked.

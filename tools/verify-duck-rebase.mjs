@@ -1,15 +1,15 @@
 /**
- * Kontrollerar att handen på reglaget mitt i en dämpning flyttar GRUNDEN i stället
- * för att avsluta dämpningen.
+ * Checks that the hand on the slider mid-duck moves the BASELINE instead of
+ * ending the duck.
  *
- * Bakgrunden: varje användarändring nollade `volumeBeforeDuck`, och därmed
- * förhållandet mellan dämpat och odämpat. Höjde man den dämpade musiken under en
- * AI-tur släppte Flow taget — nivån blev kvar efter turen, och nästa dämpning
- * räknade sina 15 % på den redan dämpade nivån. Musiken kröp nedåt för varje
+ * The background: every user change cleared `volumeBeforeDuck`, and with it the
+ * relationship between ducked and unducked. Raise the ducked music during an AI turn
+ * and Flow let go — the level stayed after the turn, and the next duck computed its
+ * 15 % on the already ducked level. The music crept downwards with every
  * meddelande.
  *
- * Testet kör den riktiga `media-tap.js` i en vm-kontext med ett påhittat
- * HTMLMediaElement, och MÄTER volymen efter ramperna i stället för att läsa koden.
+ * The test runs the real `media-tap.js` in a vm context with a fake
+ * HTMLMediaElement, and MEASURES the volume after the ramps instead of reading the code.
  *
  *   node tools/verify-duck-rebase.mjs
  */
@@ -22,8 +22,8 @@ const FADE_MS = 40;
 const problems = [];
 
 /**
- * Ett minimalt DOM med ett äkta accessor-par för `volume` — tappen patchar
- * prototypens setter, så den måste finnas som en riktig deskriptor.
+ * A minimal DOM with a real accessor pair for `volume` — the tap patches the
+ * prototype's setter, so it has to exist as a real descriptor.
  */
 function makeTap() {
   const docListeners = new Map();
@@ -55,8 +55,8 @@ function makeTap() {
     get() { return this._volume; },
     set(v) {
       this._volume = v;
-      // Webbläsaren fyrar volumechange som en egen uppgift, inte synkront mitt i
-      // tilldelningen. Attributionen i tappen räknar på tid, så ordningen spelar roll.
+      // The browser fires volumechange as its own task, not synchronously in the middle
+      // of the assignment. Attribution in the tap counts on time, so the order matters.
       queueMicrotask(() => { for (const fn of this._on.get('volumechange') ?? []) fn(); });
     },
   });
@@ -83,8 +83,8 @@ function makeTap() {
   vm.createContext(context);
   vm.runInContext(SOURCE, context);
 
-  // Tappen skickar sina händelser samma väg som svaren. Vi lyssnar för att kunna
-  // skilja "ombaserad" från "handen tog över" utan att gissa ur volymen.
+  // The tap sends its events the same way as the answers. We listen so we can tell
+  // "rebased" from "the hand took over" without guessing from the volume.
   docListeners.set('flow:event', ev => {
     try { actors.push(JSON.parse(ev.detail)); } catch { /* tyst */ }
   });
@@ -107,19 +107,19 @@ function makeTap() {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/** Ett spelande element på given volym, registrerat hos tappen via play(). */
+/** A playing element at a given volume, registered with the tap via play(). */
 function playingAt(HTMLMediaElement, volume) {
   const el = new HTMLMediaElement();
-  el.play();                 // prototyp-patchen registrerar elementet här
+  el.play();                 // the prototype patch registers the element here
   el.volume = volume;
   return el;
 }
 
 /**
- * Handen på reglaget. Två steg med tydligt olika värden, eftersom en ENSAM ändring
- * som råkar landa på volymen-innan-dämpningen har spelarens signatur och dras ner
- * en gång — det är det medvetna valet i architecture.md, inte något det här testet
- * ska mäta om.
+ * The hand on the slider. Two steps with clearly different values, because a LONE
+ * change that happens to land on the volume-before-the-duck has the player's signature
+ * and is pulled down once — that is the deliberate choice in architecture.md, not
+ * something this test should re-measure.
  */
 async function dragTo(el, target) {
   el.volume = target * 0.5;
@@ -128,10 +128,10 @@ async function dragTo(el, target) {
   await wait(20);
 }
 
-// ------------------------------------------------- 1: höjning mitt i en dämpning
+// ------------------------------------------------- 1: a raise mid-duck
 //
-// Grunden 0.60, faktorn 0.15 → dämpat 0.09. Handen drar till 0.18, alltså dubbelt.
-// Då är den nya grunden 0.18/0.15 = 1.20, klippt till 1.0.
+// Baseline 0.60, factor 0.15 → ducked 0.09. The hand drags to 0.18, i.e. double.
+// The new baseline is then 0.18/0.15 = 1.20, clipped to 1.0.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -144,21 +144,21 @@ async function dragTo(el, target) {
   await dragTo(el, 0.18);
 
   if (Math.abs(el.volume - 0.18) > 0.01) {
-    problems.push(`handen skrevs över mitt i dämpningen: 0.18 → ${el.volume.toFixed(3)}`);
+    problems.push(`the hand was overwritten mid-duck: 0.18 → ${el.volume.toFixed(3)}`);
   }
 
   await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
   await wait(FADE_MS + 60);
 
   if (Math.abs(el.volume - 1) > 0.02) {
-    problems.push(`grunden följde inte med höjningen: kom tillbaka på ${el.volume.toFixed(2)} mot väntat 1.00`);
+    problems.push(`the baseline did not follow the raise: came back at ${el.volume.toFixed(2)} against an expected 1.00`);
   }
 }
 
-// ------------------------------------------------- 2: andelen står still efteråt
+// ------------------------------------------------- 2: the ratio holds afterwards
 //
-// Det är det här som gör skillnaden hörbar över en hel session: nästa dämpning ska
-// räkna sina 15 % på den nya grunden, inte på den dämpade nivån man just drog i.
+// This is what makes the difference audible over a whole session: the next duck should
+// compute its 15 % on the new baseline, not on the ducked level you just dragged.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -167,26 +167,26 @@ async function dragTo(el, target) {
 
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  await dragTo(el, 0.12);                       // ny grund: 0.12/0.15 = 0.80
+  await dragTo(el, 0.12);                       // new baseline: 0.12/0.15 = 0.80
 
   await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
   await wait(FADE_MS + 60);
-  const grund = el.volume;
-  if (Math.abs(grund - 0.8) > 0.02) {
-    problems.push(`ny grund blev ${grund.toFixed(2)}, väntat 0.80`);
+  const baseline = el.volume;
+  if (Math.abs(baseline - 0.8) > 0.02) {
+    problems.push(`the new baseline became ${baseline.toFixed(2)}, expected 0.80`);
   }
 
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
   if (Math.abs(el.volume - 0.8 * 0.15) > 0.01) {
-    problems.push(`andra dämpningen räknade på fel grund: ${el.volume.toFixed(3)} mot väntat 0.120`);
+    problems.push(`the second duck computed on the wrong baseline: ${el.volume.toFixed(3)} against an expected 0.120`);
   }
 }
 
-// ------------------------------------------------- 3: sänkning är samma regel
+// ------------------------------------------------- 3: lowering is the same rule
 //
-// Symmetrin är själva poängen — förhållandet står still, grunden flyttar. En
-// sänkning mitt i turen betyder att man vill ha tystare överlag.
+// The symmetry is the whole point — the ratio holds, the baseline moves. A lowering
+// mid-turn means you want it quieter overall.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -195,20 +195,20 @@ async function dragTo(el, target) {
 
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  await dragTo(el, 0.03);                       // ny grund: 0.03/0.15 = 0.20
+  await dragTo(el, 0.03);                       // new baseline: 0.03/0.15 = 0.20
 
   await send('restore', { fadeMs: FADE_MS, mode: 'respect-manual' });
   await wait(FADE_MS + 60);
   if (Math.abs(el.volume - 0.2) > 0.02) {
-    problems.push(`sänkningen ombaserades inte: ${el.volume.toFixed(2)} mot väntat 0.20`);
+    problems.push(`the lowering was not rebased: ${el.volume.toFixed(2)} against an expected 0.20`);
   }
 }
 
-// ------------------------------------------------- 4: utan dämpning rörs ingenting
+// ------------------------------------------------- 4: without a duck nothing is touched
 //
-// Höjer man mellan turerna finns ingen grund att flytta — nivån ÄR grunden, och
-// nästa dämpning läser den. Regressionsvakt för att ombaseringen inte läcker ut
-// till odämpade element.
+// Raise between turns and there is no baseline to move — the level IS the baseline, and
+// the next duck reads it. A regression guard so the rebase doesn't leak out to unducked
+// elements.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -220,14 +220,14 @@ async function dragTo(el, target) {
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
   if (Math.abs(el.volume - 0.7 * 0.15) > 0.01) {
-    problems.push(`dämpningen efter en höjning räknade på fel volym: ${el.volume.toFixed(3)} mot väntat 0.105`);
+    problems.push(`the duck after a raise computed on the wrong volume: ${el.volume.toFixed(3)} against an expected 0.105`);
   }
 }
 
-// ------------------------------------------------- 5: tystnad bär inget förhållande
+// ------------------------------------------------- 5: silence carries no ratio
 //
-// Faktorn 0 är reglaget i botten. Då finns ingen andel att bevara — vilket tal som
-// helst delat med noll är inte en grund — och handen ska ta över som förut.
+// A factor of 0 is the slider at the bottom. Then there is no proportion to preserve —
+// any number divided by zero is not a baseline — and the hand should take over as before.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -241,15 +241,15 @@ async function dragTo(el, target) {
   await send('restore', { fadeMs: FADE_MS, mode: 'always' });
   await wait(FADE_MS + 60);
   if (Math.abs(el.volume - 0.25) > 0.02) {
-    problems.push(`tystnad ombaserades i stället för att lämnas: ${el.volume.toFixed(2)} mot 0.25`);
+    problems.push(`silence was rebased instead of being left alone: ${el.volume.toFixed(2)} against 0.25`);
   }
 }
 
-// ------------------------------------------------- 6: spelaren ombaseras inte
+// ------------------------------------------------- 6: the player is not rebased
 //
-// Den viktigaste regressionsvakten. En spelare som skriver tillbaka sitt eget värde
-// får INTE räknas som en hand — hade den fått det vore volymstriden vunnen på
-// walkover, och `ducking-unsupported` hade aldrig kunnat inträffa.
+// The most important regression guard. A player writing back its own value must NOT
+// count as a hand — had it, the volume fight would be won by walkover, and
+// `ducking-unsupported` could never have happened.
 
 {
   const { HTMLMediaElement, send, actors } = makeTap();
@@ -264,18 +264,18 @@ async function dragTo(el, target) {
 
   const gavUpp = actors.some(a => a.reason === 'ducking-unsupported');
   if (!gavUpp) {
-    problems.push('tappen gav aldrig upp mot en spelare som skriver tillbaka sitt värde');
+    problems.push('the tap never gave up against a player writing back its own value');
   }
   const ombaserad = actors.some(a => a.rebasedTo !== undefined);
   if (ombaserad) {
-    problems.push('spelarens återskrivning lästes som en hand och flyttade grunden');
+    problems.push("the player's rewrite was read as a hand and moved the baseline");
   }
 }
 
-// ------------------------------------------------- 7: handen vinner under uppgången
+// ------------------------------------------------- 7: the hand wins during the rise
 //
-// Rampen upp är inte en dämpning. Griper handen in där är turen över och Flow på
-// väg bort — då ska nivån stå kvar, inte skrivas över resten av rampen.
+// The ramp up is not a duck. If the hand steps in there, the turn is over and Flow on
+// its way out — the level should stay, not be overwritten for the rest of the ramp.
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -286,12 +286,12 @@ async function dragTo(el, target) {
   await wait(FADE_MS + 60);
 
   send('restore', { fadeMs: 400, mode: 'respect-manual' });
-  await wait(60);                               // mitt i uppgången
+  await wait(60);                               // mid-rise
   await dragTo(el, 0.45);
   await wait(400);
 
   if (Math.abs(el.volume - 0.45) > 0.02) {
-    problems.push(`rampen skrev över handen under uppgången: 0.45 → ${el.volume.toFixed(2)}`);
+    problems.push(`the ramp overwrote the hand during the rise: 0.45 → ${el.volume.toFixed(2)}`);
   }
 }
 
@@ -300,5 +300,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — handen flyttar grunden, dämpningen står kvar i förhållandet');
+console.log('OK — the hand moves the baseline, the duck holds its ratio');
 process.exit(0);

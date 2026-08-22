@@ -5,7 +5,7 @@
  * impossible to trust: reload the extension while the music is ducked and it never
  * comes back. The bridge in every open tab is orphaned — the log says
  * `Could not establish connection` — and the worker starts with an empty memory, so no
- * tur tar slut och ingen `restore` skickas.
+ * turn ends and no `restore` is sent.
  *
  * Measured in real Chromium 2026-08-20 with `tools/probe-extension-reload.mjs`:
  * the tap in MAIN world lives on with all its state (`volumeBeforeDuck` 0.80), and a

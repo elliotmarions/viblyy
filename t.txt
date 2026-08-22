@@ -1,114 +1,161 @@
-==== tools/verify-popup-picker.mjs
-2| * Kör den riktiga popupen mot den riktiga service workern och kontrollerar att
-3| * flikväljaren ritas.
-5| * Finns för att en tom väljare inte går att skilja från en trasig genom att titta.
-6| * Sektionen döljs med `hidden`, och varje väg dit — ett kastat `listAiTabs`, ett
-7| * meddelande som inte når fram, en tom lista — ger exakt samma bild: ingenting.
-8| * Det kostade två felsökningsrundor med gissningar i stället för mätning.
-10| * DOM:et är påhittat men elementen är hämtade ur popup.html, så en id-ändring där
-11| * fäller testet i stället för att smyga förbi det.
-97|      if (!tab) throw new Error('ingen sådan flik');
-105|  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
-114| * Elementen hämtas ur popup.html i stället för att räknas upp här. Byter någon ett
-141|  /** Texten i raden, ihopsatt av barnen — det användaren faktiskt läser. */
-165|    // Popupens enda väg till workern. Går genom samma lyssnare som i skarp drift.
-167|      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 4000);
-209|  problems.push('flikväljaren är dold trots två öppna AI-flikar');
-212|// En rad för automatiken plus en per AI-flik. Musikfliken ska inte med.
-214|  problems.push(`väljaren fick ${picker.children.length} rader, väntat 3 ` +
-215|                `(Automatiskt + två AI-flikar): ${picker.children.map(c => c.text).join(' | ')}`);
-220|  problems.push(`flikens titel syns inte i väljaren: ${rader.join(' | ')}`);
-222|// Chrome hänger på tjänstens namn i titeln; det ska inte stå två gånger på en rad.
-224|  problems.push(`tjänstenamnet står dubbelt: ${rader.join(' | ')}`);
-227|if (!help.textContent) problems.push('hjälptexten under väljaren är tom');
-229|// Automatiken ska vara förvald när ingenting är låst.
-231|// Väljaren är en rullgardin sedan 2026-08-22, inte en lodrät lista med knappar.
-232|// Valet läses därför ur `select.value` i stället för ur `aria-pressed` per rad.
-233|// Bytet var en höjdfråga: listan växte 39 px per öppen AI-flik, och popupen
-234|// rullade vid tre flikar. Innebörden provet mäter är oförändrad — att automatiken
-235|// är förvald, att ett val låser, och att låsningen syns i kontrollen efteråt.
-237|  problems.push(`"Följ senast använda" är inte förvalt när ingen flik är låst (value=${picker.value})`);
-240|// ------------------------------------------------------------ ett val låser
-249|  problems.push(`ett val i väljaren låste inte fliken (value=${efter.value}, väntat ${aiTabId})`);
-252|  problems.push('"Följ senast använda" står kvar som valt efter att en flik låsts');
-255|// Att välja automatiken igen ska släppa låsningen. Med knapprader var raden en
-256|// växel — klick på den låsta raden låste upp. En rullgardin har ingen växel, och
-257|// ska inte låtsas ha en: vägen tillbaka är att välja automatiken.
-263|  problems.push('att välja automatiken igen släppte inte låsningen');
-275|  problems.push(`med en AI-flik öppen listade workern ${info.tabs.length}`);
-278|// `flowTabs()` är felsökningsvägen som README hänvisar till, och samtidigt det enda
-279|// som skiljer den här versionen från en äldre i konsolen. Försvinner den finns inget
-280|// sätt att svara på "kör jag ens den nya koden?".
-282|  problems.push('flowTabs() saknas i workern — felsökningsvägen i README fungerar inte');
-289|  problems.push('flowStatus().aiTabs saknas — felsökningsvägen i README fungerar inte');
-299|console.log('OK — popupen ritar flikväljaren, och ett klick låser');
-==== tools/verify-slider-end-to-end.mjs
-4| * De andra proven av reglaget stubbar bort ett lager var — det ena kör tappen utan
-5| * worker, det andra popupen utan worker. Varje fel som bor i skarven mellan dem är
-6| * osynligt för båda, och två sådana fel har redan sluppit igenom (tröskelfelet i
-7| * `broadcast`, och ägarskapsflaggan i tappen).
-9| * Här körs `popup.js` mot workerns riktiga meddelandelyssnare, som i sin tur pratar
-10| * med en flik som beter sig som en spelare. Bara `chrome.*` och DOM är påhittade.
-12| * Uppmätt 2026-08-15 med `flowPreview` + `flowPreviewEnd` från workerns konsol:
-13| * tappen och workern gör rätt. Det som återstod var popupens egen väg.
-39|// ------------------------------------------------------------ chrome för workern
-96|    get: async id => { if (id !== tab.id) throw new Error('ingen sådan flik'); return tab; },
-98|      if (id !== tab.id) throw new Error('ingen sådan flik');
-115|  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
-159|/** Popupens enda väg till workern — samma lyssnare som i skarp drift. */
-167|      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 3000);
-201|/** En dragning: sista steget och släppet i samma andetag, som en mus gör. */
-223|// Det rapporterade arbetsflödet: prova flera nivåer medan svaret strömmar.
-232|// ------------------------------------------------- 3: hela vägen ner
-250|console.log('Allt grönt: reglaget tar tillbaka musiken, hela kedjan.');
-==== tools/verify-sensor-scope.mjs
-2| * Kontrollerar att bara KÄNDA AI-FLIKAR får styra musiken.
-4| * Bakgrunden: `ai-sensor.js` registreras på varje origin Flow har host permission
-5| * till — alltså även musiksajterna i manifestet och varje origin användaren själv
-6| * släppt in. Sensorn ska enligt sin egen kommentar vara "passiv" på en okänd sajt.
-7| * Den var det inte: Enter-grenen faller tillbaka på "vilket redigerbart fält som
-8| * helst" när registrets selektor inte träffar, och den fallbacken gällde även när
-9| * det inte fanns någon provider alls. Service workern kontrollerade inte heller
-10| * saken — `flow/ai-sent` och `flow/ai-stopped` togs emot från vilken flik som helst.
-12| * Följden var hörbar: ett Enter i ett anteckningsfält på en insläppt sajt läste som
-13| * ett skick, musiken kom tillbaka, och tio sekunder senare dämpade ångerknappen
-14| * musik som ingen AI-tur hade rört. Ett klick på en knapp märkt "Avbryt" dämpade
-17| * Testet kör de riktiga filerna: sensorn i en vm-kontext med ett stubbat DOM, och
-33| * Kör ai-sensor.js mot ett minimalt DOM och returnerar vad den skickade.
-35| * `config` är svaret på `flow/ai-config` — null betyder "ingen känd AI-tjänst här",
-36| * vilket är exakt vad service workern svarar för en musiksajt eller en egen origin.
-49|      // Registrets kompositionsfält, om sajten fortfarande har det. Det är just
-50|      // den frågan som avgör om Enter-fallbacken får slå till.
-74|// Ett vanligt textfält på en sajt som inte är någon AI-tjänst. Det här är
-83|// En knapp märkt "Avbryt" — finns i var och varannan dialog på vilken sajt som helst.
-93|const okänd = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
-94|if (okänd.some(m => m.channel === 'flow/ai-sent')) {
-95|  problems.push('sensorn rapporterade skick från en sajt utan provider (Enter i textarea)');
-98|const okändAvbryt = runSensor(null, { origin: 'https://example.com', act: clickCancel });
-99|if (okändAvbryt.some(m => m.channel === 'flow/ai-stopped')) {
-100|  problems.push('sensorn rapporterade avbrott från en sajt utan provider (klick på "Avbryt")');
-105|// Motprovet: på en känd AI-tjänst måste fallbacken finnas kvar. Den finns för att
-106|// en sajt kan ändra sin markup så att registrets selektor missar, och sensorn ska
-107|// då fungera sämre men inte sluta fungera. Fältet saknas alltså på sidan här.
-110|  problems.push('sensorn slutade rapportera skick när registrets selektor missade — fallbacken gick förlorad');
-113|// Kladdfliken i sin trängre form: samma AI-sajt, men Enter i ett ANNAT fält medan
-114|// kompositionsfältet finns kvar på sidan. Selektorn är alltså färsk, och då är det
-115|// här ingen fallback — det är att döpa om en chatt eller skriva i en anteckning.
-116|const annatFält = runSensor(CLAUDE, {
-121|if (annatFält.some(m => m.channel === 'flow/ai-sent')) {
-122|  problems.push('Enter i ett annat fält på AI-sajten räknades som skick fast skrivfältet fanns kvar');
-125|// Och det riktiga skicket måste förstås fortfarande gå fram.
-137|  problems.push('ett riktigt Enter i kompositionsfältet rapporterades inte längre');
-176|// Två flikar. Musiken spelar i den ena; i den andra skriver användaren.
-213|  if (!path) throw new Error('nätverk avstängt i testet');
-227|// Workern sveper efter strandade dämpningar vid varje laddning — se
-228|// `recoverAfterReload`. Svepet har ingenting med sensorn att göra, men skickar
-229|// `restore` genom samma väg och landar i samma lista. Det kommer dessutom
-230|// asynkront, så det räcker inte att nollställa listan före mätningen: svepet måste
-231|// vara ute först.
-234|// Ett Enter i kladdfliken. Ingen AI-tur pågår, ingen request kommer att gå ut.
-243|// Ångerknappen i noteUserSent: tio sekunder senare dämpas musiken.
-247|  problems.push(`ett Enter i en icke-AI-flik dämpade musiken efter ~10 s (${duckar.length} duck)`);
-250|// Ett klick på "Avbryt" i samma flik: dämpning direkt, utan andrum.
-255|  problems.push('ett klick på "Avbryt" i en icke-AI-flik dämpade musiken direkt');
-265|console.log('OK — bara kända AI-flikar styr musiken');
+==== tools/verify-duck-rebase.mjs
+2| * Kontrollerar att handen på reglaget mitt i en dämpning flyttar GRUNDEN i stället
+3| * för att avsluta dämpningen.
+5| * Bakgrunden: varje användarändring nollade `volumeBeforeDuck`, och därmed
+6| * förhållandet mellan dämpat och odämpat. Höjde man den dämpade musiken under en
+7| * AI-tur släppte Flow taget — nivån blev kvar efter turen, och nästa dämpning
+8| * räknade sina 15 % på den redan dämpade nivån. Musiken kröp nedåt för varje
+11| * Testet kör den riktiga `media-tap.js` i en vm-kontext med ett påhittat
+12| * HTMLMediaElement, och MÄTER volymen efter ramperna i stället för att läsa koden.
+25| * Ett minimalt DOM med ett äkta accessor-par för `volume` — tappen patchar
+26| * prototypens setter, så den måste finnas som en riktig deskriptor.
+58|      // Webbläsaren fyrar volumechange som en egen uppgift, inte synkront mitt i
+59|      // tilldelningen. Attributionen i tappen räknar på tid, så ordningen spelar roll.
+86|  // Tappen skickar sina händelser samma väg som svaren. Vi lyssnar för att kunna
+87|  // skilja "ombaserad" från "handen tog över" utan att gissa ur volymen.
+110|/** Ett spelande element på given volym, registrerat hos tappen via play(). */
+113|  el.play();                 // prototyp-patchen registrerar elementet här
+119| * Handen på reglaget. Två steg med tydligt olika värden, eftersom en ENSAM ändring
+120| * som råkar landa på volymen-innan-dämpningen har spelarens signatur och dras ner
+121| * en gång — det är det medvetna valet i architecture.md, inte något det här testet
+122| * ska mäta om.
+131|// ------------------------------------------------- 1: höjning mitt i en dämpning
+133|// Grunden 0.60, faktorn 0.15 → dämpat 0.09. Handen drar till 0.18, alltså dubbelt.
+134|// Då är den nya grunden 0.18/0.15 = 1.20, klippt till 1.0.
+147|    problems.push(`handen skrevs över mitt i dämpningen: 0.18 → ${el.volume.toFixed(3)}`);
+154|    problems.push(`grunden följde inte med höjningen: kom tillbaka på ${el.volume.toFixed(2)} mot väntat 1.00`);
+158|// ------------------------------------------------- 2: andelen står still efteråt
+160|// Det är det här som gör skillnaden hörbar över en hel session: nästa dämpning ska
+161|// räkna sina 15 % på den nya grunden, inte på den dämpade nivån man just drog i.
+176|    problems.push(`ny grund blev ${grund.toFixed(2)}, väntat 0.80`);
+182|    problems.push(`andra dämpningen räknade på fel grund: ${el.volume.toFixed(3)} mot väntat 0.120`);
+186|// ------------------------------------------------- 3: sänkning är samma regel
+188|// Symmetrin är själva poängen — förhållandet står still, grunden flyttar. En
+189|// sänkning mitt i turen betyder att man vill ha tystare överlag.
+203|    problems.push(`sänkningen ombaserades inte: ${el.volume.toFixed(2)} mot väntat 0.20`);
+207|// ------------------------------------------------- 4: utan dämpning rörs ingenting
+209|// Höjer man mellan turerna finns ingen grund att flytta — nivån ÄR grunden, och
+210|// nästa dämpning läser den. Regressionsvakt för att ombaseringen inte läcker ut
+211|// till odämpade element.
+223|    problems.push(`dämpningen efter en höjning räknade på fel volym: ${el.volume.toFixed(3)} mot väntat 0.105`);
+227|// ------------------------------------------------- 5: tystnad bär inget förhållande
+229|// Faktorn 0 är reglaget i botten. Då finns ingen andel att bevara — vilket tal som
+230|// helst delat med noll är inte en grund — och handen ska ta över som förut.
+244|    problems.push(`tystnad ombaserades i stället för att lämnas: ${el.volume.toFixed(2)} mot 0.25`);
+250|// Den viktigaste regressionsvakten. En spelare som skriver tillbaka sitt eget värde
+251|// får INTE räknas som en hand — hade den fått det vore volymstriden vunnen på
+252|// walkover, och `ducking-unsupported` hade aldrig kunnat inträffa.
+267|    problems.push('tappen gav aldrig upp mot en spelare som skriver tillbaka sitt värde');
+271|    problems.push('spelarens återskrivning lästes som en hand och flyttade grunden');
+275|// ------------------------------------------------- 7: handen vinner under uppgången
+277|// Rampen upp är inte en dämpning. Griper handen in där är turen över och Flow på
+278|// väg bort — då ska nivån stå kvar, inte skrivas över resten av rampen.
+289|  await wait(60);                               // mitt i uppgången
+294|    problems.push(`rampen skrev över handen under uppgången: 0.45 → ${el.volume.toFixed(2)}`);
+303|console.log('OK — handen flyttar grunden, dämpningen står kvar i förhållandet');
+==== tools/verify-release-on-disable.mjs
+2| * Kör den riktiga service workern mot ett stubbat chrome.* och kontrollerar att en
+3| * pågående dämpning släpps när Flow slås av.
+5| * Varför det behöver en egen kontroll: `restore()` börjar med `if (!s.enabled) return []`,
+6| * och ingenting lyssnar på att inställningen ändras — `case 'settings'` sparade bara
+7| * värdet. Slog man av Flow medan musiken stod på dämpningsnivån blev den kvar där:
+8| * Flow fick inte längre röra den, och svepet som hade räddat den körs bara vid
+9| * laddning. Vägen tillbaka var att slå på Flow igen och skicka ett meddelande, eller
+10| * att skruva upp volymen för hand.
+12| * Felet syns inte i något gränssnitt. Popupen rapporterar avstängt, statusen är
+13| * riktig, och allt ser lyckat ut — musiken är bara fortfarande nere.
+15| * Provet mäter tre saker, och den tredje är den som gör de två första meningsfulla:
+16| * att flanken läses och inte sluttillståndet. En rättelse som släpper vid varje
+17| * sparande hade varit grön på 1 och 2 och fel i praktiken.
+51|  Kortkommandots lyssnare måste fångas uttryckligen: autoStub sväljer addListener
+52|  för allt utom runtime.onMessage, och `toggle-enabled` är den andra av de två
+53|  vägar som stänger av Flow. Utan den här listan mäter provet bara halva felet.
+77| * Varje kommando som går ut till en flik bokförs. Det är det provet läser: vad
+107|    // Dämpad till 15 % räknas fortfarande som audible, men fliken hittas via
+108|    // `duckedTabs` och inte via sökningen — därför tom lista här. Det är just den
+109|    // vägen som `alsoTabs` finns för, och som fällan gjorde oanvändbar.
+124|globalThis.fetch = async () => { throw new Error('nätverk avstängt i testet'); };
+129|  console.error('FEL: ingen onMessage-lyssnare registrerades — testet mäter ingenting');
+134|  const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 5000);
+142|/** Ställer upp läget: Flow på, en flik bokförd som dämpad. */
+152|// ---------------------------------------------------------------- 1. popupens väg
+159|    problems.push('att slå av Flow från popupen skickade ingen restore till den dämpade fliken');
+161|    problems.push(`restore gick med mode="${restore.mode}" — avstängningen ska aldrig ` +
+162|                  'ta tillbaka musik användaren pausat själv');
+166|    problems.push('ingen resume följde med — en dämpning som slutat som en paus blir kvar');
+169|    problems.push(`duckedTabs låg kvar som ${JSON.stringify(held())} efter avstängningen`);
+173|// ---------------------------------------------------------------- 2. kortkommandots väg
+175|// Den andra vägen till av. En dämpning som blir kvar låter likadant oavsett vilken
+176|// väg som togs dit, så båda måste släppa.
+181|    problems.push('ingen onCommand-lyssnare registrerades — kortkommandot mäts inte');
+185|      problems.push('Alt+Shift+F stängde av Flow utan att släppa dämpningen');
+188|      problems.push('duckedTabs låg kvar efter avstängning via kortkommandot');
+193|// ---------------------------------------------------------------- 3. flanken, inte tillståndet
+195|// Det här provet är skälet till att de två ovan betyder något. En rättelse som
+196|// släpper vid varje sparande — eller varje gång `enabled` råkar vara falskt — hade
+197|// varit grön på 1 och 2 och ändå fel: den hade tagit tillbaka musiken mitt i en
+198|// dämpning så fort användaren rörde reglaget.
+200|  // a) ett sparande som inte rör `enabled` får inte röra musiken
+204|    problems.push('en patch som inte rörde enabled släppte ändå dämpningen');
+208|  // b) av → på ska inte heller släppa: det är påslaget, inte avstängningen
+213|    problems.push('att slå PÅ Flow körde släppvägen');
+216|  // c) av → av ska vara en tom handling, OCH något måste ligga bokfört medan den
+217|  //    mätningen görs. Utan den bokföringen hade provet blivit grönt av att det inte
+218|  //    fanns något att släppa i stället för av att flanken lästes — samma sorts
+219|  //    falska gröna som ett prov utan worker.
+226|    problems.push('ett sparande med enabled:false på en redan avstängd Flow släppte ändå — ' +
+227|                  'villkoret läser sluttillståndet och inte flanken');
+237|console.log('OK — en dämpning släpps när Flow slås av, och bara då');
+238|console.log(`     popupens väg och Alt+Shift+F skickar båda restore+resume med respect-manual`);
+239|console.log(`     en orelaterad patch, ett påslag och ett andra av rör inte musiken`);
+==== tools/verify-theme-modes.mjs
+2| * Flow — prövar att de tre ljuslägena hänger ihop i theme.css.
+4| * Varför det behöver en egen kontroll: ett uttryckligt val kräver att den mörka
+5| * paletten står på TVÅ ställen — en gång bakom `prefers-color-scheme` för
+6| * systemläget, en gång bakom `[data-theme="dark"]` för det manuella valet. CSS har
+7| * ingen väg att skriva den en gång och använda den på båda, och två kopior glider
+8| * isär. En färg som bara rättas på ett ställe är osynlig tills någon byter läge,
+9| * och då ser felet ut som "temat är trasigt" i stället för "en rad saknas".
+11| * Provet fångar också det som faktiskt fanns i filen före 2026-08-22: en färg vars
+12| * ENDA definition satt inuti en media-fråga. Så länge lägena bara följde systemet
+13| * fungerade det; i samma stund ett manuellt val fanns hade greppet i strömbrytaren
+14| * blivit vitt på vit grund. Regeln är därför att varje färg ska komma ur en token
+15| * som är definierad i basblocket.
+25|// ---------------------------------------------------------------- 1. tre lägen
+31|  problems.push('systemläget saknar spärren :root:not([data-theme="light"]) — ' +
+32|                'ett uttryckligt ljust val skulle förlora mot ett mörkt system');
+35|  problems.push(':root[data-theme="dark"] saknas — ett uttryckligt mörkt val ' +
+36|                'skulle inte gälla på ett ljust system');
+41|/** Tokenraderna ur ett block, normaliserade så indrag inte räknas som skillnad. */
+47|const märkt = css.match(/DARK-BLOCK-START([\s\S]*?)DARK-BLOCK-SLUT/);
+48|if (!märkt) {
+49|  problems.push('markörerna DARK-BLOCK-START/SLUT saknas — provet kan inte hitta paletterna');
+51|  const [system, manuellt] = märkt[1].split(/:root\[data-theme="dark"\]/);
+53|    problems.push('hittade bara ett mörkt block mellan markörerna');
+58|    if (!a.length) problems.push('systemets mörka block innehåller inga tokens');
+64|    for (const t of iSystem) problems.push(`finns bara i systemets mörka block: ${t}`);
+65|    for (const t of iManuellt) problems.push(`finns bara i det manuella mörka blocket: ${t}`);
+69|// ---------------------------------------------------------------- 3. inga lösa färger
+72|  Varje färg ska komma ur en token. En literal utanför tokenblocken gäller i båda
+73|  lägena, och den som ser rätt ut i det ena ser fel ut i det andra — det var precis
+74|  vad greppet i strömbrytaren gjorde.
+76|  Undantagen är medvetna: #fff på en fylld indigoknapp ger 6,3:1 i båda lägena, och
+77|  svart med alfa är skugga, inte färg.
+79|// Kommentarerna rensas ur HELA texten först. Rad för rad räcker inte: en
+80|// blockkommentar spänner över flera rader, och en färg som nämns i prosa
+81|// — som märkets #4F46E5 i filhuvudet — hade då lästs som kod.
+84|// En rad som DEFINIERAR en token är tokenlagret, oavsett var i filen den står.
+85|// Det är färger i vanliga egenskaper som är felet: `background: #94a0b8` gäller i
+86|// båda lägena och kan bara se rätt ut i ett av dem.
+87|const ÄR_TOKEN = /^\s*--[a-z0-9-]+\s*:/i;
+91|  if (ÄR_TOKEN.test(rad)) continue;
+94|  problems.push(`färg utanför tokenlagret: ${rad.trim()}`);
+100|  problems.push(':root saknar color-scheme: light — Chrome ritar då sina egna ' +
+101|                'delar efter systemet även när användaren valt ljust');
+103|const mörkaSchemas = (css.match(/color-scheme:\s*dark\s*;/g) ?? []).length;
+104|if (mörkaSchemas < 2) {
+105|  problems.push(`color-scheme: dark står ${mörkaSchemas} gång(er), väntat 2 — ` +
+106|                'både systemläget och det manuella valet behöver den');
+116|console.log('OK — tre ljuslägen, och de två mörka paletterna är identiska');
+117|console.log('     systemet stämplar ingenting; ett val vinner åt båda hållen');
+118|console.log('     varje färg utanför tokenlagret är ett medvetet undantag');

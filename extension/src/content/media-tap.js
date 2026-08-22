@@ -56,7 +56,7 @@
    * Every media element we know about, whether or not it sits in the DOM.
    *
    * WeakRef, not direct references: pages like YouTube create and drop elements on
-   * element vid varje navigering, och ett Set med starka referenser hade hindrat
+   * elements on every navigation, and a Set of strong references would have kept
    * them from being cleaned up for as long as the tab lives.
    */
   const registry = new Set();
@@ -289,7 +289,7 @@
           return;
         }
 
-        // Handen vinner. Ingen uppgivning och ingen fallback — det var aldrig en
+        // The hand wins. No giving up and no fallback — it was never a
         // player we lost to.
         userClimbed = true;
         s.reasserts = 0;
@@ -613,7 +613,7 @@
    * action is to leave the element alone. The promise is that Flow never raises music
    * above the level it lowered it from — a value we never measured cannot, by
    * definition, fulfil that.
-   * definition inte uppfylla det.
+   * definition, fulfil that.
    *
    * THE CONSEQUENCE IS THAT THE MODES COINCIDE IN DUCK MODE. At first it looked like
    * there was an exception — giving up clears `duckedByUs` but keeps
@@ -755,7 +755,7 @@
   try { patchConstructors(); } catch { /* tyst */ }
   try { scanDom(); } catch { /* tyst */ }
 
-  // Nya element som dyker upp i DOM:en senare.
+  // New elements that show up in the DOM later.
   try {
     new MutationObserver(() => scanDom()).observe(document.documentElement, {
       childList: true, subtree: true,

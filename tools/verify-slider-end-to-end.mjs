@@ -1,5 +1,5 @@
 /**
- * Hela kedjan: den riktiga popupen mot den riktiga service workern mot en flik.
+ * The whole chain: the real popup against the real service worker against a tab.
  *
  * The other slider tests each stub out one layer — one runs the tap without the
  * worker, the other the popup without the worker. Any bug living in the seam between
