@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using NAudio.CoreAudioApi;
-// AudioSessionState bor i Interfaces-namnrymden, inte i CoreAudioApi.
+// AudioSessionState lives in the Interfaces namespace, not in CoreAudioApi.
 using NAudio.CoreAudioApi.Interfaces;
 
 namespace Flow.Probe;
 
 /// <summary>
-/// En ljudkälla på maskinen — en process som har en session på någon utenhet.
+/// An audio source on the machine - a process that has a session on some output device.
 /// </summary>
 public sealed record AudioSource
 {
@@ -19,53 +19,54 @@ public sealed record AudioSource
     public required float Peak { get; init; }
     public required bool Active { get; init; }
 
-    /// <summary>Sessionens eget namn. Ofta tomt, men Store-appar sätter det ibland.</summary>
+    /// <summary>The session's own name. Often empty, but Store apps sometimes set it.</summary>
     public required string DisplayName { get; init; }
 
     /// <summary>
-    /// Innehåller normalt hela sökvägen till exe:n. Enda sättet att identifiera en
-    /// process vars namn vi inte får läsa — vilket gäller Store-appar i AppContainer.
+    /// Normally contains the whole path to the exe. The only way to identify a process
+    /// whose name we are not allowed to read - which is the case for Store apps in an
+    /// AppContainer.
     /// </summary>
     public required string SessionIdentifier { get; init; }
 
     public required string State { get; init; }
     public required bool IsSystemSounds { get; init; }
 
-    /// <summary>Kunde processnamnet inte slås upp? Då är namnet härlett, inte läst.</summary>
+    /// <summary>Could the process name not be looked up? Then the name is derived, not read.</summary>
     public required bool NameResolved { get; init; }
 
     /// <summary>
-    /// Webbläsare mixar allt fliksljud i en gemensam session, så att dämpa dem här
-    /// hade träffat videomöten och allt annat i webbläsaren. De styrs i stället
-    /// inifrån sidan av extensionen. Vi listar dem men rör dem inte.
+    /// Browsers mix all tab audio into a shared session, so ducking them here would have
+    /// hit video calls and everything else in the browser. They are controlled from inside
+    /// the page by the extension instead. We list them but do not touch them.
     /// </summary>
     public required bool IsBrowser { get; init; }
 
-    /// <summary>Spelar den faktiskt ljud just nu, inte bara "har en öppen session"?</summary>
+    /// <summary>Is it actually playing audio right now, not just "has an open session"?</summary>
     public bool IsPlaying => Active && !Muted && !IsSystemSounds && Peak > SilenceThreshold;
 
     /// <summary>
-    /// Paketfamiljenamnet, för appar installerade från Microsoft Store — annars null.
+    /// The package family name, for apps installed from the Microsoft Store - otherwise null.
     ///
-    /// Det är den enda kopplingen till SMTC för en Store-app. Processnamnet duger inte:
-    /// uppmätt 2026-08-01 heter Spotify från Store <c>Spotify</c> i WASAPI och
-    /// <c>SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify</c> i SMTC, och de två har inget
-    /// gemensamt tecken att jämföra på. Skrivbordsinstallationen av samma app heter
-    /// <c>Spotify.exe</c> i båda, vilket är varför namnmatchningen såg tillräcklig ut.
+    /// It is the only link to SMTC for a Store app. The process name will not do: measured
+    /// 2026-08-01, Spotify from the Store is called <c>Spotify</c> in WASAPI and
+    /// <c>SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify</c> in SMTC, and the two have not a
+    /// single character in common to compare on. The desktop installation of the same app is
+    /// called <c>Spotify.exe</c> in both, which is why name matching looked sufficient.
     /// </summary>
     public string? PackageFamily => PackageFamilyFromIdentifier(SessionIdentifier);
 
     /// <summary>
-    /// Plockar ut paketfamiljen ur sessionens identifierare:
+    /// Picks the package family out of the session identifier:
     ///
     /// <code>
     /// ...\WindowsApps\SpotifyAB.SpotifyMusic_1.2.63.394_x64__zpdnekdrzrea0\Spotify.exe
-    ///                 └─ namn ──────────────┘              └─ utgivare ─┘
+    ///                 └─ name ──────────────┘              └─ publisher ┘
     /// </code>
     ///
-    /// Mappnamnet är <c>Namn_Version_Arkitektur__UtgivarId</c>, och paketfamiljen är
-    /// <c>Namn_UtgivarId</c>. Formen är Windows egen och stabil; det är samma sträng
-    /// som SMTC sätter före utropstecknet i sitt AppId.
+    /// The folder name is <c>Name_Version_Architecture__PublisherId</c>, and the package
+    /// family is <c>Name_PublisherId</c>. The shape is Windows' own and stable; it is the
+    /// same string SMTC puts before the exclamation mark in its AppId.
     /// </summary>
     internal static string? PackageFamilyFromIdentifier(string identifier)
     {
@@ -102,77 +103,78 @@ public sealed class AudioSessionController : IDisposable
     };
 
     /// <summary>
-    /// Samma uteslutning gäller SMTC-sidan: en webbläsares mediasession tillhör en
-    /// flik, och flikar styrs inifrån sidan av tillägget. En sanning, inte två.
+    /// The same exclusion applies on the SMTC side: a browser's media session belongs to a
+    /// tab, and tabs are controlled from inside the page by the extension. One truth, not two.
     /// </summary>
     internal static bool IsBrowserProcess(string name) => BrowserProcesses.Contains(name);
 
     private readonly MMDeviceEnumerator _enumerator = new();
 
-    // Volymen innan VI dämpade, per källa. Nyckeln överlever inte omstart, och det
-    // är avsiktligt — vid omstart ska vi inte tro oss äga någon annans dämpning.
+    // The volume before WE ducked, per source. The key does not survive a restart, and that
+    // is deliberate - after a restart we must not believe we own somebody else's duck.
     //
-    // Concurrent sedan steg 4: LinkServer betjänar flera sensorer, var och en på sin
-    // egen task, och de rör alla den här tabellen.
+    // Concurrent since step 4: LinkServer serves several sensors, each on its own task, and
+    // they all touch this table.
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 
-    // Nivån vi dämpade TILL, per källa. Utan den går en avläsning inte att tolka: ett
-    // tal ensamt säger inte om källan står där vi lämnade den eller om någon flyttat
-    // den, och skillnaden är hela grunden för ombaseringen nedan.
+    // The level we ducked TO, per source. Without it a reading cannot be interpreted: a
+    // number alone does not say whether the source is where we left it or whether someone
+    // moved it, and that difference is the whole basis for the rebase below.
     //
-    // Hålls i takt med _volumeBeforeDuck. Skrivs bara om av Rebase, som flyttar båda
-    // talen i samma andetag — annars hade nästa avläsning skalat på samma rörelse en
-    // gång till.
+    // Kept in step with _volumeBeforeDuck. Rewritten only by Rebase, which moves both
+    // numbers in the same breath - otherwise the next reading would scale on the same
+    // movement one more time.
     private readonly ConcurrentDictionary<uint, float> _duckTarget = new();
 
     /// <summary>
-    /// Hur nära den gamla volymen ett värde måste ligga för att räknas som spelarens
-    /// egen återställning. Volymen går över COM och kommer inte alltid tillbaka exakt
-    /// som den sattes, så en strikt likhet hade missat de flesta fallen.
+    /// How close to the old volume a value has to be to count as the player's own restore.
+    /// The volume goes over COM and does not always come back exactly as it was set, so a
+    /// strict equality would have missed most of the cases.
     /// </summary>
     private const float VolumeEpsilon = 0.02f;
 
     /// <summary>
-    /// Samma tal som webblagrets <c>MAX_REASSERTS</c>, men sedan 2026-08-03 inte längre
-    /// samma regel: där räknas bara rättelser tätare än en sekund mot taket, så en
-    /// spelare som bråkar långsamt rättas hur länge som helst. Skillnaden finns för att
-    /// webblagret mötte en spelare som lägger tillbaka sitt eget värde i stället för
-    /// vårt — se architecture.md. Den här sidan gör fortfarande det värdebaserade
-    /// testet nedan och har samma blinda fläck kvar.
+    /// The same number as the web layer's <c>MAX_REASSERTS</c>, but since 2026-08-03 no
+    /// longer the same rule: there, only corrections closer together than a second count
+    /// towards the cap, so a player that fights slowly is corrected indefinitely. The
+    /// difference exists because the web layer met a player that puts back its own value
+    /// instead of ours - see architecture.md. This side still does the value-based test
+    /// below and still has the same blind spot.
     /// </summary>
     public const int MaxReasserts = 3;
 
     /// <summary>
-    /// Tid mellan försöken. Kort nog att hela kontrollen ryms långt innanför sensorns
-    /// femsekunderstimeout, lång nog att en spelare som synkroniserar sitt tillstånd
-    /// hinner göra det innan vi läser av.
+    /// Time between attempts. Short enough that the whole check fits well inside the
+    /// sensor's five-second timeout, long enough that a player synchronising its state has
+    /// time to do so before we read.
     /// </summary>
     private const int ReassertDelayMs = 400;
 
-    /// <summary>Senaste passet från <see cref="WatchAsync"/>. Läses av dämpningen.</summary>
+    /// <summary>The latest pass from <see cref="WatchAsync"/>. Read by the duck.</summary>
     private volatile Warm? _warm;
 
     private sealed record Warm(IReadOnlyList<AudioSource> Sources, long At, int CycleMs);
 
     /// <summary>
-    /// Golv för hur gammal den varma listan får vara. Taket sätts av vaktens egen
-    /// takt — se <see cref="Warmed"/>.
+    /// Floor for how old the warm list is allowed to be. The ceiling is set by the
+    /// watchdog's own cadence - see <see cref="Warmed"/>.
     /// </summary>
     public const int WarmMinFreshMs = 5000;
 
     /// <summary>
-    /// Den varma listan, om vakten hunnit mäta och mätningen fortfarande duger.
-    /// `null` betyder "vet inte" — aldrig "inget spelar". Skillnaden är regel 2.
+    /// The warm list, if the watchdog has had time to measure and the measurement still
+    /// holds. `null` means "don't know" - never "nothing is playing". That difference is
+    /// rule 2.
     ///
-    /// Vad "färsk" betyder kan inte vara en konstant. Ett pass kostade 2,4 s på
-    /// utvecklarmaskinen och vakten vilar dubbelt så länge, så listan är normalt upp
-    /// till ~7 s gammal. En fast femsekundersgräns hade förkastat den ungefär var
-    /// tredje gång — och då mätt om i fjorton sekunder, alltså exakt den fördröjning
-    /// vakten finns för att ta bort. Gränsen följer därför takten: två cykler, vilket
-    /// ger utrymme för ett pass som hoppats över.
+    /// What "fresh" means cannot be a constant. One pass cost 2.4 s on the development
+    /// machine and the watchdog rests twice as long, so the list is normally up to ~7 s
+    /// old. A fixed five-second limit would have rejected it roughly every third time - and
+    /// then re-measured for fourteen seconds, which is exactly the delay the watchdog exists
+    /// to remove. The limit therefore follows the cadence: two cycles, which leaves room for
+    /// a pass that was skipped.
     ///
-    /// Att dämpa på en några sekunder gammal bild är en liten risk. Det värsta som
-    /// händer är att vi sänker något som nyss tystnade, och det hörs inte.
+    /// Ducking on a picture a few seconds old is a small risk. The worst that happens is
+    /// that we lower something that just went quiet, and that is inaudible.
     /// </summary>
     public IReadOnlyList<AudioSource>? Warmed
     {
@@ -187,26 +189,26 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Går igenom alla aktiva utenheter, inte bara standardenheten. Musik kan spelas
-    /// på ett headset medan systemljudet ligger på högtalarna.
+    /// Goes through every active output device, not just the default one. Music can play on
+    /// a headset while the system sounds sit on the speakers.
     /// </summary>
     public IReadOnlyList<AudioSource> List(DeviceState deviceStates = DeviceState.Active) =>
         ListWithMeters(deviceStates).Select(p => p.Source).ToList();
 
     /// <summary>
-    /// Samma pass som <see cref="List"/>, men behåller sessionsobjektet per källa.
+    /// The same pass as <see cref="List"/>, but keeps the session object per source.
     ///
-    /// Det är hela skillnaden mellan ett dyrt och ett billigt peak-fönster: peak är det
-    /// enda som ändrar sig under fönstret, och mätaren går att läsa om utan att gå
-    /// igenom enheterna en gång till. Se <see cref="ListWithPeakAsync"/>.
+    /// That is the whole difference between an expensive and a cheap peak window: peak is
+    /// the only thing that changes during the window, and the meter can be re-read without
+    /// going through the devices again. See <see cref="ListWithPeakAsync"/>.
     ///
-    /// Det är sessionen som behålls och inte mätaren, fast det bara är
-    /// <c>MasterPeakValue</c> som läses. Skälet är livslängd: NAudios
-    /// <c>AudioSessionControl</c> städar sina gränssnitt i sin finalizer, och en mätare
-    /// vars session hunnit samlas in under fönstret är en fråga jag hellre konstruerar
-    /// bort än testar — den hade yttrat sig som enstaka nollor i peak, alltså "inget
-    /// spelar" för en källa som spelar. Att hålla sessionen kostar en referens och
-    /// stänger frågan.
+    /// It is the session that is kept and not the meter, even though only
+    /// <c>MasterPeakValue</c> is read. The reason is lifetime: NAudio's
+    /// <c>AudioSessionControl</c> cleans up its interfaces in its finalizer, and a meter
+    /// whose session was collected during the window is a question I would rather design
+    /// away than test - it would have shown up as occasional zeros in peak, i.e. "nothing
+    /// playing" for a source that is playing. Holding the session costs one reference and
+    /// closes the question.
     /// </summary>
     private List<(AudioSource Source, AudioSessionControl Session)> ListWithMeters(
         DeviceState deviceStates = DeviceState.Active)
@@ -220,8 +222,8 @@ public sealed class AudioSessionController : IDisposable
         }
         catch (Exception ex)
         {
-            // Regel 4: aldrig krascha. Ingen ljudenhet är ett giltigt tillstånd.
-            Log($"kunde inte räkna upp ljudenheter: {ex.Message}");
+            // Rule 4: never crash. No audio device is a valid state.
+            Log($"could not enumerate audio devices: {ex.Message}");
             return result;
         }
 
@@ -241,10 +243,10 @@ public sealed class AudioSessionController : IDisposable
                         var pid = session.GetProcessID;
                         var identifier = Safe(() => session.GetSessionIdentifier);
 
-                        // Tidigare hoppade vi över sessioner vars processnamn inte gick
-                        // att slå upp. Det gömde undan Store-appar i AppContainer, alltså
-                        // exakt de fall man behöver se. Nu härleds namnet i stället ur
-                        // sessionens identifierare, som innehåller sökvägen till exe:n.
+                        // We used to skip sessions whose process name could not be looked
+                        // up. That hid Store apps in an AppContainer, i.e. exactly the
+                        // cases you need to see. The name is now derived instead from the
+                        // session identifier, which contains the path to the exe.
                         var resolved = ProcessName(pid);
                         var name = resolved ?? NameFromIdentifier(identifier) ?? $"pid:{pid}";
                         var meter = session.AudioMeterInformation;
@@ -268,13 +270,13 @@ public sealed class AudioSessionController : IDisposable
                     }
                     catch (Exception ex)
                     {
-                        Log($"hoppade över en session: {ex.Message}");
+                        Log($"skipped a session: {ex.Message}");
                     }
                 }
             }
             catch (Exception ex)
             {
-                Log($"kunde inte läsa enheten {Safe(() => device.FriendlyName)}: {ex.Message}");
+                Log($"could not read the device {Safe(() => device.FriendlyName)}: {ex.Message}");
             }
         }
 
@@ -282,23 +284,23 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Ett enda peak-värde säger ingenting — vågformen passerar noll hela tiden.
-    /// Vi samplar under ett kort fönster och tar högsta värdet per källa.
-    /// Det här är svaret på regel 2: spelade inget, starta ingenting.
+    /// A single peak value says nothing - the waveform passes zero all the time. We sample
+    /// over a short window and take the highest value per source.
+    /// This is the answer to rule 2: if nothing was playing, start nothing.
     ///
-    /// Räknade fram till 2026-08-13 upp enheterna en gång per sampel, alltså sex gånger,
-    /// fast det enda som ändrar sig under fönstret är mätarvärdet. Uppräkningen kostar
-    /// ~0,3–0,4 s per aktiv utenhet och sampelavläsningen nästan ingenting, så priset låg
-    /// helt i det som inte behövde göras om: 14,7 s blev ~2,5 s på en maskin med sex
-    /// enheter. Nu görs ett pass, och sedan läses mätaren om på de sessioner passet
-    /// redan håller.
+    /// Until 2026-08-13 this enumerated the devices once per sample, i.e. six times, even
+    /// though the only thing that changes during the window is the meter value. The
+    /// enumeration costs ~0.3-0.4 s per active output device and reading a sample almost
+    /// nothing, so the price lay entirely in what did not need redoing: 14.7 s became ~2.5 s
+    /// on a machine with six devices. Now one pass is made, and then the meter is re-read on
+    /// the sessions that pass already holds.
     ///
-    /// Följden att känna till: allt utom peak — volym, `Muted`, `State` — kommer nu från
-    /// passets början i stället för dess slut, alltså upp till fönstret gammalt. Det är
-    /// ofarligt för de tre som läser listan. Vakten kör om varje sekund, `Warmed` är
-    /// redan per definition en sekund gammal, och `DuckAsync` läser volymen färskt med
-    /// <see cref="GetVolume"/> i samma ögonblick den dämpar — listan väljer vem, aldrig
-    /// vilket värde.
+    /// The consequence to know about: everything but peak - volume, `Muted`, `State` - now
+    /// comes from the start of the pass instead of its end, i.e. up to one window old. That
+    /// is harmless for the three callers that read the list. The watchdog runs again every
+    /// second, `Warmed` is by definition already a second old, and `DuckAsync` reads the
+    /// volume fresh with <see cref="GetVolume"/> at the very moment it ducks - the list
+    /// picks who, never which value.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> ListWithPeakAsync(
         int windowMs = 300, int samples = 6, CancellationToken ct = default)
@@ -323,11 +325,11 @@ public sealed class AudioSessionController : IDisposable
                 }
                 catch
                 {
-                    // Regel 4: en session som försvinner mitt i fönstret är ett giltigt
-                    // tillstånd — spelaren stängdes, enheten kopplades ur. Det vi redan
-                    // sett står kvar, och de andra källorna mäts färdigt. Att kasta här
-                    // hade gjort hela passet värdelöst för en källa som inte fanns kvar
-                    // att rapportera ändå.
+                    // Rule 4: a session that disappears mid-window is a valid state - the
+                    // player was closed, the device was unplugged. What we have already
+                    // seen stands, and the other sources are measured to the end. Throwing
+                    // here would have made the whole pass worthless for a source that was
+                    // no longer there to report anyway.
                 }
             }
         }
@@ -338,17 +340,17 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Håller listan varm, så att en dämpning kan gå direkt.
+    /// Keeps the list warm, so a duck can go straight out.
     ///
-    /// Skälet är uppmätt 2026-07-31: ett enumereringspass kostade ~2,4 s på en maskin
-    /// med sex utenheter, och <see cref="ListWithPeakAsync"/> gör sex — 14,7 s. Att
-    /// mäta först och dämpa sedan sköt alltså fram dämpningen ~15 s, vilket var
-    /// precis den fördröjning tier 2 finns för att slippa. Nu mäter vakten i
-    /// bakgrunden och dämpningen använder det som redan är känt.
+    /// The reason was measured 2026-07-31: one enumeration pass cost ~2.4 s on a machine
+    /// with six output devices, and <see cref="ListWithPeakAsync"/> does six - 14.7 s.
+    /// Measuring first and ducking after therefore pushed the duck ~15 s later, which is
+    /// precisely the delay tier 2 exists to avoid. Now the watchdog measures in the
+    /// background and the duck uses what is already known.
     ///
-    /// Vilotiden skalar med hur dyrt passet var: aldrig mer än en tredjedel av tiden
-    /// i enumerering, hur långsam maskinen än är. En bakgrundsapp som ligger och
-    /// räknar upp ljudenheter i ett kör vore ett sämre byte än en sen dämpning.
+    /// The rest time scales with how expensive the pass was: never more than a third of the
+    /// time spent enumerating, however slow the machine is. A background app that
+    /// enumerates audio devices non-stop would be a worse trade than a late duck.
     /// </summary>
     public async Task WatchAsync(int intervalMs = 1000, CancellationToken ct = default)
     {
@@ -362,9 +364,9 @@ public sealed class AudioSessionController : IDisposable
                 var pass = List();
                 var passMs = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
-                // Samma skäl som i ListWithPeakAsync: ett enda peak-värde säger
-                // ingenting, vågformen passerar noll. Här är fönstret i stället två
-                // pass — föregående och det här — vilket täcker flera sekunder.
+                // The same reason as in ListWithPeakAsync: a single peak value says
+                // nothing, the waveform passes zero. Here the window is two passes
+                // instead - the previous one and this one - which covers several seconds.
                 var merged = pass
                     .Select(s => s with { Peak = Math.Max(s.Peak, previous.GetValueOrDefault(s.Key)) })
                     .ToList();
@@ -372,16 +374,16 @@ public sealed class AudioSessionController : IDisposable
                 previous.Clear();
                 foreach (var s in pass) previous[s.Key] = s.Peak;
 
-                // Takten mäts från första passet, inte gissas. Vilotiden nedan är
-                // max(intervalMs, passMs * 2), så cykeln är summan av de två.
+                // The cadence is measured from the first pass, not guessed. The rest time
+                // below is max(intervalMs, passMs * 2), so the cycle is the sum of the two.
                 _warm = new Warm(merged, Environment.TickCount64,
                     passMs + Math.Max(intervalMs, passMs * 2));
             }
             catch (Exception ex)
             {
-                // Regel 4: aldrig krascha. En vakt som dör tyst hade gjort dämpningen
-                // långsam igen, utan att något syntes förutom sekunderna.
-                Log($"vakten hoppade över ett pass: {ex.Message}");
+                // Rule 4: never crash. A watchdog that dies quietly would have made the
+                // duck slow again, with nothing to see but the seconds.
+                Log($"the watchdog skipped a pass: {ex.Message}");
             }
 
             var elapsed = (int)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
@@ -392,21 +394,22 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// -80 dB. Under den nivån hör ingen skillnad, och det ger exponentialkurvan ett
-    /// golv att arbeta mot i stället för att gå mot minus oändligheten.
+    /// -80 dB. Below that level nobody hears a difference, and it gives the exponential
+    /// curve a floor to work against instead of heading for minus infinity.
     /// </summary>
     private const float MinGain = 0.0001f;
 
     /// <summary>
-    /// Sätter volymen med mjuk ramp. Till skillnad från i webbläsaren finns ingen
-    /// timer-strypning här, så en vanlig await-loop räcker.
+    /// Sets the volume with a smooth ramp. Unlike in the browser there is no timer
+    /// throttling here, so an ordinary await loop suffices.
     ///
-    /// Interpolerar i dB och inte i amplitud, av samma skäl som <c>gainAt</c> i
-    /// media-tap.js: ISimpleAudioVolume tar amplitud, men örat hör logaritmiskt.
-    /// Rakt i amplitud lägger nästan hela den upplevda förändringen i rampens första
-    /// ögonblick — vilket hörs tydligast på vägen upp, där musiken tycks slås på och
-    /// sedan bara kryper sista biten. Låg kvar här efter att webblagret bytt kurva,
-    /// så samma fade lät olika beroende på om musiken spelade i en flik eller i en app.
+    /// Interpolates in dB and not in amplitude, for the same reason as <c>gainAt</c> in
+    /// media-tap.js: ISimpleAudioVolume takes amplitude, but the ear hears logarithmically.
+    /// Straight in amplitude puts almost the whole perceived change in the ramp's first
+    /// moment - which is most audible on the way up, where the music seems to switch on and
+    /// then merely creep the last bit. This stayed behind after the web layer changed curve,
+    /// so the same fade sounded different depending on whether the music played in a tab or
+    /// in an app.
     /// </summary>
     public async Task FadeAsync(uint processId, float target, int fadeMs, CancellationToken ct = default)
     {
@@ -424,9 +427,9 @@ public sealed class AudioSessionController : IDisposable
         {
             if (ct.IsCancellationRequested) return;
             float p = (float)i / steps;
-            float eased = p * p * (3 - 2 * p);   // smoothstep, samma kurva som i webblagret
+            float eased = p * p * (3 - 2 * p);   // smoothstep, the same curve as in the web layer
 
-            // Är målet tystnad ska sista steget bli äkta tystnad, inte -80 dB.
+            // If the target is silence, the last step must be true silence, not -80 dB.
             float v = (i == steps && target <= MinGain) ? 0f : a * MathF.Pow(b / a, eased);
             SetVolume(processId, v);
             if (i < steps) await Task.Delay(stepMs, ct).ConfigureAwait(false);
@@ -434,26 +437,26 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// <paramref name="duckFactor"/> är en ANDEL av det som spelar, inte en nivå att
-    /// sänka till. 0.15 betyder "dämpa till 15 % av processens nuvarande volym".
+    /// <paramref name="duckFactor"/> is a PROPORTION of what is playing, not a level to
+    /// lower to. 0.15 means "duck to 15 % of the process's current volume".
     ///
-    /// Var ett absolut golv fram till 2026-08-14, långt efter att webblagret bytt form
-    /// 2026-08-12 — samma tal över protokollet betydde alltså två olika saker beroende
-    /// på om musiken spelade i en flik eller i en app. Mot en nedskruvad skrivbordsspelare
-    /// gav golvet dessutom exakt det tysta nollanrop som webblagret hade: står Spotify på
-    /// 10 % och golvet är 15 % returnerade vi utan åtgärd, och en dämpning som aldrig ägde
-    /// rum rapporterades som lyckad. Ju tystare musiken redan var, desto säkrare uteblev
-    /// dämpningen.
+    /// Was an absolute floor until 2026-08-14, long after the web layer changed shape
+    /// 2026-08-12 - so the same number over the protocol meant two different things
+    /// depending on whether the music played in a tab or in an app. Against a turned-down
+    /// desktop player the floor also gave exactly the silent no-op the web layer had: with
+    /// Spotify at 10 % and the floor at 15 % we returned without action, and a duck that
+    /// never took place was reported as successful. The quieter the music already was, the
+    /// more certainly the duck failed to happen.
     ///
-    /// Som faktor bär formen sitt eget skydd: den är aldrig över 1, så dämpningen kan
-    /// inte gå uppåt och det behövs ingen jämförelse för att hålla det löftet.
+    /// As a factor the shape carries its own protection: it is never above 1, so the duck
+    /// cannot go upwards and no comparison is needed to keep that promise.
     /// </summary>
     public async Task DuckAsync(uint processId, float duckFactor, int fadeMs, CancellationToken ct = default)
     {
-        // Redan vår: grunden är mätt och rampen gjord. Med ett golv var en andra
-        // dämpning ofarlig — samma tal, samma nivå — men en andel räknas på det som
-        // spelar, så den hade multiplicerats med sig själv och krympt musiken ett steg
-        // till för varje meddelande. Webblagret har samma spärr i `if (s.duckedByUs)`.
+        // Already ours: the baseline is measured and the ramp done. With a floor a second
+        // duck was harmless - the same number, the same level - but a proportion is computed
+        // on what is playing, so it would have multiplied by itself and shrunk the music one
+        // more step per message. The web layer has the same guard in `if (s.duckedByUs)`.
         if (_volumeBeforeDuck.ContainsKey(processId)) return;
 
         var current = GetVolume(processId);
@@ -469,16 +472,16 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Handen flyttade den dämpade nivån: förhållandet mellan dämpat och odämpat står
-    /// kvar, grunden flyttar med. Höjer man en källa som ligger på 9 % av sin grund till
-    /// 18 % säger man att grunden ska vara dubbelt så hög — och att nästa dämpning ska
-    /// räkna sina procent på den nya grunden.
+    /// The hand moved the ducked level: the ratio between ducked and unducked stands, the
+    /// baseline moves with it. Raising a source that sits at 9 % of its baseline to 18 %
+    /// says the baseline should be twice as high - and that the next duck should compute its
+    /// percentage on the new baseline.
     ///
-    /// Vi skriver aldrig tillbaka något här. Nivån är användarens; det enda som ändras
-    /// är vad vi tror att den betyder.
+    /// We never write anything back here. The level is the user's; the only thing that
+    /// changes is what we believe it means.
     ///
-    /// Båda talen flyttas, annars skalar nästa avläsning på samma rörelse igen — först
-    /// i återdämpningsloopen, sedan en gång till i <see cref="RestoreAsync"/>.
+    /// Both numbers are moved, otherwise the next reading scales on the same movement again
+    /// - first in the re-duck loop, then once more in <see cref="RestoreAsync"/>.
     /// </summary>
     private float Rebase(uint processId, float before, float target, float now)
     {
@@ -489,60 +492,60 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Återställer bara källor vi själva dämpat (regel 1A). Har vi ingen sparad
-    /// volym för processen rör vi den inte — då var det någon annan som sänkte.
+    /// Restores only sources we ducked ourselves (rule 1A). If we have no saved volume for
+    /// the process we do not touch it - then it was somebody else who lowered it.
     ///
-    /// Vart vi går tillbaka avgörs vid avläsningen, inte av talet vi mätte vid
-    /// dämpningen: står källan någon annanstans än där vi lämnade den har någon rört
-    /// reglaget, och då flyttar grunden med rörelsen.
+    /// Where we go back to is decided at the reading, not by the number we measured at the
+    /// duck: if the source is anywhere other than where we left it, someone has touched the
+    /// slider, and then the baseline moves with the movement.
     /// </summary>
     public async Task RestoreAsync(uint processId, int fadeMs, CancellationToken ct = default)
     {
         if (!_volumeBeforeDuck.TryRemove(processId, out var before)) return;
         _duckTarget.TryRemove(processId, out var target);
 
-        // Rörde någon reglaget medan turen pågick är det den rörelsen som säger vart vi
-        // ska tillbaka, inte talet vi mätte innan. Appen har inga volymhändelser att
-        // lyssna på — bara återdämpningsloopen tittar, och den är slut efter drygt en
-        // sekund — så det här är det enda stället där en höjning mitt i en lång tur
-        // syns över huvud taget. Utan avläsningen fadar vi tillbaka till en volym
-        // användaren just höjt sig ifrån.
+        // If someone touched the slider while the turn was running, it is that movement that
+        // says where we go back to, not the number we measured before. The app has no volume
+        // events to listen to - only the re-duck loop looks, and it is over after a little
+        // over a second - so this is the only place a raise in the middle of a long turn is
+        // seen at all. Without the reading we fade back to a volume the user has just raised
+        // away from.
         //
-        // Att stå kvar på sin EGEN grund är däremot inte en hand. En spelare som
-        // skriver tillbaka sitt gamla värde hamnar per definition långt från `target`,
-        // och fram till 2026-08-15 räckte det för att läsas som en rörelse: uppmätt tre
-        // gånger av tre med `flow-probe fight`, som skrev tillbaka 60 % medan
-        // dämpningen låg på 9 % och gav `tillbaka till 100 % i stället` utan att någon
-        // rört ett reglage. Rampen gick alltså mot en volym HÖGRE än den musiken
-        // började på — den riktning som gör felet hörbart i stället för bara fel.
+        // Staying at its OWN baseline, on the other hand, is not a hand. A player that
+        // writes its old value back lands by definition far from `target`, and until
+        // 2026-08-15 that was enough to be read as a movement: measured three times out of
+        // three with `flow-probe fight`, which wrote back 60 % while the duck sat at 9 % and
+        // gave `back to 100 % instead` without anyone touching a slider. The ramp therefore
+        // went towards a volume HIGHER than the music started at - the direction that makes
+        // the fault audible instead of merely wrong.
         //
-        // Återdämpningsloopen skiljer redan de två fallen åt på exakt det här sättet,
-        // men den hinner ta slut medan spelaren fortfarande bråkar. Samma jämförelse
-        // här är därför inte en dubblett; det är samma regel på det enda ställe som är
-        // kvar när loopen är över. Flyttar handen råkar till precis `before` hoppas
-        // ombaseringen över — och då är `before` redan svaret.
+        // The re-duck loop already tells the two cases apart in exactly this way, but it
+        // runs out while the player is still fighting. The same comparison here is therefore
+        // not a duplicate; it is the same rule in the only place left once the loop is over.
+        // If the hand happens to move to precisely `before` the rebase is skipped - and then
+        // `before` is already the answer.
         var now = GetVolume(processId);
         if (now is not null && target > 0
             && Math.Abs(now.Value - target) > VolumeEpsilon
             && Math.Abs(now.Value - before) > VolumeEpsilon)
         {
             before = Math.Min(1f, before * (now.Value / target));
-            Log($"pid {processId}: nivån flyttad under turen — tillbaka till {before:P0} i stället");
+            Log($"pid {processId}: level moved during the turn — back to {before:P0} instead");
         }
 
         await FadeAsync(processId, before, fadeMs, ct).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Dämpar allt som faktiskt spelar utanför webbläsaren. Webbläsare hoppas över med
-    /// flit: deras fliksljud mixas i en gemensam session, så en dämpning här hade
-    /// träffat videomöten också. De styrs inifrån sidan av tillägget.
+    /// Ducks everything actually playing outside the browser. Browsers are skipped on
+    /// purpose: their tab audio is mixed into a shared session, so a duck here would have
+    /// hit video calls too. They are controlled from inside the page by the extension.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> DuckPlayingAsync(
         float duckFactor, int fadeMs, CancellationToken ct = default)
     {
-        // Vakten igång och färsk: dämpa på det den redan mätt. Annars mäts det här och
-        // nu, som förut — långsamt, men hellre sent än på fel process.
+        // Watchdog running and fresh: duck on what it has already measured. Otherwise it is
+        // measured here and now, as before - slow, but better late than on the wrong process.
         var sources = Warmed ?? await ListWithPeakAsync(ct: ct).ConfigureAwait(false);
 
         var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
@@ -554,28 +557,28 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Höll dämpningen? Vissa spelare skriver tillbaka sin egen volym så fort någon
-    /// annan rör den, och då är volymvägen stängd för just den källan.
+    /// Did the duck hold? Some players write their own volume back as soon as anyone else
+    /// touches it, and then the volume path is closed for that source.
     ///
-    /// Vi tar tillbaka värdet ett par gånger innan vi ger upp — en spelare som
-    /// synkroniserar sitt tillstånd en gång ska inte kosta oss fallbacken. Samma tak
-    /// som i webblagret: tre försök, sedan är dämpningen inte vägen dit.
+    /// We put the value back a couple of times before giving up - a player that synchronises
+    /// its state once must not cost us the fallback. The same cap as in the web layer: three
+    /// attempts, after that the duck is not the way there.
     ///
-    /// **Bara spelarens eget värde räknas.** Ligger volymen någon annanstans än där
-    /// den var innan vi dämpade var det användarens hand. Att missa den skillnaden vore
-    /// att dra ner volymen igen i samma stund som någon försöker höja den.
+    /// **Only the player's own value counts.** If the volume is anywhere other than where it
+    /// was before we ducked, it was the user's hand. Missing that distinction would mean
+    /// pulling the volume down again at the very moment someone tries to raise it.
     ///
-    /// Sedan 2026-08-14 släpper vi inte källan i det läget, vi ombaserar den: vi slutar
-    /// försvara nivån, men behåller förhållandet mellan dämpat och odämpat och flyttar
-    /// grunden dit handen pekar. Se <see cref="Rebase"/>. Regel 1 gäller fortfarande —
-    /// vi skriver aldrig över handen — men "användaren vann" betyder inte längre att
-    /// dämpningen är slut för resten av turen.
+    /// Since 2026-08-14 we do not release the source in that state, we rebase it: we stop
+    /// defending the level, but keep the ratio between ducked and unducked and move the
+    /// baseline to where the hand points. See <see cref="Rebase"/>. Rule 1 still holds - we
+    /// never write over the hand - but "the user won" no longer means the duck is over for
+    /// the rest of the turn.
     ///
-    /// Semaforen tas per varv, inte för hela loopen. Loopen tar drygt en sekund, och
-    /// att hålla den låst så länge hade fördröjt en `restore` som kommer in mitt i —
-    /// alltså musiken tillbaka en sekund för sent, vilket är precis det fel hela
-    /// DOM-sensorn finns för att slippa. Mellan varven kan `restore` alltså gå före,
-    /// och källan faller då ur av sig själv: dess volym-innan-dämpning är borta.
+    /// The semaphore is taken per round, not for the whole loop. The loop takes a little
+    /// over a second, and holding it locked that long would have delayed a `restore` that
+    /// comes in mid-way - i.e. the music back a second too late, which is precisely the
+    /// fault the whole DOM sensor exists to avoid. Between rounds `restore` can therefore go
+    /// first, and the source then falls out by itself: its volume-before-duck is gone.
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> ReassertAsync(
         IReadOnlyList<AudioSource> ducked,
@@ -598,38 +601,39 @@ public sealed class AudioSessionController : IDisposable
                 var still = new List<AudioSource>();
                 foreach (var source in fighting)
                 {
-                    // Ingen sparad volym längre: någon hann återställa källan. Då finns
-                    // ingen dämpning kvar att försvara.
+                    // No saved volume any more: someone got to restore the source first.
+                    // Then there is no duck left to defend.
                     if (!_volumeBeforeDuck.TryGetValue(source.ProcessId, out var before)) continue;
 
-                    // Nivån räknas per process sedan dämpningen blev en andel: två
-                    // spelare på olika volym dämpas till olika tal ur samma faktor.
-                    // Ett gemensamt tal här hade försvarat fel nivå på alla utom en.
+                    // The level is per process since the duck became a proportion: two
+                    // players at different volumes are ducked to different numbers from the
+                    // same factor. A shared number here would have defended the wrong level
+                    // on all but one.
                     if (!_duckTarget.TryGetValue(source.ProcessId, out var target)) continue;
 
                     var now = GetVolume(source.ProcessId);
-                    if (now is null) continue;                        // källan försvann
-                    if (now.Value <= target + VolumeEpsilon) continue; // dämpningen sitter
+                    if (now is null) continue;                        // the source vanished
+                    if (now.Value <= target + VolumeEpsilon) continue; // the duck is holding
 
                     if (Math.Abs(now.Value - before) > VolumeEpsilon)
                     {
-                        // Handen på reglaget. Vi slutar försvara nivån — den är hens nu —
-                        // men bokföringen står kvar, ombaserad: förhållandet mellan dämpat
-                        // och odämpat är detsamma, grunden flyttar med. Fram till
-                        // 2026-08-14 släpptes källan i stället, och då fanns ingen dämpning
-                        // kvar resten av turen och ingen väg tillbaka till en grund.
+                        // The hand on the slider. We stop defending the level - it is theirs
+                        // now - but the bookkeeping stays, rebased: the ratio between ducked
+                        // and unducked is the same, the baseline moves with it. Until
+                        // 2026-08-14 the source was released instead, and then there was no
+                        // duck left for the rest of the turn and no way back to a baseline.
                         if (target <= 0)
                         {
-                            // Dämpat till tystnad: ingen andel att bevara, ingenting att
-                            // räkna baklänges från. Då gäller det gamla — källan är inte vår.
+                            // Ducked to silence: no proportion to preserve, nothing to work
+                            // backwards from. Then the old rule applies - the source is not ours.
                             _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
                             _duckTarget.TryRemove(source.ProcessId, out _);
-                            Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, vi släpper den");
+                            Log($"{source.ProcessName}: the volume is at {now.Value:P0} — somebody else's hand, we let it go");
                             continue;
                         }
 
                         var rebased = Rebase(source.ProcessId, before, target, now.Value);
-                        Log($"{source.ProcessName}: volymen står på {now.Value:P0} — någon annans hand, grunden flyttas till {rebased:P0}");
+                        Log($"{source.ProcessName}: the volume is at {now.Value:P0} — somebody else's hand, the baseline moves to {rebased:P0}");
                         continue;
                     }
 
@@ -638,18 +642,18 @@ public sealed class AudioSessionController : IDisposable
 
                     if (attempt > MaxReasserts)
                     {
-                        // Vi äger den inte längre: den ligger på sin gamla volym och
-                        // stannar där. Bokföringen bort, annars skulle en senare
-                        // `restore` fada den mot ett värde den redan står på.
+                        // We no longer own it: it sits at its old volume and stays there. The
+                        // bookkeeping goes, otherwise a later `restore` would fade it towards
+                        // a value it already sits at.
                         _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
                         _duckTarget.TryRemove(source.ProcessId, out _);
-                        Log($"{source.ProcessName}: dämpningen biter inte efter {MaxReasserts} försök");
+                        Log($"{source.ProcessName}: the duck does not bite after {MaxReasserts} attempts");
                         lost.Add(source);
                         continue;
                     }
 
                     SetVolume(source.ProcessId, target);
-                    Log($"{source.ProcessName}: skrev tillbaka sin volym (försök {attempt}/{MaxReasserts})");
+                    Log($"{source.ProcessName}: wrote its volume back (attempt {attempt}/{MaxReasserts})");
                     still.Add(source);
                 }
                 fighting = still;
@@ -663,7 +667,7 @@ public sealed class AudioSessionController : IDisposable
         return lost;
     }
 
-    /// <summary>Tar tillbaka allt vi dämpat. Returnerar hur många källor det gällde.</summary>
+    /// <summary>Takes back everything we ducked. Returns how many sources that was.</summary>
     public async Task<int> RestoreAllAsync(int fadeMs, CancellationToken ct = default)
     {
         var pids = _volumeBeforeDuck.Keys.ToList();
@@ -672,18 +676,18 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Testharness: håller en process på en given volym genom att skriva om värdet i en
-    /// tät loop. Härmar en spelare som återställer sin egen volym så fort någon annan
-    /// rör den — beteendet hela fallbacken finns för.
+    /// Test harness: holds a process at a given volume by rewriting the value in a tight
+    /// loop. Imitates a player that restores its own volume as soon as anyone else touches
+    /// it - the behaviour the whole fallback exists for.
     ///
-    /// Ingen spelare på utvecklingsmaskinen gör det spontant, och en fallback som aldrig
-    /// utlösts är en fallback man inte vet något om. Det här är enda sättet att se den
-    /// hela vägen igenom utan att vänta på att rätt spelare ska dyka upp.
+    /// No player on the development machine does that spontaneously, and a fallback that has
+    /// never fired is a fallback you know nothing about. This is the only way to see it all
+    /// the way through without waiting for the right player to turn up.
     ///
-    /// Sessionerna slås upp en gång och behålls. Uppslaget kostar en COM-uppräkning, och
-    /// en loop som gjorde om den för varje skrivning hade varit långsammare än det den
-    /// ska härma — då hinner dämpningen se sitt eget värde ligga kvar och testet bevisar
-    /// ingenting.
+    /// The sessions are looked up once and kept. The lookup costs a COM enumeration, and a
+    /// loop that redid it for every write would have been slower than what it is meant to
+    /// imitate - then the duck has time to see its own value still standing and the test
+    /// proves nothing.
     /// </summary>
     public async Task<int> HoldVolumeAsync(uint processId, float volume, int seconds,
         CancellationToken ct = default)
@@ -706,7 +710,7 @@ public sealed class AudioSessionController : IDisposable
                         writes++;
                     }
                 }
-                catch { /* sessionen försvann under tiden */ }
+                catch { /* the session vanished meanwhile */ }
             }
 
             try { await Task.Delay(50, ct).ConfigureAwait(false); }
@@ -721,7 +725,7 @@ public sealed class AudioSessionController : IDisposable
         foreach (var session in SessionsFor(processId))
         {
             try { return session.SimpleAudioVolume.Volume; }
-            catch { /* sessionen försvann mellan uppslag och läsning */ }
+            catch { /* the session vanished between lookup and read */ }
         }
         return null;
     }
@@ -732,13 +736,13 @@ public sealed class AudioSessionController : IDisposable
         foreach (var session in SessionsFor(processId))
         {
             try { session.SimpleAudioVolume.Volume = volume; }
-            catch (Exception ex) { Log($"kunde inte sätta volym för pid {processId}: {ex.Message}"); }
+            catch (Exception ex) { Log($"could not set the volume for pid {processId}: {ex.Message}"); }
         }
     }
 
     /// <summary>
-    /// En process kan ha sessioner på flera utenheter samtidigt. Vi styr alla, annars
-    /// blir resultatet beroende av vilken enhet som råkar listas först.
+    /// A process can have sessions on several output devices at once. We control all of
+    /// them, otherwise the outcome depends on which device happens to be listed first.
     /// </summary>
     private IEnumerable<AudioSessionControl> SessionsFor(uint processId)
     {
@@ -772,9 +776,9 @@ public sealed class AudioSessionController : IDisposable
         }
     }
 
-    // Cachades en gång på misstanken att uppslaget dominerade kostnaden för ett pass.
-    // Mätningen sa noll: 14,6 s mot 14,7 s. Kostnaden ligger i COM-uppräkningen, inte
-    // här, så cachen togs bort igen.
+    // Cached once on the suspicion that the lookup dominated the cost of a pass. The
+    // measurement said nothing: 14.6 s against 14.7 s. The cost lies in the COM enumeration,
+    // not here, so the cache was removed again.
     private static string? ProcessName(uint pid)
     {
         if (pid == 0) return null;
@@ -783,10 +787,10 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Sessionens identifierare ser ut ungefär så här:
+    /// The session identifier looks roughly like this:
     ///   {0.0.0.00000000}.{guid}|\Device\HarddiskVolume3\...\Spotify.exe%b{guid}
-    /// Vi plockar ut filnamnet utan ändelse. Det är det enda vi får när
-    /// processuppslaget nekas, vilket händer för Store-appar.
+    /// We pick out the file name without the extension. It is all we get when the process
+    /// lookup is denied, which happens for Store apps.
     /// </summary>
     private static string? NameFromIdentifier(string identifier)
     {
