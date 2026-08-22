@@ -1,14 +1,14 @@
 /**
- * Kör den riktiga popupen mot den riktiga service workern och kontrollerar att
- * flikväljaren ritas.
+ * Runs the real popup against the real service worker and checks that the tab
+ * picker is drawn.
  *
- * Finns för att en tom väljare inte går att skilja från en trasig genom att titta.
- * Sektionen döljs med `hidden`, och varje väg dit — ett kastat `listAiTabs`, ett
- * meddelande som inte når fram, en tom lista — ger exakt samma bild: ingenting.
- * Det kostade två felsökningsrundor med gissningar i stället för mätning.
+ * Exists because an empty picker cannot be told from a broken one by looking. The
+ * section is hidden with `hidden`, and every route there — a thrown `listAiTabs`, a
+ * message that doesn't arrive, an empty list — gives exactly the same picture:
+ * nothing. That cost two debugging rounds of guessing instead of measuring.
  *
- * DOM:et är påhittat men elementen är hämtade ur popup.html, så en id-ändring där
- * fäller testet i stället för att smyga förbi det.
+ * The DOM is fake but the elements are taken from popup.html, so an id change there
+ * fells the test instead of slipping past it.
  *
  *   node tools/verify-popup-picker.mjs
  */
@@ -94,7 +94,7 @@ globalThis.chrome = new Proxy({
     },
     get: async id => {
       const tab = openTabs.find(t => t.id === id);
-      if (!tab) throw new Error('ingen sådan flik');
+      if (!tab) throw new Error('no such tab');
       return tab;
     },
     sendMessage: async () => ({ ok: true, affected: 0, elements: [] }),
@@ -102,7 +102,7 @@ globalThis.chrome = new Proxy({
 }, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
 
 globalThis.fetch = async u => {
-  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
   return { ok: true, json: async () => readJson(u) };
 };
 
@@ -111,7 +111,7 @@ await import('../extension/src/background/index.js');
 // ------------------------------------------------------------ popupens DOM
 
 /**
- * Elementen hämtas ur popup.html i stället för att räknas upp här. Byter någon ett
+ * The elements are taken from popup.html rather than enumerated here. If anyone changes one
  * id i markupen ska testet falla, inte tyst rita mot ett element som inte finns.
  */
 const ids = [...POPUP_HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
@@ -138,7 +138,7 @@ class El {
   getAttribute(k) { return this._attrs[k] ?? null; }
   addEventListener(type, fn) { (this._on[type] ??= []).push(fn); }
   querySelectorAll() { return []; }
-  /** Texten i raden, ihopsatt av barnen — det användaren faktiskt läser. */
+  /** The text of the row, assembled from the children — what the user actually reads. */
   get text() {
     if (this.textContent) return this.textContent;
     return this.children.map(c => (c instanceof El ? c.text : '')).join(' ').trim();
@@ -162,9 +162,9 @@ const popupChrome = {
     getURL: p => url(`../extension/${p}`).href,
     lastError: null,
     openOptionsPage() {},
-    // Popupens enda väg till workern. Går genom samma lyssnare som i skarp drift.
+    // The popup's only route to the worker. Goes through the same listener as in production.
     sendMessage: msg => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 4000);
+      const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 4000);
       let answered = false;
       for (const l of messageListeners) {
         l(msg, { id: 'flow-test' }, value => {
@@ -206,61 +206,61 @@ const picker = byId.get('aiTabs');
 const help = byId.get('controlHelp');
 
 if (section.hidden) {
-  problems.push('flikväljaren är dold trots två öppna AI-flikar');
+  problems.push('the tab picker is hidden despite two open AI tabs');
 }
 
-// En rad för automatiken plus en per AI-flik. Musikfliken ska inte med.
+// One row for the automatic option plus one per AI tab. The music tab must not be included.
 if (picker.children.length !== 3) {
-  problems.push(`väljaren fick ${picker.children.length} rader, väntat 3 ` +
-                `(Automatiskt + två AI-flikar): ${picker.children.map(c => c.text).join(' | ')}`);
+  problems.push(`the picker got ${picker.children.length} rows, expected 3 ` +
+                `(automatic + two AI tabs): ${picker.children.map(c => c.text).join(' | ')}`);
 }
 
-const rader = picker.children.map(c => c.text);
-if (!rader.some(t => t.includes('Flow-arkitektur'))) {
-  problems.push(`flikens titel syns inte i väljaren: ${rader.join(' | ')}`);
+const rows = picker.children.map(c => c.text);
+if (!rows.some(t => t.includes('Flow-arkitektur'))) {
+  problems.push(`the tab title is not visible in the picker: ${rows.join(' | ')}`);
 }
-// Chrome hänger på tjänstens namn i titeln; det ska inte stå två gånger på en rad.
-if (rader.some(t => (t.match(/Claude Code/g) ?? []).length > 1)) {
-  problems.push(`tjänstenamnet står dubbelt: ${rader.join(' | ')}`);
+// Chrome appends the service name to the title; it must not appear twice on one row.
+if (rows.some(t => (t.match(/Claude Code/g) ?? []).length > 1)) {
+  problems.push(`the service name appears twice: ${rows.join(' | ')}`);
 }
 
-if (!help.textContent) problems.push('hjälptexten under väljaren är tom');
+if (!help.textContent) problems.push('the help text under the picker is empty');
 
-// Automatiken ska vara förvald när ingenting är låst.
+// The automatic option should be preselected when nothing is locked.
 //
-// Väljaren är en rullgardin sedan 2026-08-22, inte en lodrät lista med knappar.
-// Valet läses därför ur `select.value` i stället för ur `aria-pressed` per rad.
-// Bytet var en höjdfråga: listan växte 39 px per öppen AI-flik, och popupen
-// rullade vid tre flikar. Innebörden provet mäter är oförändrad — att automatiken
-// är förvald, att ett val låser, och att låsningen syns i kontrollen efteråt.
+// The picker has been a dropdown since 2026-08-22, not a vertical list of buttons.
+// The choice is therefore read from `select.value` instead of from `aria-pressed` per row.
+// The change was a height question: the list grew 39 px per open AI tab, and the popup
+// scrolled at three tabs. What the test means to measure is unchanged — that the
+// automatic option is preselected, that a choice locks, and that the lock shows afterwards.
 if (picker.value !== 'auto') {
-  problems.push(`"Följ senast använda" är inte förvalt när ingen flik är låst (value=${picker.value})`);
+  problems.push(`"Follow last used" is not preselected when no tab is locked (value=${picker.value})`);
 }
 
-// ------------------------------------------------------------ ett val låser
+// ------------------------------------------------------------ a choice locks
 
 const aiTabId = picker.children[1]?.value;
 picker.value = aiTabId;
 for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
 
-const efter = byId.get('aiTabs');
-if (efter.value !== aiTabId) {
-  problems.push(`ett val i väljaren låste inte fliken (value=${efter.value}, väntat ${aiTabId})`);
+const after = byId.get('aiTabs');
+if (after.value !== aiTabId) {
+  problems.push(`a choice in the picker did not lock the tab (value=${after.value}, expected ${aiTabId})`);
 }
-if (efter.value === 'auto') {
-  problems.push('"Följ senast använda" står kvar som valt efter att en flik låsts');
+if (after.value === 'auto') {
+  problems.push('"Follow last used" is still selected after a tab was locked');
 }
 
-// Att välja automatiken igen ska släppa låsningen. Med knapprader var raden en
-// växel — klick på den låsta raden låste upp. En rullgardin har ingen växel, och
-// ska inte låtsas ha en: vägen tillbaka är att välja automatiken.
+// Choosing the automatic option again should release the lock. With button rows the row
+// was a toggle — clicking the locked row unlocked it. A dropdown has no toggle, and must
+// not pretend to have one: the way back is to choose the automatic option.
 picker.value = 'auto';
 for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
 
 if (byId.get('aiTabs').value !== 'auto') {
-  problems.push('att välja automatiken igen släppte inte låsningen');
+  problems.push('choosing the automatic option again did not release the lock');
 }
 
 // ------------------------------------------------------------ en ensam flik
@@ -272,21 +272,21 @@ byId.get('control-section').hidden = false;
 
 const info = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
 if (info.tabs.length !== 1) {
-  problems.push(`med en AI-flik öppen listade workern ${info.tabs.length}`);
+  problems.push(`with one AI tab open the worker listed ${info.tabs.length}`);
 }
 
-// `flowTabs()` är felsökningsvägen som README hänvisar till, och samtidigt det enda
-// som skiljer den här versionen från en äldre i konsolen. Försvinner den finns inget
-// sätt att svara på "kör jag ens den nya koden?".
+// `flowTabs()` is the debugging path the README points to, and at the same time the only
+// thing that tells this version from an older one in the console. If it disappears there
+// is no way to answer "am I even running the new code?".
 if (typeof globalThis.flowTabs !== 'function') {
-  problems.push('flowTabs() saknas i workern — felsökningsvägen i README fungerar inte');
+  problems.push('flowTabs() is missing from the worker — the debugging path in the README does not work');
 } else if (!Array.isArray((await globalThis.flowTabs())?.tabs)) {
   problems.push('flowTabs() svarade inte med en fliklista');
 }
 
 const status = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'status' });
 if (!Array.isArray(status?.aiTabs?.tabs)) {
-  problems.push('flowStatus().aiTabs saknas — felsökningsvägen i README fungerar inte');
+  problems.push('flowStatus().aiTabs is missing — the debugging path in the README does not work');
 }
 
 // ------------------------------------------------------------ utfall
@@ -296,5 +296,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — popupen ritar flikväljaren, och ett klick låser');
+console.log('OK — the popup draws the tab picker, and a choice locks');
 process.exit(0);

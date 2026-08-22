@@ -1,17 +1,17 @@
 /**
- * Kontrollerar regel 5 — vem som får röra musiken när flera AI-flikar är öppna.
+ * Checks rule 5 — who may touch the music when several AI tabs are open.
  *
- * Två saker mäts. Den första är att regeln gäller åt BÅDA hållen. Den satt bara på
- * dämpningen: `onRequestEnd` och `noteDomIdle` jämförde mot `activeAiTabId`, medan
- * `onRequestStart` och `noteDomGenerating` fyrade `onGenerating` villkorslöst. Med
- * två flikar öppna räckte det att den andra började skriva för att musiken skulle
- * komma tillbaka mitt i ditt läsande — och när samma flik blev klar stoppades
- * dämpningen av regeln, så musiken låg kvar uppe till nästa gång DIN flik gjorde en
- * hel tur. Asymmetrin var själva felet: en signal som bara fungerar åt ena hållet
- * lämnar tillståndet fel, inte bara sent.
+ * Two things are measured. The first is that the rule applies in BOTH directions. It
+ * sat only on the duck: `onRequestEnd` and `noteDomIdle` compared against
+ * `activeAiTabId`, while `onRequestStart` and `noteDomGenerating` fired `onGenerating`
+ * unconditionally. With two tabs open it was enough for the other one to start writing
+ * for the music to come back in the middle of your reading — and when that same tab
+ * finished, the duck was stopped by the rule, so the music stayed up until the next
+ * time YOUR tab completed a whole turn. The asymmetry was the bug itself: a signal that
+ * only works one way leaves the state wrong, not merely late.
  *
- * Den andra är låsningen: väljer man en flik i popupen ska ingen annan kunna ta över,
- * inte ens genom att vara den man tittar på.
+ * The second is the lock: pick a tab in the popup and nobody else may take over, not
+ * even by being the one you are looking at.
  *
  *   node tools/verify-tab-control.mjs
  */
@@ -22,10 +22,10 @@ const url = p => new URL(p, import.meta.url);
 const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
 const problems = [];
 
-// A är Claude-fliken man sitter i. B är den andra — en till AI-flik som skriver
-// för sig själv. M är musiken.
+// A is the Claude tab you are sitting in. B is the other one — another AI tab writing
+// to itself. M is the music.
 const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Flow-arkitektur', active: true };
-const B = { id: 22, url: 'https://chatgpt.com/c/def', title: 'Sidospår', active: false };
+const B = { id: 22, url: 'https://chatgpt.com/c/def', title: 'Side thread', active: false };
 const M = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 
 const COMPLETION = {
@@ -106,7 +106,7 @@ globalThis.chrome = new Proxy({
     },
     get: async id => {
       const tab = openTabs.find(t => t.id === id);
-      if (!tab) throw new Error('ingen sådan flik');
+      if (!tab) throw new Error('no such tab');
       return tab;
     },
     sendMessage: async (tabId, msg) => {
@@ -117,13 +117,13 @@ globalThis.chrome = new Proxy({
 }, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
 
 globalThis.fetch = async u => {
-  if (!u.startsWith('file:')) throw new Error('nätverk avstängt i testet');
+  if (!u.startsWith('file:')) throw new Error('network disabled in the test');
   return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
 };
 
 await import('../extension/src/background/index.js');
 
-// ------------------------------------------------------------ hjälpare
+// ------------------------------------------------------------ helpers
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -131,93 +131,93 @@ const control = (cmd, extra = {}) => new Promise(resolve => {
   for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
 });
 
-/** Fokusera en flik. Speglar både `active`-flaggan och det bakgrunden lyssnar på. */
+/** Focus a tab. Mirrors both the `active` flag and what the background listens to. */
 function focus(tab) {
   for (const t of openTabs) t.active = t === tab;
 }
 
 let reqId = 0;
 
-/** En hel tur i en flik: strömmen öppnas, strömmen stänger, andrummet löper ut. */
+/** A whole turn in a tab: the stream opens, the stream closes, the grace period runs out. */
 async function turn(tab) {
   const details = { tabId: tab.id, requestId: `r${++reqId}`, url: COMPLETION[tab.id] };
   for (const l of web.start) l(details);
   await wait(120);
   for (const l of web.end) l(details);
-  await wait(1500);           // GRACE_MS är 1200
+  await wait(1500);           // GRACE_MS is 1200
 }
 
-/** Vad Flow gjorde med musiken sedan förra nollställningen. */
+/** What Flow did to the music since the last reset. */
 function since() {
   const out = commands.filter(c => c.cmd === 'duck' || c.cmd === 'restore').map(c => c.cmd);
   commands.length = 0;
   return out;
 }
 
-// ------------------------------------------------------------ 1: bakgrundsflik
+// ------------------------------------------------------------ 1: background tab
 
 focus(A);
 await wait(50);
 commands.length = 0;
 
 await turn(B);
-const bakgrund = since();
-if (bakgrund.length) {
-  problems.push(`en bakgrundsflik rörde musiken: ${bakgrund.join(', ')} (väntat: ingenting)`);
+const background = since();
+if (background.length) {
+  problems.push(`a background tab touched the music: ${background.join(', ')} (expected: nothing)`);
 }
 
 // ------------------------------------------------------------ 2: den man sitter i
 
 await turn(A);
-const egen = since();
-if (egen.join() !== 'restore,duck') {
-  problems.push(`den styrande fliken gav "${egen.join(', ') || 'ingenting'}", väntat "restore, duck"`);
+const own = since();
+if (own.join() !== 'restore,duck') {
+  problems.push(`the controlling tab gave "${own.join(', ') || 'nothing'}", expected "restore, duck"`);
 }
 
-// ------------------------------------------------------------ 3: låsningen håller
+// ------------------------------------------------------------ 3: the lock holds
 
 await control('pin-ai-tab', { tabId: B.id });
 
-// A är fortfarande den man tittar på, och gör en hel tur. Låsningen ska vinna.
+// A is still the one being looked at, and does a whole turn. The lock should win.
 focus(A);
 await wait(50);
 commands.length = 0;
 await turn(A);
-const trotsLås = since();
-if (trotsLås.length) {
-  problems.push(`en olåst flik rörde musiken trots låsning: ${trotsLås.join(', ')}`);
+const despiteLock = since();
+if (despiteLock.length) {
+  problems.push(`an unlocked tab touched the music despite the lock: ${despiteLock.join(', ')}`);
 }
 
-// Den låsta fliken styr, fast den ligger i bakgrunden.
+// The locked tab controls, even though it sits in the background.
 await turn(B);
-const låst = since();
-if (låst.join() !== 'restore,duck') {
-  problems.push(`den låsta fliken gav "${låst.join(', ') || 'ingenting'}", väntat "restore, duck"`);
+const locked = since();
+if (locked.join() !== 'restore,duck') {
+  problems.push(`the locked tab gave "${locked.join(', ') || 'nothing'}", expected "restore, duck"`);
 }
 
-// ------------------------------------------------------------ 4: skick kringgår inte låset
+// ------------------------------------------------------------ 4: a send does not bypass the lock
 
 for (const l of messageListeners) l({ channel: 'flow/ai-sent', reason: 'enter' }, { tab: A, id: 'flow-test' }, () => {});
 await wait(300);
 if (since().length) {
-  problems.push('ett skick i en olåst flik kringgick låsningen');
+  problems.push('a send in an unlocked tab bypassed the lock');
 }
 
-// ------------------------------------------------------------ 5: stängd flik släpper låset
+// ------------------------------------------------------------ 5: a closed tab releases the lock
 
-const före = await control('ai-tabs');
-if (före.pinnedTabId !== B.id) problems.push(`låsningen syns inte i ai-tabs: ${JSON.stringify(före)}`);
-if (före.tabs.length !== 2) problems.push(`ai-tabs listade ${före.tabs.length} flikar, väntat 2 (musikfliken ska inte med)`);
+const before = await control('ai-tabs');
+if (before.pinnedTabId !== B.id) problems.push(`the lock is not visible in ai-tabs: ${JSON.stringify(before)}`);
+if (before.tabs.length !== 2) problems.push(`ai-tabs listed ${before.tabs.length} tabs, expected 2 (the music tab must not be included)`);
 
-// `tabs.onRemoved` går inte via onMessage, så städningen anropas direkt — samma
+// `tabs.onRemoved` doesn't go via onMessage, so the cleanup is called directly — the same
 // funktion som index.js kopplar till lyssnaren.
 openTabs = openTabs.filter(t => t !== B);
 const { forgetTab } = await import('../extension/src/background/ai-detector.js');
 await forgetTab(B.id);
 
-const efter = await control('ai-tabs');
-if (efter.pinnedTabId !== null) {
-  problems.push(`låsningen låg kvar på en stängd flik (${efter.pinnedTabId}) — musiken hade aldrig rörts igen`);
+const after = await control('ai-tabs');
+if (after.pinnedTabId !== null) {
+  problems.push(`the lock stayed on a closed tab (${after.pinnedTabId}) — the music would never be touched again`);
 }
 
 // Och styrningen fungerar igen.
@@ -225,9 +225,9 @@ focus(A);
 await wait(50);
 commands.length = 0;
 await turn(A);
-const efteråt = since();
-if (efteråt.join() !== 'restore,duck') {
-  problems.push(`efter att den låsta fliken stängts gav A "${efteråt.join(', ') || 'ingenting'}"`);
+const afterwards = since();
+if (afterwards.join() !== 'restore,duck') {
+  problems.push(`after the locked tab was closed, A gave "${afterwards.join(', ') || 'nothing'}"`);
 }
 
 // ------------------------------------------------------------ utfall
@@ -237,5 +237,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — bara den styrande fliken rör musiken, och låsningen håller');
+console.log('OK — only the controlling tab touches the music, and the lock holds');
 process.exit(0);

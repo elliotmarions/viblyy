@@ -1,0 +1,114 @@
+==== tools/verify-popup-picker.mjs
+2| * Kör den riktiga popupen mot den riktiga service workern och kontrollerar att
+3| * flikväljaren ritas.
+5| * Finns för att en tom väljare inte går att skilja från en trasig genom att titta.
+6| * Sektionen döljs med `hidden`, och varje väg dit — ett kastat `listAiTabs`, ett
+7| * meddelande som inte når fram, en tom lista — ger exakt samma bild: ingenting.
+8| * Det kostade två felsökningsrundor med gissningar i stället för mätning.
+10| * DOM:et är påhittat men elementen är hämtade ur popup.html, så en id-ändring där
+11| * fäller testet i stället för att smyga förbi det.
+97|      if (!tab) throw new Error('ingen sådan flik');
+105|  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+114| * Elementen hämtas ur popup.html i stället för att räknas upp här. Byter någon ett
+141|  /** Texten i raden, ihopsatt av barnen — det användaren faktiskt läser. */
+165|    // Popupens enda väg till workern. Går genom samma lyssnare som i skarp drift.
+167|      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 4000);
+209|  problems.push('flikväljaren är dold trots två öppna AI-flikar');
+212|// En rad för automatiken plus en per AI-flik. Musikfliken ska inte med.
+214|  problems.push(`väljaren fick ${picker.children.length} rader, väntat 3 ` +
+215|                `(Automatiskt + två AI-flikar): ${picker.children.map(c => c.text).join(' | ')}`);
+220|  problems.push(`flikens titel syns inte i väljaren: ${rader.join(' | ')}`);
+222|// Chrome hänger på tjänstens namn i titeln; det ska inte stå två gånger på en rad.
+224|  problems.push(`tjänstenamnet står dubbelt: ${rader.join(' | ')}`);
+227|if (!help.textContent) problems.push('hjälptexten under väljaren är tom');
+229|// Automatiken ska vara förvald när ingenting är låst.
+231|// Väljaren är en rullgardin sedan 2026-08-22, inte en lodrät lista med knappar.
+232|// Valet läses därför ur `select.value` i stället för ur `aria-pressed` per rad.
+233|// Bytet var en höjdfråga: listan växte 39 px per öppen AI-flik, och popupen
+234|// rullade vid tre flikar. Innebörden provet mäter är oförändrad — att automatiken
+235|// är förvald, att ett val låser, och att låsningen syns i kontrollen efteråt.
+237|  problems.push(`"Följ senast använda" är inte förvalt när ingen flik är låst (value=${picker.value})`);
+240|// ------------------------------------------------------------ ett val låser
+249|  problems.push(`ett val i väljaren låste inte fliken (value=${efter.value}, väntat ${aiTabId})`);
+252|  problems.push('"Följ senast använda" står kvar som valt efter att en flik låsts');
+255|// Att välja automatiken igen ska släppa låsningen. Med knapprader var raden en
+256|// växel — klick på den låsta raden låste upp. En rullgardin har ingen växel, och
+257|// ska inte låtsas ha en: vägen tillbaka är att välja automatiken.
+263|  problems.push('att välja automatiken igen släppte inte låsningen');
+275|  problems.push(`med en AI-flik öppen listade workern ${info.tabs.length}`);
+278|// `flowTabs()` är felsökningsvägen som README hänvisar till, och samtidigt det enda
+279|// som skiljer den här versionen från en äldre i konsolen. Försvinner den finns inget
+280|// sätt att svara på "kör jag ens den nya koden?".
+282|  problems.push('flowTabs() saknas i workern — felsökningsvägen i README fungerar inte');
+289|  problems.push('flowStatus().aiTabs saknas — felsökningsvägen i README fungerar inte');
+299|console.log('OK — popupen ritar flikväljaren, och ett klick låser');
+==== tools/verify-slider-end-to-end.mjs
+4| * De andra proven av reglaget stubbar bort ett lager var — det ena kör tappen utan
+5| * worker, det andra popupen utan worker. Varje fel som bor i skarven mellan dem är
+6| * osynligt för båda, och två sådana fel har redan sluppit igenom (tröskelfelet i
+7| * `broadcast`, och ägarskapsflaggan i tappen).
+9| * Här körs `popup.js` mot workerns riktiga meddelandelyssnare, som i sin tur pratar
+10| * med en flik som beter sig som en spelare. Bara `chrome.*` och DOM är påhittade.
+12| * Uppmätt 2026-08-15 med `flowPreview` + `flowPreviewEnd` från workerns konsol:
+13| * tappen och workern gör rätt. Det som återstod var popupens egen väg.
+39|// ------------------------------------------------------------ chrome för workern
+96|    get: async id => { if (id !== tab.id) throw new Error('ingen sådan flik'); return tab; },
+98|      if (id !== tab.id) throw new Error('ingen sådan flik');
+115|  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+159|/** Popupens enda väg till workern — samma lyssnare som i skarp drift. */
+167|      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 3000);
+201|/** En dragning: sista steget och släppet i samma andetag, som en mus gör. */
+223|// Det rapporterade arbetsflödet: prova flera nivåer medan svaret strömmar.
+232|// ------------------------------------------------- 3: hela vägen ner
+250|console.log('Allt grönt: reglaget tar tillbaka musiken, hela kedjan.');
+==== tools/verify-sensor-scope.mjs
+2| * Kontrollerar att bara KÄNDA AI-FLIKAR får styra musiken.
+4| * Bakgrunden: `ai-sensor.js` registreras på varje origin Flow har host permission
+5| * till — alltså även musiksajterna i manifestet och varje origin användaren själv
+6| * släppt in. Sensorn ska enligt sin egen kommentar vara "passiv" på en okänd sajt.
+7| * Den var det inte: Enter-grenen faller tillbaka på "vilket redigerbart fält som
+8| * helst" när registrets selektor inte träffar, och den fallbacken gällde även när
+9| * det inte fanns någon provider alls. Service workern kontrollerade inte heller
+10| * saken — `flow/ai-sent` och `flow/ai-stopped` togs emot från vilken flik som helst.
+12| * Följden var hörbar: ett Enter i ett anteckningsfält på en insläppt sajt läste som
+13| * ett skick, musiken kom tillbaka, och tio sekunder senare dämpade ångerknappen
+14| * musik som ingen AI-tur hade rört. Ett klick på en knapp märkt "Avbryt" dämpade
+17| * Testet kör de riktiga filerna: sensorn i en vm-kontext med ett stubbat DOM, och
+33| * Kör ai-sensor.js mot ett minimalt DOM och returnerar vad den skickade.
+35| * `config` är svaret på `flow/ai-config` — null betyder "ingen känd AI-tjänst här",
+36| * vilket är exakt vad service workern svarar för en musiksajt eller en egen origin.
+49|      // Registrets kompositionsfält, om sajten fortfarande har det. Det är just
+50|      // den frågan som avgör om Enter-fallbacken får slå till.
+74|// Ett vanligt textfält på en sajt som inte är någon AI-tjänst. Det här är
+83|// En knapp märkt "Avbryt" — finns i var och varannan dialog på vilken sajt som helst.
+93|const okänd = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
+94|if (okänd.some(m => m.channel === 'flow/ai-sent')) {
+95|  problems.push('sensorn rapporterade skick från en sajt utan provider (Enter i textarea)');
+98|const okändAvbryt = runSensor(null, { origin: 'https://example.com', act: clickCancel });
+99|if (okändAvbryt.some(m => m.channel === 'flow/ai-stopped')) {
+100|  problems.push('sensorn rapporterade avbrott från en sajt utan provider (klick på "Avbryt")');
+105|// Motprovet: på en känd AI-tjänst måste fallbacken finnas kvar. Den finns för att
+106|// en sajt kan ändra sin markup så att registrets selektor missar, och sensorn ska
+107|// då fungera sämre men inte sluta fungera. Fältet saknas alltså på sidan här.
+110|  problems.push('sensorn slutade rapportera skick när registrets selektor missade — fallbacken gick förlorad');
+113|// Kladdfliken i sin trängre form: samma AI-sajt, men Enter i ett ANNAT fält medan
+114|// kompositionsfältet finns kvar på sidan. Selektorn är alltså färsk, och då är det
+115|// här ingen fallback — det är att döpa om en chatt eller skriva i en anteckning.
+116|const annatFält = runSensor(CLAUDE, {
+121|if (annatFält.some(m => m.channel === 'flow/ai-sent')) {
+122|  problems.push('Enter i ett annat fält på AI-sajten räknades som skick fast skrivfältet fanns kvar');
+125|// Och det riktiga skicket måste förstås fortfarande gå fram.
+137|  problems.push('ett riktigt Enter i kompositionsfältet rapporterades inte längre');
+176|// Två flikar. Musiken spelar i den ena; i den andra skriver användaren.
+213|  if (!path) throw new Error('nätverk avstängt i testet');
+227|// Workern sveper efter strandade dämpningar vid varje laddning — se
+228|// `recoverAfterReload`. Svepet har ingenting med sensorn att göra, men skickar
+229|// `restore` genom samma väg och landar i samma lista. Det kommer dessutom
+230|// asynkront, så det räcker inte att nollställa listan före mätningen: svepet måste
+231|// vara ute först.
+234|// Ett Enter i kladdfliken. Ingen AI-tur pågår, ingen request kommer att gå ut.
+243|// Ångerknappen i noteUserSent: tio sekunder senare dämpas musiken.
+247|  problems.push(`ett Enter i en icke-AI-flik dämpade musiken efter ~10 s (${duckar.length} duck)`);
+250|// Ett klick på "Avbryt" i samma flik: dämpning direkt, utan andrum.
+255|  problems.push('ett klick på "Avbryt" i en icke-AI-flik dämpade musiken direkt');
+265|console.log('OK — bara kända AI-flikar styr musiken');

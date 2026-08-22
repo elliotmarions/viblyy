@@ -1,14 +1,14 @@
 /**
- * Kontrollerar att `restore` aldrig går till en volym Flow inte mätt.
+ * Checks that `restore` never goes to a volume Flow hasn't measured.
  *
- * Bakgrunden: `const target = s.volumeBeforeDuck ?? 1`. Minnet är null för allt Flow
- * inte dämpat — en låt som startade efter dämpningen, eller ett element där
- * användaren själv tagit över reglaget — och i `resumeMode: "always"` betydde `?? 1`
- * att rampen gick mot full volym. Alltså max på musik som stod på 30 %, vid varje
- * skickat meddelande, för att inställningen hette "alltid".
+ * The background: `const target = s.volumeBeforeDuck ?? 1`. The memory is null for
+ * everything Flow didn't duck — a track that started after the duck, or an element
+ * where the user took over the slider — and in `resumeMode: "always"` that `?? 1`
+ * meant the ramp went to full volume. Maximum on music sitting at 30 %, on every
+ * sent message, because the setting was called "always".
  *
- * Testet kör den riktiga `media-tap.js` i en vm-kontext med ett påhittat
- * HTMLMediaElement, och mäter volymen efter rampen i stället för att läsa koden.
+ * The test runs the real `media-tap.js` in a vm context with a fake
+ * HTMLMediaElement, and measures the volume after the ramp instead of reading the code.
  *
  *   node tools/verify-restore-target.mjs
  */
@@ -21,8 +21,8 @@ const FADE_MS = 40;
 const problems = [];
 
 /**
- * Ett minimalt DOM med ett äkta accessor-par för `volume` — tappen patchar
- * prototypens setter, så den måste finnas som en riktig deskriptor.
+ * A minimal DOM with a real accessor pair for `volume` — the tap patches the
+ * prototype's setter, so it has to exist as a real descriptor.
  */
 function makeTap() {
   const docListeners = new Map();
@@ -53,8 +53,8 @@ function makeTap() {
     get() { return this._volume; },
     set(v) {
       this._volume = v;
-      // Webbläsaren fyrar volumechange som en egen uppgift, inte synkront mitt i
-      // tilldelningen. Attributionen i tappen räknar på tid, så ordningen spelar roll.
+      // The browser fires volumechange as its own task, not synchronously in the middle
+      // of the assignment. Attribution in the tap counts on time, so the order matters.
       queueMicrotask(() => { for (const fn of this._on.get('volumechange') ?? []) fn(); });
     },
   });
@@ -99,15 +99,15 @@ function makeTap() {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/** Ett spelande element på given volym, registrerat hos tappen via play(). */
+/** A playing element at a given volume, registered with the tap via play(). */
 function playingAt(HTMLMediaElement, volume) {
   const el = new HTMLMediaElement();
-  el.play();                 // prototyp-patchen registrerar elementet här
+  el.play();                 // the prototype patch registers the element here
   el.volume = volume;
   return el;
 }
 
-// ---------------------------------------------------------------- 1: aldrig dämpad
+// ---------------------------------------------------------------- 1: never ducked
 
 {
   const { HTMLMediaElement, send } = makeTap();
@@ -118,7 +118,7 @@ function playingAt(HTMLMediaElement, volume) {
   await wait(FADE_MS + 60);
 
   if (Math.abs(el.volume - 0.3) > 0.01) {
-    problems.push(`"alltid" höjde en låt Flow aldrig dämpat: 0.30 → ${el.volume.toFixed(2)}`);
+    problems.push(`"always" raised a track Flow never ducked: 0.30 → ${el.volume.toFixed(2)}`);
   }
 }
 
@@ -131,31 +131,31 @@ function playingAt(HTMLMediaElement, volume) {
 
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  const dämpad = el.volume;
-  if (dämpad > 0.3 * 0.15 + 0.01) {
-    problems.push(`dämpningen nådde inte sitt mål: ${dämpad.toFixed(3)} mot väntat ~0.045`);
+  const ducked = el.volume;
+  if (ducked > 0.3 * 0.15 + 0.01) {
+    problems.push(`the duck did not reach its target: ${ducked.toFixed(3)} against an expected ~0.045`);
   }
 
   await send('restore', { fadeMs: FADE_MS, mode: 'always' });
   await wait(FADE_MS + 60);
   if (Math.abs(el.volume - 0.3) > 0.01) {
-    problems.push(`en dämpad låt kom inte tillbaka till sitt eget värde: ${el.volume.toFixed(2)} mot 0.30`);
+    problems.push(`a ducked track did not return to its own value: ${el.volume.toFixed(2)} against 0.30`);
   }
 }
 
 // ---------------------------------------------------------------- 3: efter uppgivning
 //
-// Här såg det ut att finnas ett undantag: uppgivningen släcker `duckedByUs` men
-// behåller `volumeBeforeDuck`, så "alltid" borde kunna ta tillbaka en spelare som
-// vann volymstriden. Mätningen säger nej — rör spelaren volymen efter uppgivningen
-// faller händelsen till användar-grenen, som nollar minnet. Kontrollen står kvar för
-// att det är den som håller påståendet i `restore()` ärligt: lägena sammanfaller i
-// dämpningsläge, och ingetdera får höja volymen.
+// Here it looked as if there were an exception: giving up clears `duckedByUs` but
+// keeps `volumeBeforeDuck`, so "always" ought to be able to take back a player that
+// won the volume fight. The measurement says no — if the player touches the volume
+// after the give-up, the event falls to the user branch, which clears the memory. The
+// check stays because it is what keeps the claim in `restore()` honest: the modes
+// coincide in duck mode, and neither may raise the volume.
 
 async function gaveUpOn(send, el) {
   await send('duck', { volume: 0.15, fadeMs: FADE_MS });
   await wait(FADE_MS + 60);
-  // Spelaren lägger tillbaka sitt eget värde, tätt, tills tappen ger upp.
+  // The player puts back its own value, rapidly, until the tap gives up.
   for (let i = 0; i < 5; i++) { el.volume = 0.3; await wait(15); }
   await wait(40);
 }
@@ -166,13 +166,13 @@ for (const mode of ['always', 'respect-manual']) {
   await wait(20);
   await gaveUpOn(send, el);
 
-  el.volume = 0.05;                        // spelaren står lågt när turen tar slut
+  el.volume = 0.05;                        // the player sits low when the turn ends
   await wait(20);
   await send('restore', { fadeMs: FADE_MS, mode });
   await wait(FADE_MS + 60);
 
   if (Math.abs(el.volume - 0.05) > 0.01) {
-    problems.push(`"${mode}" rörde en volym Flow inte längre minns: 0.05 → ${el.volume.toFixed(2)}`);
+    problems.push(`"${mode}" touched a volume Flow no longer remembers: 0.05 → ${el.volume.toFixed(2)}`);
   }
 }
 
@@ -181,5 +181,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — restore går aldrig till en volym Flow inte mätt');
+console.log('OK — restore never goes to a volume Flow hasn\'t measured');
 process.exit(0);

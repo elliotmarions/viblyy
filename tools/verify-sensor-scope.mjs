@@ -1,20 +1,20 @@
 /**
- * Kontrollerar att bara KÄNDA AI-FLIKAR får styra musiken.
+ * Checks that only KNOWN AI TABS may control the music.
  *
- * Bakgrunden: `ai-sensor.js` registreras på varje origin Flow har host permission
- * till — alltså även musiksajterna i manifestet och varje origin användaren själv
- * släppt in. Sensorn ska enligt sin egen kommentar vara "passiv" på en okänd sajt.
- * Den var det inte: Enter-grenen faller tillbaka på "vilket redigerbart fält som
- * helst" när registrets selektor inte träffar, och den fallbacken gällde även när
- * det inte fanns någon provider alls. Service workern kontrollerade inte heller
- * saken — `flow/ai-sent` och `flow/ai-stopped` togs emot från vilken flik som helst.
+ * The background: `ai-sensor.js` is registered on every origin Flow has host
+ * permission to — including the music sites in the manifest and every origin the user
+ * allowed themselves. By its own comment the sensor is meant to be "passive" on an
+ * unknown site. It wasn't: the Enter branch falls back to "any editable field" when
+ * the registry's selector doesn't hit, and that fallback applied even when there was
+ * no provider at all. Nor did the service worker check — `flow/ai-sent` and
+ * `flow/ai-stopped` were accepted from any tab whatsoever.
  *
- * Följden var hörbar: ett Enter i ett anteckningsfält på en insläppt sajt läste som
- * ett skick, musiken kom tillbaka, och tio sekunder senare dämpade ångerknappen
- * musik som ingen AI-tur hade rört. Ett klick på en knapp märkt "Avbryt" dämpade
+ * The consequence was audible: an Enter in a notes field on an allowed site read as a
+ * send, the music came back, and ten seconds later the undo ducked music no AI turn
+ * had touched. A click on a button labelled "Cancel" ducked
  * direkt, utan andrum.
  *
- * Testet kör de riktiga filerna: sensorn i en vm-kontext med ett stubbat DOM, och
+ * The test runs the real files: the sensor in a vm context with a stubbed DOM, and
  * service workern mot ett stubbat chrome.*.
  *
  *   node tools/verify-sensor-scope.mjs
@@ -30,10 +30,10 @@ const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf
 // ============================================================ del 1: sensorn
 
 /**
- * Kör ai-sensor.js mot ett minimalt DOM och returnerar vad den skickade.
+ * Runs ai-sensor.js against a minimal DOM and returns what it sent.
  *
- * `config` är svaret på `flow/ai-config` — null betyder "ingen känd AI-tjänst här",
- * vilket är exakt vad service workern svarar för en musiksajt eller en egen origin.
+ * `config` is the answer to `flow/ai-config` — null means "no known AI service here",
+ * which is exactly what the service worker answers for a music site or a custom origin.
  */
 function runSensor(configResponse, { origin, act, composerOnPage = false }) {
   const listeners = new Map();
@@ -46,8 +46,8 @@ function runSensor(configResponse, { origin, act, composerOnPage = false }) {
     location: { origin, pathname: '/', href: `${origin}/` },
     document: {
       addEventListener: (type, fn) => listeners.set(type, fn),
-      // Registrets kompositionsfält, om sajten fortfarande har det. Det är just
-      // den frågan som avgör om Enter-fallbacken får slå till.
+      // The registry's composer field, if the site still has it. That is precisely
+      // the question deciding whether the Enter fallback may fire.
       querySelector: sel => (composerOnPage && sel === configResponse?.dom?.input ? {} : null),
       documentElement: {},
     },
@@ -71,7 +71,7 @@ function runSensor(configResponse, { origin, act, composerOnPage = false }) {
   return sent;
 }
 
-// Ett vanligt textfält på en sajt som inte är någon AI-tjänst. Det här är
+// An ordinary text field on a site that is not an AI service. This is
 // "kladdfliken": man skriver en rad och trycker Enter.
 const enterInTextarea = listeners => listeners.get('keydown')?.({
   key: 'Enter',
@@ -80,7 +80,7 @@ const enterInTextarea = listeners => listeners.get('keydown')?.({
   target: { tagName: 'TEXTAREA', isContentEditable: false, closest: () => null },
 });
 
-// En knapp märkt "Avbryt" — finns i var och varannan dialog på vilken sajt som helst.
+// A button labelled "Cancel" — found in every other dialog on any site whatsoever.
 const clickCancel = listeners => listeners.get('click')?.({
   target: {
     closest: () => ({
@@ -90,39 +90,39 @@ const clickCancel = listeners => listeners.get('click')?.({
   },
 });
 
-const okänd = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
-if (okänd.some(m => m.channel === 'flow/ai-sent')) {
-  problems.push('sensorn rapporterade skick från en sajt utan provider (Enter i textarea)');
+const unknownSite = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
+if (unknownSite.some(m => m.channel === 'flow/ai-sent')) {
+  problems.push('the sensor reported a send from a site without a provider (Enter in a textarea)');
 }
 
-const okändAvbryt = runSensor(null, { origin: 'https://example.com', act: clickCancel });
-if (okändAvbryt.some(m => m.channel === 'flow/ai-stopped')) {
-  problems.push('sensorn rapporterade avbrott från en sajt utan provider (klick på "Avbryt")');
+const unknownAbort = runSensor(null, { origin: 'https://example.com', act: clickCancel });
+if (unknownAbort.some(m => m.channel === 'flow/ai-stopped')) {
+  problems.push('the sensor reported an abort from a site without a provider (click on "Cancel")');
 }
 
 const CLAUDE = { id: 'claude', completion: 'network', dom: { input: 'div[data-testid="chat-input"]' } };
 
-// Motprovet: på en känd AI-tjänst måste fallbacken finnas kvar. Den finns för att
-// en sajt kan ändra sin markup så att registrets selektor missar, och sensorn ska
-// då fungera sämre men inte sluta fungera. Fältet saknas alltså på sidan här.
+// The counter-test: on a known AI service the fallback must remain. It exists because
+// a site can change its markup so the registry's selector misses, and the sensor should
+// then work worse but not stop working. The field is therefore absent from the page here.
 const stalSelektor = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
 if (!stalSelektor.some(m => m.channel === 'flow/ai-sent')) {
-  problems.push('sensorn slutade rapportera skick när registrets selektor missade — fallbacken gick förlorad');
+  problems.push('the sensor stopped reporting sends when the registry selector missed — the fallback was lost');
 }
 
-// Kladdfliken i sin trängre form: samma AI-sajt, men Enter i ett ANNAT fält medan
-// kompositionsfältet finns kvar på sidan. Selektorn är alltså färsk, och då är det
-// här ingen fallback — det är att döpa om en chatt eller skriva i en anteckning.
-const annatFält = runSensor(CLAUDE, {
+// The scratch tab in its narrower form: the same AI site, but Enter in ANOTHER field
+// while the composer field is still on the page. The selector is therefore current, and
+// then this is no fallback — it is renaming a chat or writing in a note.
+const otherField = runSensor(CLAUDE, {
   origin: 'https://claude.ai',
   act: enterInTextarea,
   composerOnPage: true,
 });
-if (annatFält.some(m => m.channel === 'flow/ai-sent')) {
-  problems.push('Enter i ett annat fält på AI-sajten räknades som skick fast skrivfältet fanns kvar');
+if (otherField.some(m => m.channel === 'flow/ai-sent')) {
+  problems.push('Enter in another field on the AI site counted as a send although the composer was still there');
 }
 
-// Och det riktiga skicket måste förstås fortfarande gå fram.
+// And the real send must of course still get through.
 const riktigtSkick = runSensor(CLAUDE, {
   origin: 'https://claude.ai',
   composerOnPage: true,
@@ -134,7 +134,7 @@ const riktigtSkick = runSensor(CLAUDE, {
   }),
 });
 if (!riktigtSkick.some(m => m.channel === 'flow/ai-sent')) {
-  problems.push('ett riktigt Enter i kompositionsfältet rapporterades inte längre');
+  problems.push('a real Enter in the composer field was no longer reported');
 }
 
 // ============================================================ del 2: service workern
@@ -173,7 +173,7 @@ const ns = (name, obj) => new Proxy(obj, {
   get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
 });
 
-// Två flikar. Musiken spelar i den ena; i den andra skriver användaren.
+// Two tabs. The music plays in one; in the other the user is typing.
 const MUSIC_TAB = { id: 1, url: 'https://open.spotify.com/', audible: true, active: false };
 const SCRATCH_TAB = { id: 2, url: 'https://www.youtube.com/', audible: false, active: true };
 
@@ -210,7 +210,7 @@ globalThis.chrome = new Proxy({
 
 globalThis.fetch = async u => {
   const path = u.startsWith('file:') ? new URL(u) : null;
-  if (!path) throw new Error('nätverk avstängt i testet');
+  if (!path) throw new Error('network disabled in the test');
   return { ok: true, json: async () => JSON.parse(readFileSync(path, 'utf8')) };
 };
 
@@ -224,14 +224,14 @@ const deliver = (msg, tab) => {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-// Workern sveper efter strandade dämpningar vid varje laddning — se
-// `recoverAfterReload`. Svepet har ingenting med sensorn att göra, men skickar
-// `restore` genom samma väg och landar i samma lista. Det kommer dessutom
-// asynkront, så det räcker inte att nollställa listan före mätningen: svepet måste
-// vara ute först.
+// The worker sweeps for stranded ducks at every load — see `recoverAfterReload`. The
+// sweep has nothing to do with the sensor, but sends `restore` through the same path
+// and lands in the same list. It also arrives asynchronously, so clearing the list
+// before the measurement isn't enough: the sweep has to be out first.
+//
 await wait(500);
 
-// Ett Enter i kladdfliken. Ingen AI-tur pågår, ingen request kommer att gå ut.
+// An Enter in the scratch tab. No AI turn is running, no request will go out.
 commands.length = 0;
 deliver({ channel: 'flow/ai-sent', reason: 'enter' }, SCRATCH_TAB);
 await wait(500);
@@ -240,19 +240,19 @@ if (restores.length) {
   problems.push(`ett Enter i en icke-AI-flik tog tillbaka musiken (${restores.length} restore)`);
 }
 
-// Ångerknappen i noteUserSent: tio sekunder senare dämpas musiken.
+// The undo in noteUserSent: ten seconds later the music is ducked.
 await wait(10_500);
-const duckar = commands.filter(c => c.cmd === 'duck');
-if (duckar.length) {
-  problems.push(`ett Enter i en icke-AI-flik dämpade musiken efter ~10 s (${duckar.length} duck)`);
+const ducks = commands.filter(c => c.cmd === 'duck');
+if (ducks.length) {
+  problems.push(`an Enter in a non-AI tab ducked the music after ~10 s (${ducks.length} duck)`);
 }
 
-// Ett klick på "Avbryt" i samma flik: dämpning direkt, utan andrum.
+// A click on "Cancel" in the same tab: ducking immediately, with no grace period.
 commands.length = 0;
 deliver({ channel: 'flow/ai-stopped' }, SCRATCH_TAB);
 await wait(500);
 if (commands.some(c => c.cmd === 'duck')) {
-  problems.push('ett klick på "Avbryt" i en icke-AI-flik dämpade musiken direkt');
+  problems.push('a click on "Cancel" in a non-AI tab ducked the music immediately');
 }
 
 // ============================================================ utfall
@@ -262,5 +262,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — bara kända AI-flikar styr musiken');
+console.log('OK — only known AI tabs control the music');
 process.exit(0);

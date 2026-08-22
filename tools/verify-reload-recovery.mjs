@@ -1,20 +1,20 @@
 /**
- * Kontrollerar att en dämpning inte blir stående när tillägget laddas om.
+ * Checks that a duck isn't left standing when the extension is reloaded.
  *
- * Rapporterat 2026-08-15, och det som gjorde varje felsökningsrunda den dagen
- * omöjlig att lita på: laddar man om tillägget medan musiken är dämpad kommer den
- * aldrig tillbaka. Bron i varje öppen flik blir föräldralös — loggen säger
- * `Could not establish connection` — och workern startar med tomt minne, så ingen
+ * Reported 2026-08-15, and the thing that made every debugging round that day
+ * impossible to trust: reload the extension while the music is ducked and it never
+ * comes back. The bridge in every open tab is orphaned — the log says
+ * `Could not establish connection` — and the worker starts with an empty memory, so no
  * tur tar slut och ingen `restore` skickas.
  *
- * Uppmätt i riktig Chromium 2026-08-20 med `tools/probe-extension-reload.mjs`:
- * tappen i MAIN world lever kvar med hela sitt tillstånd (`volumeBeforeDuck` 0.80),
- * och en `restore` efter ny injicering tar musiken tillbaka. Det saknades alltså
- * bara någon som frågade. Workern gör det numera själv, en gång per laddning.
+ * Measured in real Chromium 2026-08-20 with `tools/probe-extension-reload.mjs`:
+ * the tap in MAIN world lives on with all its state (`volumeBeforeDuck` 0.80), and a
+ * `restore` after fresh injection brings the music back. All that was missing was
+ * someone to ask. The worker now does that itself, once per load.
  *
- * Det här provet kör den riktiga service workern mot påhittade flikar och mäter vad
- * den skickar vid start. Tappens egen `respect-manual`-spärr — att bara röra element
- * Flow själv dämpat — är mätt i `verify-restore-target.mjs` och upprepas inte här.
+ * This test runs the real service worker against fake tabs and measures what it
+ * sends at startup. The tap's own `respect-manual` guard — only touching elements
+ * Flow ducked itself — is measured in `verify-restore-target.mjs` and not repeated here.
  *
  *   node tools/verify-reload-recovery.mjs
  */
@@ -29,12 +29,12 @@ const problems = [];
 // ------------------------------------------------------------ flikarna
 
 /**
- * Fyra flikar, och tre av dem finns för att svepet ska ha något att välja bort.
+ * Four tabs, and three of them exist so the sweep has something to rule out.
  *
- * `url` saknas för flik 3 av samma skäl som i skarp drift: Chrome döljer adressen
- * för origins vi inte har host permission till, och det är gränsen för vad vi får
- * röra. Flik 4 är bortkastad — sidan finns inte kvar att dämpa, och en injicering
- * hade väckt den för ingenting.
+ * `url` is missing for tab 3 for the same reason as in production: Chrome hides the
+ * address for origins we don't have host permission to, and that is the limit of what
+ * we may touch. Tab 4 is discarded — the page is no longer there to duck, and an
+ * injection would have woken it for nothing.
  */
 function makeTabs() {
   return [
@@ -98,17 +98,17 @@ globalThis.chrome = new Proxy({
   tabs: ns('tabs', {
     query: async q => {
       let out = tabs;
-      if (q?.audible) out = out.filter(() => false);   // inget "låter" efter en omladdning
+      if (q?.audible) out = out.filter(() => false);   // nothing is "audible" after a reload
       return out;
     },
-    get: async id => tabs.find(t => t.id === id) ?? Promise.reject(new Error('ingen sådan flik')),
+    get: async id => tabs.find(t => t.id === id) ?? Promise.reject(new Error('no such tab')),
     sendMessage: async (id, msg) => {
       const tab = tabs.find(t => t.id === id);
-      if (!tab) throw new Error('ingen sådan flik');
+      if (!tab) throw new Error('no such tab');
       if (!injected.includes(id)) throw new Error('Could not establish connection.');
       sent.push({ id, cmd: msg.cmd, mode: msg.mode });
 
-      // Tappen i miniatyr: `respect-manual` rör bara det Flow själv tagit.
+      // The tap in miniature: `respect-manual` only touches what Flow took itself.
       if (msg.cmd === 'restore' && tab.ducked) { tab.ducked = false; return { ok: true, affected: 1 }; }
       if (msg.cmd === 'resume' && tab.paused) { tab.paused = false; return { ok: true, affected: 1 }; }
       return { ok: true, affected: 0 };
@@ -117,11 +117,11 @@ globalThis.chrome = new Proxy({
 }, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
 
 globalThis.fetch = async u => {
-  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
   return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
 };
 
-/** Workerns start är fire-and-forget. Vänta tills den slutat skicka. */
+/** The worker's startup is fire-and-forget. Wait until it stops sending. */
 async function settle(ticks = 25) {
   for (let i = 0, quiet = 0; i < 400 && quiet < ticks; i++) {
     const before = sent.length + injected.length;
@@ -137,25 +137,25 @@ await settle();
 
 const swept = sent.filter(m => m.id === 1);
 if (!swept.some(m => m.cmd === 'restore' && m.mode === 'respect-manual')) {
-  problems.push('flik 1 fick ingen restore vid workerstart — dämpningen blir stående');
+  problems.push('tab 1 got no restore at worker start — the duck is left standing');
 }
 if (!swept.some(m => m.cmd === 'resume' && m.mode === 'respect-manual')) {
-  problems.push('flik 1 fick ingen resume — en dämpning som slutat som paus blir stående');
+  problems.push('tab 1 got no resume — a duck that ended as a pause is left standing');
 }
-if (tabs[0].ducked) problems.push('flik 1 är fortfarande dämpad efter svepet');
+if (tabs[0].ducked) problems.push('tab 1 is still ducked after the sweep');
 
 if (!injected.includes(1)) {
-  problems.push('svepet pratade utan att injicera först — efter en omladdning är bron föräldralös');
+  problems.push('the sweep talked without injecting first — after a reload the bridge is orphaned');
 }
-if (sent.some(m => m.id === 3)) problems.push('svepet rörde en flik vi saknar host permission till');
+if (sent.some(m => m.id === 3)) problems.push('the sweep touched a tab we lack host permission to');
 if (injected.includes(4) || sent.some(m => m.id === 4)) {
-  problems.push('svepet väckte en bortkastad flik');
+  problems.push('the sweep woke a discarded tab');
 }
 if (!sent.some(m => m.id === 2)) {
-  problems.push('svepet hoppade över en flik utan dämpning — vi kan inte veta i förväg vilka som är strandade');
+  problems.push('the sweep skipped a tab without a duck — we cannot know in advance which are stranded');
 }
 
-// ------------------------------------------------------------ 2: workern vaknar ur sömn
+// ------------------------------------------------------------ 2: the worker wakes from sleep
 
 const before = sent.length;
 tabs = makeTabs();
@@ -164,10 +164,10 @@ await import('../extension/src/background/index.js?vaken');
 await settle();
 
 if (sent.length !== before) {
-  problems.push(`workern svepte om trots att markören låg kvar: ${sent.length - before} kommando(n)`);
+  problems.push(`the worker swept again although the marker was still there: ${sent.length - before} command(s)`);
 }
 
-// ------------------------------------------------------------ 3: nästa laddning sveper igen
+// ------------------------------------------------------------ 3: the next load sweeps again
 
 stores.session.clear();
 sent = [];
@@ -177,7 +177,7 @@ await import('../extension/src/background/index.js?omladdad');
 await settle();
 
 if (!sent.some(m => m.id === 1 && m.cmd === 'restore')) {
-  problems.push('en ny laddning svepte inte — markören måste följa storage.session, som töms av omladdningen');
+  problems.push('a new load did not sweep — the marker must follow storage.session, which the reload empties');
 }
 
 // ------------------------------------------------------------ utfall
@@ -187,4 +187,4 @@ if (problems.length) {
   for (const p of problems) console.error(' -', p);
   process.exit(1);
 }
-console.log('OK — en dämpning som stod kvar vid omladdning tas tillbaka, och bara en gång per laddning');
+console.log('OK — a duck left standing at reload is taken back, and only once per load');

@@ -1,23 +1,23 @@
 /**
- * Når kommandot fram till en flik som blivit för tyst för att räknas som ljudande?
+ * Does the command reach a tab that has become too quiet to count as audible?
  *
  * `broadcast` letar upp mottagare med `chrome.tabs.query({ audible: true })`, och en
- * flik som skruvats ner tillräckligt räknas inte längre som audible. Varje kommando som
- * SÄNKER volymen förstör därmed sökningen efter sig själv, och det som ska ta tillbaka
+ * a tab turned down far enough no longer counts as audible. Every command that
+ * LOWERS the volume therefore destroys the search for itself, and whatever should
  * musiken hittar ingen att prata med.
  *
- * Stubben nedan är med flit strängare än den webbläsare som mättes: uppmätt i riktig
- * Chromium 2026-08-20 slår flaggan om vid EXAKT noll och ingen annanstans — 0.004
- * räknas fortfarande som ljudande — men var gränsen går är webbläsarens ensak och kan
- * flytta sig. Provet ska fälla koden om den flyttar sig, inte bara om den står still.
+ * The stub below is deliberately stricter than the browser that was measured: in real
+ * Chromium 2026-08-20 the flag flips at EXACTLY zero and nowhere else — 0.004 still
+ * counts as audible — but where the line sits is the browser's business and can move.
+ * The test should fell the code if it moves, not only if it stays put.
  *
- * Pausen hade felet först och löstes med `pausedTabs`. Previewen och dämpningen bar
- * det kvar till 2026-08-15: reglaget "dämpa till" går till 0, och en dragning dit
- * lämnade musiken tyst utan väg tillbaka.
+ * The pause had the bug first and was solved with `pausedTabs`. The preview and the
+ * duck carried it until 2026-08-15: the "turn down to" slider went to 0, and a drag
+ * there left the music silent with no way back.
  *
- * Testet kör den RIKTIGA service workern mot ett stubbat `chrome.*` där flikens
- * `audible` följer dess volym — alltså den egenskap hos webbläsaren som fällde oss.
- * Båda tidigare prov för det här felet stubbade bort just workern, och missade det.
+ * The test runs the REAL service worker against a stubbed `chrome.*` where the tab's
+ * `audible` follows its volume — that is, the browser property that felled us.
+ * Both earlier tests for this bug stubbed out the worker itself, and missed it.
  *
  *   node tools/verify-quiet-tab-reach.mjs
  */
@@ -28,9 +28,9 @@ const url = u => new URL(u, import.meta.url);
 const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
 const problems = [];
 
-// Fliken speglar en riktig spelare: volymen sjunker när tappen får ett kommando, och
-// `audible` följer volymen precis som Chrome låter den göra.
-const AUDIBLE_FLOOR = 0.05;   // strängare än verkligheten, se noten överst
+// The tab mirrors a real player: the volume drops when the tap gets a command, and
+// `audible` follows the volume exactly as Chrome lets it.
+const AUDIBLE_FLOOR = 0.05;   // stricter than reality, see the note at the top
 const tab = { id: 7, url: 'https://open.spotify.com/', title: 'Spotify', volume: 0.8, muted: false };
 Object.defineProperty(tab, 'audible', { get: () => tab.volume > AUDIBLE_FLOOR, enumerable: true });
 
@@ -93,12 +93,12 @@ globalThis.chrome = new Proxy({
       return out;
     },
     get: async id => {
-      if (id !== tab.id) throw new Error('ingen sådan flik');
+      if (id !== tab.id) throw new Error('no such tab');
       return tab;
     },
-    // Tappen i miniatyr: den gör mot flikens volym vad den riktiga gör mot elementets.
+    // The tap in miniature: it does to the tab's volume what the real one does to the element's.
     sendMessage: async (id, msg) => {
-      if (id !== tab.id) throw new Error('ingen sådan flik');
+      if (id !== tab.id) throw new Error('no such tab');
       received.push(msg.cmd);
       if (msg.cmd === 'preview') tab.volume = 0.8 * msg.volume;
       if (msg.cmd === 'duck') tab.volume = 0.8 * msg.volume;
@@ -109,7 +109,7 @@ globalThis.chrome = new Proxy({
 }, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
 
 globalThis.fetch = async u => {
-  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
   return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
 };
 
@@ -122,28 +122,28 @@ const control = (cmd, extra = {}) => new Promise(resolve => {
 const wait = ms => new Promise(r => setTimeout(r, ms));
 await wait(200);
 
-// ------------------------------------------------- 1: dragning ända ner till noll
+// ------------------------------------------------- 1: drag all the way down to zero
 
 {
   received.length = 0;
   await control('preview', { volume: 0.15 });
   await control('preview', { volume: 0 });          // reglaget i botten
-  if (tab.audible) problems.push('förutsättningen brast: fliken räknas fortfarande som ljudande');
+  if (tab.audible) problems.push('the premise broke: the tab still counts as audible');
 
   await control('preview-end');
   await wait(50);
 
   if (!received.includes('preview-end')) {
-    problems.push(`preview-end nådde aldrig fliken. Tappen fick: ${received.join(', ') || '(inget)'}`);
+    problems.push(`preview-end never reached the tab. The tap got: ${received.join(', ') || '(nothing)'}`);
   }
   if (tab.volume < 0.7) {
     problems.push(`musiken kom inte tillbaka: ${tab.volume.toFixed(2)} mot 0.80`);
   }
 }
 
-// ------------------------------------------------- 2: en vanlig tur, djupt dämpad
+// ------------------------------------------------- 2: an ordinary turn, deeply ducked
 //
-// Samma fälla i huvudflödet. Med en dämpning under tröskeln hittar restore ingen
+// The same trap in the main flow. With a duck below the threshold, restore finds no
 // flik att prata med, och musiken blir kvar nere resten av sessionen.
 
 {
@@ -153,42 +153,42 @@ await wait(200);
 
   await control('duck');
   await wait(20);
-  if (tab.audible) problems.push('förutsättningen brast: fliken är ljudande trots djup dämpning');
+  if (tab.audible) problems.push('the premise broke: the tab is audible despite a deep duck');
 
   await control('restore');
   await wait(50);
 
   if (!received.includes('restore')) {
-    problems.push(`restore nådde aldrig fliken. Tappen fick: ${received.join(', ') || '(inget)'}`);
+    problems.push(`restore never reached the tab. The tap got: ${received.join(', ') || '(nothing)'}`);
   }
   if (tab.volume < 0.7) {
     problems.push(`musiken kom inte tillbaka efter turen: ${tab.volume.toFixed(2)} mot 0.80`);
   }
 }
 
-// ------------------------------------------------- 3: dragningen fortsätter uppåt
+// ------------------------------------------------- 3: the drag continues upwards
 //
-// Fällan slår till redan MITT I dragningen, inte bara vid släppet. Stannar reglaget
-// till i botten hinner Chrome sluta räkna fliken som ljudande — uppmätt i riktig
-// Chromium 2026-08-20 tar det drygt en sekund — och nästa preview i samma drag letar
-// då i en lista dragningen just tömt. Musiken följer inte med tillbaka upp, hur långt
-// man än drar, förrän man släpper.
+// The trap springs MID-DRAG already, not only at the release. If the slider pauses at
+// the bottom, Chrome has time to stop counting the tab as audible — measured in real
+// Chromium 2026-08-20 it takes a good second — and the next preview in the same drag
+// then searches a list the drag just emptied. The music doesn't come back up with it,
+// however far you drag, until you release.
 
 {
   received.length = 0;
   tab.volume = 0.8;
   await control('preview', { volume: 0.15 });
   await control('preview', { volume: 0 });          // reglaget i botten
-  if (tab.audible) problems.push('förutsättningen brast: fliken räknas fortfarande som ljudande');
+  if (tab.audible) problems.push('the premise broke: the tab still counts as audible');
 
-  await control('preview', { volume: 0.5 });        // och upp igen, utan att släppa
+  await control('preview', { volume: 0.5 });        // and up again, without releasing
   await wait(50);
 
   if (received.filter(c => c === 'preview').length < 3) {
-    problems.push(`previewen på väg upp nådde aldrig fliken. Tappen fick: ${received.join(', ') || '(inget)'}`);
+    problems.push(`the preview on the way up never reached the tab. The tap got: ${received.join(', ') || '(nothing)'}`);
   }
   if (tab.volume < 0.35) {
-    problems.push(`musiken följde inte med reglaget upp: ${tab.volume.toFixed(2)} mot 0.40`);
+    problems.push(`the music did not follow the slider up: ${tab.volume.toFixed(2)} against 0.40`);
   }
 
   await control('preview-end');
@@ -200,4 +200,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log('Allt grönt: kommandot når fram även när fliken tystnat under tröskeln.');
+console.log('All green: the command arrives even when the tab has gone quiet below the threshold.');

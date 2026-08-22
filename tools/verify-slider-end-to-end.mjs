@@ -1,16 +1,16 @@
 /**
  * Hela kedjan: den riktiga popupen mot den riktiga service workern mot en flik.
  *
- * De andra proven av reglaget stubbar bort ett lager var — det ena kör tappen utan
- * worker, det andra popupen utan worker. Varje fel som bor i skarven mellan dem är
- * osynligt för båda, och två sådana fel har redan sluppit igenom (tröskelfelet i
- * `broadcast`, och ägarskapsflaggan i tappen).
+ * The other slider tests each stub out one layer — one runs the tap without the
+ * worker, the other the popup without the worker. Any bug living in the seam between
+ * them is invisible to both, and two such bugs have already slipped through (the
+ * threshold bug in `broadcast`, and the ownership flag in the tap).
  *
- * Här körs `popup.js` mot workerns riktiga meddelandelyssnare, som i sin tur pratar
- * med en flik som beter sig som en spelare. Bara `chrome.*` och DOM är påhittade.
+ * Here `popup.js` runs against the worker's real message listener, which in turn talks
+ * to a tab that behaves like a player. Only `chrome.*` and the DOM are fake.
  *
- * Uppmätt 2026-08-15 med `flowPreview` + `flowPreviewEnd` från workerns konsol:
- * tappen och workern gör rätt. Det som återstod var popupens egen väg.
+ * Measured 2026-08-15 with `flowPreview` + `flowPreviewEnd` from the worker's console:
+ * the tap and the worker do the right thing. What remained was the popup's own path.
  *
  *   node tools/verify-slider-end-to-end.mjs
  */
@@ -36,7 +36,7 @@ const received = [];
 let base = START;   // "volumeBeforeDuck" hos spelaren, i miniatyr
 let previewPending = false;
 
-// ------------------------------------------------------------ chrome för workern
+// ------------------------------------------------------------ chrome for the worker
 
 const stores = { local: new Map(), session: new Map() };
 const area = store => ({
@@ -93,9 +93,9 @@ globalThis.chrome = new Proxy({
       if (q?.muted === false) out = out.filter(t => !t.muted);
       return out;
     },
-    get: async id => { if (id !== tab.id) throw new Error('ingen sådan flik'); return tab; },
+    get: async id => { if (id !== tab.id) throw new Error('no such tab'); return tab; },
     sendMessage: async (id, msg) => {
-      if (id !== tab.id) throw new Error('ingen sådan flik');
+      if (id !== tab.id) throw new Error('no such tab');
       received.push(msg.cmd);
       if (msg.cmd === 'preview') { previewPending = true; tab.volume = base * msg.volume; }
       if (msg.cmd === 'preview-end') {
@@ -112,7 +112,7 @@ globalThis.chrome = new Proxy({
 }, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
 
 globalThis.fetch = async u => {
-  if (!String(u).startsWith('file:')) throw new Error('nätverk avstängt i testet');
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
   return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
 };
 
@@ -156,7 +156,7 @@ const document = {
   addEventListener() {},
 };
 
-/** Popupens enda väg till workern — samma lyssnare som i skarp drift. */
+/** The popup's only route to the worker — the same listener as in production. */
 const popupChrome = {
   runtime: {
     id: 'flow-test',
@@ -164,7 +164,7 @@ const popupChrome = {
     lastError: null,
     openOptionsPage() {},
     sendMessage: msg => new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`inget svar på ${msg.cmd}`)), 3000);
+      const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 3000);
       let answered = false;
       for (const l of messageListeners) {
         l(msg, { id: 'flow-test' }, value => {
@@ -198,7 +198,7 @@ await wait(300);
 
 const slider = byId.get('duckVolume');
 
-/** En dragning: sista steget och släppet i samma andetag, som en mus gör. */
+/** A drag: the last step and the release in one breath, the way a mouse does it. */
 async function drag(values) {
   for (const [i, v] of values.entries()) {
     slider.value = String(v);
@@ -220,7 +220,7 @@ async function drag(values) {
 
 // ------------------------------------------------- 2: tre dragningar i rad
 //
-// Det rapporterade arbetsflödet: prova flera nivåer medan svaret strömmar.
+// The reported workflow: try several levels while the answer streams.
 {
   received.length = 0;
   for (const v of [[40], [20], [10, 5]]) await drag(v);
@@ -229,7 +229,7 @@ async function drag(values) {
   }
 }
 
-// ------------------------------------------------- 3: hela vägen ner
+// ------------------------------------------------- 3: all the way down
 {
   received.length = 0;
   await drag([30, 10, 0]);
@@ -247,4 +247,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  - ${p}`);
   process.exit(1);
 }
-console.log('Allt grönt: reglaget tar tillbaka musiken, hela kedjan.');
+console.log('All green: the slider brings the music back, the whole chain.');
