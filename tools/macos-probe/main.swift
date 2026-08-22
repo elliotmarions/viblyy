@@ -1,22 +1,22 @@
 /**
  * Flow — macOS-probe
  *
- * Steg 0 för macOS: mät vad CoreAudio faktiskt släpper igenom innan något byggs
- * mot det. Samma roll som inspect-ai-provider.js har för en ny AI-tjänst, och
- * samma regel — gissa aldrig, mät.
+ * Step 0 for macOS: measure what CoreAudio actually allows before anything is built
+ * against it. The same role inspect-ai-provider.js has for a new AI service, and the
+ * same rule — never guess, measure.
  *
- * Frågan proben finns för: räcker process taps (macOS 14.4+) till dämpning per
- * program, eller blir macOS webbläsare plus paus? Bakgrunden och vad svaret
- * betyder står i docs/architecture.md#plattform.
+ * The question the probe exists for: are process taps (macOS 14.4+) enough for ducking
+ * per application, or does macOS become browser plus pause? The background and what the
+ * answer means are in docs/architecture.md#plattform.
  *
- * Den körs i CI eftersom projektet inte har någon Mac. Det gör att den kan svara
- * på om API:et finns, kompilerar, länkar och returnerar noErr — men inte på om
- * dämpningen låter bra. Runners är VM:er utan riktig ljudutgång. Resten kräver
- * hårdvara, och proben finns för att den sessionen ska gå åt till att mäta i
- * stället för att leta.
+ * It runs in CI because the project has no Mac. That means it can answer whether the
+ * API exists, compiles, links and returns noErr — but not whether the ducking sounds
+ * good. Runners are VMs with no real audio output. The rest requires hardware, and the
+ * probe exists so that session can be spent measuring instead of searching.
+ *
  *
  * Bygg:  swiftc -O main.swift -o flow-audio-probe -framework CoreAudio
- * Kör:   ./flow-audio-probe
+ * Run:   ./flow-audio-probe
  */
 
 import CoreAudio
@@ -24,7 +24,7 @@ import Foundation
 
 let systemObject = AudioObjectID(kAudioObjectSystemObject)
 
-// ------------------------------------------------------------ hjälpare
+// ------------------------------------------------------------ helpers
 
 func address(_ selector: AudioObjectPropertySelector,
              scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
@@ -33,8 +33,8 @@ func address(_ selector: AudioObjectPropertySelector,
                                mElement: kAudioObjectPropertyElementMain)
 }
 
-/// OSStatus från CoreAudio är oftast fyra ASCII-tecken, inte ett tal. Skrivs det
-/// ut som heltal går felet inte att slå upp, och det är hela poängen med proben.
+/// OSStatus from CoreAudio is usually four ASCII characters, not a number. Printed as
+/// an integer the error cannot be looked up, and that is the whole point of the probe.
 func describe(_ status: OSStatus) -> String {
     let n = UInt32(bitPattern: status)
     let bytes = [UInt8((n >> 24) & 0xff), UInt8((n >> 16) & 0xff),
@@ -88,9 +88,9 @@ func section(_ title: String) {
     print("\n── \(title) " + String(repeating: "─", count: max(0, 60 - title.count)))
 }
 
-// ------------------------------------------------------------ 1. miljö
+// ------------------------------------------------------------ 1. environment
 
-section("miljö")
+section("environment")
 
 let os = ProcessInfo.processInfo.operatingSystemVersion
 print("macOS            \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
@@ -100,49 +100,49 @@ print("arkitektur       arm64")
 print("arkitektur       x86_64")
 #endif
 
-// Process taps kom i 14.4. Under den versionen är resten av proben meningslös —
-// och att den kompilerar säger bara att SDK:n är nyare än maskinen.
+// Process taps arrived in 14.4. Below that version the rest of the probe is meaningless
+// — and that it compiles only says the SDK is newer than the machine.
 let tapsSupported = os.majorVersion > 14 || (os.majorVersion == 14 && os.minorVersion >= 4)
-print("process taps     \(tapsSupported ? "stöds av OS-versionen" : "KRÄVER 14.4 — allt nedan väntas misslyckas")")
+print("process taps     \(tapsSupported ? "supported by the OS version" : "REQUIRES 14.4 — everything below is expected to fail")")
 
-// ------------------------------------------------------------ 2. utgångar
+// ------------------------------------------------------------ 2. outputs
 
-section("ljudutgångar")
+section("audio outputs")
 
-// En runner utan riktig utgång är väntat. Det är noterat här för att felen längre
-// ner ska gå att skilja från fel som beror på API:et.
+// A runner without a real output is expected. It is noted here so the errors further
+// down can be told apart from errors caused by the API.
 var defaultOutput = AudioObjectID(kAudioObjectUnknown)
 var outputAddr = address(kAudioHardwarePropertyDefaultOutputDevice)
 var outputSize = UInt32(MemoryLayout<AudioObjectID>.size)
 let outputStatus = AudioObjectGetPropertyData(systemObject, &outputAddr, 0, nil, &outputSize, &defaultOutput)
 
 if outputStatus == noErr, defaultOutput != AudioObjectID(kAudioObjectUnknown) {
-    let name = stringProperty(defaultOutput, kAudioObjectPropertyName) ?? "namnlös"
-    print("standardutgång   \(name) (id \(defaultOutput))")
+    let name = stringProperty(defaultOutput, kAudioObjectPropertyName) ?? "unnamed"
+    print("default output   \(name) (id \(defaultOutput))")
 } else {
-    print("standardutgång   saknas — \(describe(outputStatus))")
-    print("                 väntat i CI; en aggregerad enhet går inte att mäta utan utgång")
+    print("default output   missing — \(describe(outputStatus))")
+    print("                 expected in CI; an aggregate device cannot be measured without an output")
 }
 
 // ------------------------------------------------------------ 3. processlistan
 
 section("processer med ljud")
 
-print("kAudioHardwarePropertyProcessObjectList finns: \(hasProperty(systemObject, kAudioHardwarePropertyProcessObjectList))")
+print("kAudioHardwarePropertyProcessObjectList exists: \(hasProperty(systemObject, kAudioHardwarePropertyProcessObjectList))")
 
 let (processes, listStatus) = objectIDs(kAudioHardwarePropertyProcessObjectList)
 
 if listStatus != noErr {
-    print("kunde inte läsas — \(describe(listStatus))")
+    print("could not be read — \(describe(listStatus))")
 } else if processes.isEmpty {
-    print("listan är tom — inget spelar, eller så ser vi den inte")
+    print("the list is empty — nothing is playing, or we cannot see it")
 } else {
     print("\(processes.count) processer:\n")
     for object in processes {
         let pid = intProperty(object, kAudioProcessPropertyPID).map(String.init) ?? "?"
         let bundle = stringProperty(object, kAudioProcessPropertyBundleID) ?? "—"
         let out = intProperty(object, kAudioProcessPropertyIsRunningOutput)
-        let playing = out.map { $0 != 0 ? "spelar" : "tyst" } ?? "okänt"
+        let playing = out.map { $0 != 0 ? "playing" : "silent" } ?? "unknown"
         print("  id \(object)  pid \(pid)  \(playing)  \(bundle)")
     }
 }
@@ -151,15 +151,15 @@ if listStatus != noErr {
 
 section("process tap")
 
-// Två varianter, eftersom de kan falla på olika saker: den globala är den som
-// mest liknar avlyssning och därför den TCC troligast stoppar, medan den
-// processriktade är den Flow faktiskt skulle använda.
+// Two variants, because they can fail on different things: the global one is the one
+// that most resembles eavesdropping and therefore the one TCC is most likely to stop,
+// while the process-directed one is what Flow would actually use.
 func tryTap(_ label: String, _ description: CATapDescription) {
     description.name = "Flow-probe"
     description.isPrivate = true
 
-    // .unmuted med flit. Ducking skulle använda .mutedWhenTapped — att tysta en
-    // process är hela mekanismen — men en probe ska inte röra någons ljud.
+    // .unmuted deliberately. Ducking would use .mutedWhenTapped — muting a process is
+    // the whole mechanism — but a probe must not touch anyone's audio.
     description.muteBehavior = .unmuted
 
     var tapID = AudioObjectID(kAudioObjectUnknown)
@@ -169,7 +169,7 @@ func tryTap(_ label: String, _ description: CATapDescription) {
         print("\(label): OK (id \(tapID))")
         let destroyed = AudioHardwareDestroyProcessTap(tapID)
         if destroyed != noErr {
-            print("\(label): kunde inte städas — \(describe(destroyed))")
+            print("\(label): could not be cleaned up — \(describe(destroyed))")
         }
     } else {
         print("\(label): NEKAD — \(describe(status))")
@@ -179,19 +179,19 @@ func tryTap(_ label: String, _ description: CATapDescription) {
 tryTap("global tap    ", CATapDescription(monoGlobalTapButExcludeProcesses: []))
 
 if let first = processes.first {
-    tryTap("tap på process", CATapDescription(stereoMixdownOfProcesses: [first]))
+    tryTap("tap on process", CATapDescription(stereoMixdownOfProcesses: [first]))
 } else {
-    print("tap på process: hoppas över — ingen process att rikta mot")
+    print("tap on process: skipped — no process to target")
 }
 
 // ------------------------------------------------------------ 5. aggregerad enhet
 
 section("aggregerad enhet")
 
-/// Konstruktionen dämpningen faktiskt skulle använda: tappen läggs i en privat
-/// aggregerad enhet tillsammans med utgången, och Flow renderar vidare med gain i
-/// enhetens IO-callback. Sista biten som går att mäta utan hårdvara — att den går
-/// att skapa. Hur den låter går inte att avgöra mot en virtuell utgång.
+/// The construction ducking would actually use: the tap is placed in a private
+/// aggregate device together with the output, and Flow renders on with gain in the
+/// device's IO callback. The last part that can be measured without hardware — that it
+/// can be created. How it sounds cannot be judged against a virtual output.
 func inputChannels(of device: AudioObjectID) -> Int? {
     var addr = address(kAudioDevicePropertyStreamConfiguration, scope: kAudioObjectPropertyScopeInput)
 
@@ -210,13 +210,13 @@ func inputChannels(of device: AudioObjectID) -> Int? {
 
 func probeAggregate(output: AudioObjectID) {
     guard let outputUID = stringProperty(output, kAudioDevicePropertyDeviceUID) else {
-        print("utgångens UID gick inte att läsa — hoppar över")
+        print("the output's UID could not be read — skipping")
         return
     }
-    print("utgångens UID    \(outputUID)")
+    print("output UID       \(outputUID)")
 
-    // Tappen måste leva medan enheten byggs, så den här skapas separat från
-    // försöken ovan och städas sist.
+    // The tap has to live while the device is built, so this one is created separately
+    // from the attempts above and cleaned up last.
     let description = processes.isEmpty
         ? CATapDescription(monoGlobalTapButExcludeProcesses: [])
         : CATapDescription(stereoMixdownOfProcesses: processes)
@@ -227,12 +227,12 @@ func probeAggregate(output: AudioObjectID) {
     var tapID = AudioObjectID(kAudioObjectUnknown)
     let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
     guard tapStatus == noErr else {
-        print("tappen kunde inte skapas — \(describe(tapStatus))")
+        print("the tap could not be created — \(describe(tapStatus))")
         return
     }
     defer {
         let status = AudioHardwareDestroyProcessTap(tapID)
-        if status != noErr { print("tappen kunde inte städas — \(describe(status))") }
+        if status != noErr { print("the tap could not be cleaned up — \(describe(status))") }
     }
 
     let tapUID = description.uuid.uuidString
@@ -242,8 +242,8 @@ func probeAggregate(output: AudioObjectID) {
         kAudioAggregateDeviceNameKey: "Flow probe",
         kAudioAggregateDeviceUIDKey: UUID().uuidString,
         kAudioAggregateDeviceMainSubDeviceKey: outputUID,
-        // Privat: enheten ska aldrig dyka upp i Ljud-inställningarna för
-        // användaren. En kvarlämnad synlig enhet vore ett fotavtryck att städa.
+        // Private: the device must never appear in the user's Sound settings. A visible
+        // device left behind would be a footprint to clean up.
         kAudioAggregateDeviceIsPrivateKey: true,
         kAudioAggregateDeviceIsStackedKey: false,
         kAudioAggregateDeviceTapAutoStartKey: true,
@@ -265,46 +265,46 @@ func probeAggregate(output: AudioObjectID) {
     }
     print("aggregerad enhet: OK (id \(aggregateID))")
 
-    // Att enheten finns säger inte att tappen kom med i den. Kanalerna gör det:
-    // utan tap i listan har enheten inga ingångskanaler att läsa ljudet ur, och
-    // då finns ingenting att rendera vidare med gain.
+    // That the device exists doesn't mean the tap made it in. The channels do: without
+    // a tap in the list the device has no input channels to read audio from, and then
+    // there is nothing to render on with gain.
     if let channels = inputChannels(of: aggregateID) {
-        print("ingångskanaler   \(channels)\(channels == 0 ? "  — tappen kom INTE med" : "")")
+        print("input channels   \(channels)\(channels == 0 ? "  — the tap did NOT make it in" : "")")
     } else {
-        print("ingångskanaler   kunde inte läsas")
+        print("input channels   could not be read")
     }
 
     let destroyed = AudioHardwareDestroyAggregateDevice(aggregateID)
     if destroyed != noErr {
-        print("enheten kunde inte städas — \(describe(destroyed))")
+        print("the device could not be cleaned up — \(describe(destroyed))")
     }
 }
 
 if defaultOutput != AudioObjectID(kAudioObjectUnknown) {
     probeAggregate(output: defaultOutput)
 } else {
-    print("hoppas över — ingen utgång att aggregera mot")
+    print("skipped — no output to aggregate against")
 }
 
-// ------------------------------------------------------------ vad som återstår
+// ------------------------------------------------------------ what remains
 
-section("vad proben inte svarar på")
+section("what the probe does not answer")
 
 print("""
-Att tappen skapas utan fel är inte samma sak som att ljud kommer ut ur den. En
-tap som nekas behörighet kan se likadan ut härifrån, och en CI-runner är ingen
-representativ TCC-miljö — jobbet kör utan inloggad GUI-session.
+That the tap is created without error is not the same as audio coming out of it. A tap
+denied permission can look identical from here, and a CI runner is not a representative
+TCC environment — the job runs without a logged-in GUI session.
 
-Kräver hårdvara, och ligger avsiktligt inte här:
+Requires hardware, and is deliberately not here:
 
-  • om ljud faktiskt flödar genom tappen, och vad TCC frågar användaren om.
-    Mät den först — faller den finns ingen tier att bygga
-  • om rampen glider eller hackar när ljudet går genom en egen IO-callback
-  • om DRM-skyddat ljud (Apple Music) kommer ut som tystnad i tappen
+  • whether audio actually flows through the tap, and what TCC asks the user about.
+    Measure that first — if it fails there is no tier to build
+  • whether the ramp glides or stutters when the audio goes through its own IO callback
+  • whether DRM-protected audio (Apple Music) comes out as silence in the tap
 
-Det som mäts ovan är att konstruktionen går att bygga, aldrig att den låter bra.
-Utgången i CI är virtuell.
+What is measured above is that the construction can be built, never that it sounds good.
+The output in CI is virtual.
 
-Skriv in svaret i docs/architecture.md#plattform — inte i en överlämning som
-skrivs över.
+Write the answer into docs/architecture.md#plattform — not into a handover that gets
+overwritten.
 """)
