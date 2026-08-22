@@ -4,18 +4,18 @@ using Windows.Media.Control;
 namespace Flow.Probe;
 
 /// <summary>
-/// En SMTC-session — det Windows visar i mediapopupen vid volymknappen.
+/// One SMTC session - what Windows shows in the media popup by the volume key.
 ///
-/// SMTC och WASAPI ser samma spelare från två håll och delar ingen identitet.
-/// WASAPI ger process-ID; SMTC ger <c>SourceAppUserModelId</c>, som för en
-/// skrivbordsapp brukar vara exe-namnet och för en Store-app ett paketfamiljenamn.
+/// SMTC and WASAPI see the same player from two directions and share no identity.
+/// WASAPI gives a process ID; SMTC gives <c>SourceAppUserModelId</c>, which for a
+/// desktop app is usually the exe name and for a Store app a package family name.
 ///
-/// Uppmätt 2026-07-31: för Spotifys skrivbordsapp räcker namnet — `Spotify.exe` utan
-/// ändelse är precis WASAPI:s processnamn. Uppmätt 2026-08-01: för samma app från
-/// Microsoft Store räcker det inte alls. Där heter den `Spotify` i WASAPI och
-/// `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify` i SMTC, utan ett gemensamt tecken.
-/// Bryggan är paketfamiljen, som går att läsa ur WASAPI-sessionens sökväg — se
-/// <see cref="AudioSource.PackageFamily"/>.
+/// Measured 2026-07-31: for Spotify's desktop app the name suffices - `Spotify.exe`
+/// without the extension is exactly WASAPI's process name. Measured 2026-08-01: for the
+/// same app from the Microsoft Store it does not suffice at all. There it is called
+/// `Spotify` in WASAPI and `SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify` in SMTC,
+/// without a single character in common. The bridge is the package family, which can be
+/// read out of the WASAPI session's path - see <see cref="AudioSource.PackageFamily"/>.
 /// </summary>
 public sealed record MediaSession
 {
@@ -24,17 +24,17 @@ public sealed record MediaSession
     public required string Title { get; init; }
     public required string Artist { get; init; }
 
-    /// <summary>Går den att pausa respektive spela? Fallbacken är värdelös utan.</summary>
+    /// <summary>Can it be paused, and can it be played? The fallback is worthless without.</summary>
     public required bool CanPause { get; init; }
     public required bool CanPlay { get; init; }
 
-    /// <summary>Den session Windows självt anser vara den aktuella.</summary>
+    /// <summary>The session Windows itself considers the current one.</summary>
     public required bool IsCurrent { get; init; }
 
     /// <summary>
-    /// Gissningen på vilken process det är: AppId utan .exe, som WASAPI-sidan
-    /// namnger sina källor. Gissning, inte fakta — därför skrivs den ut bredvid
-    /// AppId i stället för att ersätta det.
+    /// The guess at which process it is: AppId without .exe, the way the WASAPI side
+    /// names its sources. A guess, not fact - which is why it is printed beside the
+    /// AppId instead of replacing it.
     /// </summary>
     public string ProcessGuess => GuessProcess(AppId);
 
@@ -42,37 +42,38 @@ public sealed record MediaSession
         appId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? appId[..^4] : appId;
 
     /// <summary>
-    /// Tillhör sessionen en webbläsare? Då rör vi den inte: den styrs inifrån sidan
-    /// av tillägget, och två lager på samma spelare är det uteslutningen finns för.
+    /// Does the session belong to a browser? Then we do not touch it: it is controlled
+    /// from inside the page by the extension, and two layers on the same player is what
+    /// the exclusion exists for.
     ///
-    /// Processnamnet räcker inte. En webbapp installerad från Chrome får ett AppId
-    /// som helt uppmätt 2026-08-15 lyder <c>Chrome._crx_pjibgdaldikeohf.UserData.Profile1</c>
-    /// — Spotify, installerad i `Profile 1`. Ingen `.exe`, inget processnamn, och
-    /// därmed osynlig för den enkla jämförelsen.
+    /// The process name does not suffice. A web app installed from Chrome gets an AppId
+    /// that, measured in full 2026-08-15, reads <c>Chrome._crx_pjibgdaldikeohf.UserData.Profile1</c>
+    /// - Spotify, installed in `Profile 1`. No `.exe`, no process name, and therefore
+    /// invisible to the simple comparison.
     ///
-    /// Två saker i den strängen är inte vad de ser ut att vara. Profilen står med, så
-    /// AppId:t skiljer sig mellan profiler för samma app. Och `pjibgdaldikeohf` är inte
-    /// tilläggets id: mappen heter `_crx_pjibgclleladliembfgfagdaldikeohf`, och Chrome
-    /// kortar varje led i mitten — fem tecken från början, tio från slutet — för att
-    /// hålla AppUserModelId under Windows längdgräns. Att slå upp en utpekad webbapp
-    /// genom att jämföra id:t går alltså inte, och det är värt att veta innan någon
-    /// försöker.
+    /// Two things in that string are not what they look like. The profile is part of it, so
+    /// the AppId differs between profiles for the same app. And `pjibgdaldikeohf` is not
+    /// the extension's id: the folder is called `_crx_pjibgclleladliembfgfagdaldikeohf`, and
+    /// Chrome shortens each part in the middle - five characters from the start, ten from
+    /// the end - to keep the AppUserModelId under the Windows length limit. Looking up a
+    /// specific web app by comparing the id is therefore impossible, and that is worth
+    /// knowing before anyone tries.
     ///
-    /// `_crx_` fäller den mätta formen, men `Chrome.` hade räckt ensam — grenarna
-    /// överlappar här. Skillnaden lever i den plain fliken: den ger AppId exakt
-    /// `Chrome`, utan punkt, och fångas bara av processnamnet (uppmätt 2026-08-13).
-    /// `_crx_` bär alltså inget mätt fall för sig själv; den står kvar för formen
-    /// `Chromium._crx_…` och sina släktingar, som ingen mätt.
+    /// `_crx_` catches the measured form, but `Chrome.` would have sufficed on its own -
+    /// the branches overlap here. The difference lives in the plain tab: it gives the AppId
+    /// exactly `Chrome`, without a dot, and is caught only by the process name (measured
+    /// 2026-08-13). `_crx_` therefore carries no measured case of its own; it stays for the
+    /// form `Chromium._crx_...` and its relatives, which nobody has measured.
     /// </summary>
     public bool IsBrowserHosted => IsBrowserHostedId(AppId);
 
     /// <summary>
-    /// Är det här sessionen som hör till en viss ljudkälla?
+    /// Is this the session belonging to a given audio source?
     ///
-    /// Två vägar, för de två sorters app som finns. En skrivbordsinstallation heter
-    /// samma sak i båda lagren så när som på <c>.exe</c>. En Store-app delar ingenting
-    /// alls — där är paketfamiljen enda bryggan, och SMTC skriver den före
-    /// utropstecknet i sitt AppId.
+    /// Two paths, for the two kinds of app that exist. A desktop installation is called the
+    /// same thing in both layers except for <c>.exe</c>. A Store app shares nothing at all -
+    /// there the package family is the only bridge, and SMTC writes it before the
+    /// exclamation mark in its AppId.
     /// </summary>
     internal static bool MatchesSource(string appId, string processName, string? packageFamily) =>
         string.Equals(GuessProcess(appId), processName, StringComparison.OrdinalIgnoreCase)
@@ -93,19 +94,19 @@ public sealed record MediaSession
 }
 
 /// <summary>
-/// Steg 3: pausläget på desktop. Trubbigare än volym, men det sviker aldrig — en
-/// spelare som skriver tillbaka sitt eget volymvärde kan ändå pausas.
+/// Step 3: pause mode on the desktop. Blunter than volume, but it never fails - a
+/// player that writes its own volume value back can still be paused.
 /// </summary>
 public sealed class MediaControls
 {
     /// <summary>
-    /// Vad *vi* pausade, per AppId. Regel 2 i en tabell: `resume` startar aldrig
-    /// något som stod stilla när vi kom. Överlever inte omstart, precis som
-    /// volymen-innan-dämpning — vid omstart äger vi ingen annans paus.
+    /// What *we* paused, per AppId. Rule 2 in a table: `resume` never starts anything that
+    /// stood still when we arrived. Does not survive a restart, exactly like the
+    /// volume-before-duck - after a restart we own nobody else's pause.
     /// </summary>
     private readonly ConcurrentDictionary<string, byte> _pausedByUs = new();
 
-    /// <summary>Räknar upp allt Windows känner till. För `flow-probe smtc`.</summary>
+    /// <summary>Enumerates everything Windows knows about. For `flow-probe smtc`.</summary>
     public async Task<IReadOnlyList<MediaSession>> ListAsync(CancellationToken ct = default)
     {
         var result = new List<MediaSession>();
@@ -119,12 +120,12 @@ public sealed class MediaControls
         {
             try
             {
-                var appId = session.SourceAppUserModelId ?? "(okänt)";
+                var appId = session.SourceAppUserModelId ?? "(unknown)";
                 var info = session.GetPlaybackInfo();
 
-                // Metadatan är den enda delen som kräver ett anrop över processgränsen
-                // och den enda som brukar svika. En session utan titel är fortfarande
-                // en session vi kan pausa.
+                // The metadata is the only part that needs a call across the process
+                // boundary and the only one that tends to fail. A session without a title
+                // is still a session we can pause.
                 string title = "", artist = "";
                 try
                 {
@@ -134,7 +135,7 @@ public sealed class MediaControls
                 }
                 catch (Exception ex)
                 {
-                    Log($"{appId}: metadata gick inte att läsa: {ex.Message}");
+                    Log($"{appId}: could not read the metadata: {ex.Message}");
                 }
 
                 result.Add(new MediaSession
@@ -150,7 +151,7 @@ public sealed class MediaControls
             }
             catch (Exception ex)
             {
-                Log($"hoppade över en session: {ex.Message}");
+                Log($"skipped a session: {ex.Message}");
             }
         }
 
@@ -158,12 +159,12 @@ public sealed class MediaControls
     }
 
     /// <summary>
-    /// Pausar det som faktiskt spelar. Webbläsare hoppas över av samma skäl som i
-    /// ljudlagret: deras mediasessioner tillhör flikar, och flikar styrs inifrån
-    /// sidan av tillägget.
+    /// Pauses what is actually playing. Browsers are skipped for the same reason as in the
+    /// audio layer: their media sessions belong to tabs, and tabs are controlled from
+    /// inside the page by the extension.
     ///
-    /// Att fråga SMTC om läget är bättre än att mäta peak: `PlaybackStatus` är
-    /// spelarens eget svar, inte en gissning ur vågformen, och den kostar inget.
+    /// Asking SMTC about the state is better than measuring peak: `PlaybackStatus` is the
+    /// player's own answer, not a guess from the waveform, and it costs nothing.
     /// </summary>
     public async Task<IReadOnlyList<string>> PauseAsync(CancellationToken ct = default)
     {
@@ -192,12 +193,12 @@ public sealed class MediaControls
                 }
                 else
                 {
-                    Log($"{appId}: pausen avvisades av spelaren");
+                    Log($"{appId}: the pause was rejected by the player");
                 }
             }
             catch (Exception ex)
             {
-                Log($"kunde inte pausa en session: {ex.Message}");
+                Log($"could not pause a session: {ex.Message}");
             }
         }
 
@@ -205,15 +206,15 @@ public sealed class MediaControls
     }
 
     /// <summary>
-    /// Pausar en enskild spelare, utpekad med WASAPI:s processnamn.
+    /// Pauses a single player, identified by WASAPI's process name.
     ///
-    /// Fallbacken när dämpningen inte biter. En spelare som skriver tillbaka sin egen
-    /// volym går inte att sänka, men den går att pausa — det är hela skälet till att
-    /// SMTC ligger under volymen i fallback-kedjan, trubbigare men aldrig sviktande.
+    /// The fallback for when the duck does not bite. A player that writes its own volume
+    /// back cannot be lowered, but it can be paused - that is the whole reason SMTC sits
+    /// below volume in the fallback chain, blunter but never failing.
     ///
-    /// Kopplingen mellan lagren är antingen processnamnet eller paketfamiljen — se
-    /// <see cref="MatchesSource(string, string, string?)"/>. Träffar ingen av dem får
-    /// källan ingen fallback alls; hellre det än att pausa fel spelare.
+    /// The link between the layers is either the process name or the package family - see
+    /// <see cref="MatchesSource(string, string, string?)"/>. If neither matches, the source
+    /// gets no fallback at all; better that than pausing the wrong player.
     /// </summary>
     public async Task<bool> PauseSourceAsync(AudioSource source, CancellationToken ct = default)
     {
@@ -238,17 +239,17 @@ public sealed class MediaControls
 
                 if (await session.TryPauseAsync().AsTask(ct).ConfigureAwait(false))
                 {
-                    // Samma bokföring som PauseAsync: ResumeAsync tar tillbaka den, och
-                    // bara den. Fallbacken får inte bli en paus ingen städar undan.
+                    // The same bookkeeping as PauseAsync: ResumeAsync takes it back, and
+                    // only it. The fallback must not become a pause nobody cleans up.
                     _pausedByUs[appId] = 0;
                     return true;
                 }
 
-                Log($"{appId}: pausen avvisades av spelaren");
+                Log($"{appId}: the pause was rejected by the player");
             }
             catch (Exception ex)
             {
-                Log($"kunde inte pausa {source.ProcessName}: {ex.Message}");
+                Log($"could not pause {source.ProcessName}: {ex.Message}");
             }
         }
 
@@ -256,11 +257,11 @@ public sealed class MediaControls
     }
 
     /// <summary>
-    /// Tar tillbaka det vi själva pausade, och bara det.
+    /// Takes back what we paused ourselves, and only that.
     ///
-    /// Har du startat musiken för hand under tiden är sessionen redan igång och
-    /// `IsPlayEnabled` falsk — då rör vi den inte. Det är regel 1 utan att vi behöver
-    /// skriva någon egen logik för den: användaren vinner alltid.
+    /// If you started the music by hand in the meantime the session is already running and
+    /// `IsPlayEnabled` is false - then we do not touch it. That is rule 1 without us having
+    /// to write any logic of its own for it: the user always wins.
     /// </summary>
     public async Task<IReadOnlyList<string>> ResumeAsync(CancellationToken ct = default)
     {
@@ -286,12 +287,12 @@ public sealed class MediaControls
             }
             catch (Exception ex)
             {
-                Log($"kunde inte återuppta en session: {ex.Message}");
+                Log($"could not resume a session: {ex.Message}");
             }
         }
 
-        // Rensas oavsett utfall. En spelare som stängts eller som användaren redan
-        // startat ska inte ligga kvar som en skuld vi försöker betala i all evighet.
+        // Cleared whatever the outcome. A player that has been closed, or that the user has
+        // already started, must not linger as a debt we try to pay forever.
         _pausedByUs.Clear();
         return resumed;
     }
@@ -305,9 +306,9 @@ public sealed class MediaControls
         }
         catch (Exception ex)
         {
-            // Regel 4: aldrig krascha. Ingen SMTC är ett giltigt tillstånd — då finns
-            // bara volymvägen, och den fungerar som förut.
-            Log($"kunde inte nå SMTC: {ex.Message}");
+            // Rule 4: never crash. No SMTC is a valid state - then only the volume path
+            // exists, and that works as before.
+            Log($"could not reach SMTC: {ex.Message}");
             return null;
         }
     }
@@ -318,7 +319,7 @@ public sealed class MediaControls
         try { return manager.GetSessions().ToList(); }
         catch (Exception ex)
         {
-            Log($"kunde inte räkna upp sessioner: {ex.Message}");
+            Log($"could not enumerate sessions: {ex.Message}");
             return Array.Empty<GlobalSystemMediaTransportControlsSession>();
         }
     }
