@@ -59,23 +59,6 @@ async function grantedOrigins() {
 const BUILT_IN = new Set(chrome.runtime.getManifest().host_permissions ?? []);
 
 /**
- * webRequest has been a required permission since 2026-07-30.
- *
- * It started in optional_permissions to keep the install warning small, but the
- * gain wasn't there: the warning that frightens people comes from host
- * permissions, and those we keep optional. As an optional permission it could
- * instead fail silently — granted origins but no listener — and to the user that
- * looks like the whole feature is broken.
- */
-async function renderWebRequest() {
-  const el = document.getElementById('webrequest');
-  const has = await chrome.permissions.contains({ permissions: ['webRequest'] });
-  el.textContent = has
-    ? 'Detection is active.'
-    : 'Permission missing — reload the extension at chrome://extensions.';
-}
-
-/**
  * Which AI services the registry can actually detect.
  *
  * The catalogue above lists what can be allowed; the registry decides whether
@@ -101,8 +84,9 @@ async function supportedAiIds() {
 }
 
 async function render() {
-  await renderWebRequest();
   const granted = await grantedOrigins();
+  document.getElementById('services-state').textContent =
+    granted.size === 1 ? '1 allowed' : `${granted.size} allowed`;
   const supported = await supportedAiIds();
 
   for (const [kind, items] of Object.entries(CATALOG)) {
@@ -359,15 +343,17 @@ async function renderDiagnostics() {
     rows.push([p.label ?? p.id, `signal: ${p.signal}`]);
   }
   if (!status.detection?.hasWebRequest) {
-    rows.push(['AI detection', 'permission missing — reload the extension']);
+    rows.push(['AI detection', 'permission missing — reload the extension', true]);
   }
 
   // Auto-degradation: services that turned out to need more than the generic layer.
+  let anomalies = 0;
   const seen = new Set();
   for (const d of status.session?.diagnostics ?? []) {
     const key = `${d.origin}|${d.reason}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    anomalies++;
     const text = {
       'player-restored-volume': 'the player keeps resetting the volume — Flow takes it back',
       'ducking-unsupported': 'the player wins the volume fight — needs an adjustment',
@@ -379,31 +365,51 @@ async function renderDiagnostics() {
         : 'the player reset the volume after the window — the duck was released',
       'autoplay-blocked': 'the browser blocked autoplay',
     }[d.reason] ?? d.reason;
-    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'unknown', text]);
+    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'unknown', text, true]);
   }
 
   if (!rows.length) rows.push(['Everything looks fine', 'no anomalies recorded']);
 
-  for (const [name, detail] of rows) {
+  renderAdvancedState(anomalies, status.detection?.hasWebRequest !== false);
+
+  for (const [name, detail, isProblem] of rows) {
     const li = document.createElement('li');
     const left = document.createElement('span');
     left.className = 'name';
     left.textContent = name;
     const right = document.createElement('span');
-    right.className = 'host';
+    right.className = isProblem ? 'host warn' : 'host';
     right.textContent = detail;
     li.append(left, right);
     list.append(li);
   }
 }
 
-// ------------------------------------------------------------ appearance
+/**
+ * The drawer reports before it is opened, and opens itself when it has something to
+ * say.
+ *
+ * That is the whole condition for hiding anything on this page: a quiet state may be
+ * folded away, a state the person came here to find may not. Nobody opens `Advanced`
+ * to read that everything is fine — they open it because the music stayed down, and
+ * a collapsed section would be a worse place for that answer than the old flat list.
+ *
+ * Runs once, from renderDiagnostics at load. It must not be put on the desktop
+ * interval: a drawer that reopens every three seconds cannot be closed.
+ */
+function renderAdvancedState(anomalies, hasWebRequest) {
+  const state = document.getElementById('advanced-state');
+  const issues = anomalies + (hasWebRequest ? 0 : 1);
 
-const THEME_HELP = {
-  system: 'Follows the operating system and changes with it.',
-  light: 'Light, whatever the system says.',
-  dark: 'Dark, whatever the system says.',
-};
+  state.textContent = issues === 0
+    ? 'Nothing to report'
+    : issues === 1 ? '1 to look at' : `${issues} to look at`;
+  state.classList.toggle('warn', issues > 0);
+
+  if (issues > 0) document.getElementById('advanced').open = true;
+}
+
+// ------------------------------------------------------------ appearance
 
 /**
  * The stamp is applied immediately, not at the next page load: someone switching
@@ -418,7 +424,6 @@ function applyTheme(theme) {
   for (const button of document.querySelectorAll('#theme button')) {
     button.setAttribute('aria-pressed', String(button.dataset.value === theme));
   }
-  document.getElementById('theme-help').textContent = THEME_HELP[theme] ?? '';
 }
 
 async function renderTheme() {
@@ -447,10 +452,8 @@ document.getElementById('theme').addEventListener('click', async ev => {
  * the music".
  */
 const RESUME_HELP = {
-  'respect-manual':
-    'Off: Flow only brings back music it turned down itself. If you paused Spotify by hand, it stays paused.',
-  'always':
-    'On: the music starts when the AI begins answering, no matter who paused it last.',
+  'respect-manual': 'Music you paused by hand stays paused.',
+  'always': 'Music starts even if you paused it yourself.',
 };
 
 async function renderResume() {

@@ -195,7 +195,7 @@ body {
 .brand-mark { flex: none; display: block; border-radius: 5px; }
 .brand-name { font-weight: 600; letter-spacing: -.01em; margin: 0; }
 
-/* ------------------------------------------------------------ ikoner */
+/* ------------------------------------------------------------ icons */
 
 /*
   All icons are strokes of the same weight with rounded ends. Mixed stroke widths are
@@ -246,7 +246,7 @@ body {
   color: var(--brand-ink);
 }
 
-/* ------------------------------------------------------------ knappar */
+/* ------------------------------------------------------------ buttons */
 
 /*
   Hit targets. The desktop floor is 28×28 px, absolute minimum 20×20 — everything below
@@ -383,7 +383,7 @@ body {
    line already at the 320 px minimum — a worse trade than a two-line label. */
 .inline .glabel { margin: 0; flex: 1 1 0; min-width: 0; }
 
-/* ------------------------------------------------------------ rullgardin */
+/* ------------------------------------------------------------ dropdown */
 
 /*
   One row however many services are open. The vertical list it replaces grew 39 px per
@@ -536,7 +536,7 @@ body {
 
 .row { display: flex; gap: 8px; align-items: center; }
 
-/* ------------------------------------------------------------ reglage */
+/* ------------------------------------------------------------ slider */
 
 /*
   The fill to the left of the knob is drawn from `--pct`, which JS writes. Without it
