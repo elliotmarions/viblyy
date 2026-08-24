@@ -24,7 +24,8 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # Node 24 majors, same reason as in desktop.yml.
+      - uses: actions/checkout@v7
 
       - name: Runner version
         # Process taps need macOS 14.4 and the SDK from then on. If the build below
@@ -47,7 +48,7 @@ jobs:
         continue-on-error: true
         run: ./flow-audio-probe
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flow-audio-probe
           path: flow-audio-probe

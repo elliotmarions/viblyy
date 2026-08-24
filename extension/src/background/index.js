@@ -986,4 +986,4 @@ initDesktopLink();
 // the difference from a worker that merely woke from sleep itself.
 recoverAfterReload();
 
-log('service worker startad');
+log('service worker started');

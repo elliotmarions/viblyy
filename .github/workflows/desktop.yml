@@ -19,9 +19,12 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # Pinned to majors that run on Node 24. v4 of all three ran on Node 20, which the
+      # runners now force onto 24 anyway and warn about on every run — a warning on a
+      # green build is noise that trains you to stop reading the log.
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
@@ -39,7 +42,7 @@ jobs:
           -p:PublishSingleFile=true
           -o publish
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: flow-probe
           path: publish/flow-probe.exe

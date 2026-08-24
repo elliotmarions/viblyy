@@ -147,8 +147,31 @@ class El {
 
 const byId = new Map(ids.map(id => [id, new El()]));
 
+/*
+  A lookup the markup no longer declares is recorded, not answered with null.
+
+  null stops the run at the first miss, inside whichever handler happened to ask, and
+  what comes out is a TypeError rather than the id that moved. The throwaway element
+  keeps the run going, so one run names every miss. Same rule as in
+  verify-options-page.mjs, and the same reason: this seam breaks silently.
+*/
+const missingIds = [];
+
+function elementById(id) {
+  if (byId.has(id)) return byId.get(id);
+  missingIds.push(id);
+  return new El();
+}
+
+/** The test's own reads go through the same guard, for the same reason. */
+function pick(id) {
+  if (byId.has(id)) return byId.get(id);
+  problems.push(`the test reads #${id}, and popup.html no longer declares it`);
+  return new El();
+}
+
 const document = {
-  getElementById: id => byId.get(id) ?? null,
+  getElementById: elementById,
   querySelectorAll: () => [],
   createElement: tag => new El(tag),
   createElementNS: (_ns, tag) => new El(tag),
@@ -201,9 +224,13 @@ await new Promise(r => setTimeout(r, 400));
 
 // ------------------------------------------------------------ what came out
 
-const section = byId.get('control-section');
-const picker = byId.get('aiTabs');
-const help = byId.get('controlHelp');
+if (missingIds.length) {
+  problems.push(`popup.js looks up elements popup.html does not declare: ${[...new Set(missingIds)].join(', ')}`);
+}
+
+const section = pick('control-section');
+const picker = pick('aiTabs');
+const help = pick('controlHelp');
 
 if (section.hidden) {
   problems.push('the tab picker is hidden despite two open AI tabs');
@@ -244,7 +271,7 @@ picker.value = aiTabId;
 for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
 
-const after = byId.get('aiTabs');
+const after = pick('aiTabs');
 if (after.value !== aiTabId) {
   problems.push(`a choice in the picker did not lock the tab (value=${after.value}, expected ${aiTabId})`);
 }
@@ -259,7 +286,7 @@ picker.value = 'auto';
 for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
 
-if (byId.get('aiTabs').value !== 'auto') {
+if (pick('aiTabs').value !== 'auto') {
   problems.push('choosing the automatic option again did not release the lock');
 }
 
@@ -267,8 +294,8 @@ if (byId.get('aiTabs').value !== 'auto') {
 
 openTabs = [A, M];
 stores.session.clear();
-byId.get('aiTabs').replaceChildren();
-byId.get('control-section').hidden = false;
+pick('aiTabs').replaceChildren();
+pick('control-section').hidden = false;
 
 const info = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
 if (info.tabs.length !== 1) {
@@ -289,7 +316,7 @@ if (!Array.isArray(status?.aiTabs?.tabs)) {
   problems.push('flowStatus().aiTabs is missing — the debugging path in the README does not work');
 }
 
-// ------------------------------------------------------------ utfall
+// ------------------------------------------------------------ outcome
 
 if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);
