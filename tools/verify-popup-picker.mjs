@@ -145,7 +145,7 @@ class El {
   }
 }
 
-const byId = new Map(ids.map(id => [id, new El()]));
+let byId = new Map(ids.map(id => [id, new El()]));
 
 /*
   A lookup the markup no longer declares is recorded, not answered with null.
@@ -155,7 +155,7 @@ const byId = new Map(ids.map(id => [id, new El()]));
   keeps the run going, so one run names every miss. Same rule as in
   verify-options-page.mjs, and the same reason: this seam breaks silently.
 */
-const missingIds = [];
+let missingIds = [];
 
 function elementById(id) {
   if (byId.has(id)) return byId.get(id);
@@ -201,23 +201,38 @@ const popupChrome = {
   },
 };
 
-const context = {
-  console: { log() {}, warn() {}, error() {} },
-  document,
-  chrome: popupChrome,
-  fetch: globalThis.fetch,
-  requestAnimationFrame: fn => setTimeout(fn, 0),
-  setTimeout, clearTimeout, Promise, JSON, Math, Number, String, Object, Set, RegExp, Error,
-};
-context.window = context;
-vm.createContext(context);
+/**
+ * Opens the popup: a fresh DOM, a fresh context, the real popup.js.
+ *
+ * A function and not a one-off, because how the picker is drawn depends on how many
+ * AI tabs are open — and that is exactly what has to be measured in more than one
+ * state. `document` and the chrome stub are shared: both read `byId` as it is now,
+ * so a remount is enough to give them a new page.
+ */
+function mountPopup() {
+  byId = new Map(ids.map(id => [id, new El()]));
+  missingIds = [];
 
-let threw = null;
-try {
-  vm.runInContext(POPUP_JS, context);
-} catch (e) {
-  threw = e;
+  const context = {
+    console: { log() {}, warn() {}, error() {} },
+    document,
+    chrome: popupChrome,
+    fetch: globalThis.fetch,
+    requestAnimationFrame: fn => setTimeout(fn, 0),
+    setTimeout, clearTimeout, Promise, JSON, Math, Number, String, Object, Set, RegExp, Error,
+  };
+  context.window = context;
+  vm.createContext(context);
+
+  try {
+    vm.runInContext(POPUP_JS, context);
+    return null;
+  } catch (e) {
+    return e;
+  }
 }
+
+const threw = mountPopup();
 if (threw) problems.push(`popup.js threw at load: ${threw.message}`);
 
 await new Promise(r => setTimeout(r, 400));
@@ -294,12 +309,50 @@ if (pick('aiTabs').value !== 'auto') {
 
 openTabs = [A, M];
 stores.session.clear();
-pick('aiTabs').replaceChildren();
-pick('control-section').hidden = false;
 
 const info = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
 if (info.tabs.length !== 1) {
   problems.push(`with one AI tab open the worker listed ${info.tabs.length}`);
+}
+
+/*
+  With one AI tab there is nothing to choose, so the picker must not pretend there is.
+
+  "Follow last used" is an answer to a question that only exists with two tabs open —
+  offered alone next to the single tab, it reads as two different modes when both do
+  precisely the same thing. The row therefore names the tab and nothing else, and the
+  option comes back the moment a second tab appears.
+
+  The popup is remounted rather than nudged: this is how the page looks when it is
+  opened with one tab, which is the state being measured.
+*/
+const soloThrew = mountPopup();
+if (soloThrew) problems.push(`popup.js threw with one AI tab: ${soloThrew.message}`);
+await new Promise(r => setTimeout(r, 400));
+
+const solo = pick('aiTabs');
+
+if (solo.children.length !== 1) {
+  problems.push(`with one AI tab the picker offered ${solo.children.length} options: ` +
+                solo.children.map(c => c.text).join(' | '));
+}
+if (solo.children.some(o => o.value === 'auto')) {
+  problems.push('"Follow last used" is offered with only one AI tab open');
+}
+if (solo.value !== String(A.id)) {
+  problems.push(`the single tab is not selected (value=${solo.value}, expected ${A.id})`);
+}
+// It is not a lock, so it must not be labelled as one — the row answers the question
+// in the label above it, which is which tab controls the music.
+if (/lock/i.test(solo.children[0]?.text ?? '')) {
+  problems.push(`the only tab is offered as a lock: "${solo.children[0].text}"`);
+}
+if (!(solo.children[0]?.text ?? '').includes('Flow-arkitektur')) {
+  problems.push(`the tab name is not in the row: "${solo.children[0]?.text}"`);
+}
+// The section stays visible: a control that disappears cannot be told from a broken one.
+if (pick('control-section').hidden) {
+  problems.push('the picker is hidden with one AI tab open');
 }
 
 // `flowTabs()` is the debugging path the README points to, and at the same time the only
