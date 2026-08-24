@@ -262,8 +262,8 @@ async function dragTo(el, target) {
   for (let i = 0; i < 5; i++) { el.volume = 0.3; await wait(15); }
   await wait(40);
 
-  const gavUpp = actors.some(a => a.reason === 'ducking-unsupported');
-  if (!gavUpp) {
+  const gaveUp = actors.some(a => a.reason === 'ducking-unsupported');
+  if (!gaveUp) {
     problems.push('the tap never gave up against a player writing back its own value');
   }
   const ombaserad = actors.some(a => a.rebasedTo !== undefined);

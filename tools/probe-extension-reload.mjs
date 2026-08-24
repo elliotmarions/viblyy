@@ -148,7 +148,7 @@ if (ducked >= START) problems.push('the duck did not take — the rest of the te
 
 // ------------------------------------------------------------ reload the extension
 
-const gammal = sw;
+const previous = sw;
 const extId = new URL(sw.url()).host;
 await sw.evaluate(() => chrome.runtime.reload()).catch(() => {});
 await page.waitForTimeout(1000);
@@ -157,7 +157,7 @@ await (await ctx.browser().newBrowserCDPSession()).send('Extensions.loadUnpacked
 let selfStart = false;
 for (let i = 0; i < 20; i++) {
   await page.waitForTimeout(500);
-  sw = workers().find(w => w !== gammal);
+  sw = workers().find(w => w !== previous);
   if (sw) { selfStart = i < 10; break; }
   // After ten attempts the worker is woken by hand. The difference is worth seeing: if
   // it doesn't start by itself, the sweep only happens when something else wakes it.

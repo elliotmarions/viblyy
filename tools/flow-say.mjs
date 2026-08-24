@@ -109,7 +109,7 @@ const sock = connect(port, '127.0.0.1', () => {
 });
 
 const deadline = setTimeout(() => {
-  console.error('TYST: inget svar inom 15 s.');
+  console.error('SILENT: no answer within 15 s.');
   process.exit(2);
 }, 15_000);
 

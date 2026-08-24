@@ -137,7 +137,7 @@ if (!riktigtSkick.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('a real Enter in the composer field was no longer reported');
 }
 
-// ============================================================ del 2: service workern
+// ============================================================ part 2: the service worker
 
 const local = new Map();
 const session = new Map();

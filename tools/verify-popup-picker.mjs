@@ -29,7 +29,7 @@ const M = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible:
 
 let openTabs = [A, B, M];
 
-// ------------------------------------------------------------ service workern
+// ------------------------------------------------------------ the service worker
 
 const stores = { local: new Map(), session: new Map() };
 
@@ -108,7 +108,7 @@ globalThis.fetch = async u => {
 
 await import('../extension/src/background/index.js');
 
-// ------------------------------------------------------------ popupens DOM
+// ------------------------------------------------------------ the popup's DOM
 
 /**
  * The elements are taken from popup.html rather than enumerated here. If anyone changes one
@@ -195,7 +195,7 @@ try {
 } catch (e) {
   threw = e;
 }
-if (threw) problems.push(`popup.js kastade vid start: ${threw.message}`);
+if (threw) problems.push(`popup.js threw at load: ${threw.message}`);
 
 await new Promise(r => setTimeout(r, 400));
 

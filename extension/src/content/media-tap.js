@@ -462,7 +462,7 @@
   function duck(volume, fadeMs, reassertWhileDucked) {
     scanDom();
     const targets = live().filter(isPlaying);
-    if (!targets.length) return { ok: true, affected: 0, reason: 'inget element spelar' };
+    if (!targets.length) return { ok: true, affected: 0, reason: 'no element is playing' };
 
     let affected = 0;
     for (const el of targets) {

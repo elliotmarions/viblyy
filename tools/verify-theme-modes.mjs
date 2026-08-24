@@ -24,14 +24,14 @@ const problems = [];
 
 // ---------------------------------------------------------------- 1. three modes
 
-const harSystem = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)/.test(css);
-const harMorkt = /:root\[data-theme="dark"\]\s*\{/.test(css);
+const hasSystem = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)/.test(css);
+const hasDark = /:root\[data-theme="dark"\]\s*\{/.test(css);
 
-if (!harSystem) {
+if (!hasSystem) {
   problems.push('the system mode is missing the guard :root:not([data-theme="light"]) — ' +
                 'an explicit light choice would lose against a dark system');
 }
-if (!harMorkt) {
+if (!hasDark) {
   problems.push(':root[data-theme="dark"] is missing — an explicit dark choice ' +
                 'would not apply on a light system');
 }
