@@ -27,6 +27,22 @@ The extension:
 2. **Load unpacked** → choose the `extension` folder
 3. Open the extension's settings and allow the services you use
 
+**Without a clone.** On a machine where you cannot install git — a work laptop, no admin
+rights — open the latest run of the `extension` workflow under **Actions**, download the
+`flow-extension` artefact and unpack it. The `flow-extension` folder inside is the one to
+point step 2 at. Nothing needs installing, and the suite has to be green for the artefact
+to exist at all.
+
+Unpack over the same folder every time and the reload button on the card is enough. A new
+path each time gives you a second card and two installations fighting over the same tabs —
+and the reload button on the old one will keep faithfully reloading the old code.
+
+**Which code is loaded?** Read `SOURCE.txt` in the folder, or run
+`console.log(await (await fetch(chrome.runtime.getURL('SOURCE.txt'))).text())` in the
+service worker console — that one reads from wherever Chrome actually loaded, so it
+answers even when you are not sure which folder that is. `version` in the manifest cannot
+answer it: it has stood at 0.1.0 since the beginning.
+
 The extension requests no host permissions at installation. You approve each service
 yourself in the settings, and Flow never sees addresses to sites you didn't choose.
 
