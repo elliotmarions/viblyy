@@ -195,8 +195,23 @@
       const now = !!document.querySelector(config.stopButton);
       if (now === visible) return;
 
-      clearTimeout(stopTimer);
+      // ONE re-read per change, not one per mutation. `clearTimeout` here read like
+      // the same thing and was not: `check` is the MutationObserver's callback, and
+      // an answer being written mutates the DOM continuously. Every mutation pushed
+      // the window forward, so it only ever elapsed if the page happened to fall
+      // silent for 800 ms mid-answer — and on a fast surface it never did.
+      //
+      // The second half is what made it permanent. `visible` stayed false, so when
+      // the button disappeared at the end of the turn the state agreed with the one
+      // it had never left, `check` returned at the line above, and the watcher was
+      // deaf for the rest of the tab's life. No generating, no idle, no error.
+      //
+      // Measured on Cowork 2026-08-26: the button was up for 4.6 s in one turn and
+      // 56.1 s in the next, and neither produced a single event.
+      if (stopTimer) return;
+
       stopTimer = setTimeout(() => {
+        stopTimer = null;
         // Read again: if it swung back during the window it was a swap in the DOM,
         // not the turn starting or ending.
         const settled = !!document.querySelector(config.stopButton);
