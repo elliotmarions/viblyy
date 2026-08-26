@@ -476,16 +476,32 @@ body {
 .chip.svc[data-svc="perplexity"] { --svc: var(--svc-perplexity); }
 .chip.svc[data-svc="copilot"]    { --svc: var(--svc-copilot); }
 
-.badge {
-  font-size: 0.72rem;
-  font-weight: 500;
+/*
+  The right-hand column of the service list is a column of controls — and these two rows
+  have no control in them. Neither "included" nor "not supported yet" can be pressed.
+
+  They are therefore written as words instead of drawn as objects. No border, because a
+  bordered tag beside the Enable buttons reads as a button that has been switched off; no
+  fill and no pill, because the indigo one this replaces was the loudest thing on the page
+  and said the least. The check is the same stroke as every other icon in the file.
+
+  Contrast: --text-2 measures 7.1:1 on white and 8.5:1 on the dark ground, --text-3
+  5.2:1 and 6.0:1. Both clear the 4.5:1 this size needs.
+*/
+.row-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.76rem;
   color: var(--text-3);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  padding: 2px 9px;
   white-space: nowrap;
 }
-.badge.included { color: var(--brand-ink); border-color: rgb(99 102 241 / 35%); background: var(--brand-soft); }
+/*
+  "Included" is a fact about the row and gets the check and the nearer of the two quiet
+  tones. "Not supported yet" is an absence — nothing to confirm, so no check.
+*/
+.row-state.on { color: var(--text-2); }
+.row-state .icon { width: 12px; height: 12px; }
 
 /* ------------------------------------------------------------ the level meter */
 

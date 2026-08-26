@@ -35,6 +35,26 @@ const CATALOG = {
 };
 
 const pattern = host => `*://${host}/*`;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * The check beside "Included". Built here rather than written in options.html because
+ * the row it belongs to is built here; `.icon` carries the stroke, so it is the same
+ * weight as every other icon on the page. Decorative — the word next to it says the
+ * same thing, and a screen reader should read that once, not twice.
+ */
+function check() {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', 'M3 8.5 6.5 12 13 4.5');
+  svg.append(path);
+  return svg;
+}
 const msg = document.getElementById('msg');
 
 function say(text, isError = false) {
@@ -112,15 +132,15 @@ async function render() {
       const unmeasured = kind === 'ai' && supported && !supported.has(item.id);
 
       if (unmeasured) {
-        const badge = document.createElement('span');
-        badge.className = 'badge';
-        badge.textContent = 'not supported yet';
-        li.append(name, badge);
+        const state = document.createElement('span');
+        state.className = 'row-state';
+        state.textContent = 'Not supported yet';
+        li.append(name, state);
       } else if (BUILT_IN.has(origin)) {
-        const badge = document.createElement('span');
-        badge.className = 'badge included';
-        badge.textContent = 'included';
-        li.append(name, badge);
+        const state = document.createElement('span');
+        state.className = 'row-state on';
+        state.append(check(), 'Included');
+        li.append(name, state);
       } else {
         const button = document.createElement('button');
         button.textContent = on ? 'Enabled' : 'Enable';

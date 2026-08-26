@@ -123,6 +123,7 @@ function run({ diagnostics = [], hasWebRequest = true, granted = [], desktop = {
     documentElement: Object.assign(new El('html'), { dataset: {} }),
     activeElement: null,
     createElement: tag => new El(tag),
+    createElementNS: (_ns, tag) => new El(tag),
     addEventListener() {},
     visibilityState: 'visible',
   };
@@ -220,6 +221,49 @@ if (!/nothing to report/i.test(advancedState.textContent)) {
 const servicesState = pick(quiet, 'services-state');
 if (!servicesState.textContent.startsWith('3 ')) {
   problems.push(`the Services summary says "${servicesState.textContent}" for three granted origins`);
+}
+
+/*
+  A service that ships in the manifest cannot be enabled from here — the permission is
+  already given — so its row carries the word and no button.
+
+  Worth its own check since the badge around the word was removed: the word is now the
+  whole of what that row shows, and an empty span next to a service name looks like a
+  rendering fault rather than a state. The check mark beside it must stay decorative, or
+  the row is announced twice to anyone listening.
+*/
+const textOf = node =>
+  typeof node === 'string' ? node : node.textContent || node.children.map(textOf).join(' ');
+
+const aiRows = pick(quiet, 'ai').children;
+const builtIn = aiRows.find(li => textOf(li).includes('claude.ai'));
+// A music service is the honest optional case here: every AI service the registry does
+// not know is drawn as "not supported yet" instead, which is the third shape.
+const optional = pick(quiet, 'music').children.find(li => textOf(li).includes('listen.tidal.com'));
+const unknown = aiRows.find(li => textOf(li).includes('gemini.google.com'));
+
+if (!builtIn) {
+  problems.push(`no row for claude.ai among ${aiRows.length} AI rows`);
+} else {
+  if (!textOf(builtIn).includes('Included')) {
+    problems.push(`the built-in row does not say it is included: "${textOf(builtIn)}"`);
+  }
+  if (builtIn.children.some(c => c.tagName === 'BUTTON')) {
+    problems.push('the built-in row offers a button for a permission that is already given');
+  }
+  const mark = builtIn.children.flatMap(c => c.children ?? []).find(c => c.tagName === 'SVG');
+  if (mark && mark.getAttribute('aria-hidden') !== 'true') {
+    problems.push('the check beside "Included" is not hidden from screen readers, so the row reads twice');
+  }
+}
+
+// The other two shapes have to stay distinguishable: an optional service is a button, and
+// one the registry cannot detect says so rather than offering an enable that does nothing.
+if (optional && !optional.children.some(c => c.tagName === 'BUTTON')) {
+  problems.push(`an optional service drew no button: "${textOf(optional)}"`);
+}
+if (unknown && !textOf(unknown).includes('Not supported yet')) {
+  problems.push(`an undetectable service does not say so: "${textOf(unknown)}"`);
 }
 
 // The theme buttons are pressed from the setting, not from a click.
