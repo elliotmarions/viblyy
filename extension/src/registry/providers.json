@@ -1,6 +1,6 @@
 {
-  "version": 14,
-  "updated": "2026-08-22",
+  "version": 15,
+  "updated": "2026-08-26",
   "note": "Bundled fallback. The remote version is fetched every 12 hours and replaces this one if it has a higher version. Everything site-specific lives here — never in the code.",
 
   "desktop": {
@@ -47,16 +47,18 @@
       "send": { "source": "dom", "confirmWithinMs": 0 },
 
       "dom": {
-        "stopButton": "button[aria-label=\"Stop response\"]",
+        "stopButton": "button[data-testid=\"chat-input-stop\"]",
         "input": "div[data-testid=\"chat-input\"]"
       },
 
       "heuristic": { "enabled": false },
 
       "verified": {
-        "at": "2026-08-22",
-        "streamTransport": "invisible to webRequest — the transport is not identified",
-        "note": "Measured by the user in a real session (claude.ai/cowork/cse_…) while an answer was streaming: claude's selector button[aria-label=\"Stop response\"] hits, and the button stayed up while the answer was written. The composer field was not read separately, but the DOM send already worked while Cowork inherited claude — so div[data-testid=\"chat-input\"] carries here too. That the transport is invisible is the conclusion from the undo firing: no request confirmed the send within 10 s. Whether it is WebSocket as in Claude Code is NOT settled. Timing values are absent on purpose — they are not measured, and a guessed figure would have looked like a measurement."
+        "at": "2026-08-26",
+        "streamTransport": "not identified — but NOT WebSocket, and not a streamed fetch or XHR",
+        "stopButtonAfterSendMs": [380, 268],
+        "stopButtonGoneAfterSendMs": [4990, 56390],
+        "note": "Two turns captured with tools/inspect-ai-provider.js, Chrome 151, English interface.\n\nTHE STOP BUTTON CARRIES A data-testid, and that is why the selector moved. button[data-testid=\"chat-input-stop\"] is the same element the aria-label \"Stop response\" pointed at — the label was correct, it is simply the worse handle of the two, and here the button IS the completion signal. Every other tier 2 provider still hangs on an English aria-label; this one no longer does. See providers/claude-code.md for what that costs when the language changes.\n\nTHE TRANSPORT IS NOT WEBSOCKET. The previous entry left that open and it can now be closed one notch further: the capture hooked fetch, XHR and WebSocket and caught zero sockets and zero streamed responses across 115 s covering two whole answers. The only session request at the send is POST /v1/code/sessions/<id>/events, 221 bytes, not streamed. What carries the answer is something none of those three hooks see — EventSource is the obvious candidate and is NOT tested. The conclusion for the entry is unchanged but now rests on a reading instead of an inference: there is no network signal to be had, so completion is dom and confirmWithinMs is 0.\n\nThe button appeared 380 ms and 268 ms after the send and stood for 4.6 s and 56.1 s, with no flicker in either turn — unlike copilot.\n\nSuperseded 2026-08-26 (kept because the reasoning still holds): Measured by the user in a real session (claude.ai/cowork/cse_…) while an answer was streaming: claude's selector button[aria-label=\"Stop response\"] hits, and the button stayed up while the answer was written. The composer field was not read separately, but the DOM send already worked while Cowork inherited claude — so div[data-testid=\"chat-input\"] carries here too. That the transport is invisible is the conclusion from the undo firing: no request confirmed the send within 10 s. Whether it is WebSocket as in Claude Code is NOT settled. Timing values are absent on purpose — they are not measured, and a guessed figure would have looked like a measurement."
       }
     },
     {

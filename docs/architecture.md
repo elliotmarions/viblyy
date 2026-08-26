@@ -764,6 +764,54 @@ untested, and `verified` in the registry says so outright rather than guessing. 
 difference to the fix — tier 2 is right whatever the invisible transport is — but it must not
 stand as measured.
 
+*Closed one notch on 2026-08-26: it is not WebSocket, and not a streamed fetch or XHR. See
+[`providers/cowork.md`](providers/cowork.md#the-transport-is-invisible-to-all-three-hooks).*
+
+### The settle window was pushed forward by the answer it was waiting for
+
+Fixed 2026-08-26. Tier 2 waits `STOP_SETTLE_MS` before believing that the stop button has
+appeared or gone, so a button swapped out for a couple of frames doesn't read as the turn
+starting or ending. The wait was armed like this:
+
+```js
+clearTimeout(stopTimer);
+stopTimer = setTimeout(/* read again */, STOP_SETTLE_MS);
+```
+
+inside `check` — which is the MutationObserver's own callback. **An answer being written
+mutates the DOM continuously**, so every mutation cleared the pending re-read and scheduled a
+new one. The window elapsed only if the page happened to fall silent for 800 ms in the middle
+of an answer, and on a fast surface it never did.
+
+The second half is what made it permanent rather than intermittent. `visible` is only updated
+inside the timeout, so it stayed `false`. When the button then disappeared at the end of the
+turn, `now === visible` was true, `check` returned at its first line, and **the watcher was
+deaf for the rest of the tab's life** — no generating, no idle, no error anywhere. The music
+went up on the DOM send and never came back down.
+
+The fix is one line in each direction: arm the re-read only if none is pending
+(`if (stopTimer) return`), and clear the handle when it fires. That is what the comment above
+it always claimed the code did — *read again once, after the state has settled* — as opposed
+to *wait until the page goes quiet*, which is what it actually said.
+
+**Why no test caught it.** Every test of the watcher fired the observer once per state change,
+which is the one case the old code survives. The fault lives in the rate, not in the state, so
+a test that doesn't mutate cannot see it. `tools/verify-stop-settle.mjs` therefore drives the
+observer every 100 ms — shorter than the window — for the length of a turn, and measures
+against the old code: two failures, one for each direction. It also keeps a swap of 150 ms and
+a page whose button never appears, so it can't go green by reporting on any mutation at all.
+
+**It was measured, not reasoned.** The user's Cowork session on 2026-08-26 produced two turns
+where the stop button stood for 4.6 s and 56.1 s. `tools/inspect-ai-provider.js` saw it appear
+and disappear in both; `flowTrace()` showed `dom-send` and then nothing. Two instruments over
+the same turn disagreeing is what pointed at the watcher rather than at the selector — the
+selector was right the whole time, and three hypotheses about the registry, the tab and the
+interface language died before this one.
+
+**It affects all three tier 2 providers** — Cowork, Claude Code and Copilot — since they share
+the watcher. Copilot is the one to re-measure first: its stop button flickers at the start of a
+turn, which is the case the settle window exists for.
+
 ### Turning Flow off left the duck standing
 
 Fixed 2026-08-21. `restore()` begins with `if (!s.enabled) return []`, and nothing listened
@@ -1375,7 +1423,13 @@ A provider without a measurement needs no file. The five music services that onl
 `strategy: "generic"` and no `verified` are exactly those: they work, and there is nothing to
 write.
 
-**No exceptions left.** `claude-code` was the last — it had a `verified` block but no file,
+**One exception opened and closed again.** `cowork` was added on 2026-08-22 with a `verified`
+block and no file, which broke the rule the same day it was written down. It got
+[`providers/cowork.md`](providers/cowork.md) on 2026-08-26, when the re-measurement gave it
+enough to carry: the selector that moved, the timings, and a transport that is invisible to
+all three hooks.
+
+**No other exceptions.** `claude-code` was the last before that — it had a `verified` block but no file,
 because the measurement lived in
 [When tier 1 doesn't exist at all](#when-tier-1-doesnt-exist-at-all) above. The split was
 made 2026-08-09 rather than moving the whole section:
