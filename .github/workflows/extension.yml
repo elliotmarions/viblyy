@@ -15,9 +15,15 @@ name: extension
 # Deliberately without a `paths:` filter. A filter that misses means no run and no
 # artifact, which is exactly the failure this is here to remove.
 
+# `push` alone covers every branch, PR branches included. Adding `pull_request` on top
+# ran the whole job twice for every push to a branch with an open PR — measured on the
+# first run, numbers 4 and 5 for the same commit. It earns its keep only for pull
+# requests from forks, which this repo does not have.
+#
+# Artifacts are kept for 90 days. Coming back to a cold machine after that, run the
+# workflow by hand from the Actions tab — that is what workflow_dispatch is for here.
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
