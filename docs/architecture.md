@@ -808,9 +808,20 @@ the same turn disagreeing is what pointed at the watcher rather than at the sele
 selector was right the whole time, and three hypotheses about the registry, the tab and the
 interface language died before this one.
 
-**It affects all three tier 2 providers** — Cowork, Claude Code and Copilot — since they share
-the watcher. Copilot is the one to re-measure first: its stop button flickers at the start of a
-turn, which is the case the settle window exists for.
+**It affected all three tier 2 providers** — Cowork, Claude Code and Copilot — since they share
+the watcher.
+
+**Copilot is confirmed, and it corrects what the flicker was thought to cost.** Its stop button
+flickers at the start of a turn, which is the case the settle window exists for, so it was the
+one place the fix could have had a visible side effect. Measured on `copilot.microsoft.com`
+2026-08-26, after the fix: two turns of 12.9 s and 15.0 s, each ending with
+`copilot → ducking (signal: dom-stopbutton)`, and no ducking early in either. Against the old
+code the same flicker gives **zero** announcements of the turn rather than a premature end of
+one — so the danger this window was written against, *a fourteen-second turn read as finished
+one second in*, was never actually reachable. Nothing was ever announced at all.
+
+Claude Code is the one surface left unmeasured after the fix. Its entry is the oldest of the
+three and it has no flicker, so it is the least likely to surprise anyone.
 
 ### Turning Flow off left the duck standing
 
