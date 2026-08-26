@@ -230,6 +230,28 @@ One resume, one duck. The `unknown` in the first line is a small blemish of its 
 `dom-send` the provider id is not yet set, because `noteUserSent` reads
 `state.tabs[key]?.providerId`, which is first written by `noteDomGenerating`.
 
+**What `confirmWithinMs: 0` costs, written down.** The undo is not merely unnecessary under
+tier 2 — it is *absent*, and that is a different thing. `onKeydown` does not check whether the
+composer holds any text, so any Enter inside it is reported as a send. Under tier 1 that is
+harmless: the ten-second undo takes back an Enter that led nowhere, which is exactly what it
+was built for. Under tier 2 nothing does. `noteUserSent` returns at `if (!confirmWithinMs)`
+before arming any timer, so an Enter that starts no turn brings the music up and **leaves it
+up until some later turn ends**.
+
+That is the price of the fix of 2026-08-22, not a regression: the timer had to go because it
+ducked in the middle of answers it could not see the transport of. It is worth knowing that we
+bought quiet on real turns with a stuck restore on stray ones.
+
+The cheap guard would be to ignore an Enter in an empty composer. It is not free — a send
+carrying only an attachment has an empty composer too, and under tier 1 missing that send
+costs the 71–4081 ms the DOM signal exists to save. Measure both before choosing.
+
+**Seen once, unexplained**: 2026-08-26, `+1753.19s unknown → musik tillbaka (dom-send)` on
+Copilot with no `ducking` before the next send 23.6 s later. Consistent with a stray Enter —
+the provider id stayed `unknown`, so no stop button was ever registered for it — but the user
+was not certain whether they pressed Enter twice, and a guess is not a measurement. The
+mechanism above holds either way; only this instance is unaccounted for.
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed
