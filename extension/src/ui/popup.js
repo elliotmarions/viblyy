@@ -175,6 +175,7 @@ const CONTROL_HELP = {
   auto: 'Flow follows the AI tab you used last.',
   pinned: 'Locked. Only this tab turns the music down and brings it back.',
   alone: 'Only one AI tab is open. Open more and they show up here.',
+  none: 'Nothing controls the music until one is open.',
 };
 
 /**
@@ -201,17 +202,49 @@ let pinnedTabId = null;
  */
 async function renderTabs(info) {
   const section = document.getElementById('control-section');
+  const select = document.getElementById('aiTabs');
+  const help = document.getElementById('controlHelp');
   info ??= await send('ai-tabs').catch(() => null);
 
-  // Shown as soon as there is an AI tab at all. The threshold used to be two, on
-  // the grounds that the choice is already made with a single one — but a control
-  // that only exists sometimes cannot be found when you need it, and someone who
-  // looks and doesn't see it cannot tell "hidden on purpose" from "broken".
-  if (!info || !(info.tabs ?? []).length) {
+  // No answer from the worker is not the same as no tabs open, and the picker must
+  // not speak for a worker it never reached. The status box above already says Flow
+  // couldn't be reached; a row claiming to wait for a tab would be a second, softer
+  // and untrue account of the same failure.
+  if (!info) {
     section.hidden = true;
     return;
   }
   section.hidden = false;
+
+  /*
+    The section stays on the page with no AI tab open, and names the state rather than
+    leaving the spot empty. The threshold used to be two tabs, then one; at none the
+    section disappeared altogether, and the reason it should not is the same one that
+    brought it back for a single tab. A control that comes and goes cannot be found
+    when it is wanted, and someone who looks for it and sees nothing cannot tell
+    "nothing to choose between" from "broken".
+
+    The dropdown is disabled because there is nothing in it to open, and nothing is
+    sent to the worker: there is no tab to lock, and no choice to record.
+  */
+  if (!(info.tabs ?? []).length) {
+    const waiting = document.createElement('option');
+    waiting.textContent = 'Waiting for an AI tab';
+    select.replaceChildren(waiting);
+    select.disabled = true;
+    help.textContent = CONTROL_HELP.none;
+    return;
+  }
+
+  /*
+    Written back on every draw and not only where it is raised. No test can fell this
+    line as the code stands — the empty state is terminal for a popup session, since
+    the only thing that redraws the picker is a choice made in it, and there is nothing
+    to choose. It is here for the first thing that does redraw out of that state: a
+    flag that is never cleared would hand it a dead control, and a dropdown that
+    answers a click with silence is the failure this whole section exists to avoid.
+  */
+  select.disabled = false;
 
   const pinned = info.pinnedTabId;
   pinnedTabId = pinned;
@@ -229,7 +262,6 @@ async function renderTabs(info) {
     it. The option comes back on its own as soon as there is a second tab.
   */
   const solo = info.tabs.length === 1;
-  const select = document.getElementById('aiTabs');
 
   const options = info.tabs.map(tab => {
     const option = document.createElement('option');
@@ -252,8 +284,7 @@ async function renderTabs(info) {
 
   // A lock is invisible while it is the only tab, so the line says what is true for
   // both states instead: there is one, and more would show up here.
-  document.getElementById('controlHelp').textContent =
-    CONTROL_HELP[solo ? 'alone' : pinned !== null ? 'pinned' : 'auto'];
+  help.textContent = CONTROL_HELP[solo ? 'alone' : pinned !== null ? 'pinned' : 'auto'];
 }
 
 /**

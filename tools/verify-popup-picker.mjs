@@ -131,6 +131,7 @@ class El {
     this.value = '0';
     this.max = '100';
     this.checked = false;
+    this.disabled = false;
   }
   append(...nodes) { this.children.push(...nodes); }
   replaceChildren(...nodes) { this.children = nodes; }
@@ -331,6 +332,7 @@ if (soloThrew) problems.push(`popup.js threw with one AI tab: ${soloThrew.messag
 await new Promise(r => setTimeout(r, 400));
 
 const solo = pick('aiTabs');
+const soloHelp = pick('controlHelp').textContent;
 
 if (solo.children.length !== 1) {
   problems.push(`with one AI tab the picker offered ${solo.children.length} options: ` +
@@ -353,6 +355,69 @@ if (!(solo.children[0]?.text ?? '').includes('Flow-arkitektur')) {
 // The section stays visible: a control that disappears cannot be told from a broken one.
 if (pick('control-section').hidden) {
   problems.push('the picker is hidden with one AI tab open');
+}
+
+// ------------------------------------------------------------ no AI tab at all
+
+/*
+  With no AI tab open the picker stays on the page and says so.
+
+  It used to be hidden, and that made the popup's most important control come and go
+  on its own. Someone who opens Flow to find out which tab is in charge, and finds no
+  row at all, cannot tell "nothing to choose between" from "Flow is broken" — the same
+  confusion this file was written for, one state further down.
+
+  The row therefore answers the label above it in the one state where the answer is
+  nobody, and the dropdown is disabled because there is genuinely nothing to open.
+  Nothing is sent to the worker: there is no tab to lock, and no choice to record.
+*/
+openTabs = [M];
+stores.session.clear();
+
+const emptyThrew = mountPopup();
+if (emptyThrew) problems.push(`popup.js threw with no AI tab: ${emptyThrew.message}`);
+await new Promise(r => setTimeout(r, 400));
+
+const empty = pick('aiTabs');
+const emptyHelp = pick('controlHelp').textContent;
+
+if (pick('control-section').hidden) {
+  problems.push('the picker is hidden when no AI tab is open');
+}
+if (empty.children.length !== 1) {
+  problems.push(`with no AI tab the picker drew ${empty.children.length} rows: ` +
+                empty.children.map(c => c.text).join(' | '));
+}
+if ((empty.children[0]?.text ?? '') !== 'Waiting for an AI tab') {
+  problems.push(`the empty picker does not name its state: "${empty.children[0]?.text}"`);
+}
+// A dropdown that opens onto nothing is a control that answers a click with silence.
+if (!empty.disabled) {
+  problems.push('the empty picker can be opened, and there is nothing in it to choose');
+}
+if (!emptyHelp) {
+  problems.push('the help text is empty when no AI tab is open');
+}
+// Each state needs its own sentence. "Only one AI tab is open" is false with none, and
+// reusing it here would be the kind of near-miss that reads as right until it matters.
+if (emptyHelp === soloHelp) {
+  problems.push(`the empty state reuses the single-tab help text: "${emptyHelp}"`);
+}
+
+// With tabs open again the picker has to be live. What this measures is the draw, not
+// a leftover flag: the popup is remounted, so the select is new. The lifting itself is
+// written on every draw rather than only where the flag is raised — nothing redraws the
+// picker out of the empty state without a click today, but a `true` that is never
+// cleared is a trap laid for the first thing that does.
+openTabs = [A, B, M];
+stores.session.clear();
+
+const backThrew = mountPopup();
+if (backThrew) problems.push(`popup.js threw when the tabs came back: ${backThrew.message}`);
+await new Promise(r => setTimeout(r, 400));
+
+if (pick('aiTabs').disabled) {
+  problems.push('the picker is disabled although AI tabs are open');
 }
 
 // `flowTabs()` is the debugging path the README points to, and at the same time the only

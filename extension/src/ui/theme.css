@@ -407,6 +407,14 @@ body {
   transition: border-color var(--t), background var(--t);
 }
 .selwrap select:hover { background: var(--surface-2); border-color: var(--brand); }
+
+/*
+  Disabled is the empty state: no AI tab is open, so the list has nothing in it to show.
+  It has to read as unavailable rather than merely quiet — and the hover highlight has to
+  go with it, since it promises a menu that will not come.
+*/
+.selwrap select:disabled { color: var(--text-3); cursor: default; }
+.selwrap select:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
 .selwrap .chev {
   position: absolute;
   right: 11px;
