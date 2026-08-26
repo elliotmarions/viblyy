@@ -41,8 +41,14 @@ selector was **not wrong** — it is the same element, and the label is still th
 simply the worse of two available handles, and here the stop button *is* the completion
 signal: if the interface language changes, detection doesn't lose precision, it stops.
 
-So Cowork is now the only tier 2 provider that does not hang on an English string. Claude Code
-and Copilot still do. That is worth fixing the same way the day anyone measures them again.
+That leaves **`claude-code` as the only tier 2 provider still hanging on an English string**
+(`button[aria-label="Stop"]`). Copilot does not: it has used `button[data-testid="stop-button"]`
+since it was measured, and a capture on 2026-08-26 confirmed why that was the right call — on
+a Swedish interface the same element's `aria-label` reads `Avbrottsmeddelande`. Two providers,
+two languages, one selector each that survives both.
+
+An earlier draft of this file claimed Copilot was in the same boat. It never was, and the
+claim was written without reading its entry.
 
 **Both handles were confirmed in the same capture**, so the move costs nothing and can be
 rolled back by editing one registry field.
