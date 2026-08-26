@@ -146,6 +146,32 @@ if (swap.sent.some(m => m.channel === 'flow/ai-idle')) {
   problems.push('a swap in the DOM of 150 ms read as the turn ending — the settle window is gone');
 }
 
+// Copilot's flicker, at its measured numbers. The one provider where the settle window
+// is not a precaution but a requirement: a hashcash challenge at the start of a turn
+// takes the button down and puts it back. Measured 2026-08-09, session 1 of 2 — up at
+// 466 ms after the send, gone at 743, back at 1100. The 357 ms in between is what the
+// window is sized for, and without it a fourteen-second turn reads as finished one
+// second in.
+//
+// The old code survived this case by accident and only when the page was otherwise
+// still: it re-armed on the flicker and then again on every mutation after it. This
+// asserts the intent instead — ONE announcement of the turn, no end of it.
+const copilot = bootSensor({ ...COWORK, id: 'copilot' });
+copilot.raiseStopButton();
+await copilot.stream(277);          // 466 → 743
+copilot.lowerStopButton();
+await copilot.stream(357);          // the challenge
+copilot.raiseStopButton();
+await copilot.stream(1500);
+
+const flickerGenerating = copilot.sent.filter(m => m.channel === 'flow/ai-generating');
+if (flickerGenerating.length !== 1) {
+  problems.push(`copilot's 357 ms flicker gave ${flickerGenerating.length} flow/ai-generating, expected exactly 1`);
+}
+if (copilot.sent.some(m => m.channel === 'flow/ai-idle')) {
+  problems.push('copilot\'s 357 ms flicker read as the turn ending — a 14 s turn would have ducked 1 s in');
+}
+
 // And a page that never raises the button must stay silent. Without this the test
 // would pass on code that simply reports on any mutation whatsoever.
 const quiet = bootSensor(COWORK);
