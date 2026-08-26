@@ -263,7 +263,83 @@ async function syncNow() {
   }
 }
 
+/**
+ * Chrome does not re-inject content scripts into open tabs when the extension is
+ * updated, and `registerContentScripts` above only applies to future navigations. So
+ * every open AI tab was left with an orphaned sensor whose every `sendMessage` throws
+ * `Extension context invalidated`, and stayed that way until the user happened to
+ * reload it. The only signal was a warning in the page console — see
+ * [The extension reloaded after the page gives a deaf sensor](../../../docs/architecture.md).
+ *
+ * The music side never had the problem: `ensureAgent` injects before every command,
+ * idempotently. The sensor has no command to hang off, so it gets the same treatment
+ * once per update instead.
+ *
+ * **That this can work at all is measured, not reasoned.** The sensor opens with
+ * `if (window.__flowAiSensor) return`, and had a reloaded extension re-entered the
+ * same isolated world, the flag left by the orphan would have blocked every
+ * re-injection — a fix that looks done and does nothing. A reloaded extension gets a
+ * FRESH world; `tools/probe-sensor-reinjection.mjs` asks a real Chromium rather than
+ * the documentation.
+ */
+const SENSOR_BOOT_KEY = 'flow/sensor-reinjected';
+
+async function reinjectSensor() {
+  // Once per load of the extension, on the same marker principle as the sweep above:
+  // `storage.session` is emptied by a reload and survives the worker merely sleeping.
+  // Hanging this on `onInstalled` alone would be the obvious alternative and is the
+  // weaker one for the same reason given at BOOT_KEY — and injecting on every wake
+  // instead would mean an executeScript per AI tab every time MV3 feels like it.
+  const stored = await chrome.storage.session.get(SENSOR_BOOT_KEY);
+  if (stored[SENSOR_BOOT_KEY]) return { injected: 0 };
+
+  const { tabs } = await listAiTabs();
+
+  // NOT spent on an empty list, and that is the whole difference between a pass that
+  // works and one that looks like it does. Measured 2026-08-26: at the instant the new
+  // worker runs this, `tabs.query` can still answer with nothing, and half a second
+  // later it answers with the tab. Marking first — as the sweep does — burned the one
+  // chance against an empty room, and the tab stayed deaf with the marker saying the
+  // repair was done.
+  //
+  // Leaving it unspent costs one `tabs.query` per worker wake for a user with no AI tab
+  // open, and nothing else.
+  if (!tabs.length) return { injected: 0 };
+
+  let injected = 0;
+  for (const tab of tabs) {
+    try {
+      await chrome.scripting.executeScript({
+        // `allFrames` belongs INSIDE target here. It sits at the top level in
+        // registerContentScripts above, and mirroring that shape instead of
+        // ensureAgent's threw `Unexpected property: 'allFrames'` on every tab — caught
+        // by the quiet catch below and therefore invisible. The pass ran, logged
+        // nothing anyone read, and repaired not one tab.
+        target: { tabId: tab.id, allFrames: false },
+        files: ['src/content/ai-sensor.js'],
+      });
+      injected++;
+    } catch (e) {
+      // Rule 4: a tab that just closed, or a page we may not touch. Quietly.
+      log(`could not re-inject the sensor into tab ${tab.id}`, e?.message ?? e);
+    }
+  }
+
+  // Marked after the work, not before. The sweep marks first because two rounds
+  // restoring a volume at once is a real fault; injecting twice is not — the sensor's
+  // own `if (window.__flowAiSensor) return` makes the second one a no-op. Here the
+  // greater risk is the opposite one: spending the mark on a round that did nothing.
+  await chrome.storage.session.set({ [SENSOR_BOOT_KEY]: Date.now() });
+
+  log(`sensor re-injected into ${injected} of ${tabs.length} AI tab(s)`);
+  return { injected };
+}
+
 chrome.runtime.onInstalled.addListener(syncRegisteredScripts);
+// Two triggers, one mark. onInstalled is what fires on a real update from the store;
+// the call at the bottom of this file is what covers a browser start. Whichever gets
+// there while the tabs are visible does the work, and the mark keeps the other quiet.
+chrome.runtime.onInstalled.addListener(reinjectSensor);
 chrome.runtime.onStartup.addListener(syncRegisteredScripts);
 chrome.permissions.onAdded.addListener(syncRegisteredScripts);
 chrome.permissions.onRemoved.addListener(syncRegisteredScripts);
@@ -982,8 +1058,10 @@ syncRegisteredScripts();
 initRegistryUpdates();
 initDesktopLink();
 
-// This one, on the other hand, does its job once per load of the extension, and handles
-// the difference from a worker that merely woke from sleep itself.
+// These two, on the other hand, do their job once per load of the extension, and handle
+// the difference from a worker that merely woke from sleep itself. One repairs the music
+// the previous instance left turned down; the other repairs the tabs it left deaf.
 recoverAfterReload();
+reinjectSensor();
 
 log('service worker started');

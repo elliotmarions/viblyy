@@ -845,6 +845,45 @@ one second in*, was never actually reachable. Nothing was ever announced at all.
 Claude Code is the one surface left unmeasured after the fix. Its entry is the oldest of the
 three and it has no flicker, so it is the least likely to surprise anyone.
 
+### An updated extension left every open AI tab deaf
+
+Fixed 2026-08-26, after a user sent in three identical entries from the errors list on
+`chrome://extensions`: `[Flow/sensor] could not reach the extension: Extension context
+invalidated.`
+
+That warning is not a fault — it is `post()` telling the truth, deliberately and loudly, since
+2026-07-31. The fault is what it reveals. Chrome does not re-inject content scripts into open
+tabs when an extension updates, and `registerContentScripts` only applies to future
+navigations. **The music side never had the problem**: `ensureAgent` injects before every
+command, idempotently, so a music tab repairs itself the moment anything is asked of it. The
+sensor has no command to hang off, so it was simply left orphaned until the user happened to
+reload the tab — with the only signal in a console nobody opens. It hit every user at every
+update from the store, not only us while testing.
+
+`reinjectSensor` closes it: once per load of the extension, walk `listAiTabs()` and inject the
+sensor into each. Three things about it are worth more than the ten lines they take.
+
+**The premise had to be measured.** The sensor opens with `if (window.__flowAiSensor) return`.
+Had a reloaded extension re-entered the same isolated world, the flag left behind by the
+orphan would have blocked every re-injection, and the fix would have looked done while doing
+nothing. It gets a fresh world — measured in a real Chromium, not read in a document.
+
+**The mark is not spent on an empty room.** The sweep marks before it works, because two
+rounds restoring a volume at once is a real fault. Injecting twice is not — the sensor's own
+guard makes the second a no-op — and here the opposite risk is the live one: at the instant
+the new worker runs, `tabs.query` can still answer with nothing, and half a second later
+answer with the tab. Marking first burned the single chance against an empty room and left
+the tab deaf with a mark saying the repair was done. So the mark is set after a round that
+found tabs, and a round that finds none costs one `tabs.query` and stays unspent.
+
+**Rule 4 hid the first version of the fix.** It passed `allFrames` at the top level of
+`executeScript`, where it belongs to `registerContentScripts` instead. Chrome answers
+`Unexpected property: 'allFrames'`, the quiet catch swallowed it as designed, and the pass
+repaired nothing while logging only into a console nobody was reading. The quiet catch is
+right — a closed tab must not be an error — but it means a wrong call and a working one look
+identical from the outside. Only running it in a browser told them apart:
+`tools/probe-sensor-reinjection.mjs` fails against both the old code and that first fix.
+
 ### Turning Flow off left the duck standing
 
 Fixed 2026-08-21. `restore()` begins with `if (!s.enabled) return []`, and nothing listened
