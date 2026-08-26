@@ -504,6 +504,52 @@ The symptom to recognise: the sensor logs `active on /code` with `composer:
 div[data-testid="chat-input"]` — the `claude` entry's selector — and the line about the stop
 button being the completion signal is absent.
 
+### A tab that has never been visible cannot start the music
+
+Chrome will not load media in a tab that has never been shown, and it fails silently in
+exactly the way that costs an afternoon. Measured 2026-08-27 while driving Chrome over CDP: a
+YouTube live stream, an ordinary YouTube video and a `data:` URI handed to `new Audio()` all
+behaved identically — `paused: false`, so the player believed it was playing, but
+`readyState: 0`, `networkState: 2` and `currentTime` frozen at zero. Three unrelated sources
+rule out the page's own player as the cause. One machine and one Chrome means the mechanism
+is inferred; only the observation is measured.
+
+**From Flow's side this looks like a dead extension.** No tab is `audible`,
+`findAudibleTabs` comes back empty, no command is ever sent, and nothing anywhere reports an
+error. Meanwhile the sensor goes on logging `sent: enter` correctly, which is what makes the
+wrong conclusion so easy to reach: the AI side is visibly alive, so the fault looks like it
+has to be in the music side or in the duck decision. It is in neither.
+
+**WebAudio is the way past it.** It does not go through the media loader: an `AudioContext`
+with an oscillator, started in a hidden tab, comes up `state: "running"` with `currentTime`
+advancing, and the tab becomes `audible`. Flow then finds it, injects the agent and sends
+commands to it like any other music tab.
+
+What that buys is Flow's *decision*, not its effect. There is no media element behind a
+WebAudio tone, so `duck` reaches the tap and finds nothing playing. The ramp itself still
+needs a visible tab, or `tools/verify-*.mjs`. That is enough to measure provider work —
+selectors, patterns, the grace period — and it is not enough to conclude anything about the
+tap.
+
+### Nothing in the browser says which build is running
+
+Reloading the extension is a manual step on `chrome://extensions`, and afterwards nothing
+observable separates "done" from "not done". Content scripts are re-registered either way,
+and `window.__flowMediaTap` is `true` either way. A stale build answers every question you
+put to it — convincingly, and about the wrong code.
+
+What settled it 2026-08-27 was the page console, which reports the source line of every
+sensor log. `[Flow/sensor] active on …` came from `ai-sensor.js:262`; the same statement sits
+at 263 on the branch under test and at 248 on `main`. Chrome's reported line ran one below
+the file's own numbering — consistently, across two different logged statements — so it is
+the fifteen-line gap that identifies the build, never the absolute number.
+
+That is a trick, not a method. It works only while the two builds happen to differ in line
+numbers near a statement that logs, and it says nothing when they do not. **A build stamp in
+the sensor's opening line would answer the question directly and costs one string.** Until
+that exists: reload the extension first and the page second, and read the line number as the
+receipt.
+
 ### The asymmetry — why "send" and "done" use different layers
 
 `onBeforeRequest` is the wrong signal for *resuming*. The measurement shows that the time
