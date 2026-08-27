@@ -539,10 +539,15 @@ and `window.__flowMediaTap` is `true` either way. A stale build answers every qu
 put to it — convincingly, and about the wrong code.
 
 What settled it 2026-08-27 was the page console, which reports the source line of every
-sensor log. `[Flow/sensor] active on …` came from `ai-sensor.js:262`; the same statement sits
-at 263 on the branch under test and at 248 on `main`. Chrome's reported line ran one below
-the file's own numbering — consistently, across two different logged statements — so it is
-the fifteen-line gap that identifies the build, never the absolute number.
+sensor log. `[Flow/sensor] active on …` was read as `ai-sensor.js:262`; the same statement sits
+at 263 on the branch under test and at 248 on `main`, so the build was the branch's.
+
+The off-by-one in that reading is worth naming, because it was first written down here as
+Chrome's behaviour. It is not. Read through an automation bridge the line came back one below
+the file's own numbering; the same statement in DevTools on the same machine, minutes later,
+reported `ai-sensor.js:71` for `sent:` — exactly where the file has it. The reading tool
+shifted it, not the browser. Which is the argument for the gap and against the absolute
+number: fifteen lines between two builds survives a tool that miscounts by one.
 
 That is a trick, not a method. It works only while the two builds happen to differ in line
 numbers near a statement that logs, and it says nothing when they do not. **A build stamp in
