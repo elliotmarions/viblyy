@@ -245,7 +245,8 @@
     #msg:empty { display: none; }
     #msg.err { color: var(--danger); }
 
-    #registry-state, #desktop-state { color: var(--text); }
+    #desktop-state { color: var(--text); }
+    .disc[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -371,29 +372,25 @@
     </details>
 
     <!--
-      Diagnostics first: when this drawer is opened at all, it is nearly always
-      because something looks wrong, and the registry and the pairing box are things
-      you set once. The summary reports before you open it, and the drawer opens
-      itself when there is something to report — see renderAdvancedState.
+      One thing lives in here now, and it is hidden until it exists.
+
+      The drawer used to hold the diagnostics list, a registry URL and an "Update now"
+      button. The list became the copied report; the registry became a constant in the
+      source, because nothing behind that field was a failure a person could fix, and a
+      URL in a text box makes a finished product look half-configured.
+
+      What is left is pairing with the Windows app, which the registry decides is on
+      offer at all (`desktop.available`). When it isn't, this whole drawer is hidden by
+      `renderDesktop` rather than left standing as an empty room — a heading with
+      nothing under it reads as something that failed to load.
     -->
-    <details class="disc" id="advanced">
+    <details class="disc" id="advanced" hidden>
       <summary>
         <svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
         <span>Advanced</span>
         <span class="disc-state" id="advanced-state"></span>
       </summary>
       <div class="disc-body">
-        <span class="glabel">Provider registry</span>
-        <p class="note">
-          What Flow knows about individual services is a data file — match patterns and
-          selectors, never code. If a service changes its interface, a new file is enough.
-        </p>
-        <p class="note" id="registry-state">Loading…</p>
-        <div class="row">
-          <input class="input" id="registry-url" type="text" spellcheck="false" placeholder="https://…/providers.json">
-          <button class="btn" id="registry-refresh">Update now</button>
-        </div>
-
         <!--
           Hidden until the registry says the app is downloadable (desktop.available),
           and hidden from the start rather than visible while we wait: a pairing box

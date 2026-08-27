@@ -18,11 +18,27 @@
 import { note } from './events.js';
 
 const CACHE_KEY = 'flow/registry-cache';
-const URL_KEY = 'flow/registry-url';
+const CHECK_KEY = 'flow/registry-checked';
 const ALARM_NAME = 'flow/registry-refresh';
 const REFRESH_MINUTES = 12 * 60;
 
-const DEFAULT_URL = 'https://elliotmarions.github.io/flow-registry/providers.json';
+/**
+ * Where the registry comes from. A constant in the source, and deliberately not a
+ * setting.
+ *
+ * It was a field on the settings page with an "Update now" button beside it. Three
+ * things were wrong with that. It offered a control for something that has no failure
+ * a user can fix — the file is either newer or it isn't, and either way Flow works. It
+ * put the source of every match pattern in the extension under the control of whoever
+ * can type in that box, which is the one place a hijacked registry could get in. And it
+ * made the product look half-built: a URL in a text field is a thing that is not
+ * finished being configured.
+ *
+ * As a constant it is also reviewable. The address is in the diff, in git history, and
+ * in the packaged folder anyone can read — not in a storage key whose value nobody can
+ * see after the fact.
+ */
+const REGISTRY_URL = 'https://elliotmarions.github.io/flow-registry/providers.json';
 
 let memo = null;
 
@@ -154,73 +170,23 @@ export async function getRegistry() {
   return memo;
 }
 
-export async function getRegistryUrl() {
-  return (await chrome.storage.local.get(URL_KEY))[URL_KEY] ?? DEFAULT_URL;
-}
-
-export async function setRegistryUrl(url) {
-  await chrome.storage.local.set({ [URL_KEY]: url || DEFAULT_URL });
-}
-
 // ------------------------------------------------------------ fetching
 
 /**
- * Always returns a result object instead of throwing. A failed attempt must never
- * make anything worse — the old version stays in place.
+ * The host scope a match pattern belongs to: `*://claude.ai/code?*` → `*://claude.ai/*`.
+ *
+ * The question asked of Chrome is about the DOMAIN, not the path, and the two are not
+ * interchangeable here: a registry pattern may carry a path and a query — the two Claude
+ * surfaces differ only in theirs — and those are not part of what a host permission
+ * grants. Reducing to the host first also keeps us from handing `permissions.contains`
+ * a shape it rejects, which would fail closed on a pattern that was perfectly fine.
  */
-export async function refreshNow() {
-  const url = await getRegistryUrl();
+const hostOf = pattern => String(pattern ?? '').replace(/^[^:]*:\/\//, '').split('/')[0];
 
-  let data;
-  try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return { ok: false, reason: `the server answered ${res.status}` };
-    data = await res.json();
-  } catch (e) {
-    return { ok: false, reason: `could not be fetched: ${e?.message ?? e}` };
-  }
-
-  const problem = validate(data);
-  if (problem) {
-    log('the remote registry was rejected:', problem);
-    return { ok: false, reason: `the file looked wrong: ${problem}` };
-  }
-
-  const current = await getRegistry();
-  if (data.version <= current.version) {
-    return { ok: true, changed: false, version: current.version };
-  }
-
-  await chrome.storage.local.set({ [CACHE_KEY]: { data, fetchedAt: Date.now() } });
-  memo = null;
-  log(`registry updated: version ${current.version} → ${data.version}`);
-  return { ok: true, changed: true, version: data.version, from: current.version };
-}
-
-/**
- * chrome.alarms, not setTimeout. Twelve hours does not survive a service worker
- * that falls asleep after thirty seconds.
- */
-export function initRegistryUpdates() {
-  chrome.alarms.create(ALARM_NAME, { periodInMinutes: REFRESH_MINUTES });
-  chrome.alarms.onAlarm.addListener(alarm => {
-    if (alarm.name !== ALARM_NAME) return;
-
-    /*
-      The scheduled round is the only one nobody watches. `refreshNow` never throws and
-      never makes anything worse, so a failure here is invisible by design — and that is
-      exactly the failure that explains a service which stopped being detected three
-      weeks ago. It goes in the support log, where the reason is a short phrase from
-      `refreshNow` itself: a status code or "the file looked wrong", never the file.
-
-      The URL is not recorded. It is a setting the user can read on the page, and a
-      report is for what happened, not for what is configured.
-    */
-    refreshNow().then(res => {
-      if (!res?.ok) note('registry-update-failed', res?.reason ?? 'unknown');
-    });
-  });
-}
+const scopeOf = pattern => {
+  const host = hostOf(pattern);
+  return host ? `*://${host}/*` : null;
+};
 
 /**
  * The AI services with one domain each, for the support report.
@@ -236,9 +202,7 @@ export async function aiDomains() {
 
   for (const p of registry.ai ?? []) {
     for (const pattern of p.match ?? []) {
-      // `*://claude.ai/code?*` → `claude.ai`. Everything from the first slash after the
-      // scheme is path, and path is precisely what may not appear in a report.
-      const host = String(pattern).replace(/^[^:]*:\/\//, '').split('/')[0];
+      const host = hostOf(pattern);
       if (!host || host.includes('*')) continue;
       if (!out.has(host)) out.set(host, { host, label: p.label ?? p.id, ids: [] });
       out.get(host).ids.push(p.id);
@@ -248,16 +212,137 @@ export async function aiDomains() {
   return [...out.values()];
 }
 
+/**
+ * THE RULE A REGISTRY MAY NOT BREAK: it can never widen Flow's reach.
+ *
+ * Everything else in `validate` is about a file being malformed. This one is about a
+ * file being hostile, and it is the reason a remotely fetched registry is a tolerable
+ * idea at all. The file decides which sites Flow watches; without this check, whoever
+ * serves it decides which sites Flow gets access to — and the user's answer to that
+ * question, given once per service on the settings page, would be worth nothing.
+ *
+ * So a new service in the registry does not grant itself. It stays inert until the
+ * person adds the domain themselves under "Missing a service?", and only then does the
+ * entry that has been waiting for it start to apply.
+ *
+ * Fails closed: a pattern we cannot ask about is a pattern we do not accept.
+ */
+async function outsideGrantedScope(data) {
+  const patterns = [...(data.ai ?? []), ...(data.music ?? [])].flatMap(p => p.match ?? []);
+
+  for (const scope of new Set(patterns.map(scopeOf))) {
+    if (!scope) return 'a pattern with no host';
+    try {
+      if (!await chrome.permissions.contains({ origins: [scope] })) return scope;
+    } catch {
+      return scope;
+    }
+  }
+  return null;
+}
+
+/**
+ * One check. Never throws, never makes anything worse, never says anything to the user.
+ *
+ * There is no button behind this and no indicator in front of it: it runs on an alarm,
+ * at install and at browser start. That is a deliberate absence. A failed check has no
+ * action a person could take — they are offline, or the host is down, or the file is
+ * newer than their permissions allow — and Flow keeps working throughout, on the
+ * registry it already has. An error message would offer worry in place of a fix.
+ *
+ * The failures are not swallowed, though; they go where a failure belongs, which is the
+ * support report. `registry-update-failed` with a short reason, readable months later by
+ * whoever is asked why a service stopped being detected.
+ */
+async function checkForUpdate() {
+  // Stamped before the work and whatever the outcome: "when did Flow last look" is a
+  // different question from "when did it last change", and the report answers both.
+  await stampCheck();
+
+  let data;
+  try {
+    const res = await fetch(REGISTRY_URL, { cache: 'no-store' });
+    if (!res.ok) return failed(`the server answered ${res.status}`);
+    data = await res.json();
+  } catch (e) {
+    return failed(`could not be fetched: ${e?.message ?? e}`);
+  }
+
+  const problem = validate(data);
+  if (problem) return failed(`the file looked wrong: ${problem}`);
+
+  const current = await getRegistry();
+
+  /*
+    Equal is the ordinary outcome, twice a day, for as long as nothing is published. It
+    is not a failure and must not be recorded as one: twenty entries is the whole event
+    buffer, and a line every twelve hours would push out the ducks and the lost tabs
+    that the buffer exists to keep. A LOWER version is a different matter — that is a
+    downgrade, which is either a mistake at the source or an attempt to walk an
+    installation back to an older set of patterns, and it goes in the log.
+  */
+  if (data.version === current.version) return { ok: true, changed: false, version: current.version };
+  if (data.version < current.version) {
+    return failed(`version ${data.version} is older than the active ${current.version}`);
+  }
+
+  const outside = await outsideGrantedScope(data);
+  if (outside) return failed(`it reaches for ${outside}, which is not allowed`);
+
+  await chrome.storage.local.set({ [CACHE_KEY]: { data, fetchedAt: Date.now() } });
+  memo = null;
+  log(`registry updated: version ${current.version} → ${data.version}`);
+  return { ok: true, changed: true, version: data.version, from: current.version };
+}
+
+function failed(reason) {
+  log('the remote registry was not applied:', reason);
+  note('registry-update-failed', reason);
+  return { ok: false, reason };
+}
+
+async function stampCheck() {
+  try {
+    await chrome.storage.local.set({ [CHECK_KEY]: Date.now() });
+  } catch { /* rule 4 */ }
+}
+
+/**
+ * Three triggers, one function, no interface.
+ *
+ * chrome.alarms and not setTimeout: twelve hours does not survive a service worker that
+ * falls asleep after thirty seconds. The other two cover the moments an alarm cannot —
+ * a fresh installation has no history to wait on, and a browser that was shut for a
+ * week should not run on week-old patterns until the next alarm comes round.
+ */
+export function initRegistryUpdates() {
+  chrome.alarms.create(ALARM_NAME, { periodInMinutes: REFRESH_MINUTES });
+  chrome.alarms.onAlarm.addListener(alarm => {
+    if (alarm.name === ALARM_NAME) checkForUpdate();
+  });
+
+  chrome.runtime.onInstalled.addListener(() => checkForUpdate());
+  chrome.runtime.onStartup.addListener(() => checkForUpdate());
+}
+
+/**
+ * What the support report says about the registry, and the only place any of it is
+ * visible. Three numbers that answer three different questions: what shipped, what is
+ * actually in use, and whether the checks are still happening at all.
+ */
 export async function registryInfo() {
-  const [registry, url] = await Promise.all([getRegistry(), getRegistryUrl()]);
+  const [registry, bundled, checked] = await Promise.all([
+    getRegistry(),
+    loadBundled(),
+    chrome.storage.local.get(CHECK_KEY).then(s => s[CHECK_KEY] ?? null).catch(() => null),
+  ]);
+
   return {
-    version: registry.version,
+    active: registry.version,
+    bundled: bundled.version,
     source: registry.source,
     fetchedAt: registry.fetchedAt,
-    url,
-    updated: registry.updated ?? null,
-    ai: (registry.ai ?? []).map(p => ({ id: p.id, label: p.label })),
-    music: (registry.music ?? []).map(p => ({ id: p.id, label: p.label })),
+    lastCheckedAt: checked,
   };
 }
 

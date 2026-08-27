@@ -174,13 +174,47 @@ Users get it within twelve hours without reinstalling. Don't forget the version 
 remote file with the same or a lower version than the bundled one counts as already
 known and is ignored without looking like an error.
 
-The remote file is validated before it is accepted — missing patterns, wrong types or an
-empty provider list are rejected and the old version stays. **The registry contains data
-only, never code.** A remotely fetched file that could execute something would be a back
-door into every installation.
+### What a fetched registry has to satisfy
 
-The URL is set at the bottom of the settings page, together with the current version and
-a button to fetch immediately.
+Four rules, checked before a fetched file replaces the one in use. Any of them failing
+keeps the current registry, writes `registry-update-failed` to the event buffer, and
+says nothing at all to the user — there is no failure here anyone can act on, and Flow
+goes on working on the registry it has.
+
+1. **It parses and has the shape the code reads** — `version` a number, `ai` and `music`
+   lists, every provider with an id and at least one scheme-qualified pattern. A file
+   that validates halfway is the dangerous one: it applies, and a pattern that isn't
+   there turns off detection for a service that worked yesterday.
+2. **Its version is higher than the active one.** Never a downgrade. An equal version is
+   the ordinary outcome, twice a day forever, and is not recorded as a failure — twenty
+   entries is the whole event buffer, and a line every twelve hours would push out what
+   it exists to keep. A *lower* version is recorded: that is either a mistake at the
+   source or an attempt to walk an installation back onto older patterns.
+3. **Every domain in it is already granted.** A registry may never widen Flow's reach.
+   Without this, whoever serves the file decides which sites the extension gets access
+   to, and the answer the user gave once per service on the settings page would be worth
+   nothing. A new service in the registry stays inert until the person adds the domain
+   themselves under *Missing a service?* — and then the entry that was waiting applies.
+   The check reduces each pattern to its host, so a path or a query on a pattern is not
+   a new domain.
+4. **The bundled file is always the floor.** Whatever happens remotely, the version in
+   `extension/src/registry/providers.json` is there to fall back on.
+
+`tools/verify-registry-guard.mjs` measures all four against the real module.
+
+**The registry contains data only, never code.** A remotely fetched file that could
+execute something would be a back door into every installation.
+
+The URL is a constant in `extension/src/background/registry.js`. It is deliberately not
+a setting: there was a field for it and an "Update now" button beside it on the settings
+page, and neither had a failure behind it a person could fix. As a constant the source
+of every match pattern is in the diff and in git history, rather than in a storage key
+whose value nobody can see after the fact.
+
+The check runs on a `chrome.alarms` schedule every twelve hours, plus once at install
+and once at browser start. No button, no indicator. The only place its state is visible
+is the support report — `bundled v15 · active v17 · last check …` — where a check that
+has stopped happening can actually be read.
 
 ## Troubleshooting
 

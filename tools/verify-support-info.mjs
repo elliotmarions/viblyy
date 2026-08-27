@@ -240,6 +240,17 @@ if ((info.detection ?? []).some(d => d.host.includes('/'))) {
   problems.push('a detection row carries a path, so a match pattern was printed rather than a domain');
 }
 
+/*
+  The registry's three numbers. This payload is the only place any of them appear now
+  that the settings page says nothing about the registry — so if they are wrong or
+  missing, a stalled update is invisible everywhere.
+*/
+if (info.registry?.bundled !== 15) problems.push(`the bundled registry version is reported as ${info.registry?.bundled}`);
+if (info.registry?.active !== 15) problems.push(`the active registry version is reported as ${info.registry?.active}`);
+if ('url' in (info.registry ?? {})) {
+  problems.push('the report carries the registry URL; it is a constant in the source, not state worth reporting');
+}
+
 // ------------------------------------------------- 3: a closed tab explains itself later
 
 removedListeners.forEach(l => l(MUSIC_TAB.id));

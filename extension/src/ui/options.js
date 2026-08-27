@@ -66,6 +66,20 @@ function mark(d, box = 16) {
 const plus = () => mark('M8 3.5v9M3.5 8h9');
 const cross = () => mark('M4 4l8 8M12 4l-8 8');
 
+/**
+ * The page's only line to the worker. Every question on this page goes through it —
+ * permissions, settings, the support payload.
+ *
+ * It used to sit halfway down the file under a "the registry" heading, because that was
+ * the first thing to need it. When that section was removed the whole page lost its
+ * transport, and everything failed at once in the quietest possible way: each caller
+ * has a `catch` for a worker that is asleep, so a `ReferenceError` looked exactly like
+ * an extension that had not woken up yet. It belongs at the top, where what it is for
+ * is obvious.
+ */
+const control = (cmd, extra = {}) =>
+  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+
 const msg = document.getElementById('msg');
 
 function say(text, isError = false) {
@@ -252,64 +266,21 @@ document.getElementById('add').addEventListener('click', () => {
 
 // ------------------------------------------------------------ the registry
 
-const control = (cmd, extra = {}) =>
-  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+/*
+  Nothing. The URL is a constant in `registry.js`, the check runs on an alarm, and the
+  page says nothing about either.
 
-function describeSource(info) {
-  if (info.source === 'bundled') {
-    return `Version ${info.version}, shipped with the extension. No remote version fetched yet.`;
-  }
-  const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString() : 'unknown';
-  return `Version ${info.version}, fetched ${when}.`;
-}
+  What stood here was a version line, a URL field and an "Update now" button. The line
+  read "Version 15, shipped with the extension. No remote version fetched yet." — which
+  is not a state anyone can act on: it says a check has not happened yet or did not
+  bring anything new, on a machine where Flow is working perfectly either way. Offered
+  as a sentence in a settings page it reads as a fault, and the button beside it as a
+  repair for it. Neither was true.
 
-async function renderRegistry() {
-  const state = document.getElementById('registry-state');
-  const input = document.getElementById('registry-url');
-
-  /*
-    The summary line reports what is now inside the drawer, and nothing more.
-
-    It used to count anomalies and open the drawer by itself — the rule being that a
-    quiet state may be folded away and a state the person came here to find may not.
-    The rule stands; what changed is where that state lives. The anomalies are in the
-    report the support row copies, and the one failure the user can act on says so in
-    words above that button, out in the open where no drawer can hide it. Leaving
-    "2 to look at" here would point at a list that no longer exists.
-  */
-  const summary = document.getElementById('advanced-state');
-  try {
-    const info = await control('registry-info');
-    state.textContent = describeSource(info);
-    summary.textContent = `Registry v${info.version}`;
-    if (document.activeElement !== input) input.value = info.url ?? '';
-  } catch {
-    state.textContent = 'Could not read the registry.';
-    summary.textContent = '';
-  }
-}
-
-document.getElementById('registry-refresh').addEventListener('click', async () => {
-  const state = document.getElementById('registry-state');
-  const url = document.getElementById('registry-url').value.trim();
-
-  state.textContent = 'Fetching…';
-  try {
-    if (url) await control('registry-url', { url });
-    const result = await control('registry-refresh');
-    if (!result?.ok) {
-      // A failed attempt makes nothing worse — the old version stays in place.
-      state.textContent = `No update: ${result?.reason ?? 'unknown error'}. The existing version stays in use.`;
-      return;
-    }
-    state.textContent = result.changed
-      ? `Updated from version ${result.from} to ${result.version}.`
-      : `Already up to date (version ${result.version}).`;
-    setTimeout(renderRegistry, 2500);
-  } catch (e) {
-    state.textContent = String(e?.message ?? e);
-  }
-});
+  The registry's state is now three numbers in the copied support report, where a thing
+  the user cannot fix belongs — and where whoever is asked about it can actually read
+  them: bundled, active, and when the last check ran.
+*/
 
 // ------------------------------------------------------------ the desktop app
 
@@ -343,12 +314,23 @@ async function renderDesktop() {
   // can't be downloaded is the only one of the two failures the user notices. The
   // interval below redraws every three seconds, so a temporary gap fixes itself.
   section.hidden = !info?.available;
+
+  /*
+    And with it the drawer, which now holds nothing else. An "Advanced" heading that
+    opens on an empty body is worse than no heading: it reads as a section that failed
+    to load, and it invites the one click that proves there was nothing there.
+  */
+  document.getElementById('advanced').hidden = !info?.available;
   if (!info?.available) return;
 
   desktopConnected = info.enabled;
   state.textContent = describeDesktop(info);
   button.textContent = info.enabled ? 'Disconnect' : 'Connect';
   button.className = info.connected ? 'btn on' : 'btn';
+
+  // A closed drawer still reports: with one thing inside, the summary is that thing's
+  // state, and it is the half of it that can be acted on.
+  document.getElementById('advanced-state').textContent = info.connected ? 'Connected' : 'Not connected';
 }
 
 /**
@@ -479,7 +461,7 @@ const field = name => `  ${(name + ':').padEnd(14)}`;
 function buildReport(info, now = new Date()) {
   const lines = [];
 
-  lines.push(`Flow ${info.version ?? '?'} (registry v${info.registry?.version ?? '?'})`);
+  lines.push(`Flow ${info.version ?? '?'}`);
   lines.push(platformLine());
   lines.push(`Generated: ${stamp(now)}`);
   lines.push('');
@@ -501,6 +483,18 @@ function buildReport(info, now = new Date()) {
   lines.push(`${field('AI tabs')}${ai.length}${ai.length ? ` — ${ai.join(', ')}` : ''}`);
   lines.push(`${field('Last duck')}${last}`);
   lines.push(`${field('Ducks')}${info.ducks?.today ?? 0} today / ${info.ducks?.total ?? 0} total`);
+
+  /*
+    The only place the registry is visible at all, now that the page says nothing about
+    it. Three numbers, and the gaps between them are what carry: bundled below active
+    means a fetched file is in use; bundled equal to active means none has ever been
+    applied, which is the ordinary state and not a fault; and a check that is days old
+    says the twelve-hourly alarm has stopped happening — the one registry failure worth
+    anyone's attention, and one that nothing else on this machine would reveal.
+  */
+  const reg = info.registry ?? {};
+  const check = reg.lastCheckedAt ? `${stamp(new Date(reg.lastCheckedAt))}` : 'never';
+  lines.push(`${field('Registry')}bundled v${reg.bundled ?? '?'} · active v${reg.active ?? '?'} · last check ${check}`);
   lines.push('');
 
   /*
@@ -669,7 +663,6 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
 });
 
 render();
-renderRegistry();
 renderDesktop();
 renderResume();
 renderTheme();
