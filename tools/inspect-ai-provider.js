@@ -43,7 +43,7 @@
     console.log(`%c[Flow] SEND — ${reason}`, 'color:#0a0;font-weight:bold');
   }
 
-  // ---------------------------------------------------------------- selektorer
+  // ---------------------------------------------------------------- selectors
 
   /** Builds a stable selector suggestion for an element, most stable attributes first. */
   function suggestSelector(el) {
@@ -333,7 +333,7 @@
   }
   scan();
 
-  // ---------------------------------------------------------------- send-detektion
+  // ---------------------------------------------------------------- send detection
 
   const composers = new Map();
 
@@ -373,7 +373,7 @@
     if (el?.isContentEditable || /^(textarea)$/i.test(el?.tagName || '')) noteComposer(el);
   }, true);
 
-  // ---------------------------------------------------------------- rapport
+  // ---------------------------------------------------------------- report
 
   /** Raw JSON to pass on. Run copy(FLOW.report()). */
   function buildReport() {

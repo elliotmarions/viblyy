@@ -245,7 +245,7 @@ if (efterRestore < START - EPS) {
   problems.push(`B: the turn's restore left the music at ${afterRestore}`);
 }
 
-// ------------------------------------------------------------ C: dragningen passerar botten
+// ------------------------------------------------------------ C: the drag passes the bottom
 
 /**
  * The bottom is the dangerous end. If the volume became 0 the element was lost in two
@@ -285,7 +285,7 @@ const afterC = await volume();
 console.log(`  volume after release: ${afterC} (expected ${START})`);
 if (afterC < START - EPS) problems.push(`C: the music did not come back after the release (${afterC})`);
 
-// ------------------------------------------------------------ utfall
+// ------------------------------------------------------------ outcome
 
 const releases = workerLog.filter(l => l.includes('release after'));
 if (releases.length) {

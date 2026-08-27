@@ -230,7 +230,7 @@ if (afterwards.join() !== 'restore,duck') {
   problems.push(`after the locked tab was closed, A gave "${afterwards.join(', ') || 'nothing'}"`);
 }
 
-// ------------------------------------------------------------ utfall
+// ------------------------------------------------------------ outcome
 
 if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);

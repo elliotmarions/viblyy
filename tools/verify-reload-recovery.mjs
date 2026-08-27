@@ -26,7 +26,7 @@ const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf
 
 const problems = [];
 
-// ------------------------------------------------------------ flikarna
+// ------------------------------------------------------------ the tabs
 
 /**
  * Four tabs, and three of them exist so the sweep has something to rule out.
@@ -180,7 +180,7 @@ if (!sent.some(m => m.id === 1 && m.cmd === 'restore')) {
   problems.push('a new load did not sweep — the marker must follow storage.session, which the reload empties');
 }
 
-// ------------------------------------------------------------ utfall
+// ------------------------------------------------------------ outcome
 
 if (problems.length) {
   console.error('FAIL:');

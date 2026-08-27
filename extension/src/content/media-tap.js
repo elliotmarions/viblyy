@@ -63,7 +63,7 @@
   const known = new WeakSet();
   const states = new WeakMap();
 
-  // ------------------------------------------------------------ registrering
+  // ------------------------------------------------------------ registration
 
   function register(el) {
     if (!(el instanceof HTMLMediaElement) || known.has(el)) return el;
@@ -443,7 +443,7 @@
     return (t >= 1 && to <= MIN_GAIN) ? 0 : v;
   }
 
-  // ------------------------------------------------------------ kommandon
+  // ------------------------------------------------------------ commands
 
   /**
    * `volume` is a PROPORTION of what is playing, not a level to lower to.

@@ -57,7 +57,7 @@ for (let round = 1; round <= ROUNDS; round++) {
 
 console.log('─'.repeat(64));
 
-// ------------------------------------------------------------ slutsatser
+// ------------------------------------------------------------ conclusions
 
 const gaps = sweeps.slice(1).map((s, i) => s.round - sweeps[i].round);
 const even = gaps.every(g => g === gaps[0]);

@@ -479,7 +479,7 @@ function noteFor(code, providerId) {
   hostForProvider(providerId).then(host => note(code, host)).catch(() => {});
 }
 
-// ------------------------------------------------------------ publika operationer
+// ------------------------------------------------------------ public operations
 
 /**
  * The desktop app gets the same orders as the tabs, but never the waiting.
@@ -928,7 +928,7 @@ async function supportInfo() {
   };
 }
 
-// ------------------------------------------------------------ AI → musik
+// ------------------------------------------------------------ AI → music
 
 const DEBOUNCE_MS = 250;
 
@@ -951,7 +951,7 @@ initAiDetection({
   // simplification step 6 corrects: measured, it can take up to 4 s from Enter to the
   // request going out.
   onGenerating: ({ providerId, signal }) => act('restore', async () => {
-    trace(`${providerId} → musik tillbaka (signal: ${signal})`);
+    trace(`${providerId} → music back (signal: ${signal})`);
     seen(providerId);
     await restore();
   }),
@@ -1036,7 +1036,7 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   });
 });
 
-// ------------------------------------------------------------ diagnostik
+// ------------------------------------------------------------ diagnostics
 
 /**
  * The agent reports when a player works against us or when autoplay blocks play(). That
@@ -1217,7 +1217,7 @@ chrome.commands?.onCommand.addListener(async cmd => {
   log(`Flow ${next ? 'on' : 'off'}`);
 });
 
-// ------------------------------------------------------------ utveckling
+// ------------------------------------------------------------ development
 
 function log(...a) { console.log('[Flow/bg]', ...a); }
 
@@ -1285,7 +1285,7 @@ Object.assign(globalThis, {
       .map(r => `+${((r.at - t0) / 1000).toFixed(2).padStart(7)}s  ${r.text}`)
       .join('\n'));
   },
-  flowTraceClear: async () => { await setState({ trace: [] }); return log('loggen rensad'); },
+  flowTraceClear: async () => { await setState({ trace: [] }); return log('trace cleared'); },
 });
 
 // Runs every time the worker wakes, not only at installation. The registration is

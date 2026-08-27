@@ -246,7 +246,7 @@ const check = (label, actual, expected, tol = 0.02) => {
   check('after the second release', el.volume, START);
 }
 
-// ------------------------------------------------- 3e: dragningen passerar botten
+// ------------------------------------------------- 3e: the drag passes the bottom
 //
 // The slider goes to 0, and 0 means silence. The preview picks its elements with
 // `isPlaying`, which requires volume above zero — so a drag to the bottom makes the
@@ -468,7 +468,7 @@ async function drag(slider, values) {
   }
 }
 
-// ----------------------------------------------------------------------- utfall
+// ----------------------------------------------------------------------- outcome
 
 if (problems.length) {
   console.error(`FAIL (${problems.length}):`);

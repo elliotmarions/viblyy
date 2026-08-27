@@ -218,7 +218,7 @@ async function drag(values) {
   }
 }
 
-// ------------------------------------------------- 2: tre dragningar i rad
+// ------------------------------------------------- 2: three drags in a row
 //
 // The reported workflow: try several levels while the answer streams.
 {

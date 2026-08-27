@@ -35,7 +35,7 @@ if (!token || !port) {
 const pending = process.argv.slice(2);
 if (pending.length === 0) pending.push('status');
 
-// ---------------------------------------------------------------- ramar
+// ---------------------------------------------------------------- frames
 
 const encode = (text) => {
   const payload = Buffer.from(text, 'utf8');
@@ -76,7 +76,7 @@ const decode = (buf) => {
   return [out, buf.subarray(off)];
 };
 
-// ---------------------------------------------------------------- utskrift
+// ---------------------------------------------------------------- output
 
 const printSources = (sources) => {
   if (!Array.isArray(sources) || sources.length === 0) {

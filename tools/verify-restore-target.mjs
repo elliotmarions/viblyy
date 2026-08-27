@@ -122,7 +122,7 @@ function playingAt(HTMLMediaElement, volume) {
   }
 }
 
-// ---------------------------------------------------------------- 2: normalfallet
+// ---------------------------------------------------------------- 2: the normal case
 
 {
   const { HTMLMediaElement, send } = makeTap();

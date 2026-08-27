@@ -211,8 +211,8 @@ const tabCases = [
   ['unknown site',                    'https://example.com/chat',                            null],
   // Music tabs must never be read as AI services: a music tab that happened to match
   // would become the controlling AI tab under rule 5 and could duck itself.
-  ['musikflik open.spotify.com',      'https://open.spotify.com/track/abc',                  null],
-  ['musikflik music.youtube.com',     'https://music.youtube.com/watch?v=abc',               null],
+  ['music tab open.spotify.com',     'https://open.spotify.com/track/abc',                  null],
+  ['music tab music.youtube.com',    'https://music.youtube.com/watch?v=abc',               null],
 ];
 
 // ---------------------------------------------------------------- run
@@ -263,7 +263,7 @@ for (const [name, url, want] of tabCases) {
 
 // Every AI provider must have a signal that can end a turn. Without network and without
 // stopButton there is none — the music is never ducked, and the entry still looks whole.
-console.log(`\n${'='.repeat(78)}\nVarje provider har en completion-signal\n${'='.repeat(78)}`);
+console.log(`\n${'='.repeat(78)}\nEvery provider has a completion signal\n${'='.repeat(78)}`);
 
 for (const p of ai) {
   const viaNetwork = (p.network?.length ?? 0) > 0 && p.completion !== 'dom';

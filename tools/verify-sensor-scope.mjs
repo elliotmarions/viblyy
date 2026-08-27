@@ -27,7 +27,7 @@ const problems = [];
 const url = p => new URL(p, import.meta.url);
 const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
 
-// ============================================================ del 1: sensorn
+// ============================================================ part 1: the sensor
 
 /**
  * Runs ai-sensor.js against a minimal DOM and returns what it sent.
@@ -116,8 +116,8 @@ const CLAUDE = { id: 'claude', completion: 'network', dom: { input: 'div[data-te
 // The counter-test: on a known AI service the fallback must remain. It exists because
 // a site can change its markup so the registry's selector misses, and the sensor should
 // then work worse but not stop working. The field is therefore absent from the page here.
-const { sent: stalSelektor } = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
-if (!stalSelektor.some(m => m.channel === 'flow/ai-sent')) {
+const { sent: staleSelector } = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
+if (!staleSelector.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('the sensor stopped reporting sends when the registry selector missed — the fallback was lost');
 }
 
@@ -134,7 +134,7 @@ if (otherField.some(m => m.channel === 'flow/ai-sent')) {
 }
 
 // And the real send must of course still get through.
-const { sent: riktigtSkick } = runSensor(CLAUDE, {
+const { sent: realSend } = runSensor(CLAUDE, {
   origin: 'https://claude.ai',
   composerOnPage: true,
   act: listeners => listeners.get('keydown')?.({
@@ -144,7 +144,7 @@ const { sent: riktigtSkick } = runSensor(CLAUDE, {
     target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
   }),
 });
-if (!riktigtSkick.some(m => m.channel === 'flow/ai-sent')) {
+if (!realSend.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('a real Enter in the composer field was no longer reported');
 }
 
@@ -330,7 +330,7 @@ if (commands.some(c => c.cmd === 'duck')) {
   problems.push('a click on "Cancel" in a non-AI tab ducked the music immediately');
 }
 
-// ============================================================ utfall
+// ============================================================ outcome
 
 if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);

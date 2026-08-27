@@ -250,7 +250,9 @@ costs the 71–4081 ms the DOM signal exists to save. Measure both before choosi
 Copilot with no `ducking` before the next send 23.6 s later. Consistent with a stray Enter —
 the provider id stayed `unknown`, so no stop button was ever registered for it — but the user
 was not certain whether they pressed Enter twice, and a guess is not a measurement. The
-mechanism above holds either way; only this instance is unaccounted for.
+mechanism above holds either way; only this instance is unaccounted for. The trace line is
+quoted as it was printed in August 2026; it has since been translated and now reads
+`music back`, which is what to grep for in a fresh log.
 
 ### The sensor ran everywhere, and its signals counted everywhere
 

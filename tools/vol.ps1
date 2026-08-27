@@ -5,7 +5,7 @@
 # be repeated.
 #
 #   .\vol.ps1 -ProcessId 1234             reads
-#   .\vol.ps1 -ProcessId 1234 -Set 0.10   skriver
+#   .\vol.ps1 -ProcessId 1234 -Set 0.10   writes
 #
 # The parameter is called `ProcessId` and not `Pid` because `$PID` is PowerShell's own
 # automatic variable for the running process.
@@ -57,7 +57,7 @@ public static class Vol {
   interface IAudioSessionControl { }
 
   [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-  // IAudioSessionControl har nio metoder — GetState, Get/SetDisplayName,
+  // IAudioSessionControl has nine methods — GetState, Get/SetDisplayName,
   // Get/SetIconPath, Get/SetGroupingParam, Register/UnregisterNotification — and
   // IAudioSessionControl2 inherits them. Ten placeholders here shifted the whole vtable
   // by one step and GetProcessId read the wrong slot.

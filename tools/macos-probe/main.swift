@@ -124,7 +124,7 @@ if outputStatus == noErr, defaultOutput != AudioObjectID(kAudioObjectUnknown) {
     print("                 expected in CI; an aggregate device cannot be measured without an output")
 }
 
-// ------------------------------------------------------------ 3. processlistan
+// ------------------------------------------------------------ 3. the process list
 
 section("processer med ljud")
 
@@ -147,7 +147,7 @@ if listStatus != noErr {
     }
 }
 
-// ------------------------------------------------------------ 4. tappen
+// ------------------------------------------------------------ 4. the tap
 
 section("process tap")
 
@@ -184,7 +184,7 @@ if let first = processes.first {
     print("tap on process: skipped — no process to target")
 }
 
-// ------------------------------------------------------------ 5. aggregerad enhet
+// ------------------------------------------------------------ 5. aggregate device
 
 section("aggregerad enhet")
 
