@@ -635,12 +635,16 @@ document.getElementById('theme').addEventListener('click', async ev => {
  * `resumeMode` controls exactly one thing: whether Flow may override a pause the
  * user made themselves. The music starts in both modes — `restore()` fires when the
  * AI begins answering either way — but in `respect-manual` the tap only touches
- * elements it turned down or paused itself. Hence the label says "also", not "start
- * the music".
+ * elements it turned down or paused itself. Hence the label says "resume", not "start
+ * the music": what the setting governs is a pause that already exists.
+ *
+ * Both lines name the state they describe. Without the prefix the sentence under an
+ * unlabelled switch reads as what will happen if you press it, which is the opposite
+ * of what it means.
  */
 const RESUME_HELP = {
-  'respect-manual': 'Music you paused by hand stays paused.',
-  'always': 'Music starts even if you paused it yourself.',
+  'respect-manual': 'Off: if you pause the music yourself, Flow leaves it alone.',
+  'always': 'On: Flow starts the music again even if you paused it yourself.',
 };
 
 async function renderResume() {

@@ -192,9 +192,9 @@ async function renderStatus() {
 // ------------------------------------------------------------ controlling tab
 
 const CONTROL_HELP = {
-  auto: 'Flow follows the AI tab you used last.',
+  auto: 'Flow watches the AI tab you used last.',
   pinned: 'Locked. Only this tab turns the music down and brings it back.',
-  alone: 'Only one AI tab is open. Open more and they show up here.',
+  alone: 'Only one AI tab is open right now. Others appear here when you open them.',
   none: 'Nothing controls the music until one is open.',
 };
 
@@ -276,7 +276,7 @@ async function renderTabs(info) {
     question that cannot have a wrong answer.
 
     The row names the tab instead of offering to lock it, because that is the honest
-    answer to the label above it: this is the tab that controls the music. Nothing is
+    answer to the label above it: this is the AI tab Flow is watching. Nothing is
     written to the worker either — a lock nobody asked for is a setting that only
     shows itself later, the first time a second tab opens and control does not follow
     it. The option comes back on its own as soon as there is a second tab.

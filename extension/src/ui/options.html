@@ -32,7 +32,8 @@
     .page-head { margin-bottom: 22px; }
     .page-head .brand { margin-bottom: 10px; }
     .brand-name { font-size: 1.25rem; }
-    .lead { margin: 0; max-width: 52ch; color: var(--text-2); font-size: 0.85rem; }
+    .lead { margin: 0; max-width: 52ch; color: var(--text-1); font-size: 0.95rem; font-weight: 600; }
+    .lead-how { margin: 3px 0 0; max-width: 52ch; color: var(--text-2); font-size: 0.85rem; }
 
     .card {
       background: var(--surface);
@@ -263,8 +264,14 @@
         </svg>
         <h1 class="brand-name">Flow</h1>
       </div>
-      <p class="lead">
-        Never touch the volume again. Music drops when an answer lands, back when you send.
+      <!--
+        Two elements and not one line: the claim is what the page is for, the sentence
+        under it is how. They are read in that order and styled apart, so a <br> inside
+        one paragraph would only look right until the second line wraps.
+      -->
+      <p class="lead">Never touch the volume again.</p>
+      <p class="lead-how">
+        Music turns down when the answer is ready, and back up when you send the next one.
       </p>
     </header>
 
@@ -289,11 +296,13 @@
       <div class="divider"></div>
 
       <!--
-        The word "also" carries the whole difference: the music starts either way, and
-        the setting only decides whether Flow may override a pause you made yourself.
+        "Resume" is the whole difference: the music starts either way, and the setting
+        only decides whether Flow may override a pause you made yourself. The help text
+        under it is written from the off position, because off is the default and the
+        question the reader actually has is what happens if they leave it alone.
       -->
       <div class="toggle-row">
-        <span class="lbl" id="resume-label">Also start music I paused myself</span>
+        <span class="lbl" id="resume-label">Resume music I paused myself</span>
         <label class="switch">
           <input type="checkbox" id="resumeMode" aria-labelledby="resume-label">
           <span class="track"></span>

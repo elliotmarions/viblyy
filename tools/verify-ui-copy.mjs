@@ -1,0 +1,116 @@
+/**
+ * The words the interface uses for what Flow does to an AI tab.
+ *
+ * Two surfaces describe the same act. The Services section on the options page says
+ * what Flow does to the AI services it knows about; the picker in the popup says it
+ * again about one tab. Written by different hands on different days they drifted apart
+ * — the page said "watches", the popup said "controls the music" in its label and
+ * "follows" in the line under it. Three verbs, one act, and the reader is left to work
+ * out whether they are three behaviours.
+ *
+ * Copy has no compiler, and the existing tests deliberately measure structure rather
+ * than wording: verify-popup-picker.mjs asserts only that the empty and single-tab
+ * states differ from each other, so both could say the wrong thing in unison and stay
+ * green. This file is the missing half. It reads the shipped markup and the shipped
+ * strings — not a copy of them — and holds the contract that the two surfaces name the
+ * same act with the same verb.
+ *
+ * It is deliberately literal about the agreed strings. A label is not refactorable
+ * prose: changing it changes the product, and it should take a deliberate edit here
+ * rather than happening as a side effect of tidying a file.
+ *
+ *   node tools/verify-ui-copy.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+
+const url = p => new URL(p, import.meta.url);
+const read = p => readFileSync(url(p), 'utf8');
+
+const OPTIONS_HTML = read('../extension/src/ui/options.html');
+const OPTIONS_JS = read('../extension/src/ui/options.js');
+const POPUP_HTML = read('../extension/src/ui/popup.html');
+const POPUP_JS = read('../extension/src/ui/popup.js');
+
+const problems = [];
+
+/** Collapses the line wrapping in the sources so a string can span lines in the markup. */
+const flat = s => s.replace(/\s+/g, ' ');
+
+const must = (haystack, needle, where) => {
+  if (!flat(haystack).includes(flat(needle))) problems.push(`${where}: missing "${needle}"`);
+};
+
+// ============================================================ 1: the agreed strings
+
+must(OPTIONS_HTML, 'Resume music I paused myself', 'options.html, the resume toggle');
+must(OPTIONS_JS, 'Off: if you pause the music yourself, Flow leaves it alone.',
+     'options.js, the resume help text');
+
+must(POPUP_HTML, 'Watch this AI tab:', 'popup.html, the picker label');
+must(POPUP_JS, 'Only one AI tab is open right now. Others appear here when you open them.',
+     'popup.js, the single-tab help text');
+
+must(OPTIONS_HTML, 'Never touch the volume again.', 'options.html, the lead claim');
+must(OPTIONS_HTML,
+     'Music turns down when the answer is ready, and back up when you send the next one.',
+     'options.html, the lead explanation');
+
+// ------------------------------------------------------------ the lead is two lines
+
+// The two sentences carry different jobs — a claim and the mechanism behind it — and the
+// second must be able to be styled down without dragging the first with it. One element
+// holding both makes that impossible, and the collapse would not be visible in a diff of
+// the text alone.
+const leadBlock = OPTIONS_HTML.slice(OPTIONS_HTML.indexOf('<header'),
+                                     OPTIONS_HTML.indexOf('</header>'));
+const leadParas = (leadBlock.match(/<p[^>]*>/g) ?? []).length;
+if (leadParas < 2) {
+  problems.push(`the lead is ${leadParas} paragraph(s) — the claim and the mechanism must be separate elements`);
+}
+
+// ============================================================ 2: one verb for one act
+
+// The anchor. If this sentence is reworded the popup has to move with it, and this is
+// the line that says so.
+must(OPTIONS_HTML, 'Flow watches these to know when an answer arrives.',
+     'options.html, the Services note');
+
+/*
+  Verbs that describe Flow's relation to an AI tab, in text the user reads. Each of
+  these was in the interface at some point and means the same thing as "watch" — that
+  is exactly what makes them expensive: nothing breaks, the reader simply cannot tell
+  whether "follows" and "watches" are the same behaviour.
+
+  The check is scoped to strings mentioning an AI tab so that ordinary prose about the
+  music ("turns these up and down") is left alone.
+*/
+const COMPETING = ['follows the AI', 'listens to the AI', 'monitors the AI', 'tracks the AI'];
+
+for (const [name, src] of [['popup.js', POPUP_JS], ['popup.html', POPUP_HTML],
+                           ['options.js', OPTIONS_JS], ['options.html', OPTIONS_HTML]]) {
+  for (const verb of COMPETING) {
+    if (flat(src).toLowerCase().includes(verb.toLowerCase())) {
+      problems.push(`${name}: says "${verb}" where the rest of the interface says "watches"`);
+    }
+  }
+}
+
+// The popup's label must carry the shared verb rather than describing the music side,
+// which is what "Which tab controls the music:" did — true, but a second vocabulary.
+const labelMatch = POPUP_HTML.match(/<label[^>]*for="aiTabs"[^>]*>([^<]*)</);
+if (!labelMatch) {
+  problems.push('popup.html: the label for #aiTabs is gone — the picker is unlabelled');
+} else if (!/watch/i.test(labelMatch[1])) {
+  problems.push(`popup.html: the picker label is "${labelMatch[1].trim()}", which does not use "watch"`);
+}
+
+// ============================================================ outcome
+
+if (problems.length) {
+  for (const p of problems) console.error(`FAIL: ${p}`);
+  process.exit(1);
+}
+
+console.log('OK — the agreed strings are in place, and both surfaces say "watch"');
+process.exit(0);
