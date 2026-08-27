@@ -29,29 +29,61 @@ registry. Any future claude.ai surface that is not `/chat` inherits claude's ten
 and gets a phantom duck. That was seen for real on 2026-08-26 — in a second tab, while
 hunting something else.
 
-## Selectors — and the one that moved
+## Selectors — and the one that moved, and moved back
 
 ```
-stopButton: button[data-testid="chat-input-stop"]
+stopButton: button[aria-label="Stop response"]
 input:      div[data-testid="chat-input"]
 ```
 
-Until 2026-08-26 the stop button was claude's `button[aria-label="Stop response"]`. That
-selector was **not wrong** — it is the same element, and the label is still there. It is
-simply the worse of two available handles, and here the stop button *is* the completion
-signal: if the interface language changes, detection doesn't lose precision, it stops.
+**The stop button carries no `data-testid`.** Read off a live turn 2026-08-27, while an answer
+was being written, the element is:
 
-That leaves **`claude-code` as the only tier 2 provider still hanging on an English string**
-(`button[aria-label="Stop"]`). Copilot does not: it has used `button[data-testid="stop-button"]`
-since it was measured, and a capture on 2026-08-26 confirmed why that was the right call — on
-a Swedish interface the same element's `aria-label` reads `Avbrottsmeddelande`. Two providers,
-two languages, one selector each that survives both.
+```html
+<button type="button" data-cds="Button" data-cds-icon-only data-cds-ghost
+        class="cds-reset …" aria-label="Stop response" id="_r_p2_" data-trigger-disabled>
+```
 
-An earlier draft of this file claimed Copilot was in the same boat. It never was, and the
-claim was written without reading its entry.
+No testid on the button. The `id` is generated per render. Seven anonymous `div`s sit between
+it and the composer and not one of them carries a testid either. The label is the only handle
+the element offers, and it was looked for — this is not a preference.
 
-**Both handles were confirmed in the same capture**, so the move costs nothing and can be
-rolled back by editing one registry field.
+### The window where Cowork heard nothing
+
+Between 2026-08-26 and 2026-08-27 the entry asked for `button[data-testid="chat-input-stop"]`,
+which matches nothing on this page, and Cowork did not duck at all.
+
+The failure is total rather than partial, and that is the shape to recognise. Under tier 2 there
+is no network signal to fall back on, and `confirmWithinMs: 0` means there is no undo either. The
+send is still detected, so the music still comes *up* and the console still prints
+`[Flow/sensor] sent: enter` — everything looks alive. Then nothing ever brings it down again, for
+the life of the tab. The tell is in the console: the tier 2 line appears at load, and
+`stop button visible — generating` never does.
+
+### What the earlier draft got wrong
+
+It claimed the testid and the label were two handles on the same element, both confirmed in the
+same capture, so the move "costs nothing". Only the judgement half was ever a judgement. The
+other half was a reading, and the reading was wrong — what the capture of 2026-08-26 actually
+matched was never established.
+
+An earlier draft also claimed Copilot was in the same boat as `claude-code`. It never was, and
+that claim was written without reading its entry.
+
+So Cowork is back on an English `aria-label`, alongside `claude-code`
+(`button[aria-label="Stop"]`). That is a real cost: if this interface is ever localised,
+detection here does not lose precision, it stops. **Copilot stays the one tier 2 provider with a
+language-independent handle** — `button[data-testid="stop-button"]`, confirmed 2026-08-26 against
+a Swedish interface whose `aria-label` read `Avbrottsmeddelande`.
+
+### Why the suite was green through all of it
+
+[`../../tools/verify-stop-selectors.mjs`](../../tools/verify-stop-selectors.mjs) now holds the
+measured markup as a fixture and asserts this field against it.
+[`verify-stop-settle.mjs`](../../tools/verify-stop-settle.mjs) could not: it stubs
+`querySelector` by comparing the selector to itself, so a selector matching nothing on the real
+page passes it every time. The test covered the watcher and stubbed away the layer the fault
+lived in.
 
 ## Measurements
 
