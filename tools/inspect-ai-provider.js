@@ -6,7 +6,14 @@
  * Finally run:  copy(FLOW.report())
  * and paste the result back to me.
  *
- * The script only observes. It never changes requests, responses or the DOM.
+ * ON AN AGENTIC SURFACE — cowork, claude code — send one message that makes the model
+ * work with tools for a while before it answers. That turn is the measurement: the
+ * question is whether the working phase and the writing phase are distinguishable at
+ * all, and a turn that answers immediately cannot show it.
+ *
+ * The script only observes. It never changes requests, responses or the DOM. It records
+ * how much text appeared and where, never any of the text itself — see the comment on
+ * `signature()`.
  * Uninstall with FLOW.stop().
  */
 (() => {
@@ -292,7 +299,7 @@
     return re.test(hay);
   }
 
-  const seenStop = new Map();  // selektor -> beskrivning
+  const seenStop = new Map();  // selector -> description
   let present = new Set();
   let scanQueued = false;
 
@@ -332,6 +339,167 @@
     console.warn('[Flow] MutationObserver could not be started:', e);
   }
   scan();
+
+  // ---------------------------------------------------------------- what grew, and where
+
+  /*
+    THE QUESTION THIS SECTION EXISTS FOR: on an agentic surface — cowork, claude code —
+    the stop button appears within ~300 ms of the send and then stands for minutes while
+    the model runs tools, reads files and thinks. The answer itself may not begin for a
+    long time after that. Flow currently treats the button as "the answer is arriving",
+    which on those two surfaces is wrong by minutes.
+
+    So: is there a handle that separates the working phase from the writing phase? The
+    answer is not guessable and must not be guessed. What is recorded below is WHERE the
+    page grew, WHEN, and BY HOW MUCH.
+
+    NEVER WHAT IT SAID. No text is stored, logged or reported — only lengths. The
+    character counts come from subtracting two string lengths, and neither string is
+    kept. That distinction is the whole reason this is a tolerable thing to run over a
+    private conversation, and anything added here has to preserve it. `describe()` above
+    is deliberately NOT used: it captures 60 characters of text, which is right for a
+    button label and wrong for every element in this section.
+  */
+
+  const MAX_CONTAINERS = 60;
+  const GROWTH_EMIT_MS = 500;
+
+  /** An element's structure, with nothing of what it contains. */
+  function signature(el) {
+    if (!el || el.nodeType !== 1) return null;
+    const tag = el.tagName.toLowerCase();
+    const testid = el.getAttribute('data-testid') || el.getAttribute('data-test-id');
+    if (testid) return `${tag}[data-testid="${testid}"]`;
+    const role = el.getAttribute('role');
+    if (role) return `${tag}[role="${role}"]`;
+    const aria = el.getAttribute('aria-label');
+    // A label is authored, not typed by the user — the same class of string the stop
+    // button is already recognised by.
+    if (aria) return `${tag}[aria-label="${aria}"]`;
+    const cls = (typeof el.className === 'string' ? el.className : '')
+      .split(/\s+/).filter(c => c && c.length < 30).slice(0, 2);
+    return cls.length ? `${tag}.${cls.join('.')}` : tag;
+  }
+
+  /**
+   * Three levels of structure above a growing text node.
+   *
+   * One level is not enough to tell the phases apart: prose and a tool's output may
+   * both land in a bare <p> or <div>, and what differs is the block they sit inside.
+   * Three is where the wrapper with the meaningful attribute has been in the markup we
+   * have seen, and it stays short enough to read in a report.
+   */
+  function pathOf(el) {
+    const parts = [];
+    let node = el;
+    for (let i = 0; i < 3 && node && node.nodeType === 1; i++) {
+      parts.unshift(signature(node));
+      node = node.parentElement;
+    }
+    return parts.join(' > ');
+  }
+
+  const growth = new Map();   // path -> { path, chars, events, firstAt, lastAt, pending, emittedAt }
+  const blocks = new Map();   // signature -> { signature, path, count, firstAt }
+
+  // Machinery, not content. The inspection script's own <script> tag was the loudest
+  // row in the first harness run, at two million characters per second.
+  const IGNORED = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'LINK', 'META']);
+
+  function noteGrowth(el, chars) {
+    if (!el || chars <= 0) return;
+    if (IGNORED.has(el.tagName)) return;
+    const path = pathOf(el);
+    if (!path) return;
+
+    let g = growth.get(path);
+    if (!g) {
+      if (growth.size >= MAX_CONTAINERS) return;
+      g = { path, chars: 0, events: 0, firstAt: now(), lastAt: now(), pending: 0, emittedAt: 0 };
+      growth.set(path, g);
+      // The first time anything grew here, relative to the send. This is the line the
+      // whole measurement is for: on an agentic turn there should be one of these
+      // early (the tool blocks) and one much later (the answer).
+      log('grew:first', { path, chars });
+    }
+
+    g.chars += chars;
+    g.events += 1;
+    g.lastAt = now();
+    g.pending += chars;
+
+    // Throttled per container. Streaming prose produces mutations faster than the
+    // timeline's 2000-event cap could survive, and the shape is in the rate, not in
+    // each individual append.
+    if (g.lastAt - g.emittedAt >= GROWTH_EMIT_MS) {
+      log('grew', { path, chars: g.pending, totalChars: g.chars, events: g.events });
+      g.pending = 0;
+      g.emittedAt = g.lastAt;
+    }
+  }
+
+  function noteBlock(el) {
+    const sig = signature(el);
+    if (!sig) return;
+    let b = blocks.get(sig);
+    if (!b) {
+      if (blocks.size >= MAX_CONTAINERS * 3) return;
+      b = { signature: sig, path: pathOf(el), count: 0, firstAt: now() };
+      blocks.set(sig, b);
+      log('block:first', { signature: sig, path: b.path });
+    }
+    b.count += 1;
+  }
+
+  /*
+    `characterDataOldValue` is on because the delta needs the previous length. The old
+    string is read for `.length` and then dropped on the same line; it is never stored,
+    never logged, and never reaches the report.
+  */
+  const textObserver = new MutationObserver(records => {
+    for (const r of records) {
+      if (r.type === 'characterData') {
+        const delta = (r.target.data?.length ?? 0) - (r.oldValue?.length ?? 0);
+        if (delta > 0) noteGrowth(r.target.parentElement, delta);
+        continue;
+      }
+      /*
+        Added MINUS removed, and that subtraction is the whole accuracy of this.
+
+        `el.textContent += more` does not extend the text node — it drops the old one
+        and inserts a new one carrying the whole string. Counting only what arrived
+        therefore counts the entire answer again on every append: the harness wrote 480
+        characters and the first version of this reported 9840. Subtracting what left in
+        the same record gives the real delta whichever way the page appends.
+      */
+      let added = 0;
+      let removed = 0;
+      let parent = null;
+
+      for (const node of r.removedNodes) {
+        if (node.nodeType === 3) removed += node.data?.length ?? 0;
+      }
+      for (const node of r.addedNodes) {
+        if (node.nodeType === 3) {
+          added += node.data?.length ?? 0;
+          parent ??= node.parentElement ?? r.target;
+        } else if (node.nodeType === 1) {
+          noteBlock(node);
+          added += node.textContent?.length ?? 0;
+          parent ??= node;
+        }
+      }
+      if (added > removed) noteGrowth(parent ?? r.target, added - removed);
+    }
+  });
+
+  try {
+    textObserver.observe(document.documentElement, {
+      characterData: true, characterDataOldValue: true, childList: true, subtree: true,
+    });
+  } catch (e) {
+    console.warn('[Flow] the growth observer could not be started:', e);
+  }
 
   // ---------------------------------------------------------------- send detection
 
@@ -385,6 +553,19 @@
       durationMs: now(),
       stopButtonCandidates: [...seenStop.entries()].map(([selector, info]) => ({ selector, ...info })),
       composerCandidates: [...composers.entries()].map(([selector, info]) => ({ selector, ...info })),
+
+      /*
+        Where the page grew, biggest first. Lengths and timings only — see the comment
+        above `signature()` for why there is no text here and must not be.
+      */
+      growth: [...growth.values()]
+        .sort((a, b) => b.chars - a.chars)
+        .map(({ path, chars, events, firstAt, lastAt }) => ({
+          path, chars, events, firstAt, lastAt, spanMs: lastAt - firstAt,
+          charsPerSec: lastAt > firstAt ? Math.round((chars / (lastAt - firstAt)) * 1000) : null,
+        })),
+      blocks: [...blocks.values()].sort((a, b) => a.firstAt - b.firstAt),
+
       sockets,
       timeline,
     }, null, 2);
@@ -398,7 +579,7 @@
     /** A short text overview in the console — good for seeing whether the capture made sense. */
     summary() {
       const streams = timeline.filter(e => e.type === 'stream:end' && e.detail.streamed);
-      console.log('%c[Flow] Streamande requests:', 'font-weight:bold');
+      console.log('%c[Flow] Streaming requests:', 'font-weight:bold');
       console.table(streams.map(e => ({
         url: e.detail.url, chunks: e.detail.chunks, totalMs: e.detail.totalMs, sinceSend: e.sinceSend,
       })));
@@ -410,10 +591,34 @@
         console.log('%c[Flow] The last frame before each silence — sentinel candidates:', 'font-weight:bold');
         for (const s of sockets) for (const g of s.longGaps) console.log(`  ${s.id} frame ${g.afterFrame}, then ${g.gapMs} ms of silence`);
       }
-      console.log('%c[Flow] Stopp-knappskandidater:', 'font-weight:bold');
+      console.log('%c[Flow] Stop button candidates:', 'font-weight:bold');
       console.table([...seenStop.values()]);
+
+      /*
+        The one to read for this question. On an agentic turn the containers that grew
+        while tools ran and the container the answer was written into should be
+        different rows — and the second should have a much later `firstAt` and a
+        steadier `charsPerSec`. If they are the same row, there is no structural handle
+        and the growth rate is the only thing left to work with.
+      */
+      const firstSend = timeline.find(e => e.type === 'SEND')?.t ?? 0;
+      const stopUp = timeline.find(e => e.type === 'stopbutton:appear')?.t ?? null;
+      console.log('%c[Flow] Where the page grew, and when:', 'font-weight:bold');
+      console.table([...growth.values()]
+        .sort((a, b) => a.firstAt - b.firstAt)
+        .map(g => ({
+          path: g.path.length > 70 ? `…${g.path.slice(-68)}` : g.path,
+          firstAt: `+${((g.firstAt - firstSend) / 1000).toFixed(1)}s`,
+          chars: g.chars,
+          spanMs: g.lastAt - g.firstAt,
+          charsPerSec: g.lastAt > g.firstAt ? Math.round((g.chars / (g.lastAt - g.firstAt)) * 1000) : null,
+        })));
+      if (stopUp !== null) {
+        console.log(`[Flow] the stop button appeared at +${((stopUp - firstSend) / 1000).toFixed(1)}s. ` +
+          'Anything that first grew long after that is a candidate for the answer itself.');
+      }
       const sends = timeline.filter(e => e.type === 'SEND').length;
-      console.log(`[Flow] ${sends} skickade meddelanden, ${timeline.length} events totalt.`);
+      console.log(`[Flow] ${sends} messages sent, ${timeline.length} events in total.`);
       if (!sends) console.warn('[Flow] No SENDs detected — run FLOW.mark("manual") just before you send.');
     },
 
@@ -423,6 +628,7 @@
       XMLHttpRequest.prototype.send = origSend;
       window.WebSocket = OrigWS;
       observer.disconnect();
+      textObserver.disconnect();
       document.removeEventListener('keydown', onKeydown, true);
       document.removeEventListener('click', onClick, true);
 
@@ -437,6 +643,6 @@
     },
   };
 
-  console.log('%c[Flow] Inspektion aktiv.', 'color:#06c;font-weight:bold',
+  console.log('%c[Flow] Inspection active.', 'color:#06c;font-weight:bold',
     '\nSend 2–3 messages (one short, one long), then run:\n  FLOW.summary()\n  copy(FLOW.report())');
 })();
