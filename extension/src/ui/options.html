@@ -222,9 +222,39 @@
       pressing the button ever reads.
     */
     .support { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
-    .support-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .support-q { flex: 1; min-width: 0; font-size: 0.85rem; font-weight: 500; }
-    .support .note { margin-top: 10px; max-width: 62ch; }
+
+    /*
+      One quiet foot. Theme sits at the left and the support pair at the right, and
+      nothing in here competes with the two settings above: everything is a step
+      smaller and a step paler than the same control would be in the card.
+
+      `space-between` and not a grid, because the two halves are independent — the
+      right one wraps under the left on a narrow window instead of squeezing the
+      buttons, which is the failure a grid would have hidden.
+    */
+    .support-row { display: flex; align-items: flex-start; justify-content: space-between;
+                   gap: 14px 20px; flex-wrap: wrap; }
+    .foot-theme { display: flex; align-items: center; gap: 8px; }
+    .foot-support { display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+                    margin-left: auto; }
+    .foot-actions { display: flex; gap: 8px; }
+
+    /* The label loses its block layout and its bottom margin — it is beside the control
+       here, not above it. */
+    .support-row .glabel { margin: 0; display: inline; font-size: 0.72rem; color: var(--text-3); }
+    .support-q { min-width: 0; font-size: 0.75rem; font-weight: 500; color: var(--text-3); }
+
+    /*
+      Smaller, down to the documented floor and not past it: the desktop hit target is
+      28x28 with 20x20 the absolute minimum (theme.css, architecture.md#platform). The
+      card versions are 32 and 30 px tall. Quiet is a matter of size and colour, and
+      the floor is the one part of it that is not up for negotiation.
+    */
+    .support-row .btn { font-size: 0.72rem; padding: 5px 10px; min-height: 28px; }
+    .support-row .seg { padding: 2px; }
+    .support-row .seg button { font-size: 0.72rem; padding: 5px 9px; min-height: 28px; }
+
+    .support .note { margin-top: 14px; max-width: 62ch; }
 
     /* An anchor styled as a button. `inline-flex` and the line height together, or
        mailto sits a pixel higher than the button beside it. */
@@ -276,25 +306,12 @@
     </header>
 
     <!--
-      The only two things worth changing, and both are one row. No headings: two rows
-      need no signposting, and a heading over a single control is a label written twice.
-
-      Theme is three modes rather than a checkbox, and "System" is the default that
-      stamps nothing on the page. That is what keeps it an addition rather than a
-      duplicate of a setting the operating system already owns.
+      One row, and no heading over it: a heading above a single control is a label
+      written twice. Theme used to sit here as the second row and now lives in the
+      footer — it is a preference about the page, not about what Flow does, and
+      putting it beside the resume rule implied the two were of a kind.
     -->
     <div class="card">
-      <div class="inline">
-        <span class="glabel" id="theme-label">Theme:</span>
-        <div class="seg mini" id="theme" role="group" aria-labelledby="theme-label">
-          <button type="button" data-value="system" aria-pressed="false">System</button>
-          <button type="button" data-value="light" aria-pressed="false">Light</button>
-          <button type="button" data-value="dark" aria-pressed="false">Dark</button>
-        </div>
-      </div>
-
-      <div class="divider"></div>
-
       <!--
         "Resume" is the whole difference: the music starts either way, and the setting
         only decides whether Flow may override a pause you made yourself. The help text
@@ -430,9 +447,21 @@
     <div class="support">
       <p class="note" id="support-warning" hidden></p>
       <div class="support-row">
-        <span class="support-q">Something not working?</span>
-        <a class="btn" id="contact" href="mailto:elliotmarions@gmail.com">Contact</a>
-        <button class="btn" id="copy-diag" type="button">Copy diagnostic info</button>
+        <div class="foot-theme">
+          <span class="glabel" id="theme-label">Theme:</span>
+          <div class="seg mini" id="theme" role="group" aria-labelledby="theme-label">
+            <button type="button" data-value="system" aria-pressed="false">System</button>
+            <button type="button" data-value="light" aria-pressed="false">Light</button>
+            <button type="button" data-value="dark" aria-pressed="false">Dark</button>
+          </div>
+        </div>
+        <div class="foot-support">
+          <span class="support-q">Something not working?</span>
+          <div class="foot-actions">
+            <a class="btn" id="contact" href="mailto:elliotmarions@gmail.com">Contact</a>
+            <button class="btn" id="copy-diag" type="button">Copy diagnostic info</button>
+          </div>
+        </div>
       </div>
       <p class="note">
         Plain text: version, which services are open, when the music was last turned
