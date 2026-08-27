@@ -75,7 +75,8 @@
     .disc[open] > summary { border-radius: var(--r-lg) var(--r-lg) 0 0; }
 
     .chev { transition: transform var(--t); }
-    .disc[open] > summary .chev { transform: rotate(90deg); }
+    .disc[open] > summary .chev,
+    .sub[open] > summary .chev { transform: rotate(90deg); }
 
     /* The right-hand column carries the state, so a closed drawer still reports. */
     .disc-state {
@@ -87,10 +88,117 @@
     }
     .disc-state.warn { color: var(--warn); font-weight: 600; }
 
-    .disc-body { padding: 2px 18px 18px; border-top: 1px solid var(--line); }
+    .disc-body { padding: 12px 18px 18px; border-top: 1px solid var(--line); }
     .disc-body > * + * { margin-top: 10px; }
     .disc-body .glabel { margin: 16px 0 4px; }
-    .disc-body > .glabel:first-child { margin-top: 12px; }
+    .disc-body > .glabel:first-child { margin-top: 4px; }
+
+    /* ---------------------------------------------------------- services */
+
+    /*
+      Thirteen services, and the manifest already grants every one of them. The
+      list was therefore thirteen rows whose right-hand column read "Included"
+      thirteen times: a row is the shape of a control, and there was no control
+      in any of them.
+
+      Pills carry the same fact in a fifth of the height. What Flow does is said
+      once, by the group, and belonging to the group is then the whole of what
+      each service has to say. The exceptions keep their words — a service that
+      still needs permission is the only thing here shaped like a button, and one
+      the registry cannot detect says so in text rather than in a paler grey.
+
+      The host stays reachable on hover and as the accessible name of anything
+      pressable; brand names are what people scan for, and thirteen domains
+      underneath them were thirteen lines of noise.
+    */
+    .group + .group { margin-top: 18px; }
+    .group .glabel { margin: 0 0 2px; }
+    .group .note { margin-bottom: 9px; max-width: 52ch; }
+
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      font: inherit;
+      font-size: 0.78rem;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: var(--r-xs);
+      padding: 4px 10px;
+      min-height: 28px;
+      white-space: nowrap;
+    }
+
+    /*
+      The offer, and the one pressable pill. A dashed edge and a plus rather than
+      a colour: it has to read as "not yet" to someone who sees no colour at all,
+      and the element itself is a button, so a screen reader is told the rest.
+    */
+    button.pill {
+      border-style: dashed;
+      border-color: var(--line-strong);
+      color: var(--text-2);
+      cursor: pointer;
+      transition: background var(--t), border-color var(--t), color var(--t);
+    }
+    button.pill:hover { background: var(--surface); border-color: var(--brand); color: var(--text); }
+    button.pill .icon { width: 12px; height: 12px; }
+
+    /* In the catalogue, unknown to the registry: it can be allowed and still do
+       nothing. The words carry that — the quieter tone alone would not. */
+    .pill.off { color: var(--text-3); }
+    .pill-tag { font-size: 0.72rem; color: var(--text-3); }
+
+    /*
+      Removing access is a second action inside a pill, so it is drawn at the size
+      of a mark and given the whole pill's height as its hit area. Only permissions
+      that were granted from here can be taken back — the manifest's cannot, and a
+      cross that does nothing is worse than none.
+    */
+    .pill-x {
+      display: inline-flex;
+      align-items: center;
+      margin: -4px -6px -4px 0;
+      padding: 4px 6px;
+      background: none;
+      border: 0;
+      color: var(--text-3);
+      cursor: pointer;
+      transition: color var(--t);
+    }
+    .pill-x:hover { color: var(--danger); }
+    .pill-x .icon { width: 11px; height: 11px; }
+
+    /* Domains typed in by hand are read character by character, like the match
+       patterns they turn into. */
+    #granted .pill { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.72rem; }
+
+    /* ---------------------------------------------------------- sub-drawer */
+
+    /*
+      One step further in than the drawer it sits in: nobody opens Services to add
+      a domain, they open it to see what is there. Written as a link rather than a
+      second card, so the drawer does not look like it holds another page.
+    */
+    .sub > summary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 0;
+      cursor: pointer;
+      list-style: none;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--brand-ink);
+    }
+    .sub > summary::-webkit-details-marker { display: none; }
+    .sub > summary:hover { color: var(--brand-hi); }
+    .sub-body { padding-top: 6px; }
+    .sub-body > * + * { margin-top: 10px; }
 
     /* ---------------------------------------------------------- rows */
 
@@ -115,16 +223,11 @@
     */
     .list li > .host.warn { color: var(--warn); }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-    /* Match patterns, not names — they are read character by character. */
-    #granted .chip {
-      padding-left: 9px;
-      font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-      font-size: 0.72rem;
-      color: var(--text-2);
-    }
-
-    #msg { min-height: 1.4em; font-size: 0.78rem; color: var(--brand-ink); }
+    /* No reserved height: it now sits between the pills and the divider, where an
+       always-empty line reads as a gap someone forgot to close. A message is an answer
+       to something you just pressed, so it may push the divider down when it comes. */
+    #msg { font-size: 0.78rem; color: var(--brand-ink); }
+    #msg:empty { display: none; }
     #msg.err { color: var(--danger); }
 
     #registry-state, #desktop-state { color: var(--text); }
@@ -189,6 +292,14 @@
       route — but the built-in services are already granted and need no action, which
       is exactly what a drawer is for. The summary carries the count, so the state is
       readable without opening it.
+
+      Inside, the question is "what does Flow reach, and what does it do there" —
+      not "what may I press". So the answer is grouped by what happens to the group,
+      the services in it are pills rather than rows, and the two sections that used
+      to sit here with the same weight as the list — the add field and the list of
+      granted patterns — are respectively one step further in and gone. Granted
+      patterns were a second copy of the list above; what they showed that it did
+      not is the domains added by hand, and those are now a group of their own.
     -->
     <details class="disc" id="services">
       <summary>
@@ -197,28 +308,50 @@
         <span class="disc-state" id="services-state"></span>
       </summary>
       <div class="disc-body">
-        <p class="note">
-          Flow watches the request to the AI service — that it opens and closes, never
-          what it contains. Nothing in the traffic is changed, and it only happens on
-          the services below.
-        </p>
-
-        <span class="glabel">Music</span>
-        <ul class="list" id="music"></ul>
-
-        <span class="glabel">AI</span>
-        <ul class="list" id="ai"></ul>
-
-        <span class="glabel">Add a site</span>
-        <p class="note">Not listed? Enter the domain, for example <code>music.example.com</code>.</p>
-        <div class="row">
-          <input class="input" id="custom" type="text" placeholder="example.com" spellcheck="false">
-          <button class="btn" id="add">Add</button>
+        <div class="group">
+          <span class="glabel">Music</span>
+          <p class="note">Flow turns these up and down.</p>
+          <div class="pills" id="music"></div>
         </div>
-        <div id="msg"></div>
 
-        <span class="glabel">Granted access</span>
-        <div class="chips" id="granted"></div>
+        <div class="group">
+          <span class="glabel">AI</span>
+          <p class="note">
+            Flow watches these to know when an answer arrives. It sees that a request
+            opens and closes — never what it contains, and it changes nothing.
+          </p>
+          <div class="pills" id="ai"></div>
+        </div>
+
+        <!-- Hidden until there is one: an empty heading reads as something lost. -->
+        <div class="group" id="custom-group" hidden>
+          <span class="glabel">Added by you</span>
+          <p class="note">Domains you allowed from the field below.</p>
+          <div class="pills" id="granted"></div>
+        </div>
+
+        <!-- Outside the drawer below, because it answers both of them: allowing a
+             service and adding a domain report in the same place. -->
+        <div id="msg" role="status"></div>
+
+        <div class="divider"></div>
+
+        <details class="sub" id="add-service">
+          <summary>
+            <svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+            <span>Missing a service?</span>
+          </summary>
+          <div class="sub-body">
+            <p class="note">
+              Enter the domain — <code>music.example.com</code> — and Flow will ask
+              Chrome for access to it.
+            </p>
+            <div class="row">
+              <input class="input" id="custom" type="text" placeholder="example.com" spellcheck="false">
+              <button class="btn" id="add">Add</button>
+            </div>
+          </div>
+        </details>
       </div>
     </details>
 

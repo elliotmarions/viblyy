@@ -102,7 +102,17 @@ class El {
  * One scenario: a fresh DOM, a stubbed chrome.*, and the real options.js run against
  * both. Returns the elements so the assertions can read what was drawn.
  */
-function run({ diagnostics = [], hasWebRequest = true, granted = [], desktop = { available: false } }) {
+function run({
+  diagnostics = [],
+  hasWebRequest = true,
+  granted = [],
+  // What ships in the manifest. Defaults to everything granted, but the two are not
+  // the same thing — a permission the person granted from this page can be taken
+  // back, and one in the manifest cannot. The page draws them differently, so the
+  // test has to be able to tell them apart.
+  manifest = granted,
+  desktop = { available: false },
+}) {
   const byId = new Map([...declaredIds].map(id => [id, new El()]));
   const missing = [];
   const themeButtons = themeValues.map(v => Object.assign(new El('button'), { dataset: { value: v } }));
@@ -142,7 +152,7 @@ function run({ diagnostics = [], hasWebRequest = true, granted = [], desktop = {
 
   const chrome = {
     runtime: {
-      getManifest: () => ({ host_permissions: granted }),
+      getManifest: () => ({ host_permissions: manifest }),
       sendMessage: async msg => {
         if (msg.cmd === 'status') return status;
         if (msg.cmd === 'registry-info') return { version: 14, source: 'bundled', url: '' };
@@ -193,8 +203,13 @@ function pick(scenario, id) {
 
 // ------------------------------------------------- 1: the quiet page stays folded
 
+const CATALOG_GRANTED = ['*://open.spotify.com/*', '*://claude.ai/*', '*://chatgpt.com/*'];
+
 const quiet = run({
-  granted: ['*://open.spotify.com/*', '*://claude.ai/*', '*://chatgpt.com/*'],
+  // A domain typed into the field, granted, and in no catalogue — the case the
+  // "Added by you" group exists for.
+  granted: [...CATALOG_GRANTED, '*://radio.example.com/*'],
+  manifest: CATALOG_GRANTED,
 });
 await settle();
 
@@ -217,54 +232,100 @@ if (!/nothing to report/i.test(advancedState.textContent)) {
   problems.push(`a quiet page says "${advancedState.textContent}" on the Advanced summary`);
 }
 
-// A closed drawer still has to report the count, or folding it away hides the state.
+/*
+  A closed drawer still has to report, and what it reports is what Flow knows about —
+  thirteen catalogue services plus anything added by hand. Not the number of granted
+  origins: those were the same thirteen, so the line looked right while measuring
+  something else, and it would have gone wrong the first time a service shipped
+  ungranted.
+*/
 const servicesState = pick(quiet, 'services-state');
-if (!servicesState.textContent.startsWith('3 ')) {
-  problems.push(`the Services summary says "${servicesState.textContent}" for three granted origins`);
+if (!servicesState.textContent.startsWith('14 ')) {
+  problems.push(`the Services summary says "${servicesState.textContent}" for 13 catalogue services and 1 added by hand`);
 }
 
 /*
-  A service that ships in the manifest cannot be enabled from here — the permission is
-  already given — so its row carries the word and no button.
+  The list is pills, and the three shapes have to stay apart.
 
-  Worth its own check since the badge around the word was removed: the word is now the
-  whole of what that row shows, and an empty span next to a service name looks like a
-  rendering fault rather than a state. The check mark beside it must stay decorative, or
-  the row is announced twice to anyone listening.
+  A service Flow already reaches is a plain pill and nothing else: the manifest grants
+  all thirteen, so anything more on it would be thirteen repetitions of the same word —
+  which is what the row list before it was. A service that still needs permission is
+  the only pressable one, so it is a BUTTON. And a service the registry cannot detect
+  says so in words: allowing it would succeed and change nothing.
 */
 const textOf = node =>
   typeof node === 'string' ? node : node.textContent || node.children.map(textOf).join(' ');
 
-const aiRows = pick(quiet, 'ai').children;
-const builtIn = aiRows.find(li => textOf(li).includes('claude.ai'));
+const isButton = node => node.tagName === 'BUTTON';
+const pillFor = (id, host) => pick(quiet, id).children.find(el => el._attrs?.title === host || el.title === host);
+
+const builtIn = pillFor('ai', 'claude.ai');
 // A music service is the honest optional case here: every AI service the registry does
 // not know is drawn as "not supported yet" instead, which is the third shape.
-const optional = pick(quiet, 'music').children.find(li => textOf(li).includes('listen.tidal.com'));
-const unknown = aiRows.find(li => textOf(li).includes('gemini.google.com'));
+const optional = pillFor('music', 'listen.tidal.com');
+const unknown = pillFor('ai', 'gemini.google.com');
 
 if (!builtIn) {
-  problems.push(`no row for claude.ai among ${aiRows.length} AI rows`);
+  problems.push(`no pill for claude.ai among ${pick(quiet, 'ai').children.length} AI pills`);
 } else {
-  if (!textOf(builtIn).includes('Included')) {
-    problems.push(`the built-in row does not say it is included: "${textOf(builtIn)}"`);
+  if (isButton(builtIn)) problems.push('a permission that is already given was drawn as a button');
+  if (builtIn.children.some(isButton)) {
+    problems.push('a manifest permission offers a cross that permissions.remove() cannot honour');
   }
-  if (builtIn.children.some(c => c.tagName === 'BUTTON')) {
-    problems.push('the built-in row offers a button for a permission that is already given');
-  }
-  const mark = builtIn.children.flatMap(c => c.children ?? []).find(c => c.tagName === 'SVG');
-  if (mark && mark.getAttribute('aria-hidden') !== 'true') {
-    problems.push('the check beside "Included" is not hidden from screen readers, so the row reads twice');
+  if (textOf(builtIn).trim() !== 'Claude') {
+    problems.push(`the built-in pill says more than the service's name: "${textOf(builtIn)}"`);
   }
 }
 
-// The other two shapes have to stay distinguishable: an optional service is a button, and
-// one the registry cannot detect says so rather than offering an enable that does nothing.
-if (optional && !optional.children.some(c => c.tagName === 'BUTTON')) {
-  problems.push(`an optional service drew no button: "${textOf(optional)}"`);
+if (!optional) {
+  problems.push('no pill for listen.tidal.com');
+} else {
+  if (!isButton(optional)) problems.push(`an optional service was not pressable: "${textOf(optional)}"`);
+  // The plus is decorative — the button's own name carries the service and the host,
+  // or the pill is announced twice.
+  const glyph = optional.children.find(c => c.tagName === 'SVG');
+  if (glyph && glyph.getAttribute('aria-hidden') !== 'true') {
+    problems.push('the plus inside an offered service is not hidden from screen readers');
+  }
+  const label = optional.getAttribute('aria-label') ?? '';
+  if (!label.includes('Tidal') || !label.includes('listen.tidal.com')) {
+    problems.push(`an offered service is announced as "${label}", without its name and host`);
+  }
 }
-if (unknown && !textOf(unknown).includes('Not supported yet')) {
+
+if (unknown && !textOf(unknown).toLowerCase().includes('not supported yet')) {
   problems.push(`an undetectable service does not say so: "${textOf(unknown)}"`);
 }
+if (unknown && isButton(unknown)) {
+  problems.push('a service the registry cannot detect offers an enable that would do nothing');
+}
+
+/*
+  And what was typed in by hand is shown, with the cross the manifest's services cannot
+  have — otherwise a domain someone added looks as though it vanished, and there is no
+  way back out of it from the only page that can grant it.
+*/
+const customGroup = pick(quiet, 'custom-group');
+const customPills = pick(quiet, 'granted').children;
+if (customGroup.hidden) problems.push('the group for hand-added domains stayed hidden with one in it');
+if (customPills.length !== 1) {
+  problems.push(`expected 1 hand-added domain, drew ${customPills.length}`);
+} else {
+  if (!textOf(customPills[0]).includes('radio.example.com')) {
+    problems.push(`the hand-added pill reads "${textOf(customPills[0])}"`);
+  }
+  if (!customPills[0].children.some(isButton)) {
+    problems.push('a permission granted from this page cannot be removed from it');
+  }
+}
+
+// Nothing added by hand, nothing to show: an empty heading reads as something lost.
+const bare = run({ granted: CATALOG_GRANTED });
+await settle();
+if (!pick(bare, 'custom-group').hidden) {
+  problems.push('the group for hand-added domains was shown with nothing in it');
+}
+if (bare.threw) problems.push(`options.js threw with no hand-added domains: ${bare.threw.message}`);
 
 // The theme buttons are pressed from the setting, not from a click.
 const pressed = quiet.themeButtons.filter(b => b.getAttribute('aria-pressed') === 'true');
