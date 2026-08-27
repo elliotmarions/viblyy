@@ -36,25 +36,36 @@ const CATALOG = {
 
 const pattern = host => `*://${host}/*`;
 
+/* What the catalogue covers, as origins. Anything granted that is not in here was
+   typed into the field on the page, and is shown as such. */
+const CATALOG_ORIGINS = new Set(Object.values(CATALOG).flat().map(item => pattern(item.host)));
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
- * The check beside "Included". Built here rather than written in options.html because
- * the row it belongs to is built here; `.icon` carries the stroke, so it is the same
- * weight as every other icon on the page. Decorative — the word next to it says the
- * same thing, and a screen reader should read that once, not twice.
+ * The marks inside the pills. Built here rather than written in options.html because
+ * the pills are built here; `.icon` carries the stroke, so they are the same weight as
+ * every other icon on the page.
+ *
+ * Both are decorative. The plus sits inside a button whose accessible name already
+ * says "Allow Tidal (listen.tidal.com)", and the cross inside one that says "Remove" —
+ * a screen reader should read that once, not twice.
  */
-function check() {
+function mark(d, box = 16) {
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('class', 'icon');
-  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('viewBox', `0 0 ${box} ${box}`);
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', 'M3 8.5 6.5 12 13 4.5');
+  path.setAttribute('d', d);
   svg.append(path);
   return svg;
 }
+
+const plus = () => mark('M8 3.5v9M3.5 8h9');
+const cross = () => mark('M4 4l8 8M12 4l-8 8');
+
 const msg = document.getElementById('msg');
 
 function say(text, isError = false) {
@@ -67,15 +78,8 @@ async function grantedOrigins() {
   return new Set(all.origins ?? []);
 }
 
-/**
- * Services we support officially sit in the manifest and are granted from the
- * start, so Flow works right after installation without anyone doing anything.
- *
- * They cannot be removed with permissions.remove(), and must therefore not look
- * like toggles — a button that does nothing is worse than no button. To turn Flow
- * off there is the main switch in the popup. Access is one thing, activation
- * another.
- */
+/* The permissions that ship with the extension. `grantedPill` below is where this
+   matters: they are granted from the start and cannot be taken back. */
 const BUILT_IN = new Set(chrome.runtime.getManifest().host_permissions ?? []);
 
 /**
@@ -103,72 +107,104 @@ async function supportedAiIds() {
   }
 }
 
+/**
+ * One service, one pill.
+ *
+ * Three shapes, and only the exceptions carry words. A service Flow already reaches
+ * is a fact — the group above it has said what happens to it, and the pill's job is
+ * to be in that group. A service that still needs permission is the only thing here
+ * that can be pressed, so it is a button. A service the registry cannot detect is
+ * the awkward one: allowing it would succeed and change nothing, so it says so.
+ */
+function servicePill(kind, item, granted, supported) {
+  const origin = pattern(item.host);
+
+  // The registry doesn't recognise the service yet, so nothing happens if you allow
+  // it. Say so, instead of letting it look finished.
+  if (kind === 'ai' && supported && !supported.has(item.id)) {
+    const el = document.createElement('span');
+    el.className = 'pill off';
+    el.title = item.host;
+    const tag = document.createElement('span');
+    tag.className = 'pill-tag';
+    tag.textContent = 'not supported yet';
+    el.append(item.name, ' ', tag);
+    return el;
+  }
+
+  if (granted.has(origin)) return grantedPill(item.name, item.host, origin);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pill';
+  button.title = item.host;
+  button.setAttribute('aria-label', `Allow ${item.name} (${item.host})`);
+  button.append(plus(), item.name);
+  button.addEventListener('click', () => toggle(origin, false, item.name));
+  return button;
+}
+
+/**
+ * A permission Flow already holds.
+ *
+ * The cross appears only where it would work. Services we support officially sit in
+ * the manifest and are granted from the start, so Flow works right after installation
+ * without anyone doing anything — and permissions.remove() cannot touch them. A cross
+ * on those pills would be a button that does nothing, which is worse than no button.
+ * To turn Flow off there is the main switch in the popup: access is one thing,
+ * activation another.
+ */
+function grantedPill(label, title, origin) {
+  const el = document.createElement('span');
+  el.className = 'pill';
+  el.title = title;
+  el.append(label);
+  if (BUILT_IN.has(origin)) return el;
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'pill-x';
+  remove.title = `Remove access to ${label}`;
+  remove.setAttribute('aria-label', `Remove access to ${label}`);
+  remove.append(cross());
+  remove.addEventListener('click', () => toggle(origin, true, label));
+  el.append(remove);
+  return el;
+}
+
+const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '');
+
 async function render() {
   const granted = await grantedOrigins();
-  document.getElementById('services-state').textContent =
-    granted.size === 1 ? '1 allowed' : `${granted.size} allowed`;
   const supported = await supportedAiIds();
 
   for (const [kind, items] of Object.entries(CATALOG)) {
-    const list = document.getElementById(kind);
-    list.replaceChildren();
-
-    for (const item of items) {
-      const origin = pattern(item.host);
-      const on = granted.has(origin);
-
-      const li = document.createElement('li');
-
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.append(item.name, ' ');
-      const host = document.createElement('span');
-      host.className = 'host';
-      host.textContent = item.host;
-      name.append(host);
-
-      // The registry doesn't recognise the service yet, so nothing happens if you
-      // allow it. Say so, instead of letting it look finished.
-      const unmeasured = kind === 'ai' && supported && !supported.has(item.id);
-
-      if (unmeasured) {
-        const state = document.createElement('span');
-        state.className = 'row-state';
-        state.textContent = 'Not supported yet';
-        li.append(name, state);
-      } else if (BUILT_IN.has(origin)) {
-        const state = document.createElement('span');
-        state.className = 'row-state on';
-        state.append(check(), 'Included');
-        li.append(name, state);
-      } else {
-        const button = document.createElement('button');
-        button.textContent = on ? 'Enabled' : 'Enable';
-        button.className = on ? 'btn on' : 'btn';
-        button.addEventListener('click', () => toggle(origin, on, item.name));
-        li.append(name, button);
-      }
-
-      list.append(li);
-    }
+    document.getElementById(kind).replaceChildren(
+      ...items.map(item => servicePill(kind, item, granted, supported)),
+    );
   }
 
-  // Custom sites that aren't in the catalogue are shown anyway, otherwise it looks
-  // as if they vanished after being added.
-  const el = document.getElementById('granted');
-  if (!granted.size) {
-    const empty = document.createElement('p');
-    empty.className = 'note';
-    empty.textContent = 'No services allowed yet.';
-    el.replaceChildren(empty);
-    return;
-  }
-  el.replaceChildren(...[...granted].map(origin => {
-    const chip = document.createElement('span');
-    chip.className = 'chip';
-    chip.textContent = origin;
-    return chip;
-  }));
+  /*
+    Everything granted that the catalogue doesn't know about was typed in here, and
+    is shown — otherwise it looks as if it vanished the moment it was added. The
+    loopback origin is the one exception: it is the desktop app's connection, not a
+    service, and it reports for itself under Advanced.
+  */
+  const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o) && o !== LOOPBACK_ORIGIN);
+
+  /*
+    The count is what Flow knows, not what Chrome has said yes to. Those were the same
+    number for the thirteen in the manifest, and the summary line is read closed — so
+    it has to keep meaning something on the day they differ.
+  */
+  const total = CATALOG_ORIGINS.size + custom.length;
+  document.getElementById('services-state').textContent =
+    total === 1 ? '1 supported' : `${total} supported`;
+
+  document.getElementById('custom-group').hidden = custom.length === 0;
+  document.getElementById('granted').replaceChildren(
+    ...custom.map(origin => grantedPill(hostOf(origin), origin, origin)),
+  );
 }
 
 /**

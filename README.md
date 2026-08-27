@@ -156,7 +156,8 @@ landed on, so it must never be set on a guess: measure first, and read
 player and not you raising it.
 
 Also add the service to the catalogue at the top of `extension/src/ui/options.js` so it
-can be switched on in the interface.
+appears in the Services list — as a pill in its group, and as one that can be pressed
+to grant access if the origin is not in the manifest.
 
 ## How the registry is updated
 
