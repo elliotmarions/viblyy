@@ -145,14 +145,14 @@ A music service usually needs only this:
 ```
 
 The generic layer handles almost everything. An adjustment is only needed if the player
-writes its own volume back, and that shows in the diagnostics view.
+writes its own volume back, and that shows in the copied report.
 
 If it writes back **its own saved value** instead of the value before the duck, the
 generic guard is not enough — it looks for the wrong number and releases the duck
 silently. Then `"reassertWhileDucked": true` is set on the entry, as for `youtube` and
 `ytmusic`. The flag lets the tap take the volume back without looking at the value it
 landed on, so it must never be set on a guess: measure first, and read
-`player-restored-volume-late` in the diagnostics view as proof that it really is the
+`player-restored-volume-late` in the copied report as proof that it really is the
 player and not you raising it.
 
 Also add the service to the catalogue at the top of `extension/src/ui/options.js` so it
@@ -184,8 +184,21 @@ a button to fetch immediately.
 
 ## Troubleshooting
 
-Open the service worker console: `chrome://extensions` → **service worker** on the Flow
-card.
+**Start with the report.** At the bottom of the settings page: *Something not working?*
+→ **Copy diagnostic info**. It puts a plain-text summary in the clipboard — version,
+browser, which services are open, when the music was last turned down, how many ducks
+today, when each AI domain was last observed doing anything, and the last twenty things
+that happened. That last list is a ring buffer in `chrome.storage.local`, so it survives
+the browser being closed; it is also the only place an anomaly is written down now that
+the diagnostics list is gone.
+
+The report carries domains and never addresses — no path, no query, no tab titles,
+nothing from any page or conversation. That is a promise with a test behind it, not a
+convention: `tools/verify-support-info.mjs` feeds the worker tabs whose titles and URLs
+read like private documents and fails if any of it reaches the payload.
+
+For anything the report doesn't answer, the service worker console:
+`chrome://extensions` → **service worker** on the Flow card.
 
 **Nothing happens when an answer finishes.**
 Check `(await flowStatus()).detection.hasWebRequest`. If it is `false`, reload the
@@ -202,14 +215,14 @@ finds no media element. Check that the page has been reloaded since the service 
 allowed; content scripts are only injected at page load.
 
 **The volume bounces back when Flow ducks.**
-The player writes its own value back. The diagnostics view shows
-`player-restored-volume`. Flow takes the volume back three times and then gives up with
-`ducking-unsupported` — then the service needs an adjustment.
+The player writes its own value back. The report shows `player-restored-volume`.
+Flow takes the volume back three times and then gives up with `ducking-unsupported` —
+then the service needs an adjustment.
 
-**The duck slips after a few seconds, with nothing showing in the diagnostics view.**
+**The duck slips after a few seconds, with nothing in the report about it.**
 The player puts back its own saved value, which doesn't match what Flow is looking for,
-so the event is recorded as you raising the volume. If the diagnostics view says
-`the player reset the volume after N s` it is confirmed, and the service needs
+so the event is recorded as you raising the volume. If the report carries
+`player-restored-volume-late` it is confirmed, and the service needs
 `"reassertWhileDucked": true` in the registry.
 
 **The volume I raise myself goes back down.**

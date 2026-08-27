@@ -13,8 +13,9 @@ import {
   noteDomGenerating, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
-  initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl, musicProviderFor,
+  initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl, musicProviderFor, aiDomains,
 } from './registry.js';
+import { note, noteDuck, seen, readEvents, readStats } from './events.js';
 import {
   initDesktopLink, desktopDuck, desktopRestore, desktopPause, desktopResume,
   desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
@@ -449,6 +450,35 @@ function safeOrigin(url) {
   try { return new URL(url).origin; } catch { return null; }
 }
 
+/**
+ * A provider id as the domain a person recognises — `claude` → `claude.ai`.
+ *
+ * The report speaks in domains, because that is what the user can check against what
+ * they had open. An id is our word for it, and an unresolvable one is left out rather
+ * than guessed at: an empty detail column reads as "no service behind this line", which
+ * is exactly what a manual duck from the popup is.
+ */
+async function hostForProvider(providerId) {
+  if (!providerId) return '';
+  try {
+    return (await aiDomains()).find(d => d.ids.includes(providerId))?.host ?? '';
+  } catch {
+    return '';   // rule 4 — a log line is never worth an exception
+  }
+}
+
+/**
+ * Writes one line about a provider, and gets out of the way.
+ *
+ * Deliberately not `async`: the caller is a duck or a restore, and neither may wait for
+ * a registry lookup and a storage write to find out what to call the service. The
+ * lookup is memoised and the write is queued, so the line still lands in order — it
+ * just lands after the music has already moved.
+ */
+function noteFor(code, providerId) {
+  hostForProvider(providerId).then(host => note(code, host)).catch(() => {});
+}
+
 // ------------------------------------------------------------ publika operationer
 
 /**
@@ -489,6 +519,12 @@ async function duck(source = null) {
       pausedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
       duckedBy: source,
     });
+
+    // Pause mode counts as a duck in the report. The user asked for the music to get out
+    // of the way and it did; which of the two mechanisms did it is a setting, and the
+    // setting is on the line above in the same blob.
+    noteDuck();
+    noteFor('duck', source);
     return results;
   }
 
@@ -509,6 +545,12 @@ async function duck(source = null) {
     duckedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
     duckedBy: source,
   });
+
+  // Neither call is awaited, here or anywhere else the log is written: a duck that
+  // waited for storage would be a duck that arrives late, and the log exists to explain
+  // the music, never to hold it up.
+  noteDuck();
+  noteFor('duck', source);
   return results;
 }
 
@@ -612,6 +654,7 @@ async function releaseAll() {
   // `duckedBy` is in the guard as well as the patch: a duck that reached no tab still
   // recorded its cause, and an attribution outliving its duck names a turn that is over.
   if (held.length || duckedBy != null) {
+    noteFor('restore', duckedBy);
     await setState({ duckedTabs: [], pausedTabs: [], duckedBy: null });
   }
 
@@ -632,14 +675,22 @@ async function restore() {
     // Cleared whatever the outcome, for the same reason as the app's `_pausedByUs`: a
     // pause we could not take back must not linger as a debt we keep trying to pay. The
     // attribution goes with it — it belongs to the turn that has just been undone.
-    if (pausedTabs.length || duckedBy != null) await setState({ pausedTabs: [], duckedBy: null });
+    if (pausedTabs.length || duckedBy != null) {
+      noteFor('restore', duckedBy);
+      await setState({ pausedTabs: [], duckedBy: null });
+    }
     return results;
   }
 
   desktopRestore({ fadeMs: s.fadeInMs });
   const { duckedTabs = [], duckedBy = null } = await getState();
   const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs);
-  if (duckedTabs.length || duckedBy != null) await setState({ duckedTabs: [], duckedBy: null });
+  if (duckedTabs.length || duckedBy != null) {
+    // The pair is what carries the meaning in a report: a duck with no restore under it
+    // is the complaint "the music stayed down", written down at the moment it happened.
+    noteFor('restore', duckedBy);
+    await setState({ duckedTabs: [], duckedBy: null });
+  }
 
   // A tab may have been paused despite duck mode: the fallback below resorts to pausing
   // when the player refuses to be lowered. The volume ramp above doesn't reach there — a
@@ -779,6 +830,93 @@ async function status() {
   };
 }
 
+/**
+ * Everything a support report may contain — and, by being a separate payload, nothing
+ * else.
+ *
+ * It would have been less code to hand the page `status()` and let it pick. That is the
+ * version to avoid: `status()` carries tab titles (`aiTabs`), full URLs are one field
+ * away, and every future addition to it would silently become something the user mails
+ * to a stranger. The filter has to sit where the data is, once, so that adding a field
+ * to `status()` cannot leak — and so that a test can read this function and see the
+ * whole of what can ever leave.
+ *
+ * What that means concretely, per the rule at the top of events.js: domains, never URLs;
+ * labels and counts, never titles; times, never contents. `listAiTabs()` is deliberately
+ * reduced to labels here — its `title` field is the exact thing that must not travel.
+ */
+async function supportInfo() {
+  const [settings, state, audible, permissions, domains, stats, events, ai, registry] =
+    await Promise.all([
+      getSettings(),
+      getState(),
+      findAudibleTabs(),
+      chrome.permissions.getAll().catch(() => ({ origins: [] })),
+      aiDomains().catch(() => []),
+      readStats(),
+      readEvents(),
+      listAiTabs().catch(() => ({ tabs: [] })),
+      registryInfo().catch(() => ({ version: null, source: null })),
+    ]);
+
+  /*
+    "Controllable" is not a guess about the player — it is the permission, which is the
+    thing that actually decides. Chrome hides the url of a tab we have no host permission
+    for, and that is what separates "nothing is playing" from "something is playing and
+    we may not touch it". The two must not read the same in a report: the second has a
+    fix the user can perform in thirty seconds on the page above.
+  */
+  const music = [];
+  for (const tab of audible.granted) {
+    const provider = await musicProviderFor(tab.url).catch(() => null);
+    let host = '';
+    try { host = new URL(tab.url).hostname; } catch { /* not a url we can read */ }
+    music.push({ label: provider?.label ?? host, host, controllable: true });
+  }
+  for (const _ of audible.blocked) {
+    // No label and no host, because we genuinely do not know them: the missing
+    // permission is why. Writing "unknown" is the honest answer, and it is also the
+    // symptom being reported.
+    music.push({ label: 'unknown', host: '', controllable: false });
+  }
+
+  const seenAt = stats.seen ?? {};
+
+  return {
+    version: chrome.runtime.getManifest().version,
+    registry: { version: registry.version, source: registry.source },
+    generatedAt: Date.now(),
+
+    enabled: !!settings.enabled,
+    mode: settings.mode,
+    holding: (state.duckedTabs ?? []).length + (state.pausedTabs ?? []).length > 0,
+
+    music,
+    aiTabs: (ai.tabs ?? []).map(t => t.label ?? t.providerId),
+
+    ducks: { today: stats.ducksToday ?? 0, total: stats.ducksTotal ?? 0, lastAt: stats.lastDuckAt ?? null },
+
+    // Observed, not supported. `lastSeen` is the newest sighting across the providers
+    // sharing a domain — claude.ai carries three, and a report that split them would be
+    // describing the registry rather than the machine.
+    detection: domains.map(d => ({
+      host: d.host,
+      label: d.label,
+      lastSeen: d.ids.reduce((newest, id) => Math.max(newest, seenAt[id] ?? 0), 0) || null,
+    })),
+
+    // Patterns reduced to hosts. `*://open.spotify.com/*` says the same thing as
+    // `open.spotify.com` to everyone reading the report, and the second cannot be
+    // mistaken for an address someone visited.
+    granted: (permissions.origins ?? [])
+      .map(o => o.replace(/^[^:]*:\/\//, '').replace(/\/.*$/, ''))
+      .filter(Boolean)
+      .sort(),
+
+    events,
+  };
+}
+
 // ------------------------------------------------------------ AI → musik
 
 const DEBOUNCE_MS = 250;
@@ -803,16 +941,48 @@ initAiDetection({
   // request going out.
   onGenerating: ({ providerId, signal }) => act('restore', async () => {
     trace(`${providerId} → musik tillbaka (signal: ${signal})`);
+    seen(providerId);
     await restore();
   }),
 
   onIdle: ({ providerId, signal }) => act('duck', async () => {
     trace(`${providerId} → ducking (signal: ${signal})`);
+    seen(providerId);
     await duck(providerId);
   }),
 });
 
-chrome.tabs.onRemoved.addListener(tabId => forgetTab(tabId));
+/**
+ * A closed tab is the commonest explanation for behaviour that looks like a bug.
+ *
+ * Close the music tab mid-duck and there is nothing left to restore; close the AI tab
+ * and the turn it was in never ends. Neither is visible afterwards — the tab is gone,
+ * and the state it explains is a music player sitting at 15 % with no reason on screen.
+ * Both are therefore written down as they happen, which is the only moment they can be.
+ *
+ * The detection state is read BEFORE `forgetTab` clears it: afterwards there is no way
+ * to know whether the tab was an AI tab at all.
+ */
+chrome.tabs.onRemoved.addListener(async tabId => {
+  try {
+    const [{ duckedTabs = [], pausedTabs = [] }, detection] = await Promise.all([
+      getState(), detectionStatus(),
+    ]);
+
+    if (duckedTabs.includes(tabId) || pausedTabs.includes(tabId)) {
+      // No domain: the tab is closed, so its url is gone with it, and the recorded state
+      // holds ids only. "tab closed" is the whole of what is known and the whole of what
+      // is needed — the line before it in the log names the service.
+      note('music-tab-lost', 'tab closed');
+    }
+
+    const wasAiTab = detection.tabs?.[String(tabId)]
+      ?? (detection.activeAiTabId === tabId || detection.pinnedAiTabId === tabId ? {} : null);
+    if (wasAiTab) noteFor('ai-tab-lost', wasAiTab.providerId);
+  } catch { /* rule 4: a log line must never be able to stop the cleanup below */ }
+
+  await forgetTab(tabId);
+});
 
 /**
  * claude.ai is an SPA: `/chat` and `/code` are two providers on the same origin, and
@@ -866,6 +1036,18 @@ async function recordDiagnostic(entry, tabId) {
   const state = await getState();
   const diagnostics = [{ ...entry, tabId, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
   await setState({ diagnostics });
+
+  /*
+    And into the support log, which is the half that survives the browser closing.
+
+    `state.diagnostics` is session state: it exists so `fallbackToPause` can act on it
+    and so the worker's console can be asked. It used to be drawn on the settings page,
+    and that view is what the copied report replaced — so an anomaly that only lived
+    there would now live nowhere a user could hand over. The reason is already a short
+    code, which is what the log takes; the origin is reduced to its host, because a
+    report carries domains and never addresses.
+  */
+  note(entry.reason ?? 'anomaly', String(entry.origin ?? '').replace(/^[^:]*:\/\//, '').replace(/\/.*$/, ''));
 
   if (entry.reason === 'ducking-unsupported' && tabId != null) await fallbackToPause(tabId);
 }
@@ -938,6 +1120,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
+  /*
+    The sensor fell back to "any editable field" because the registry's composer selector
+    no longer matches the page. Flow still works — that is what the fallback is for — but
+    with worse precision, and it is the first thing to check when someone reports a duck
+    that came out of nowhere on one particular service. The registry entry is the fix,
+    so the domain is what goes in the log.
+  */
+  if (msg?.channel === 'flow/selector-miss') {
+    providerForTabUrl(sender.tab?.url ?? '').then(p => {
+      if (p) noteFor('selector-miss', p.id);
+    });
+    return;
+  }
+
   if (msg?.channel === 'flow/ai-sent') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
@@ -980,6 +1176,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'preview-end': sendResponse(await previewEnd()); break;
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
       case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
+      case 'support-info': sendResponse(await supportInfo()); break;
       case 'registry-info': sendResponse(await registryInfo()); break;
       case 'registry-refresh': sendResponse(await refreshNow()); break;
       case 'registry-url': await setRegistryUrl(msg.url); sendResponse(await registryInfo()); break;

@@ -12,10 +12,16 @@
  * that misses is recorded rather than thrown — one run then reports every miss
  * instead of the first.
  *
- * The second half is the drawer rule from the same redesign: a quiet state may be
- * folded away, a state the person came here to find may not. That is a claim about
- * behaviour, so it is measured in both directions — nothing to report stays shut,
- * something to report opens itself.
+ * The second half is the support report, and it is here rather than in its own file
+ * because it is built in options.js: `buildReport` lays out what the worker allowed to
+ * leave, and the worker's half is measured in verify-support-info.mjs.
+ *
+ * What is measured is the promise printed next to the button — plain text, domains, no
+ * titles, no addresses. The payload the stub answers with therefore carries poison: a
+ * tab title, a full URL with a path and a query. Neither may appear in what lands in
+ * the clipboard. That is a claim the page can break on its own, by reading a field it
+ * was not meant to read, and it would break silently — the blob still looks fine to
+ * whoever pastes it.
  *
  *   node tools/verify-options-page.mjs
  */
@@ -74,6 +80,7 @@ class El {
     this.children = [];
     this.dataset = {};
     this._attrs = {};
+    this._on = {};
     this._classes = new Set();
     this.hidden = false;
     this.open = false;
@@ -93,7 +100,11 @@ class El {
   replaceChildren(...nodes) { this.children = nodes; }
   setAttribute(k, v) { this._attrs[k] = String(v); }
   getAttribute(k) { return this._attrs[k] ?? null; }
-  addEventListener() {}
+  // Captured rather than dropped: the copy button is only measurable by pressing it.
+  addEventListener(type, fn) { (this._on[type] ??= []).push(fn); }
+  click(ev = {}) {
+    for (const fn of this._on.click ?? []) fn({ currentTarget: this, target: this, ...ev });
+  }
   closest() { return null; }
   querySelectorAll() { return []; }
 }
@@ -138,6 +149,33 @@ function run({
     visibilityState: 'visible',
   };
 
+  /*
+    The poison is in here on purpose. `title` and `url` are fields the worker's
+    `supportInfo()` does not send — but a page that reached for them would be reading
+    something it should never have, and the only way to notice is to offer them and
+    check that nothing comes out the other end.
+  */
+  const support = {
+    version: '0.1.0',
+    registry: { version: 14, source: 'bundled' },
+    enabled: true,
+    music: [{ label: 'Spotify', host: 'open.spotify.com', controllable: true,
+              title: 'SECRET PLAYLIST NAME', url: 'https://open.spotify.com/playlist/abc?si=42' }],
+    aiTabs: ['Claude'],
+    ducks: { today: 2, total: 41, lastAt: Date.now() - 8 * 60000 },
+    detection: [
+      { host: 'claude.ai', label: 'Claude', lastSeen: Date.now() - 60000 },
+      { host: 'chatgpt.com', label: 'ChatGPT', lastSeen: null },
+    ],
+    granted: ['claude.ai', 'open.spotify.com'],
+    events: [
+      { t: Date.now() - 900000, code: 'music-tab-lost', detail: 'tab closed' },
+      { t: Date.now() - 60000, code: 'duck', detail: 'claude.ai' },
+    ],
+    title: 'SECRET TAB TITLE',
+    url: 'https://claude.ai/chat/9f3?ref=SECRET',
+  };
+
   const status = {
     settings: { theme: 'system', resumeMode: 'respect-manual' },
     detection: {
@@ -152,11 +190,12 @@ function run({
 
   const chrome = {
     runtime: {
-      getManifest: () => ({ host_permissions: manifest }),
+      getManifest: () => ({ host_permissions: manifest, version: '0.1.0' }),
       sendMessage: async msg => {
         if (msg.cmd === 'status') return status;
         if (msg.cmd === 'registry-info') return { version: 14, source: 'bundled', url: '' };
         if (msg.cmd === 'desktop-info') return desktop;
+        if (msg.cmd === 'support-info') return support;
         return {};
       },
     },
@@ -168,9 +207,16 @@ function run({
     },
   };
 
+  const clipboard = [];
+  const navigator = {
+    userAgentData: { brands: [{ brand: 'Not.A/Brand', version: '99' }, { brand: 'Chromium', version: '141' }, { brand: 'Google Chrome', version: '141' }], platform: 'Windows' },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/141.0.0.0',
+    clipboard: { writeText: async text => { clipboard.push(text); } },
+  };
+
   const context = {
     console: { log() {}, warn() {}, error() {} },
-    document, chrome,
+    document, chrome, navigator, clipboard,
     setTimeout, clearTimeout, setInterval: () => 0, clearInterval,
     Promise, JSON, Math, Number, String, Object, Set, Map, Array, Date, URL, Error, RegExp, Boolean,
   };
@@ -184,7 +230,7 @@ function run({
     threw = e;
   }
 
-  return { byId, missing, themeButtons, threw, document };
+  return { byId, missing, themeButtons, threw, document, clipboard };
 }
 
 const settle = () => new Promise(r => setTimeout(r, 150));
@@ -223,13 +269,19 @@ if (quiet.missing.length) {
   problems.push(`options.js looks up elements options.html does not declare: ${[...new Set(quiet.missing)].join(', ')}`);
 }
 
+/*
+  A closed drawer still reports what is inside it. That used to be a count of anomalies,
+  and the drawer opened itself when the count was not zero. The anomalies moved into the
+  copied report and the one actionable failure moved out into the open, so what is left
+  in there is the registry — and that is what the summary now names. A line still has to
+  be there: a drawer that says nothing is a drawer nobody opens.
+*/
 const advancedState = pick(quiet, 'advanced-state');
 const advanced = pick(quiet, 'advanced');
 
-if (advanced.open) problems.push('the Advanced drawer opened itself with nothing to report');
 if (advancedState.classList.contains('warn')) problems.push('a quiet page marked Advanced as a warning');
-if (!/nothing to report/i.test(advancedState.textContent)) {
-  problems.push(`a quiet page says "${advancedState.textContent}" on the Advanced summary`);
+if (!/registry v\d+/i.test(advancedState.textContent)) {
+  problems.push(`the Advanced summary says "${advancedState.textContent}" instead of what is in the drawer`);
 }
 
 /*
@@ -338,48 +390,77 @@ if ('theme' in quiet.document.documentElement.dataset) {
   problems.push('theme "system" stamped data-theme on the page, which is what the system already owns');
 }
 
-// ------------------------------------------------- 2: something to report opens itself
+// ------------------------------------------------- 2: the report says only what it may
 
-const loud = run({
-  hasWebRequest: false,
-  granted: ['*://open.spotify.com/*'],
-  diagnostics: [
-    { origin: 'https://music.example.com', reason: 'ducking-unsupported' },
-    { origin: 'https://open.spotify.com', reason: 'player-restored-volume-late', afterMs: 4200 },
-  ],
-});
+/*
+  The blob is built from the payload and nothing else. Both halves matter: the sections
+  the reader needs have to be there, and the poison in the stub has to be absent.
+*/
+const copy = pick(quiet, 'copy-diag');
+copy.click();
 await settle();
 
-if (loud.threw) problems.push(`options.js threw with diagnostics present: ${loud.threw.message}`);
+if (quiet.clipboard.length !== 1) {
+  problems.push(`pressing "Copy diagnostic info" put ${quiet.clipboard.length} things in the clipboard`);
+} else {
+  const report = quiet.clipboard[0];
 
-const loudState = pick(loud, 'advanced-state');
-if (!pick(loud, 'advanced').open) {
-  problems.push('the Advanced drawer stayed shut with three things to report');
-}
-if (!loudState.classList.contains('warn')) problems.push('the Advanced summary was not marked as a warning');
-if (!loudState.textContent.startsWith('3 ')) {
-  problems.push(`three things to report gave the summary "${loudState.textContent}"`);
-}
-
-/*
-  The rows that are the problem have to be told apart from the rows that merely report
-  which signal is carrying — otherwise the drawer opens on six identical lines. Two
-  anomalies plus the missing permission is three; the two provider rows are not marked.
-*/
-const rows = pick(loud, 'diagnostics').children;
-const marked = rows.filter(li => li.children.some(c => c.classList?.contains('warn')));
-if (rows.length !== 5) problems.push(`expected 5 diagnostics rows, drew ${rows.length}`);
-if (marked.length !== 3) problems.push(`expected 3 marked rows among the diagnostics, found ${marked.length}`);
-
-/*
-  And the mark is never the only carrier: each marked row has to read as a problem in
-  words too, for anyone who cannot see the colour.
-*/
-for (const li of marked) {
-  const text = li.children.map(c => c.textContent).join(' ');
-  if (!/missing|wins|released|blocked|reset/i.test(text)) {
-    problems.push(`a marked row says nothing about the problem in words: "${text.trim()}"`);
+  for (const heading of ['State', 'Detection (last observed, not capability)', 'Permissions granted', 'Recent events']) {
+    if (!report.includes(heading)) problems.push(`the report has no "${heading}" section`);
   }
+  for (const fact of ['Flow 0.1.0 (registry v14)', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
+    if (!report.includes(fact)) problems.push(`the report does not carry "${fact}"`);
+  }
+
+  // The three that are easy to get wrong, because each is a computed value rather than
+  // a field copied across.
+  if (!/Ducks:\s+2 today \/ 41 total/.test(report)) problems.push('the duck counters are not in the report');
+  if (!/claude\.ai\s+last seen \d\d:\d\d/.test(report)) problems.push('a service that has been seen does not say when');
+  if (!/chatgpt\.com\s+never seen/.test(report)) problems.push('a service that has never been seen does not say so');
+  if (!/min ago|just now/.test(report)) problems.push('the last duck is not given a relative time');
+
+  /*
+    THE PRIVACY CLAIM. The payload carried a tab title and two full URLs with a path and
+    a query on them; none of it may travel. Checked as substrings rather than by field
+    name, because the failure would be the page reading a field it should not have.
+  */
+  for (const secret of ['SECRET PLAYLIST NAME', 'SECRET TAB TITLE', 'playlist/abc', 'si=42', 'ref=SECRET', '/chat/9f3']) {
+    if (report.includes(secret)) problems.push(`the report leaked "${secret}" — it may carry domains only`);
+  }
+  if (/https?:\/\//.test(report)) {
+    problems.push('the report contains a full URL; the promise beside the button is domains only');
+  }
+
+  // And the label answers where the finger is.
+  if (!/copied/i.test(copy.textContent)) {
+    problems.push(`the copy button says "${copy.textContent}" after a successful copy`);
+  }
+}
+
+// ------------------------------------------------- 3: a broken permission says so, in the open
+
+/*
+  The one state that used to open the Advanced drawer by itself. Without webRequest
+  nothing works at all, so it may not be folded away — it is now a line above the
+  support row, and it has to carry the fix in words.
+*/
+const broken = run({ hasWebRequest: false, granted: CATALOG_GRANTED });
+await settle();
+
+if (broken.threw) problems.push(`options.js threw with the permission missing: ${broken.threw.message}`);
+
+const warning = pick(broken, 'support-warning');
+if (warning.hidden) problems.push('the missing webRequest permission was not reported anywhere on the page');
+if (!/reload/i.test(warning.textContent)) {
+  problems.push(`the warning does not say what to do: "${warning.textContent}"`);
+}
+
+// ...and stays quiet when there is nothing wrong, or it is furniture.
+if (!pick(quiet, 'support-warning').hidden) {
+  problems.push('the warning line was shown on a page with nothing wrong');
+}
+if (pick(quiet, 'advanced').open) {
+  problems.push('the Advanced drawer opened itself now that it has nothing to report');
 }
 
 // ------------------------------------------------------------ outcome
@@ -390,4 +471,4 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — the page and its markup agree, and only a loud state opens the drawer');
+console.log('OK — the page and its markup agree, and the report carries domains only');

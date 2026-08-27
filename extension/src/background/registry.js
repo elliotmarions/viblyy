@@ -15,6 +15,8 @@
  * back door into every installation, and that kind of product isn't worth selling.
  */
 
+import { note } from './events.js';
+
 const CACHE_KEY = 'flow/registry-cache';
 const URL_KEY = 'flow/registry-url';
 const ALARM_NAME = 'flow/registry-refresh';
@@ -202,8 +204,48 @@ export async function refreshNow() {
 export function initRegistryUpdates() {
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: REFRESH_MINUTES });
   chrome.alarms.onAlarm.addListener(alarm => {
-    if (alarm.name === ALARM_NAME) refreshNow();
+    if (alarm.name !== ALARM_NAME) return;
+
+    /*
+      The scheduled round is the only one nobody watches. `refreshNow` never throws and
+      never makes anything worse, so a failure here is invisible by design — and that is
+      exactly the failure that explains a service which stopped being detected three
+      weeks ago. It goes in the support log, where the reason is a short phrase from
+      `refreshNow` itself: a status code or "the file looked wrong", never the file.
+
+      The URL is not recorded. It is a setting the user can read on the page, and a
+      report is for what happened, not for what is configured.
+    */
+    refreshNow().then(res => {
+      if (!res?.ok) note('registry-update-failed', res?.reason ?? 'unknown');
+    });
   });
+}
+
+/**
+ * The AI services with one domain each, for the support report.
+ *
+ * The domain comes out of the match pattern rather than being written a second time:
+ * `*://claude.ai/code` and `*://claude.ai/*` are two providers on one host, and a
+ * report that listed both would be reporting on the registry's structure instead of on
+ * what the user can see. Deduplicated, first label wins.
+ */
+export async function aiDomains() {
+  const registry = await getRegistry();
+  const out = new Map();
+
+  for (const p of registry.ai ?? []) {
+    for (const pattern of p.match ?? []) {
+      // `*://claude.ai/code?*` → `claude.ai`. Everything from the first slash after the
+      // scheme is path, and path is precisely what may not appear in a report.
+      const host = String(pattern).replace(/^[^:]*:\/\//, '').split('/')[0];
+      if (!host || host.includes('*')) continue;
+      if (!out.has(host)) out.set(host, { host, label: p.label ?? p.id, ids: [] });
+      out.get(host).ids.push(p.id);
+      break;
+    }
+  }
+  return [...out.values()];
 }
 
 export async function registryInfo() {
