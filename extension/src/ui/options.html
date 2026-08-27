@@ -200,28 +200,43 @@
     .sub-body { padding-top: 6px; }
     .sub-body > * + * { margin-top: 10px; }
 
-    /* ---------------------------------------------------------- rows */
+    /* ---------------------------------------------------------- support */
 
-    .list { list-style: none; padding: 0; margin: 0; }
-    .list li {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding: 9px 0;
-      border-top: 1px solid var(--line);
-    }
-    .list li:first-child { border-top: 0; }
-
-    .name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 500; }
-    .host { font-weight: 400; font-size: 0.75rem; color: var(--text-3); }
-    /* The diagnostics column — its own child, not part of the name. */
-    .list li > .host { flex: 1; text-align: right; max-width: 60%; }
     /*
-      Colour on top of words that already say it, never instead of them: the row reads
-      "permission missing" whether or not anyone can see the amber. Measured 4.73:1 in
-      light and 10.3:1 in dark, both over the 4.5:1 floor for text this size.
+      The diagnostics list stood here until 2026-08-27: one row per provider saying
+      "signal: network", plus a row per anomaly. It asked the wrong person to do the
+      reading. Knowing that chatgpt.com carries its signal over the network is not a
+      thing anyone opens a settings page to find out, and the rows that did matter —
+      a player fighting the duck, a permission missing — were four words each, in a
+      vocabulary you had to already have.
+
+      What replaces it is the same information going the other way: the person presses
+      one button, and the machine writes the report. That is also why this row is the
+      last thing on the page and outside both drawers. It is what you look for when
+      something is wrong, and a thing you look for may not be folded away.
+
+      The line underneath is not decoration. It is the promise the blob has to keep —
+      plain text, domains, no titles, no addresses — and it is printed where the button
+      is, because a promise about privacy that lives in a README is not one the person
+      pressing the button ever reads.
     */
-    .list li > .host.warn { color: var(--warn); }
+    .support { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .support-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .support-q { flex: 1; min-width: 0; font-size: 0.85rem; font-weight: 500; }
+    .support .note { margin-top: 10px; max-width: 62ch; }
+
+    /* An anchor styled as a button. `inline-flex` and the line height together, or
+       mailto sits a pixel higher than the button beside it. */
+    a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+    /*
+      The one state that used to open the Advanced drawer by itself and now has nowhere
+      else to go: without the webRequest permission Flow cannot see an answer arrive at
+      all. It is above the button because it is the answer to the question the button
+      asks — and it says what to do, since the fix is one reload.
+    */
+    #support-warning { color: var(--warn); font-weight: 500; margin-bottom: 12px; }
+    #support-warning[hidden] { display: none; }
 
     /* No reserved height: it now sits between the pills and the divider, where an
        always-empty line reads as a gap someone forgot to close. A message is an answer
@@ -368,9 +383,6 @@
         <span class="disc-state" id="advanced-state"></span>
       </summary>
       <div class="disc-body">
-        <span class="glabel">Diagnostics</span>
-        <ul class="list" id="diagnostics"></ul>
-
         <span class="glabel">Provider registry</span>
         <p class="note">
           What Flow knows about individual services is a data file — match patterns and
@@ -403,6 +415,26 @@
         </div>
       </div>
     </details>
+
+    <!--
+      Two ways out, side by side: write to a person, or hand over what the machine knows.
+      The mail is first because it is the one that reaches someone; the report is what
+      makes that mail worth answering.
+    -->
+    <div class="support">
+      <p class="note" id="support-warning" hidden></p>
+      <div class="support-row">
+        <span class="support-q">Something not working?</span>
+        <a class="btn" id="contact" href="mailto:elliotmarions@gmail.com">Contact</a>
+        <button class="btn" id="copy-diag" type="button">Copy diagnostic info</button>
+      </div>
+      <p class="note">
+        Plain text: version, which services are open, when the music was last turned
+        down, and the last 20 things that happened. Domains only — no page addresses,
+        no tab titles, nothing from your conversations. Paste it and read it before
+        you send it.
+      </p>
+    </div>
   </div>
 
   <script src="options.js" type="module"></script>

@@ -142,6 +142,13 @@
       }
       console.log('[Flow/sensor] composer not found —', config?.input,
         '— falling back to any editable field. The registry may need updating.');
+
+      // The same sentence, somewhere it survives the tab being closed. A console line is
+      // read by whoever is already looking; this is the one thing worth knowing when a
+      // report says "the music goes down when I type in the wrong box", and by then
+      // nobody is looking. The worker records the domain — never the selector, never the
+      // field, and nothing that was typed in it.
+      post({ channel: 'flow/selector-miss' });
     }
 
     report('enter');

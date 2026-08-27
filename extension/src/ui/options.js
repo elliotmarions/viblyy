@@ -266,12 +266,26 @@ function describeSource(info) {
 async function renderRegistry() {
   const state = document.getElementById('registry-state');
   const input = document.getElementById('registry-url');
+
+  /*
+    The summary line reports what is now inside the drawer, and nothing more.
+
+    It used to count anomalies and open the drawer by itself — the rule being that a
+    quiet state may be folded away and a state the person came here to find may not.
+    The rule stands; what changed is where that state lives. The anomalies are in the
+    report the support row copies, and the one failure the user can act on says so in
+    words above that button, out in the open where no drawer can hide it. Leaving
+    "2 to look at" here would point at a list that no longer exists.
+  */
+  const summary = document.getElementById('advanced-state');
   try {
     const info = await control('registry-info');
     state.textContent = describeSource(info);
+    summary.textContent = `Registry v${info.version}`;
     if (document.activeElement !== input) input.value = info.url ?? '';
   } catch {
     state.textContent = 'Could not read the registry.';
+    summary.textContent = '';
   }
 }
 
@@ -383,86 +397,209 @@ document.getElementById('desktop-toggle').addEventListener('click', () => {
     .catch(e => { state.textContent = String(e?.message ?? e); });
 });
 
-// ------------------------------------------------------------ diagnostics
+// ------------------------------------------------------------ support
 
-async function renderDiagnostics() {
-  const list = document.getElementById('diagnostics');
-  list.replaceChildren();
+/*
+  The diagnostics list lived here until 2026-08-27 — a row per provider reading
+  "signal: network", a row per anomaly, and `renderAdvancedState` opening the drawer
+  when there was something in it. It asked the user to be the one who reads and
+  interprets. What follows reverses that: they press a button and the machine writes
+  the report.
 
-  let status;
-  try { status = await control('status'); } catch { status = null; }
-  if (!status) return;
+  Everything in the blob comes from one payload, `support-info`, and that is the point.
+  The worker decides there, once, what may leave — see `supportInfo()` in index.js. This
+  file only lays it out. If a future field is added to the worker's `status()`, it
+  cannot reach a stranger's inbox through here, because this never reads `status()`.
+*/
 
-  const rows = [];
-
-  for (const p of status.detection?.providers ?? []) {
-    rows.push([p.label ?? p.id, `signal: ${p.signal}`]);
-  }
-  if (!status.detection?.hasWebRequest) {
-    rows.push(['AI detection', 'permission missing — reload the extension', true]);
-  }
-
-  // Auto-degradation: services that turned out to need more than the generic layer.
-  let anomalies = 0;
-  const seen = new Set();
-  for (const d of status.session?.diagnostics ?? []) {
-    const key = `${d.origin}|${d.reason}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    anomalies++;
-    const text = {
-      'player-restored-volume': 'the player keeps resetting the volume — Flow takes it back',
-      'ducking-unsupported': 'the player wins the volume fight — needs an adjustment',
-      // The delay is the whole point of this line: it shows it was the player and
-      // not the user, which is the evidence for setting reassertWhileDucked on the
-      // service's registry entry.
-      'player-restored-volume-late': d.afterMs
-        ? `the player reset the volume after ${(d.afterMs / 1000).toFixed(1)} s — outside the window, the duck was released`
-        : 'the player reset the volume after the window — the duck was released',
-      'autoplay-blocked': 'the browser blocked autoplay',
-    }[d.reason] ?? d.reason;
-    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'unknown', text, true]);
+/**
+ * The browser and the platform, in as few bits as will do.
+ *
+ * `userAgentData.brands` carries the major version and nothing else, which is exactly
+ * the resolution a report needs: "Chrome 141" narrows a bug, "141.0.7390.55" narrows
+ * the reader. The full string is available through `getHighEntropyValues` and is
+ * deliberately not asked for — an identifier is what it would become.
+ */
+function platformLine() {
+  const data = navigator.userAgentData;
+  if (data?.brands?.length) {
+    const real = data.brands.filter(b => !/not.a.brand/i.test(b.brand ?? ''));
+    const brand = real.find(b => !/^chromium$/i.test(b.brand)) ?? real[0];
+    const name = brand ? `${brand.brand} ${brand.version}` : 'unknown browser';
+    return `${name} · ${data.platform || 'unknown platform'}`;
   }
 
-  if (!rows.length) rows.push(['Everything looks fine', 'no anomalies recorded']);
+  // Older engines, and anything that hides the hints. One match and no more: a report
+  // that says "unknown" is more use than one that says something wrong.
+  const ua = navigator.userAgent ?? '';
+  const browser = ua.match(/(Edg|OPR|Chrome|Firefox|Safari)\/(\d+)/);
+  const os = /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X/.test(ua) ? 'macOS'
+    : /Linux/.test(ua) ? 'Linux' : 'unknown platform';
+  return `${browser ? `${browser[1]} ${browser[2]}` : 'unknown browser'} · ${os}`;
+}
 
-  renderAdvancedState(anomalies, status.detection?.hasWebRequest !== false);
+const two = n => String(n).padStart(2, '0');
+const hhmm = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const stamp = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${hhmm(d)}`;
 
-  for (const [name, detail, isProblem] of rows) {
-    const li = document.createElement('li');
-    const left = document.createElement('span');
-    left.className = 'name';
-    left.textContent = name;
-    const right = document.createElement('span');
-    right.className = isProblem ? 'host warn' : 'host';
-    right.textContent = detail;
-    li.append(left, right);
-    list.append(li);
+/**
+ * A time in the report.
+ *
+ * `14:12` for today, `08-26 14:12` for anything older. The specification asked for the
+ * first, and the second is the same answer to the question it was asked: a bare `14:12`
+ * against an event from last week says the wrong thing confidently, and a support
+ * report is read by someone who was not there.
+ */
+function when(t, now = new Date()) {
+  const d = new Date(t);
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? hhmm(d) : `${two(d.getMonth() + 1)}-${two(d.getDate())} ${hhmm(d)}`;
+}
+
+const ago = (t, now = Date.now()) => {
+  const min = Math.round((now - t) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+};
+
+/** `Enabled:` and the rest line up in a column, so the eye can run down the values. */
+const field = name => `  ${(name + ':').padEnd(14)}`;
+
+/**
+ * The report itself.
+ *
+ * Plain text, and shaped to be skimmed: sections with blank lines between them, one
+ * fact per line, everything left-aligned in two columns. That is a privacy requirement
+ * as much as a legibility one — the person is asked to read this before they send it,
+ * and nobody reads a wall.
+ */
+function buildReport(info, now = new Date()) {
+  const lines = [];
+
+  lines.push(`Flow ${info.version ?? '?'} (registry v${info.registry?.version ?? '?'})`);
+  lines.push(platformLine());
+  lines.push(`Generated: ${stamp(now)}`);
+  lines.push('');
+
+  const music = (info.music ?? []).length
+    ? info.music
+      .map(m => `${m.label}${m.host ? ` (${m.host})` : ''} — ${m.controllable ? 'controllable' : 'not controllable'}`)
+      .join(', ')
+    : 'none';
+
+  const ai = info.aiTabs ?? [];
+  const last = info.ducks?.lastAt
+    ? `${when(info.ducks.lastAt, now)} (${ago(info.ducks.lastAt, now.getTime())})`
+    : 'never';
+
+  lines.push('State');
+  lines.push(`${field('Enabled')}${info.enabled ? 'yes' : 'no'}`);
+  lines.push(`${field('Music tab')}${music}`);
+  lines.push(`${field('AI tabs')}${ai.length}${ai.length ? ` — ${ai.join(', ')}` : ''}`);
+  lines.push(`${field('Last duck')}${last}`);
+  lines.push(`${field('Ducks')}${info.ducks?.today ?? 0} today / ${info.ducks?.total ?? 0} total`);
+  lines.push('');
+
+  /*
+    The column is measured, not guessed. A fixed twenty characters looked right until
+    `copilot.microsoft.com` turned up at twenty-one and pushed its own row out of line —
+    and a report that has to be read carefully is a report that gets skimmed instead.
+  */
+  const detection = info.detection ?? [];
+  const hostWidth = Math.max(0, ...detection.map(d => d.host.length)) + 2;
+
+  lines.push('Detection (last observed, not capability)');
+  for (const d of detection) {
+    lines.push(`  ${d.host.padEnd(hostWidth)}${d.lastSeen ? `last seen ${when(d.lastSeen, now)}` : 'never seen'}`);
   }
+  lines.push('');
+
+  lines.push('Permissions granted');
+  lines.push(`  ${(info.granted ?? []).join(', ') || 'none'}`);
+  lines.push('');
+
+  // "last 20" is the window, not a count: it says the log is capped, which is the one
+  // thing the reader has to know before concluding that nothing else happened.
+  const events = info.events ?? [];
+  const codeWidth = Math.max(0, ...events.map(e => String(e.code).length)) + 2;
+
+  lines.push('Recent events (last 20)');
+  if (!events.length) lines.push('  nothing recorded yet');
+  for (const e of events) {
+    lines.push(`  ${when(e.t, now)}  ${String(e.code).padEnd(codeWidth)}${e.detail ?? ''}`.trimEnd());
+  }
+
+  return lines.join('\n');
 }
 
 /**
- * The drawer reports before it is opened, and opens itself when it has something to
- * say.
+ * The label says what happened, and says it where the finger already is.
  *
- * That is the whole condition for hiding anything on this page: a quiet state may be
- * folded away, a state the person came here to find may not. Nobody opens `Advanced`
- * to read that everything is fine — they open it because the music stayed down, and
- * a collapsed section would be a worse place for that answer than the old flat list.
- *
- * Runs once, from renderDiagnostics at load. It must not be put on the desktop
- * interval: a drawer that reopens every three seconds cannot be closed.
+ * Two seconds, then back. A confirmation that stays is a button that has stopped
+ * offering to be pressed again, and the second press is the common one: the first
+ * copy goes missing in the mail client.
  */
-function renderAdvancedState(anomalies, hasWebRequest) {
-  const state = document.getElementById('advanced-state');
-  const issues = anomalies + (hasWebRequest ? 0 : 1);
+let copyTimer = null;
 
-  state.textContent = issues === 0
-    ? 'Nothing to report'
-    : issues === 1 ? '1 to look at' : `${issues} to look at`;
-  state.classList.toggle('warn', issues > 0);
+function flashLabel(button, text, ms = 2000) {
+  if (copyTimer) clearTimeout(copyTimer);
+  const original = button.dataset.label ?? button.textContent;
+  button.dataset.label = original;
+  button.textContent = text;
+  copyTimer = setTimeout(() => {
+    button.textContent = button.dataset.label ?? original;
+    copyTimer = null;
+  }, ms);
+}
 
-  if (issues > 0) document.getElementById('advanced').open = true;
+document.getElementById('copy-diag').addEventListener('click', async ev => {
+  const button = ev.currentTarget;
+  try {
+    const info = await control('support-info');
+    const text = buildReport(info);
+    await navigator.clipboard.writeText(text);
+    flashLabel(button, 'Copied ✓');
+  } catch (e) {
+    // The clipboard can refuse — an unfocused document, a policy. Saying so is the
+    // whole of the recovery: the button is still there, and pressing it again after
+    // clicking the page is what works.
+    console.error('[Flow] could not copy the report', e);
+    flashLabel(button, "Couldn't copy");
+  }
+});
+
+/**
+ * The mail is addressed and titled from here rather than in the markup, because the
+ * version belongs in the subject line and only the manifest knows it. The href in
+ * options.html is the same address without a subject, so the link still works if this
+ * never runs.
+ */
+function renderContact() {
+  const version = chrome.runtime.getManifest().version;
+  const link = document.getElementById('contact');
+  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Flow – ${version}`)}`;
+}
+
+/**
+ * One state is worth saying out loud rather than leaving in the blob: without the
+ * webRequest permission Flow cannot see an answer arrive at all, so nothing works and
+ * nothing on the page would otherwise say why. It used to be a row in the diagnostics
+ * list, which opened the Advanced drawer by itself; it is now a line above the button
+ * that offers to explain it — visible, in words, with the fix in the sentence.
+ */
+async function renderSupportWarning() {
+  const el = document.getElementById('support-warning');
+  let status;
+  try { status = await control('status'); } catch { status = null; }
+
+  const broken = status?.detection?.hasWebRequest === false;
+  el.hidden = !broken;
+  el.textContent = broken
+    ? 'AI detection is off: the webRequest permission is missing. Reload Flow at chrome://extensions.'
+    : '';
 }
 
 // ------------------------------------------------------------ appearance
@@ -536,8 +673,5 @@ renderRegistry();
 renderDesktop();
 renderResume();
 renderTheme();
-
-// The diagnostics view was never drawn: the function existed, the call was
-// missing, and the section stayed empty whatever had happened. The call then
-// happened to get added twice.
-renderDiagnostics();
+renderContact();
+renderSupportWarning();
