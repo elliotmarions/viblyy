@@ -23,6 +23,17 @@ function labelFor(origin, kind) {
   return entry?.label ?? origin.replace(/^https?:\/\//, '');
 }
 
+/**
+ * An AI service by id rather than by origin.
+ *
+ * The worker records who ended a turn as a provider id, not a label — a label is a
+ * derived fact and would go stale in storage the day the registry renames one. The id
+ * is resolved here instead, the same way `serviceChip` already takes one.
+ */
+function aiLabelFor(providerId) {
+  return (registry.ai ?? []).find(p => p.id === providerId)?.label ?? providerId;
+}
+
 const SVG = 'http://www.w3.org/2000/svg';
 
 function icon(href) {
@@ -129,10 +140,19 @@ async function renderStatus() {
 
   if (holding) {
     const level = Math.round((s.settings.duckVolume ?? 0.15) * 100);
+
+    // Who finished, not who is driving. Flow ducks when an answer has LANDED, so this
+    // line describes something over and done with — it used to say "is writing", which
+    // is true of the state where the music is UP. And the name comes from the worker's
+    // record of the turn: `driving` is whichever tab has the controls now, which is a
+    // different tab the moment you switch while the music is down.
+    const by = s.session?.duckedBy ?? null;
     showStatus({
       state: 'ducking',
       line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${level} %`,
-      sub: driving ? `${driving.label} is writing.` : null,
+      // Null on the manual routes, which have no turn behind them. The main line is
+      // true on its own there, and a guess would be worse than silence.
+      sub: by ? `${aiLabelFor(by)} finished writing.` : null,
       chips,
     });
     return;

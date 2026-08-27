@@ -1,0 +1,295 @@
+/**
+ * Checks what the popup says while Flow is holding a duck.
+ *
+ * Flow ducks when an answer has LANDED, not while it is being written. The sub-line
+ * said `${label} is writing.` in exactly that state — the opposite of what had
+ * happened — and it named the tab that happens to be driving rather than the one that
+ * finished. Those are two faults in one sentence, and the second outlives the first:
+ * switch AI tab while the music is down and the line credits the wrong service.
+ *
+ * Nothing in the session state remembered the cause. `duckedTabs` holds music tab ids
+ * and says nothing about who ended the turn, so the popup had to guess from
+ * `controllingTabId`.
+ *
+ * The test drives the real service worker through a real tier 2 turn and reads the
+ * real sub-line out of the real popup, mounted over a DOM built from popup.html. The
+ * harness is the one from verify-popup-picker.mjs, for the reason it exists there: a
+ * status line asserted against a stub is a sentence agreeing with itself.
+ *
+ *   node tools/verify-duck-attribution.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const url = p => new URL(p, import.meta.url);
+const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
+const POPUP_HTML = readFileSync(url('../extension/src/ui/popup.html'), 'utf8');
+const POPUP_JS = readFileSync(url('../extension/src/ui/popup.js'), 'utf8');
+
+const problems = [];
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// Two tier 2 services, because the fault only shows when they differ: one finishes the
+// turn, the other is left driving.
+// Cowork is the focused tab to begin with, so it is the one the detector adopts and
+// rule 5 lets its turn through. Copilot takes the controls afterwards — which is the
+// whole point of the second assertion.
+const COWORK = { id: 11, url: 'https://claude.ai/cowork/cse_x', title: 'Test — Claude', active: true };
+const COPILOT = { id: 22, url: 'https://copilot.microsoft.com/chats/y', title: 'Copilot', active: false };
+const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
+
+const openTabs = [COWORK, COPILOT, MUSIC];
+
+// ------------------------------------------------------------ the service worker
+
+const stores = { local: new Map(), session: new Map() };
+
+function area(store) {
+  return {
+    async get(key) {
+      if (key == null) return Object.fromEntries(store);
+      const out = {};
+      for (const k of [].concat(key)) if (store.has(k)) out[k] = store.get(k);
+      return out;
+    },
+    async set(items) { for (const [k, v] of Object.entries(items)) store.set(k, v); },
+    async remove(key) { for (const k of [].concat(key)) store.delete(k); },
+    onChanged: { addListener() {} },
+  };
+}
+
+const messageListeners = [];
+
+function autoStub(name) {
+  return new Proxy(() => undefined, {
+    get(_t, prop) {
+      if (prop === 'then') return undefined;
+      if (prop === 'addListener') return () => {};
+      return autoStub(`${name}.${String(prop)}`);
+    },
+    apply() { return autoStub(`${name}()`); },
+  });
+}
+
+const ns = (name, obj) => new Proxy(obj, {
+  get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
+});
+
+const readJson = u => JSON.parse(readFileSync(new URL(u), 'utf8'));
+
+globalThis.chrome = new Proxy({
+  storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
+  runtime: ns('runtime', {
+    id: 'flow-test',
+    getURL: p => url(`../extension/${p}`).href,
+    getManifest: () => manifest,
+    onMessage: { addListener: l => messageListeners.push(l) },
+    lastError: null,
+  }),
+  permissions: ns('permissions', {
+    getAll: async () => ({ origins: manifest.host_permissions, permissions: [] }),
+    contains: async () => false,
+  }),
+  scripting: ns('scripting', {
+    getRegisteredContentScripts: async () => [],
+    registerContentScripts: async () => {},
+    unregisterContentScripts: async () => {},
+    executeScript: async () => [],
+  }),
+  tabs: ns('tabs', {
+    query: async q => {
+      let out = [...openTabs];
+      if (q?.audible) out = out.filter(t => t.audible);
+      if (q?.active) out = out.filter(t => t.active);
+      return out;
+    },
+    get: async id => {
+      const tab = openTabs.find(t => t.id === id);
+      if (!tab) throw new Error('no such tab');
+      return tab;
+    },
+    // `affected: 1` is what makes this a real duck. duck() only records a tab it
+    // actually lowered, so a stub answering 0 leaves duckedTabs empty, `holding` false,
+    // and the popup never reaches the state under test at all.
+    sendMessage: async tabId => ({ ok: true, affected: tabId === MUSIC.id ? 1 : 0, elements: [] }),
+  }),
+}, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
+
+globalThis.fetch = async u => {
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
+  return { ok: true, json: async () => readJson(u) };
+};
+
+await import('../extension/src/background/index.js');
+await wait(300);
+
+/** One message in, through the same listener production uses. */
+function toWorker(msg, sender = { id: 'flow-test' }) {
+  return new Promise(resolve => {
+    let answered = false;
+    const done = v => { if (!answered) { answered = true; resolve(v); } };
+    for (const l of messageListeners) l(msg, sender, done);
+    // The tier 2 channels answer nothing, by design. Don't hang on them.
+    setTimeout(() => done(undefined), 250);
+  });
+}
+
+const fromTab = tab => ({ tab: { id: tab.id, url: tab.url } });
+
+// ------------------------------------------------------------ the popup's DOM
+
+const ids = [...POPUP_HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.dataset = {};
+    this.style = { setProperty() {} };
+    this._attrs = {};
+    this._on = {};
+    this.hidden = false;
+    this.textContent = '';
+    this.className = '';
+    this.title = '';
+    this.value = '0';
+    this.max = '100';
+    this.checked = false;
+    this.disabled = false;
+  }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  setAttribute(k, v) { this._attrs[k] = String(v); }
+  getAttribute(k) { return this._attrs[k] ?? null; }
+  addEventListener(type, fn) { (this._on[type] ??= []).push(fn); }
+  querySelectorAll() { return []; }
+  get text() {
+    if (this.textContent) return this.textContent;
+    return this.children.map(c => (c instanceof El ? c.text : '')).join(' ').trim();
+  }
+}
+
+let byId = new Map(ids.map(id => [id, new El()]));
+
+function elementById(id) { return byId.get(id) ?? new El(); }
+
+function pick(id) {
+  if (byId.has(id)) return byId.get(id);
+  problems.push(`the test reads #${id}, and popup.html no longer declares it`);
+  return new El();
+}
+
+const document = {
+  getElementById: elementById,
+  querySelectorAll: () => [],
+  createElement: tag => new El(tag),
+  createElementNS: (_ns, tag) => new El(tag),
+  createTextNode: text => Object.assign(new El('#text'), { textContent: String(text) }),
+  addEventListener() {},
+};
+
+const popupChrome = {
+  runtime: {
+    id: 'flow-test',
+    getURL: p => url(`../extension/${p}`).href,
+    lastError: null,
+    openOptionsPage() {},
+    sendMessage: msg => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 4000);
+      let answered = false;
+      for (const l of messageListeners) {
+        l(msg, { id: 'flow-test' }, value => {
+          if (answered) return;
+          answered = true;
+          clearTimeout(timer);
+          resolve(value);
+        });
+      }
+    }),
+  },
+};
+
+async function mountPopup() {
+  byId = new Map(ids.map(id => [id, new El()]));
+  const context = {
+    console: { log() {}, warn() {}, error() {} },
+    document,
+    chrome: popupChrome,
+    fetch: globalThis.fetch,
+    requestAnimationFrame: fn => setTimeout(fn, 0),
+    setTimeout, clearTimeout, Promise, JSON, Math, Number, String, Object, Set, Map,
+    Array, Date, RegExp, Error, isNaN, parseInt, parseFloat,
+  };
+  context.window = context;
+  vm.createContext(context);
+  try {
+    vm.runInContext(POPUP_JS, context);
+  } catch (e) {
+    problems.push(`popup.js threw at load: ${e.message}`);
+  }
+  await wait(500);
+  return { line: pick('status-line').text, sub: pick('status-sub').text };
+}
+
+// ============================================================ a tier 2 turn
+
+// The turn has to start before it can end: noteDomIdle returns without acting when the
+// tab has no pending turn, which is what keeps a page load from ducking by itself.
+await toWorker({ channel: 'flow/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await wait(400);
+await toWorker({ channel: 'flow/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await wait(400);
+
+const session = (await toWorker({ channel: 'flow/control', cmd: 'status' }))?.session ?? {};
+if (!(session.duckedTabs ?? []).length) {
+  problems.push('the turn ended and nothing was ducked — the test never reached the state it measures');
+}
+
+// Copilot takes over the controls while the music is still down. Nothing about the
+// finished Cowork turn changed.
+await toWorker({ channel: 'flow/control', cmd: 'pin-ai-tab', tabId: COPILOT.id });
+await wait(200);
+
+const held = await mountPopup();
+
+if (/is writing/i.test(held.sub)) {
+  problems.push(
+    `while a duck is held the sub-line says "${held.sub}" — in this state the answer is ` +
+    'finished, and the music is down only because it finished');
+}
+
+if (!/cowork/i.test(held.sub)) {
+  problems.push(
+    `the sub-line says "${held.sub}" — Cowork ended the turn that ducked the music, and ` +
+    'the line has to name the cause rather than whichever tab is driving now');
+}
+
+if (/copilot/i.test(held.sub)) {
+  problems.push(
+    `the sub-line says "${held.sub}" — Copilot is merely the controlling tab and did not ` +
+    'end this turn');
+}
+
+// ============================================================ and back up
+
+await toWorker({ channel: 'flow/control', cmd: 'restore' });
+await wait(300);
+
+const after = (await toWorker({ channel: 'flow/control', cmd: 'status' }))?.session ?? {};
+if (after.duckedBy != null) {
+  problems.push(
+    `duckedBy survived the restore as ${JSON.stringify(after.duckedBy)} — it is written ` +
+    'with duckedTabs and has to be cleared with them, or the popup can name a turn that ' +
+    'is long over');
+}
+
+// ------------------------------------------------------------ report
+
+if (problems.length) {
+  console.error('verify-duck-attribution: FAIL');
+  for (const p of problems) console.error(`  - ${p}`);
+  process.exit(1);
+}
+
+console.log('verify-duck-attribution: ok');

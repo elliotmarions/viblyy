@@ -461,7 +461,21 @@ function safeOrigin(url) {
  * The mode now applies to both layers alike. Previously the app ducked even when the
  * "pause", because SMTC did not exist.
  */
-async function duck() {
+/**
+ * `source` is the provider whose turn ended, and it is written in the same `setState`
+ * as the tabs it ducked.
+ *
+ * It exists because the popup cannot work it out afterwards. `duckedTabs` holds music
+ * tab ids and says nothing about the cause, so the sub-line named `controllingTabId`
+ * instead — which is the tab driving *now*, not the one that finished. Switch AI tab
+ * while the music is down and the line credited the wrong service.
+ *
+ * Written together with the tabs, and cleared together with them, because the two must
+ * never disagree: an attribution outliving its duck would name a turn that is over.
+ * Null for the manual routes — `flowDuck` and the popup's own command have no turn
+ * behind them, and the popup then says nothing rather than guessing.
+ */
+async function duck(source = null) {
   const s = await getSettings();
   if (!s.enabled) return [];
 
@@ -471,7 +485,10 @@ async function duck() {
 
     // The only trail back to the tabs — see withPausedTabs. Only those that actually had
     // something to pause: a tab that was already stopped is not ours to start.
-    await setState({ pausedTabs: results.filter(r => r.affected > 0).map(r => r.tabId) });
+    await setState({
+      pausedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
+      duckedBy: source,
+    });
     return results;
   }
 
@@ -488,7 +505,10 @@ async function duck() {
   // undetected: a tab we ducked can fall below Chrome's threshold for `audible`, and
   // then `restore` won't find it again. The risk grows with how deeply the user ducks —
   // at duckVolume 0 it is certain. The tabs are therefore recorded when we duck them.
-  await setState({ duckedTabs: results.filter(r => r.affected > 0).map(r => r.tabId) });
+  await setState({
+    duckedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
+    duckedBy: source,
+  });
   return results;
 }
 
@@ -575,7 +595,7 @@ async function releaseAll() {
   desktopRestore({ fadeMs: s.fadeInMs });
   desktopResume();
 
-  const { duckedTabs = [], pausedTabs = [] } = await getState();
+  const { duckedTabs = [], pausedTabs = [], duckedBy = null } = await getState();
   const held = [...new Set([...duckedTabs, ...pausedTabs])];
 
   let affected = 0;
@@ -589,7 +609,11 @@ async function releaseAll() {
 
   // Cleared whatever the outcome, for the same reason as in `restore()`: a duck we could
   // not take back must not linger as a debt we keep trying to pay.
-  if (held.length) await setState({ duckedTabs: [], pausedTabs: [] });
+  // `duckedBy` is in the guard as well as the patch: a duck that reached no tab still
+  // recorded its cause, and an attribution outliving its duck names a turn that is over.
+  if (held.length || duckedBy != null) {
+    await setState({ duckedTabs: [], pausedTabs: [], duckedBy: null });
+  }
 
   trace(`Flow off: ${affected} element(s) back in ${held.length} recorded tab(s)`);
   return { affected, held: held.length };
@@ -602,19 +626,20 @@ async function restore() {
   if (s.mode === 'pause') {
     desktopResume();
 
-    const { pausedTabs = [] } = await getState();
+    const { pausedTabs = [], duckedBy = null } = await getState();
     const results = await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
 
     // Cleared whatever the outcome, for the same reason as the app's `_pausedByUs`: a
-    // pause we could not take back must not linger as a debt we keep trying to pay.
-    if (pausedTabs.length) await setState({ pausedTabs: [] });
+    // pause we could not take back must not linger as a debt we keep trying to pay. The
+    // attribution goes with it — it belongs to the turn that has just been undone.
+    if (pausedTabs.length || duckedBy != null) await setState({ pausedTabs: [], duckedBy: null });
     return results;
   }
 
   desktopRestore({ fadeMs: s.fadeInMs });
-  const { duckedTabs = [] } = await getState();
+  const { duckedTabs = [], duckedBy = null } = await getState();
   const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs);
-  if (duckedTabs.length) await setState({ duckedTabs: [] });
+  if (duckedTabs.length || duckedBy != null) await setState({ duckedTabs: [], duckedBy: null });
 
   // A tab may have been paused despite duck mode: the fallback below resorts to pausing
   // when the player refuses to be lowered. The volume ramp above doesn't reach there — a
@@ -783,7 +808,7 @@ initAiDetection({
 
   onIdle: ({ providerId, signal }) => act('duck', async () => {
     trace(`${providerId} → ducking (signal: ${signal})`);
-    await duck();
+    await duck(providerId);
   }),
 });
 
