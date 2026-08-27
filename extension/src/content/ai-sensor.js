@@ -52,10 +52,63 @@
    * the page console while nothing arrives — it looks healthy and is deaf. That
    * cost a debugging round on 2026-07-31.
    */
+  /**
+   * Orphaned: the extension was reloaded while this page stayed open.
+   *
+   * The script lives on — its listeners are attached to the page's `document` and no
+   * extension can take them off from the outside — but its channel to the worker is
+   * gone, and every `sendMessage` from here on throws. The tab is not deaf: the worker
+   * injects a fresh sensor into every open AI tab at startup, and that copy lands in a
+   * NEW isolated world where `__flowAiSensor` is unset, so it takes. Measured in a real
+   * Chromium 2026-08-26 — see tools/probe-sensor-reinjection.mjs.
+   *
+   * Which leaves this copy with nothing to do and every keystroke to shout about. It
+   * used to warn on each one, and those warnings land in the errors list on
+   * chrome://extensions, where they are indistinguishable from a fault that matters —
+   * that list is how the deafness was reported in the first place. So it says it once
+   * and then gets out of the page: listeners off, observer disconnected, `dead` set so
+   * anything still holding a reference returns immediately.
+   *
+   * The live sensor is untouched by this. It is in its own world with its own copy of
+   * every variable here, so a stand-down cannot silence the copy that works.
+   */
+  let dead = false;
+
+  function standDown(reason) {
+    if (dead) return;
+    dead = true;
+
+    console.warn('[Flow/sensor]', reason,
+      '— this copy is orphaned and has stood down. A fresh sensor was injected when the',
+      'extension started; reload the page if the music stops responding.');
+
+    document.removeEventListener('keydown', onKeydown, true);
+    document.removeEventListener('click', onClick, true);
+    unwatchStopButton();
+  }
+
+  /**
+   * Is this copy still connected to the extension?
+   *
+   * `chrome.runtime.id` is the reliable tell: it reads `undefined` in an orphaned
+   * content script, before any call is attempted. The thrown message is checked too,
+   * for the ordering where the context dies between the check and the call.
+   *
+   * "Receiving end does not exist" is deliberately NOT treated as death. That one means
+   * the worker is merely asleep or has no listener yet, and it recovers on its own —
+   * standing down on it would turn a hiccup into a sensor that never speaks again.
+   */
+  const orphaned = e => !chrome.runtime?.id || /context invalidated/i.test(e?.message ?? '');
+
   function post(message) {
+    if (dead) return;
     try {
       chrome.runtime.sendMessage({ ...message, origin: location.origin });
     } catch (e) {
+      if (orphaned(e)) {
+        standDown(`could not reach the extension: ${e?.message ?? e}`);
+        return;
+      }
       console.warn('[Flow/sensor] could not reach the extension:', e?.message ?? e,
         '— reload the page if the extension was just updated.');
     }
@@ -111,7 +164,7 @@
   }
 
   function onKeydown(ev) {
-    if (!isAiTab()) return;
+    if (dead || !isAiTab()) return;
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
 
     const el = ev.target;
@@ -155,7 +208,7 @@
   }
 
   function onClick(ev) {
-    if (!isAiTab()) return;
+    if (dead || !isAiTab()) return;
 
     const button = ev.target?.closest?.('button,[role="button"]');
     if (!button) return;

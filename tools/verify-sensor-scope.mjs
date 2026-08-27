@@ -35,17 +35,24 @@ const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf
  * `config` is the answer to `flow/ai-config` — null means "no known AI service here",
  * which is exactly what the service worker answers for a music site or a custom origin.
  */
-function runSensor(configResponse, { origin, act, composerOnPage = false }) {
+function runSensor(configResponse, { origin, act, composerOnPage = false, orphan = false }) {
   const listeners = new Map();
   const sent = [];
+  const warnings = [];
 
+  /*
+    `removeEventListener` is not furniture here: an orphaned sensor takes its own
+    listeners off the page, and a stub that silently ignored the call would let a test
+    of that behaviour pass while nothing was removed.
+  */
   const context = {
-    console: { log() {}, warn() {} },
+    console: { log() {}, warn: (...a) => warnings.push(a.join(' ')) },
     setTimeout,
     clearTimeout,
     location: { origin, pathname: '/', href: `${origin}/` },
     document: {
       addEventListener: (type, fn) => listeners.set(type, fn),
+      removeEventListener: (type, fn) => { if (listeners.get(type) === fn) listeners.delete(type); },
       // The registry's composer field, if the site still has it. That is precisely
       // the question deciding whether the Enter fallback may fire.
       querySelector: sel => (composerOnPage && sel === configResponse?.dom?.input ? {} : null),
@@ -54,9 +61,13 @@ function runSensor(configResponse, { origin, act, composerOnPage = false }) {
     MutationObserver: class { observe() {} disconnect() {} },
     chrome: {
       runtime: {
+        // Present in a live content script, `undefined` in an orphaned one. That is the
+        // sensor's own test for whether it still belongs to an extension.
+        id: orphan ? undefined : 'flow-test',
         lastError: null,
         sendMessage(msg, cb) {
           if (msg?.channel === 'flow/ai-config') { cb?.(configResponse); return; }
+          if (orphan) throw new Error('Extension context invalidated.');
           sent.push(msg);
         },
         onMessage: { addListener() {} },
@@ -68,7 +79,7 @@ function runSensor(configResponse, { origin, act, composerOnPage = false }) {
   vm.runInContext(readFileSync(url('../extension/src/content/ai-sensor.js'), 'utf8'), context);
 
   act(listeners);
-  return sent;
+  return { sent, listeners, warnings };
 }
 
 // An ordinary text field on a site that is not an AI service. This is
@@ -90,12 +101,12 @@ const clickCancel = listeners => listeners.get('click')?.({
   },
 });
 
-const unknownSite = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
+const { sent: unknownSite } = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
 if (unknownSite.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('the sensor reported a send from a site without a provider (Enter in a textarea)');
 }
 
-const unknownAbort = runSensor(null, { origin: 'https://example.com', act: clickCancel });
+const { sent: unknownAbort } = runSensor(null, { origin: 'https://example.com', act: clickCancel });
 if (unknownAbort.some(m => m.channel === 'flow/ai-stopped')) {
   problems.push('the sensor reported an abort from a site without a provider (click on "Cancel")');
 }
@@ -105,7 +116,7 @@ const CLAUDE = { id: 'claude', completion: 'network', dom: { input: 'div[data-te
 // The counter-test: on a known AI service the fallback must remain. It exists because
 // a site can change its markup so the registry's selector misses, and the sensor should
 // then work worse but not stop working. The field is therefore absent from the page here.
-const stalSelektor = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
+const { sent: stalSelektor } = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
 if (!stalSelektor.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('the sensor stopped reporting sends when the registry selector missed — the fallback was lost');
 }
@@ -113,7 +124,7 @@ if (!stalSelektor.some(m => m.channel === 'flow/ai-sent')) {
 // The scratch tab in its narrower form: the same AI site, but Enter in ANOTHER field
 // while the composer field is still on the page. The selector is therefore current, and
 // then this is no fallback — it is renaming a chat or writing in a note.
-const otherField = runSensor(CLAUDE, {
+const { sent: otherField } = runSensor(CLAUDE, {
   origin: 'https://claude.ai',
   act: enterInTextarea,
   composerOnPage: true,
@@ -123,7 +134,7 @@ if (otherField.some(m => m.channel === 'flow/ai-sent')) {
 }
 
 // And the real send must of course still get through.
-const riktigtSkick = runSensor(CLAUDE, {
+const { sent: riktigtSkick } = runSensor(CLAUDE, {
   origin: 'https://claude.ai',
   composerOnPage: true,
   act: listeners => listeners.get('keydown')?.({
@@ -135,6 +146,70 @@ const riktigtSkick = runSensor(CLAUDE, {
 });
 if (!riktigtSkick.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('a real Enter in the composer field was no longer reported');
+}
+
+/*
+  AN ORPHANED SENSOR STANDS DOWN.
+
+  Reload the extension with an AI tab open and the copy already in that page loses its
+  channel to the worker while its listeners stay attached — no extension can take them
+  off from the outside. The worker injects a fresh sensor into a new isolated world, so
+  the tab keeps working; what is left behind is a copy that can only fail.
+
+  It used to warn on every keystroke, and those warnings land in the errors list on
+  chrome://extensions, where they cannot be told apart from a fault that matters — the
+  same list the original deafness was reported from. So it says it once and leaves the
+  page.
+
+  The counter-case is in the same breath: "Receiving end does not exist" means the
+  worker is asleep, not that this copy is dead, and standing down on it would turn a
+  hiccup into a sensor that never speaks again.
+*/
+const orphaned = runSensor(CLAUDE, {
+  origin: 'https://claude.ai',
+  composerOnPage: true,
+  orphan: true,
+  act: listeners => {
+    const enter = listeners.get('keydown');
+    for (let i = 0; i < 3; i++) {
+      enter?.({
+        key: 'Enter',
+        shiftKey: false,
+        isComposing: false,
+        target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
+      });
+    }
+  },
+});
+
+const complaints = orphaned.warnings.filter(w => /could not reach the extension/i.test(w));
+if (complaints.length !== 1) {
+  problems.push(`an orphaned sensor warned ${complaints.length} times over three keystrokes, not once`);
+}
+if (!/stood down/i.test(complaints[0] ?? '')) {
+  problems.push(`the one warning does not say the copy has stood down: "${complaints[0] ?? ''}"`);
+}
+if (orphaned.listeners.has('keydown') || orphaned.listeners.has('click')) {
+  problems.push('an orphaned sensor left its listeners on the page, so it goes on running for the tab\'s whole life');
+}
+if (orphaned.sent.length) {
+  problems.push('an orphaned sensor reported a send, which cannot have reached anything');
+}
+
+// A sleeping worker is not a dead extension: that failure recovers by itself, and a
+// sensor that stood down on it would be silent for the rest of the tab's life.
+const asleep = runSensor(CLAUDE, {
+  origin: 'https://claude.ai',
+  composerOnPage: true,
+  act: listeners => {
+    listeners.get('keydown')?.({
+      key: 'Enter', shiftKey: false, isComposing: false,
+      target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
+    });
+  },
+});
+if (!asleep.listeners.has('keydown')) {
+  problems.push('a healthy sensor removed its own listeners');
 }
 
 // ============================================================ part 2: the service worker
