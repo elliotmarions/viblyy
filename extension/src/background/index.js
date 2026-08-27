@@ -13,7 +13,7 @@ import {
   noteDomGenerating, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
-  initRegistryUpdates, refreshNow, registryInfo, setRegistryUrl, musicProviderFor, aiDomains,
+  initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats } from './events.js';
 import {
@@ -856,7 +856,7 @@ async function supportInfo() {
       readStats(),
       readEvents(),
       listAiTabs().catch(() => ({ tabs: [] })),
-      registryInfo().catch(() => ({ version: null, source: null })),
+      registryInfo().catch(() => ({ active: null, bundled: null, lastCheckedAt: null })),
     ]);
 
   /*
@@ -884,7 +884,18 @@ async function supportInfo() {
 
   return {
     version: chrome.runtime.getManifest().version,
-    registry: { version: registry.version, source: registry.source },
+
+    // Three numbers, because they answer three questions and the difference between
+    // them is the whole story: what shipped in the folder, what is actually in use, and
+    // whether the twelve-hourly check is still happening at all. A machine sitting on
+    // the bundled version with a check from three weeks ago is a machine that has been
+    // offline or is being refused the update — and that is invisible from anywhere else,
+    // now that the page says nothing about the registry.
+    registry: {
+      active: registry.active,
+      bundled: registry.bundled,
+      lastCheckedAt: registry.lastCheckedAt ?? null,
+    },
     generatedAt: Date.now(),
 
     enabled: !!settings.enabled,
@@ -1176,10 +1187,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'preview-end': sendResponse(await previewEnd()); break;
       case 'ai-tabs': sendResponse(await listAiTabs()); break;
       case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
+      /*
+        The registry has no command of its own any more. It checked itself on an alarm
+        even when it had a button, and the button, the URL field and the version line
+        they sat under are gone: there was no failure behind them a person could act on.
+        What is left of the registry's state is three numbers in the support report,
+        which is where a thing nobody can fix belongs.
+      */
       case 'support-info': sendResponse(await supportInfo()); break;
-      case 'registry-info': sendResponse(await registryInfo()); break;
-      case 'registry-refresh': sendResponse(await refreshNow()); break;
-      case 'registry-url': await setRegistryUrl(msg.url); sendResponse(await registryInfo()); break;
       case 'desktop-info': sendResponse(await desktopInfo()); break;
       case 'desktop-connect': sendResponse(await enableDesktop(msg.token ?? '')); break;
       case 'desktop-disconnect': sendResponse(await disableDesktop()); break;

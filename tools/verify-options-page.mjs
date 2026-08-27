@@ -123,6 +123,8 @@ function run({
   // test has to be able to tell them apart.
   manifest = granted,
   desktop = { available: false },
+  // Overrides merged into the support payload, for the scenarios that turn on one field.
+  support: overrides = {},
 }) {
   const byId = new Map([...declaredIds].map(id => [id, new El()]));
   const missing = [];
@@ -157,7 +159,7 @@ function run({
   */
   const support = {
     version: '0.1.0',
-    registry: { version: 14, source: 'bundled' },
+    registry: { active: 17, bundled: 15, lastCheckedAt: Date.now() - 3 * 3600000 },
     enabled: true,
     music: [{ label: 'Spotify', host: 'open.spotify.com', controllable: true,
               title: 'SECRET PLAYLIST NAME', url: 'https://open.spotify.com/playlist/abc?si=42' }],
@@ -174,6 +176,7 @@ function run({
     ],
     title: 'SECRET TAB TITLE',
     url: 'https://claude.ai/chat/9f3?ref=SECRET',
+    ...overrides,
   };
 
   const status = {
@@ -270,18 +273,21 @@ if (quiet.missing.length) {
 }
 
 /*
-  A closed drawer still reports what is inside it. That used to be a count of anomalies,
-  and the drawer opened itself when the count was not zero. The anomalies moved into the
-  copied report and the one actionable failure moved out into the open, so what is left
-  in there is the registry — and that is what the summary now names. A line still has to
-  be there: a drawer that says nothing is a drawer nobody opens.
-*/
-const advancedState = pick(quiet, 'advanced-state');
-const advanced = pick(quiet, 'advanced');
+  The Advanced drawer holds one thing now — pairing with the Windows app — and that is
+  hidden until the registry says the app exists. So when it doesn't, the drawer is hidden
+  with it rather than left standing over an empty body, which reads as a section that
+  failed to load and invites the click that proves it.
 
-if (advancedState.classList.contains('warn')) problems.push('a quiet page marked Advanced as a warning');
-if (!/registry v\d+/i.test(advancedState.textContent)) {
-  problems.push(`the Advanced summary says "${advancedState.textContent}" instead of what is in the drawer`);
+  The registry controls that used to live in there are gone from the markup entirely.
+  Asserted against the ids the page declares, because the failure mode is someone putting
+  a URL field back and the page quietly gaining a way to repoint the source of every
+  match pattern.
+*/
+const advanced = pick(quiet, 'advanced');
+if (!advanced.hidden) problems.push('the Advanced drawer was shown with nothing inside it to show');
+
+for (const id of ['registry-url', 'registry-refresh', 'registry-state']) {
+  if (declaredIds.has(id)) problems.push(`options.html still declares #${id}; the registry has no interface`);
 }
 
 /*
@@ -408,7 +414,7 @@ if (quiet.clipboard.length !== 1) {
   for (const heading of ['State', 'Detection (last observed, not capability)', 'Permissions granted', 'Recent events']) {
     if (!report.includes(heading)) problems.push(`the report has no "${heading}" section`);
   }
-  for (const fact of ['Flow 0.1.0 (registry v14)', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
+  for (const fact of ['Flow 0.1.0', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
     if (!report.includes(fact)) problems.push(`the report does not carry "${fact}"`);
   }
 
@@ -418,6 +424,16 @@ if (quiet.clipboard.length !== 1) {
   if (!/claude\.ai\s+last seen \d\d:\d\d/.test(report)) problems.push('a service that has been seen does not say when');
   if (!/chatgpt\.com\s+never seen/.test(report)) problems.push('a service that has never been seen does not say so');
   if (!/min ago|just now/.test(report)) problems.push('the last duck is not given a relative time');
+
+  /*
+    The registry line is the only place the registry is visible at all, so the report is
+    the only thing standing between a stalled update and nobody noticing. All three
+    numbers have to be there and be distinguishable: bundled below active is a fetched
+    file in use, and a stale check is the one registry failure worth attention.
+  */
+  if (!/Registry:\s+bundled v15 · active v17 · last check \d{4}-\d\d-\d\d \d\d:\d\d/.test(report)) {
+    problems.push(`the registry line is missing or malformed: "${report.split('\n').find(l => l.includes('Registry')) ?? '—'}"`);
+  }
 
   /*
     THE PRIVACY CLAIM. The payload carried a tab title and two full URLs with a path and
@@ -435,6 +451,20 @@ if (quiet.clipboard.length !== 1) {
   if (!/copied/i.test(copy.textContent)) {
     problems.push(`the copy button says "${copy.textContent}" after a successful copy`);
   }
+}
+
+/*
+  And an installation that has never managed a check says so in words rather than
+  printing an empty column — "last check " with nothing after it reads as a bug in the
+  report, which is the last thing a bug report should contain.
+*/
+const fresh = run({ granted: CATALOG_GRANTED, support: { registry: { active: 15, bundled: 15, lastCheckedAt: null } } });
+await settle();
+pick(fresh, 'copy-diag').click();
+await settle();
+
+if (!/last check never/.test(fresh.clipboard[0] ?? '')) {
+  problems.push('a registry that has never been checked does not say "never"');
 }
 
 // ------------------------------------------------- 3: a broken permission says so, in the open
