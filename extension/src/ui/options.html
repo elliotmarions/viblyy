@@ -306,12 +306,34 @@
     </header>
 
     <!--
-      One row, and no heading over it: a heading above a single control is a label
-      written twice. Theme used to sit here as the second row and now lives in the
-      footer — it is a preference about the page, not about what Flow does, and
-      putting it beside the resume rule implied the two were of a kind.
+      What Flow does, in two rows. Both are about the music rather than about the page,
+      which is what separates them from the theme in the footer.
+
+      The order is not arbitrary: the first decides WHEN the music gets out of the way,
+      which is the behaviour someone came here to change. The second is a rule about a
+      pause they made themselves, which only matters once the first is settled.
     -->
     <div class="card">
+      <!--
+        Two modes and not a toggle, for the same reason as the theme: neither is the
+        absence of the other. A checkbox would have had to be labelled from one of the
+        two sides and would have made that one the real setting.
+
+        The help text carries the recommendation, because the labels cannot. "As it
+        arrives" and "When it's done" say what happens, not who each suits, and the
+        whole choice here is about which of the two situations the reader is in.
+      -->
+      <div class="inline">
+        <span class="glabel" id="duckat-label">Quiet the music:</span>
+        <div class="seg mini" id="duckAt" role="group" aria-labelledby="duckat-label">
+          <button type="button" data-value="on-response-start" aria-pressed="false">As it arrives</button>
+          <button type="button" data-value="on-response-end" aria-pressed="false">When it's done</button>
+        </div>
+      </div>
+      <p class="note" id="duckat-help"></p>
+
+      <div class="divider"></div>
+
       <!--
         "Resume" is the whole difference: the music starts either way, and the setting
         only decides whether Flow may override a pause you made yourself. The help text

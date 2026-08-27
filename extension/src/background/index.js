@@ -68,6 +68,26 @@ const DEFAULTS = {
   resumeMode: 'respect-manual',   // 'respect-manual' | 'always'
   target: 'all',             // 'all' | 'active-only'
 
+  /*
+    WHEN the music gets out of the way, which is a different question from `mode`
+    above — that one is how (turn down or pause).
+
+    'on-response-end' is what Flow has always done and stays the default, for new and
+    existing installations alike: the drop is the notification that the answer is
+    ready, which is what you want if you walked away from the screen. Existing users
+    have no `duckAt` in storage and therefore take this value; nobody's behaviour
+    changes by updating.
+
+    'on-response-start' is the opposite use: you are sitting there reading as the
+    answer is written, and the music is in the way for exactly that stretch. It costs
+    a delayed restore — see RESTORE_DELAY_MS — because otherwise the volume rises on
+    the send and falls again a fraction of a second later.
+
+    Which one becomes the default later is a question for the numbers, not for taste:
+    ducks are counted per mode in the stats.
+  */
+  duckAt: 'on-response-end',      // 'on-response-end' | 'on-response-start'
+
   // The interface's appearance. 'system' stamps nothing on <html> and lets
   // prefers-color-scheme rule — see theme-init.js. It sits among the settings rather
   // than in its own key to get persistence and the message path for free; the worker
@@ -523,7 +543,7 @@ async function duck(source = null) {
     // Pause mode counts as a duck in the report. The user asked for the music to get out
     // of the way and it did; which of the two mechanisms did it is a setting, and the
     // setting is on the line above in the same blob.
-    noteDuck();
+    noteDuck(s.duckAt);
     noteFor('duck', source);
     return results;
   }
@@ -549,7 +569,7 @@ async function duck(source = null) {
   // Neither call is awaited, here or anywhere else the log is written: a duck that
   // waited for storage would be a duck that arrives late, and the log exists to explain
   // the music, never to hold it up.
-  noteDuck();
+  noteDuck(s.duckAt);
   noteFor('duck', source);
   return results;
 }
@@ -900,12 +920,25 @@ async function supportInfo() {
 
     enabled: !!settings.enabled,
     mode: settings.mode,
+    duckAt: settings.duckAt,
     holding: (state.duckedTabs ?? []).length + (state.pausedTabs ?? []).length > 0,
 
     music,
     aiTabs: (ai.tabs ?? []).map(t => t.label ?? t.providerId),
 
-    ducks: { today: stats.ducksToday ?? 0, total: stats.ducksTotal ?? 0, lastAt: stats.lastDuckAt ?? null },
+    /*
+      `byMode` is the answer to "which of the two do people keep", and it is in the
+      report rather than anywhere else because that is the only place a number about
+      this installation is ever read by a person. The counts are cumulative and survive
+      a mode change on purpose: someone who tried the other one for a day and went back
+      is exactly the signal worth having.
+    */
+    ducks: {
+      today: stats.ducksToday ?? 0,
+      total: stats.ducksTotal ?? 0,
+      lastAt: stats.lastDuckAt ?? null,
+      byMode: stats.byMode ?? {},
+    },
 
     // Observed, not supported. `lastSeen` is the newest sighting across the providers
     // sharing a domain — claude.ai carries three, and a report that split them would be
@@ -933,6 +966,27 @@ async function supportInfo() {
 const DEBOUNCE_MS = 250;
 
 /**
+ * How long the music waits before coming back after a send, under `on-response-start`.
+ *
+ * The whole reason the mode needs one. Under `on-response-end` the restore happens at
+ * the send and the duck at the end of the answer, minutes apart. Under
+ * `on-response-start` those two moves are the send and the first byte of the reply,
+ * which on the measured providers is a fraction of a second later — the volume would
+ * rise and fall inside a second, which is precisely the flicker rule 3 exists to stop.
+ *
+ * So the restore is scheduled rather than done, and a response arriving first cancels
+ * it outright. 2000 ms is chosen against the measurements we have: cowork's stop button
+ * at 268 and 380 ms, claude's first network signal at 71–4081 ms from Enter. It covers
+ * the common case comfortably and gives up on the long tail, which is the right way
+ * round — a send that is answered in four seconds is one where the music was worth
+ * having back.
+ *
+ * Under `on-response-end` this constant is not used at all: the restore is immediate,
+ * exactly as before.
+ */
+const RESTORE_DELAY_MS = 2000;
+
+/**
  * Rule 3: several rapid messages must not make the volume flicker. We ignore an action
  * that repeats the previous one within the debounce window, but always let through a
  * direction that differs from the last one.
@@ -946,21 +1000,87 @@ async function act(direction, fn) {
   await fn();
 }
 
-initAiDetection({
-  // Answer started → music back. That it starts here and not at the DOM send is a
-  // simplification step 6 corrects: measured, it can take up to 4 s from Enter to the
-  // request going out.
-  onGenerating: ({ providerId, signal }) => act('restore', async () => {
-    trace(`${providerId} → music back (signal: ${signal})`);
-    seen(providerId);
-    await restore();
-  }),
+/**
+ * Cancels a restore that has been scheduled but not yet run, and does it in storage
+ * rather than with clearTimeout.
+ *
+ * The worker sleeps between events, and a timer id in a module variable does not
+ * survive that — the callback would come back to a worker that has forgotten it was
+ * ever cancelled. So every scheduled restore carries a sequence number, the callback
+ * checks that the number is still its own, and cancelling is a bump. The same pattern
+ * the detector uses for its pending sends, for the same reason.
+ */
+async function cancelScheduledRestore() {
+  const { restoreSeq = 0 } = await getState();
+  await setState({ restoreSeq: restoreSeq + 1 });
+}
 
-  onIdle: ({ providerId, signal }) => act('duck', async () => {
-    trace(`${providerId} → ducking (signal: ${signal})`);
+async function scheduleRestore(providerId, signal) {
+  const { restoreSeq = 0 } = await getState();
+  const mine = restoreSeq + 1;
+  await setState({ restoreSeq: mine });
+  trace(`${providerId} → music back in ${RESTORE_DELAY_MS} ms unless the answer starts (signal: ${signal})`);
+
+  setTimeout(async () => {
+    // Superseded by a later send, or cancelled by an answer that began first.
+    if (((await getState()).restoreSeq ?? 0) !== mine) return;
+    await act('restore', async () => {
+      trace(`${providerId} → music back, no answer within ${RESTORE_DELAY_MS} ms`);
+      await restore();
+    });
+  }, RESTORE_DELAY_MS);
+}
+
+initAiDetection({
+  /*
+    The turn is beginning. Under `on-response-end` that means the music comes back now,
+    which is what Flow has always done — and it starts here rather than at the DOM send
+    because, measured, it can take up to 4 s from Enter to the request going out.
+
+    Under `on-response-start` the same moment only ARMS the restore. Every further sign
+    that the turn is starting re-arms it, so the wait is measured from the most recent
+    one rather than from the first.
+  */
+  onGenerating: async ({ providerId, signal }) => {
     seen(providerId);
-    await duck(providerId);
-  }),
+    if ((await getSettings()).duckAt === 'on-response-start') {
+      return scheduleRestore(providerId, signal);
+    }
+    return act('restore', async () => {
+      trace(`${providerId} → music back (signal: ${signal})`);
+      await restore();
+    });
+  },
+
+  /*
+    The answer has started arriving. Only `on-response-start` acts on it, and the cancel
+    comes first: a restore that fired between these two lines would be the up-and-down
+    inside a second that the delay exists to prevent.
+  */
+  onResponseStart: async ({ providerId, signal }) => {
+    if ((await getSettings()).duckAt !== 'on-response-start') return;
+    await cancelScheduledRestore();
+    seen(providerId);
+    return act('duck', async () => {
+      trace(`${providerId} → ducking as the answer arrives (signal: ${signal})`);
+      await duck(providerId);
+    });
+  },
+
+  /*
+    The answer is finished. Under `on-response-end` this is the duck — the drop that
+    says the answer is ready. Under `on-response-start` the music went down when the
+    answer began and stays down until the next send; ducking again here would be a
+    no-op that still counted itself in the statistics.
+  */
+  onIdle: async ({ providerId, signal }) => {
+    if ((await getSettings()).duckAt === 'on-response-start') return;
+    seen(providerId);
+    return act('duck', async () => {
+      trace(`${providerId} → ducking (signal: ${signal})`);
+      await duck(providerId);
+    });
+  },
 });
 
 /**

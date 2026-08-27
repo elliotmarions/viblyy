@@ -581,6 +581,52 @@ Extended thinking gives several seconds of network silence *in the middle of* a 
 answer (measured: 2 chunks over 6881 ms). A threshold below one second ducks the music mid
 reasoning. The heuristic is therefore fallback-only, never a watchdog.
 
+### Two ends of a turn — `duckAt`
+
+Added 2026-08-28, after an external tester asked for the opposite behaviour. Both are
+valid and they answer different situations, so it is a setting rather than a change:
+
+| `duckAt` | restore | duck | who it is for |
+|---|---|---|---|
+| `on-response-end` (default) | at the send | when the answer is finished | you walked away; the drop is the notification that it is ready |
+| `on-response-start` | delayed after the send | as the answer begins arriving | you are reading as it is written, and the music is in the way for exactly that stretch |
+
+**The delay is the whole difficulty, not the trigger.** Moving the duck is one branch.
+But under `on-response-start` the restore and the duck are the send and the first byte of
+the reply, which the measurements put a fraction of a second apart — cowork's stop button
+at 268 and 380 ms, claude's first network signal at 71–4081 ms from Enter. Restoring at
+the send would raise the volume and drop it again inside half a second, which is the
+flicker rule 3 exists to prevent.
+
+So under `on-response-start` the restore is scheduled `RESTORE_DELAY_MS` (2000 ms) ahead
+and a response arriving first cancels it outright. Under `on-response-end` there is no
+delay at all — the restore is immediate, exactly as before.
+
+**Cancelling is a sequence number in storage, not `clearTimeout`.** The worker sleeps
+between events and a timer id in a module variable does not survive that; the callback
+would return to a worker that had forgotten it was cancelled. Every scheduled restore
+carries a number, the callback checks the number is still its own, and cancelling is a
+bump — the same pattern the detector uses for pending sends.
+
+**The trigger is two signals, not one.** `chrome.webRequest.onResponseStarted` on the
+patterns already in use covers the four providers with a network signal. It never fires
+for claude-code, cowork or copilot, whose transports webRequest cannot see, so the stop
+button appearing stands in for it there. Without that second half the setting would do
+nothing on three of the seven services — including the one it was asked for.
+
+**Fired once per turn.** A turn is several requests on most providers — tool calls,
+artifacts — and each starts a response. Ducking on each is inaudible after the first, but
+it would count one answer as six in the per-mode statistics.
+
+**What decides the default later is the count, not taste.** Ducks are tallied per mode in
+the stats and printed in the support report as `By mode`. The totals are cumulative and
+survive a mode change on purpose: someone who tried the other one for a day and went back
+is exactly the signal worth having.
+
+`tools/verify-duck-timing.mjs` measures the interval rather than the end state, because
+the end state is correct under both designs — the music is down either way, and only a
+reading taken across the window tells a cancelled restore from one that never existed.
+
 ## Transport — localhost WebSocket
 
 The sensor connects to the desktop app over `ws://127.0.0.1:<port>`.

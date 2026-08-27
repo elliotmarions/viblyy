@@ -485,6 +485,18 @@ function buildReport(info, now = new Date()) {
   lines.push(`${field('Ducks')}${info.ducks?.today ?? 0} today / ${info.ducks?.total ?? 0} total`);
 
   /*
+    The mode, and how much each has actually been used. Cumulative and not reset when
+    the mode changes: "1 as it arrives / 40 when done" from someone now sitting in the
+    first is a different report from "40 / 1", and only the running totals tell them
+    apart. The counts are absent on an installation that ducked before the setting
+    existed, which reads correctly as two zeroes rather than as an error.
+  */
+  const by = info.ducks?.byMode ?? {};
+  const quiet = info.duckAt === 'on-response-start' ? 'as the answer arrives' : 'when the answer is done';
+  lines.push(`${field('Quiet at')}${quiet}`);
+  lines.push(`${field('By mode')}${by['on-response-start'] ?? 0} as it arrives / ${by['on-response-end'] ?? 0} when done`);
+
+  /*
     The only place the registry is visible at all, now that the page says nothing about
     it. Three numbers, and the gaps between them are what carry: bundled below active
     means a fetched file is in use; bundled equal to active means none has ever been
@@ -629,6 +641,43 @@ document.getElementById('theme').addEventListener('click', async ev => {
   await control('settings', { patch: { theme } }).catch(() => {});
 });
 
+// ------------------------------------------------------------ when the music quiets
+
+/**
+ * The two situations, said as situations. The labels on the buttons say what happens;
+ * these say who each one is for, which is the part the reader cannot work out from
+ * "As it arrives" alone.
+ */
+const DUCKAT_HELP = {
+  'on-response-start': 'Best if you read while the answer is being written.',
+  'on-response-end': "The drop tells you the answer is ready — useful if you step away from the screen.",
+};
+
+function paintDuckAt(value) {
+  for (const button of document.querySelectorAll('#duckAt button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === value));
+  }
+  document.getElementById('duckat-help').textContent = DUCKAT_HELP[value] ?? '';
+}
+
+async function renderDuckAt() {
+  try {
+    const s = await control('status');
+    paintDuckAt(s?.settings?.duckAt ?? 'on-response-end');
+  } catch {
+    // The same floor the worker uses. A page that cannot reach the worker must not
+    // show the other mode as chosen — that would be a wrong answer, not a missing one.
+    paintDuckAt('on-response-end');
+  }
+}
+
+document.getElementById('duckAt').addEventListener('click', async ev => {
+  const duckAt = ev.target.closest('button')?.dataset.value;
+  if (!duckAt) return;
+  paintDuckAt(duckAt);
+  await control('settings', { patch: { duckAt } }).catch(() => {});
+});
+
 // ------------------------------------------------------------ resume behaviour
 
 /**
@@ -668,6 +717,7 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
 
 render();
 renderDesktop();
+renderDuckAt();
 renderResume();
 renderTheme();
 renderContact();

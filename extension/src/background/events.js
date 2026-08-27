@@ -133,7 +133,10 @@ export async function readEvents() {
   return Array.isArray(events) ? events.slice(-MAX_EVENTS) : [];
 }
 
-const EMPTY_STATS = { ducksTotal: 0, ducksToday: 0, day: null, lastDuckAt: null, seen: {} };
+// `byMode` answers the question the setting was added to answer: which of the two
+// people actually keep. Absent on installations that ducked before the mode existed,
+// so it is always read through a spread rather than indexed into.
+const EMPTY_STATS = { ducksTotal: 0, ducksToday: 0, day: null, lastDuckAt: null, seen: {}, byMode: {} };
 
 /**
  * A duck happened. Counts it, and stamps when.
@@ -144,11 +147,13 @@ const EMPTY_STATS = { ducksTotal: 0, ducksToday: 0, day: null, lastDuckAt: null,
  * moves the search from the volume path to the detection path before a single question
  * is asked.
  */
-export function noteDuck(at = Date.now()) {
+export function noteDuck(mode = null, at = Date.now()) {
   return serialise(async () => {
     const stats = { ...EMPTY_STATS, ...(await readKey(STATS_KEY, {})) };
     const day = localDay(at);
     const sameDay = stats.day === day;
+    const byMode = { ...(stats.byMode ?? {}) };
+    if (mode) byMode[mode] = (byMode[mode] ?? 0) + 1;
 
     try {
       await chrome.storage.local.set({
@@ -158,6 +163,7 @@ export function noteDuck(at = Date.now()) {
           ducksTotal: (stats.ducksTotal ?? 0) + 1,
           ducksToday: (sameDay ? stats.ducksToday ?? 0 : 0) + 1,
           lastDuckAt: at,
+          byMode,
         },
       });
     } catch { /* rule 4 */ }

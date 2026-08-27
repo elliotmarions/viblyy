@@ -207,9 +207,18 @@
     </div>
   </div>
 
+  <!--
+    "What to do:" and not "When the answer is done:", since 2026-08-28. The old label
+    stated as fact the thing that became a setting that day — WHEN the music quiets is
+    now `duckAt` on the settings page, and this row only ever governed HOW.
+
+    It has to read on its own. The control that decides the timing is on another
+    surface, so nothing beside this row explains it, and a label that only made sense
+    next to its sibling would be a label that made sense nowhere.
+  -->
   <section class="group">
     <div class="inline">
-      <span class="glabel" id="mode-label">When the answer is done:</span>
+      <span class="glabel" id="mode-label">What to do:</span>
       <div class="seg mini" id="mode" role="group" aria-labelledby="mode-label">
         <button type="button" data-value="duck" aria-pressed="false">Turn down</button>
         <button type="button" data-value="pause" aria-pressed="false">Pause</button>

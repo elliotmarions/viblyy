@@ -51,6 +51,29 @@ must(POPUP_HTML, 'Watch this AI tab:', 'popup.html, the picker label');
 must(POPUP_JS, 'Only one AI tab is open right now. Others appear here when you open them.',
      'popup.js, the single-tab help text');
 
+must(OPTIONS_HTML, 'Quiet the music:', 'options.html, the duckAt label');
+must(OPTIONS_HTML, 'As it arrives', 'options.html, the duckAt start option');
+must(OPTIONS_HTML, "When it's done", 'options.html, the duckAt end option');
+must(OPTIONS_JS, 'Best if you read while the answer is being written.',
+     'options.js, the on-response-start help text');
+must(OPTIONS_JS, 'The drop tells you the answer is ready',
+     'options.js, the on-response-end help text');
+
+/*
+  The popup's label had to move with the setting. It used to say "When the answer is
+  done:", which stated as fact the thing that is now a choice — and it sits on a
+  different surface from the control that makes that choice, so it has to read alone.
+*/
+const modeLabel = POPUP_HTML.match(/id="mode-label"[^>]*>([^<]*)</)?.[1]?.trim();
+if (modeLabel !== 'What to do:') {
+  problems.push(`popup.html: the mode label is ${JSON.stringify(modeLabel)}, not "What to do:"`);
+}
+// The element, not the file: the comment above it names the old wording in order to
+// explain why it went, and a check that read the whole file would forbid the record.
+if (/id="mode-label"[^>]*>\s*When the answer is done/.test(POPUP_HTML)) {
+  problems.push('popup.html: the mode label still states the timing that duckAt made a choice');
+}
+
 must(OPTIONS_HTML, 'Never touch the volume again.', 'options.html, the lead claim');
 must(OPTIONS_HTML,
      'Music turns down when the answer is ready, and back up when you send the next one.',

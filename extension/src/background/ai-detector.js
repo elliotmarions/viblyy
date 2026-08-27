@@ -144,7 +144,7 @@ function mayAct(state, tabId, providerId, what) {
 
 // ------------------------------------------------------------ events
 
-let handlers = { onGenerating: () => {}, onIdle: () => {} };
+let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () => {} };
 
 /**
  * An abort is unambiguous: the user pressed stop, the turn is over. The grace period
@@ -191,7 +191,10 @@ async function onRequestStart(details) {
   const wasIdle = pending.size === 0;
 
   pending.add(details.requestId);
-  state.tabs[key] = { providerId: provider.id, pending: [...pending] };
+  // Cleared only when this request opens a turn. The second and third request of one
+  // answer must not re-arm the response signal — see onResponseBegan.
+  const responded = wasIdle ? false : (state.tabs[key]?.responded ?? false);
+  state.tabs[key] = { providerId: provider.id, pending: [...pending], responded };
 
   // Only a tab the user is actually looking at may take over control. This used to be
   // set by every request, which let a background tab that happened to generate snatch
@@ -216,6 +219,38 @@ async function onRequestStart(details) {
   handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
 }
 
+/**
+ * The answer has started arriving. Only interesting under `duckAt: on-response-start`,
+ * and the consumer decides that — this file reports what happened, it does not read
+ * settings.
+ *
+ * Fired ONCE per turn. A turn is several requests in a row on most providers — tool
+ * calls, artifacts — and every one of them starts a response. Ducking on each would be
+ * a no-op after the first, but the log would fill with a line per tool call and the
+ * per-mode counter in the stats would count one answer as six. `responded` is cleared
+ * where a turn ends and where a new one is announced.
+ */
+async function onResponseBegan(details) {
+  const provider = await providerFor(details.url);
+  if (!provider) return;
+
+  const state = await readState();
+  const key = String(details.tabId);
+  const tab = state.tabs[key];
+
+  // A response with no request behind it in our books is one that started before the
+  // worker woke. Nothing to attach it to, and the turn it belongs to was never seen.
+  if (!tab || tab.responded) return;
+
+  state.tabs[key] = { ...tab, responded: true };
+  await writeState(state);
+
+  if (!mayAct(state, details.tabId, provider.id, 'responding')) return;
+
+  log(`${provider.id}: RESPONDING (tab ${details.tabId})`);
+  handlers.onResponseStart({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
+}
+
 async function onRequestEnd(details) {
   const provider = await providerFor(details.url);
   if (!provider) return;
@@ -225,7 +260,14 @@ async function onRequestEnd(details) {
   const pending = new Set(state.tabs[key]?.pending ?? []);
   if (!pending.delete(details.requestId)) return;
 
-  state.tabs[key] = { providerId: provider.id, pending: [...pending] };
+  // An emptied set is the end of the turn, and that is where the response signal is
+  // re-armed. While requests are still open it must survive, or the next tool call in
+  // the same answer would read as a fresh response.
+  state.tabs[key] = {
+    providerId: provider.id,
+    pending: [...pending],
+    responded: pending.size > 0 ? (state.tabs[key]?.responded ?? false) : false,
+  };
   await writeState(state);
   if (pending.size > 0) return;
 
@@ -322,6 +364,8 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
   }
   state.activeAiTabId = tabId;
   state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
+  // A send is the start of a turn, whatever the last one left behind.
+  if (state.tabs[key]) state.tabs[key] = { ...state.tabs[key], responded: false };
   await writeState(state);
 
   handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'unknown', tabId, signal: 'dom-send' });
@@ -381,10 +425,27 @@ export async function noteDomGenerating(tabId, providerId) {
   const sentAt = state.pendingSend?.[key];
   const confirmsSend = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
 
-  state.tabs[key] = { providerId, pending: ['dom'] };
+  state.tabs[key] = { providerId, pending: ['dom'], responded: true };
   delete state.pendingSend?.[key];
   await claimControl(state, tabId);
   await writeState(state);
+
+  /*
+    The response signal for tier 2, and the reason it is announced here rather than only
+    from webRequest: claude-code, cowork and copilot carry their answers over transports
+    webRequest cannot see, so onResponseStarted never fires for them at all. The stop
+    button appearing is the same event — measured on cowork at 268 and 380 ms after the
+    send — and without this branch `duckAt: on-response-start` would be a setting that
+    does nothing on three of the seven services, including the one it was asked for.
+
+    Before the `confirmsSend` return below, because a stop button that confirms a send
+    is still an answer beginning. That branch is about not announcing the TURN twice;
+    the response inside it has still only started once.
+  */
+  if (mayAct(state, tabId, providerId, 'responding')) {
+    log(`${providerId}: RESPONDING (tab ${tabId}, stop button)`);
+    handlers.onResponseStart({ providerId, tabId, signal: 'dom-stopbutton' });
+  }
 
   if (confirmsSend) {
     log(`${providerId}: the stop button confirms the send (tab ${tabId})`);
@@ -425,6 +486,9 @@ function addListeners(urls) {
   if (!urls.length) return;
   const filter = { urls, types: ['xmlhttprequest', 'other'] };
   chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
+  // The moment the answer begins arriving, as opposed to the moment the request left.
+  // Observation only, like the other three — headers, never a body.
+  chrome.webRequest.onResponseStarted.addListener(d => { onResponseBegan(d); }, filter);
   chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
   chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
 }

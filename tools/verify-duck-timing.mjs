@@ -1,0 +1,355 @@
+/**
+ * WHEN the music gets out of the way, and what the volume does in between.
+ *
+ * `duckAt` has two modes and they move the duck to opposite ends of a turn:
+ *
+ *   on-response-end    the music comes back at the send and drops when the answer is
+ *                      finished. The drop is the notification. This is what Flow has
+ *                      always done and is the default.
+ *   on-response-start  the music drops as the answer begins arriving and stays down
+ *                      while it is read.
+ *
+ * The second one cannot be built out of the first by moving one call, and this file
+ * exists for the reason why. Under on-response-start the send and the first byte of the
+ * reply are a fraction of a second apart — measured, cowork's stop button lands 268 and
+ * 380 ms after Enter — so a restore at the send would raise the volume and drop it again
+ * inside half a second. That is the flicker rule 3 exists to prevent, and it is a
+ * failure nothing else here would catch: the END STATE IS CORRECT in both designs. The
+ * music is down either way. Only a reading taken across the window tells them apart.
+ *
+ * So the assertions below are about the ORDER AND TIMING of what was sent to the music
+ * tab, not about where the volume ended up. `timeline()` keeps every command with the
+ * millisecond it was issued, and the central case asserts on an interval rather than on
+ * a value.
+ *
+ * The delay is read out of index.js rather than written here. A test carrying its own
+ * copy of the constant would keep passing after someone changed the real one.
+ *
+ *   node tools/verify-duck-timing.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+
+const url = p => new URL(p, import.meta.url);
+const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
+const WORKER_SRC = readFileSync(url('../extension/src/background/index.js'), 'utf8');
+
+const problems = [];
+
+// ------------------------------------------------------------ the constant, not a copy
+
+const named = WORKER_SRC.match(/const\s+RESTORE_DELAY_MS\s*=\s*(\d+)/);
+if (!named) {
+  problems.push('index.js has no `RESTORE_DELAY_MS` — the delay is a magic number again');
+}
+const DELAY = named ? Number(named[1]) : 2000;
+if (named && (DELAY < 500 || DELAY > 10000)) {
+  problems.push(`RESTORE_DELAY_MS is ${DELAY} ms, which is outside anything the measurements support`);
+}
+// The point of a named constant is that the number is not ALSO sitting in the logic.
+// Comments are where the choice is argued and must be allowed to name it, so they are
+// stripped before counting — otherwise the check would punish the explanation.
+const CODE_ONLY = WORKER_SRC.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+const bare = (CODE_ONLY.match(/(?<![\w.])2000(?![\w.])/g) ?? []).length;
+if (bare > 1) {
+  problems.push(`the literal 2000 appears ${bare} times in index.js code beside the constant — it has escaped again`);
+}
+
+// ------------------------------------------------------------ the browser
+
+const AI = { id: 11, url: 'https://claude.ai/chat/x', active: true, audible: false };
+const COWORK = { id: 12, url: 'https://claude.ai/cowork/x', active: false, audible: false };
+const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
+
+const COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
+
+let openTabs = [AI, COWORK, MUSIC];
+const commands = [];
+
+const local = new Map();
+const session = new Map();
+
+function area(store) {
+  return {
+    async get(key) {
+      if (key == null) return Object.fromEntries(store);
+      const out = {};
+      for (const k of [].concat(key)) if (store.has(k)) out[k] = store.get(k);
+      return out;
+    },
+    async set(items) { for (const [k, v] of Object.entries(items)) store.set(k, v); },
+    async remove(key) { for (const k of [].concat(key)) store.delete(k); },
+    onChanged: { addListener() {} },
+  };
+}
+
+/*
+  AN INSTALLATION THAT PREDATES THE SETTING. Settings written before `duckAt` existed,
+  seeded before the worker is imported so the first read the worker ever does is this
+  one. Scenario 1 is that this must come out as on-response-end without a migration.
+*/
+local.set('flow/settings', { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' });
+
+const messageListeners = [];
+const web = { start: [], responded: [], end: [] };
+
+function autoStub(name) {
+  return new Proxy(() => undefined, {
+    get(_t, prop) {
+      if (prop === 'then') return undefined;
+      if (prop === 'addListener') return () => {};
+      return autoStub(`${name}.${String(prop)}`);
+    },
+    apply() { return autoStub(`${name}()`); },
+  });
+}
+
+const ns = (name, obj) => new Proxy(obj, {
+  get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
+});
+
+globalThis.chrome = new Proxy({
+  storage: ns('storage', { local: area(local), session: area(session) }),
+  runtime: ns('runtime', {
+    id: 'flow-test',
+    getURL: p => url(`../extension/${p}`).href,
+    getManifest: () => manifest,
+    onMessage: { addListener: l => messageListeners.push(l) },
+    lastError: null,
+  }),
+  permissions: ns('permissions', {
+    getAll: async () => ({ origins: manifest.host_permissions, permissions: [] }),
+    contains: async () => false,
+  }),
+  scripting: ns('scripting', {
+    getRegisteredContentScripts: async () => [],
+    registerContentScripts: async () => {},
+    unregisterContentScripts: async () => {},
+    executeScript: async () => [],
+  }),
+  webRequest: ns('webRequest', {
+    onBeforeRequest: { addListener: l => web.start.push(l) },
+    onResponseStarted: { addListener: l => web.responded.push(l) },
+    onCompleted: { addListener: l => web.end.push(l) },
+    onErrorOccurred: { addListener: () => {} },
+  }),
+  tabs: ns('tabs', {
+    query: async q => {
+      let out = [...openTabs];
+      if (q?.audible) out = out.filter(t => t.audible);
+      if (q?.active) out = out.filter(t => t.active);
+      return out;
+    },
+    get: async id => {
+      const tab = openTabs.find(t => t.id === id);
+      if (!tab) throw new Error('no such tab');
+      return tab;
+    },
+    sendMessage: async (tabId, msg) => {
+      // The volume over time. `volume` is kept because the assertion is about what the
+      // music tab was actually told, and "restore" with no volume and "duck to 0.15"
+      // are different instructions that a list of names alone would flatten.
+      if (msg?.channel === 'flow/music-cmd') {
+        commands.push({ at: Date.now(), tabId, cmd: msg.cmd, volume: msg.volume ?? null });
+      }
+      return { ok: true, affected: 1 };
+    },
+  }),
+}, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
+
+globalThis.fetch = async u => {
+  if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
+  return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
+};
+
+await import('../extension/src/background/index.js');
+const detector = await import('../extension/src/background/ai-detector.js');
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+const control = (cmd, extra = {}) => new Promise(resolve => {
+  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
+});
+
+let reqId = 0;
+let mark = Date.now();
+
+/** Everything the music tab was told since the last `reset()`, with offsets in ms. */
+function timeline() {
+  return commands
+    .filter(c => c.cmd === 'duck' || c.cmd === 'restore')
+    .map(c => ({ cmd: c.cmd, at: c.at - mark, volume: c.volume }));
+}
+function reset() { commands.length = 0; mark = Date.now(); }
+
+const shape = () => timeline().map(c => c.cmd).join(' → ') || '(nothing)';
+
+/** The request leaves. Under on-response-start this arms the delayed restore. */
+function requestOut(tab = AI) {
+  const details = { tabId: tab.id, requestId: `r${++reqId}`, url: COMPLETION };
+  for (const l of web.start) l(details);
+  return details;
+}
+const responseBegins = d => { for (const l of web.responded) l(d); };
+const requestDone = d => { for (const l of web.end) l(d); };
+
+await wait(80);
+
+// ============================================================ 1: nothing changed for anyone
+
+const status = await control('status');
+if (status?.settings?.duckAt !== 'on-response-end') {
+  problems.push(`an installation that predates the setting reads as ${JSON.stringify(status?.settings?.duckAt)}, not 'on-response-end'`);
+}
+
+/*
+  And the behaviour itself, not only the value: restore at the send, duck when the
+  answer is finished. Reading the setting is not the same claim as running on it.
+*/
+reset();
+const t1 = requestOut();
+await wait(120);
+requestDone(t1);
+await wait(1500);                       // GRACE_MS is 1200
+if (shape() !== 'restore → duck') {
+  problems.push(`the old behaviour changed: expected restore → duck, got ${shape()}`);
+}
+
+// ============================================================ 2: the interval that matters
+
+await control('settings', { patch: { duckAt: 'on-response-start' } });
+await wait(50);
+
+/*
+  THE CENTRAL CASE. A send answered quickly — the ordinary one, on every provider we
+  have numbers for. The volume must not go up at any point between the request leaving
+  and the answer arriving, and the only way to know is to look at the whole window
+  rather than at the end of it.
+
+  The response is fired at a third of the delay, so a restore that was merely late
+  rather than cancelled would still land inside the observation below and be caught.
+*/
+reset();
+const t2 = requestOut();
+await wait(Math.round(DELAY / 3));
+responseBegins(t2);
+await wait(DELAY + 400);                // well past when the restore would have fired
+
+const window2 = timeline();
+const rose = window2.filter(c => c.cmd === 'restore');
+if (rose.length) {
+  problems.push(`the volume was raised while the answer was arriving, at +${rose.map(r => r.at).join(', +')} ms: ${shape()}`);
+}
+if (!window2.some(c => c.cmd === 'duck')) {
+  problems.push(`the answer began and the music was not ducked: ${shape()}`);
+}
+// One duck, not one per request in the turn.
+if (window2.filter(c => c.cmd === 'duck').length !== 1) {
+  problems.push(`one answer produced ${window2.filter(c => c.cmd === 'duck').length} ducks: ${shape()}`);
+}
+
+/*
+  The same turn continuing. Tool calls and artifacts are further requests inside one
+  answer, and each of them starts a response. The music is already down; what must not
+  happen is a second duck, which would be a no-op to the ear but would count itself
+  twice in the per-mode statistics that decide the future default.
+*/
+reset();
+const t2b = requestOut();
+await wait(30);
+responseBegins(t2b);
+await wait(120);
+if (timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`a second stream inside one answer ducked again: ${shape()}`);
+}
+requestDone(t2);
+requestDone(t2b);
+await wait(1500);
+
+// Under on-response-start the end of the answer is not a duck. The music went down
+// when it began and stays down until the next send.
+if (timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`the end of the answer ducked as well, in the mode that ducks at the start: ${shape()}`);
+}
+
+// ============================================================ 3: a send that is never answered
+
+/*
+  The other side of the delay. Nothing comes back — the request fails, the user
+  navigates away, the service is down — and the music must not stay down forever
+  waiting for an answer that is not coming.
+*/
+reset();
+const t3 = requestOut();
+await wait(Math.round(DELAY * 0.6));
+if (timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`the restore fired before the delay was up: ${JSON.stringify(timeline())}`);
+}
+
+await wait(DELAY * 0.6 + 400);
+const window3 = timeline();
+const back = window3.find(c => c.cmd === 'restore');
+if (!back) {
+  problems.push(`no answer came and the music never came back: ${shape()}`);
+} else {
+  if (back.at < DELAY * 0.8) problems.push(`the restore came at +${back.at} ms, too early for a ${DELAY} ms delay`);
+  if (window3.some(c => c.cmd === 'duck' && c.at > back.at)) {
+    problems.push(`the music came back and went down again with no answer: ${shape()}`);
+  }
+}
+
+// The turn is closed before moving on. A request left open would leave the tab
+// permanently mid-answer, and the next scenario would be measuring that instead.
+requestDone(t3);
+await wait(1500);
+
+// ============================================================ 4: tier 2 has no network
+
+/*
+  claude-code, cowork and copilot carry their answers over transports webRequest cannot
+  see, so onResponseStarted never fires for them. Without the stop button standing in
+  for it, on-response-start would be a setting that does nothing on three of the seven
+  services — including cowork, which is what it was asked for.
+*/
+openTabs = [COWORK, MUSIC];
+COWORK.active = true;
+reset();
+await detector.noteDomGenerating(COWORK.id, 'cowork');
+await wait(250);
+if (!timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`the stop button appeared on a tier 2 provider and the music stayed up: ${shape()}`);
+}
+
+// ============================================================ 5: and no delay in the default
+
+/*
+  The delay belongs to one mode only. Under on-response-end the restore is immediate,
+  as it has always been — a two second wait there would be a regression for every
+  existing user, and it is the kind that is easy to introduce by putting the schedule
+  above the branch rather than inside it.
+*/
+openTabs = [AI, MUSIC];
+COWORK.active = false;
+AI.active = true;
+await control('settings', { patch: { duckAt: 'on-response-end' } });
+await wait(50);
+
+reset();
+requestOut();
+await wait(200);
+const quick = timeline().find(c => c.cmd === 'restore');
+if (!quick) {
+  problems.push(`on-response-end did not restore at the send within 200 ms: ${shape()}`);
+} else if (quick.at > DELAY / 2) {
+  problems.push(`on-response-end restored after +${quick.at} ms — the delay leaked into the default mode`);
+}
+
+// ============================================================ outcome
+
+if (problems.length) {
+  for (const p of problems) console.error(`FAIL: ${p}`);
+  process.exit(1);
+}
+
+console.log(`OK — the default is unchanged, and at ${DELAY} ms the volume never rises between a send and its answer`);
+process.exit(0);
