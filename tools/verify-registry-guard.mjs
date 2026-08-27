@@ -142,6 +142,7 @@ async function check(file) {
 const activeVersion = async () => (await registry.registryInfo()).active;
 const lastFailure = async () => (await events.readEvents()).filter(e => e.code === 'registry-update-failed').at(-1);
 const failureCount = async () => (await events.readEvents()).filter(e => e.code === 'registry-update-failed').length;
+const applied = async () => (await events.readEvents()).filter(e => e.code === 'registry-updated');
 
 /** A file that is valid in every way and reaches only domains the manifest ships with. */
 const good = (version, extra = {}) => ({
@@ -204,14 +205,48 @@ if (!/older than the active/i.test((await lastFailure())?.detail ?? '')) {
 }
 
 /*
-  The steady state, and the reason it is not logged: the same version arrives twice a
-  day forever. Twenty entries is the whole buffer, and a line every twelve hours would
-  push out the ducks and the lost tabs it exists to keep. Nothing to do is not a failure.
+  The steady state, and the reason it is not logged AT ALL: the same version arrives
+  twice a day forever. Twenty entries is the whole buffer, and a line every twelve
+  hours would push out the ducks and the lost tabs it exists to keep.
+
+  Two ways to get that wrong, and they need separate measurements. Recording it as a
+  failure is the obvious one. The other only became possible when success started being
+  recorded: an equal version taking the apply path and writing `registry-updated` would
+  fill the same buffer just as fast, while also claiming a change that never happened.
+
+  This is the case that goes wrong in the field rather than in a diff — it is the
+  outcome of every check on a healthy installation between publications, so a mistake
+  here is not rare, it is the norm.
 */
-const quietBefore = await failureCount();
+const quietFailures = await failureCount();
+const quietApplied = (await applied()).length;
 await check(good(BUNDLED.version + 5));
-if (await failureCount() !== quietBefore) {
+if (await failureCount() !== quietFailures) {
   problems.push('a check that found the same version it already had recorded a failure');
+}
+if ((await applied()).length !== quietApplied) {
+  problems.push(`a check that found the same version it already had recorded an update: ` +
+                `${JSON.stringify((await applied()).at(-1))}`);
+}
+
+/*
+  And the line itself, on a real change. The detail is what a reader months later has
+  to be able to act on: which version was replaced, and by which. Asserted as a shape
+  rather than as an exact string so the arrow or the spacing can move, but not the two
+  numbers — those are the content.
+*/
+const beforeReal = (await applied()).length;
+await check(good(BUNDLED.version + 9));
+const success = (await applied()).at(-1);
+if ((await applied()).length !== beforeReal + 1) {
+  problems.push('a registry that was applied was not recorded as `registry-updated`');
+} else {
+  const from = BUNDLED.version + 5;
+  const to = BUNDLED.version + 9;
+  if (!new RegExp(String.raw`\bv${from}\b`).test(success.detail ?? '') ||
+      !new RegExp(String.raw`\bv${to}\b`).test(success.detail ?? '')) {
+    problems.push(`the applied line does not carry v${from} and v${to}: ${JSON.stringify(success.detail)}`);
+  }
 }
 
 // ------------------------------------------------- 4: it may not widen the reach

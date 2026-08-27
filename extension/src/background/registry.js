@@ -292,6 +292,18 @@ async function checkForUpdate() {
   await chrome.storage.local.set({ [CACHE_KEY]: { data, fetchedAt: Date.now() } });
   memo = null;
   log(`registry updated: version ${current.version} → ${data.version}`);
+
+  /*
+    The counterpart to `failed`, and the reason it exists: until this line the buffer
+    could only say the update went badly. A report with no registry line at all left
+    the reader to guess between "it has never had anything to apply" and "it has been
+    failing quietly since install" — two very different answers to why a service
+    stopped being detected.
+
+    Only on an actual change. The equal-version case returns above without a word,
+    which is what keeps this out of the buffer twice a day forever.
+  */
+  await note('registry-updated', `v${current.version} → v${data.version}`);
   return { ok: true, changed: true, version: data.version, from: current.version };
 }
 
