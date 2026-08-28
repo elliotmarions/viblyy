@@ -6,8 +6,8 @@
  *   on-response-end    the music comes back at the send and drops when the answer is
  *                      finished. The drop is the notification. This is what Flow has
  *                      always done and is the default.
- *   on-response-start  the music drops as the answer begins arriving and stays down
- *                      while it is read.
+ *   on-response-start  the music drops as the answer begins arriving and comes back
+ *                      when it is finished.
  *
  * The second one cannot be built out of the first by moving one call, and this file
  * exists for the reason why. Under on-response-start the send and the first byte of the
@@ -266,10 +266,62 @@ requestDone(t2);
 requestDone(t2b);
 await wait(1500);
 
-// Under on-response-start the end of the answer is not a duck. The music went down
-// when it began and stays down until the next send.
+// Under on-response-start the end of the answer is not a duck.
 if (timeline().some(c => c.cmd === 'duck')) {
   problems.push(`the end of the answer ducked as well, in the mode that ducks at the start: ${shape()}`);
+}
+
+/*
+  IT IS THE RESTORE, and this assertion is the one whose absence let the mode ship
+  unusable on five of seven providers.
+
+  Everything above this line passed while the music could never come back up. Each case
+  asserted that the volume did NOT rise — during the answer, on the second stream, at the
+  end of the turn — and a Flow that had lost the ability to raise the volume at all
+  satisfied every one of them. The end state was correct everywhere it was checked.
+
+  Reported from a real session on chatgpt 2026-08-28: the first answer ducked exactly as
+  intended and the music never returned, for the rest of the session. The send schedules a
+  restore, `onResponseStarted` cancels it 5–25 ms later (`enterToRequestMs` in the registry
+  entry), and nothing else was left that could raise the volume.
+*/
+if (!timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`the answer finished and the music never came back: ${shape()}`);
+}
+
+/*
+  And the turn after it, because "comes back once" and "works" are different claims. A
+  second send must duck again — a restore that fires but leaves the mode unable to duck
+  afterwards would be the same bug facing the other way.
+*/
+reset();
+const t2c = requestOut();
+await wait(Math.round(DELAY / 3));
+responseBegins(t2c);
+await wait(300);
+if (!timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`the second turn of the session did not duck: ${shape()}`);
+}
+requestDone(t2c);
+await wait(1500);
+if (!timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`the second turn ended and the music stayed down: ${shape()}`);
+}
+
+/*
+  THE EXCEPTION, and the reason `onIdle` reads the signal rather than the mode alone.
+
+  `dom-send-rollback` is not an answer finishing. It is the sensor withdrawing an Enter
+  that led to no request within `confirmWithinMs`, and the restore that Enter caused has
+  to be taken back. Restoring on it would turn every stray Enter in a composer into music
+  that comes up and stays up.
+*/
+reset();
+await detector.noteUserSent(AI.id, 120);
+await wait(600);                          // past confirmWithinMs, so the undo has fired
+const undo = timeline();
+if (!undo.some(c => c.cmd === 'duck')) {
+  problems.push(`an Enter that led to no request was not taken back: ${shape()}`);
 }
 
 // ============================================================ 3: a send that is never answered

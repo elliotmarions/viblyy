@@ -1109,14 +1109,45 @@ initAiDetection({
   },
 
   /*
-    The answer is finished. Under `on-response-end` this is the duck — the drop that
-    says the answer is ready. Under `on-response-start` the music went down when the
-    answer began and stays down until the next send; ducking again here would be a
-    no-op that still counted itself in the statistics.
+    The answer is finished, and the two modes want opposite things from that.
+
+    Under `on-response-end` it is the duck — the drop that says the answer is ready.
+
+    Under `on-response-start` it is the RESTORE, and this is the only moment that can
+    carry it. The mode used to return here, on the reasoning that the music had gone
+    down when the answer began and would come back at the next send. It never did. The
+    send schedules a restore through `scheduleRestore`, and on every provider whose
+    answer signal is not `dom.answerText` that schedule is cancelled by the answer
+    itself a fraction of a second later: chatgpt's request leaves 5–25 ms after Enter
+    (`enterToRequestMs` in its registry entry) and `onResponseStarted` follows it, so a
+    2000 ms delay loses the race every single time. The music went down on the first
+    answer of the session and could not come back up — reported from a real session on
+    chatgpt 2026-08-28, and true of claude, gemini, perplexity and copilot as well.
+    Only claude-code and cowork escaped it, because `answerText` gives them the
+    immediate branch in `scheduleRestore`.
+
+    Restoring here rather than shortening the delay is the fix because the delay is not
+    wrong: raising the volume for the fraction of a second between a send and its
+    answer is the flicker rule 3 exists to prevent. What was wrong is that the mode had no other
+    way up. It now has exactly one state: the music is down while the answer is being
+    written and up the rest of the time, which is what the help text under the setting
+    already promised — "Best if you read while the answer is being written."
+
+    THE ONE EXCEPTION is `dom-send-rollback`. That signal does not mean an answer
+    finished; it means the Enter this sensor reported was never a send, and the restore
+    it caused has to be taken back. Under both modes the undo is a duck.
   */
   onIdle: async ({ providerId, signal }) => {
-    if ((await getSettings()).duckAt === 'on-response-start') return;
+    const atStart = (await getSettings()).duckAt === 'on-response-start';
     seen(providerId);
+
+    if (atStart && signal !== 'dom-send-rollback') {
+      return act('restore', async () => {
+        trace(`${providerId} → music back, the answer is finished (signal: ${signal})`);
+        await restore();
+      });
+    }
+
     return act('duck', async () => {
       trace(`${providerId} → ducking (signal: ${signal})`);
       await duck(providerId);

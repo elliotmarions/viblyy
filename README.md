@@ -371,6 +371,19 @@ Existed in `resumeMode: "always"` until 2026-08-14: `restore` went to volume 1.0
 everything Flow hadn't ducked itself. Fixed — without a measured starting volume the
 element isn't touched at all. If it still happens, the extension hasn't been reloaded.
 
+**In "As it arrives" the music goes down once and never comes back.**
+Existed from the moment the setting shipped until 2026-08-28, on every service except
+Claude Code and Cowork. The send scheduled the restore and the answer cancelled it
+`RESTORE_DELAY_MS` later — on chatgpt the request leaves 5–25 ms after Enter, so the
+2000 ms window lost the race on every turn, and the end of the answer was the one
+handler the mode had switched off. The first answer of the session ducked correctly and
+the volume stayed there.
+
+The end of the answer now brings the music back, which is what the mode's own help text
+promised. A stray Enter in a composer was the same fault seen from the other side: it
+raised the volume and the ten-second undo could not take it back. If you still see
+either, the extension has not been reloaded.
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
