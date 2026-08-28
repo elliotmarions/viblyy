@@ -88,7 +88,19 @@ const enterInTextarea = listeners => listeners.get('keydown')?.({
   key: 'Enter',
   shiftKey: false,
   isComposing: false,
-  target: { tagName: 'TEXTAREA', isContentEditable: false, closest: () => null },
+  target: { tagName: 'TEXTAREA', isContentEditable: false, value: 'en rad', closest: () => null },
+});
+
+/*
+  The composer with something written in it. The text is not decoration: an Enter on an
+  empty field is not a send and the sensor drops it, so a stub without text would describe
+  a keystroke that sends nothing and every case below would be asserting the wrong thing.
+*/
+const composerWith = text => ({
+  tagName: 'DIV',
+  isContentEditable: true,
+  textContent: text,
+  closest: sel => (sel === CLAUDE.dom.input ? { textContent: text } : null),
 });
 
 // A button labelled "Cancel" — found in every other dialog on any site whatsoever.
@@ -141,11 +153,36 @@ const { sent: realSend } = runSensor(CLAUDE, {
     key: 'Enter',
     shiftKey: false,
     isComposing: false,
-    target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
+    target: composerWith('hej Claude'),
   }),
 });
 if (!realSend.some(m => m.channel === 'flow/ai-sent')) {
   problems.push('a real Enter in the composer field was no longer reported');
+}
+
+/*
+  AN EMPTY COMPOSER IS NOT A SEND, and under on-response-start that is audible.
+
+  The Enter signal is credulous by design: `noteUserSent` announces it at once and
+  revokes it after `confirmWithinMs` if no request follows. That was cheap while the
+  music was up anyway. Once the send began restoring immediately, an Enter on an empty
+  field lifted the volume and left it up for the whole ten seconds until the undo — the
+  music came back although nothing had been sent. Reported 2026-08-28.
+
+  Whitespace is the same case. A field holding a space and a newline sends nothing
+  either, and it is what a stray Enter usually leaves behind.
+*/
+for (const [what, text] of [['empty', ''], ['whitespace', '  \n ']]) {
+  const { sent } = runSensor(CLAUDE, {
+    origin: 'https://claude.ai',
+    composerOnPage: true,
+    act: listeners => listeners.get('keydown')?.({
+      key: 'Enter', shiftKey: false, isComposing: false, target: composerWith(text),
+    }),
+  });
+  if (sent.some(m => m.channel === 'flow/ai-sent')) {
+    problems.push(`an Enter in a ${what} composer was reported as a send`);
+  }
 }
 
 /*
@@ -176,7 +213,7 @@ const orphaned = runSensor(CLAUDE, {
         key: 'Enter',
         shiftKey: false,
         isComposing: false,
-        target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
+        target: composerWith('hej Claude'),
       });
     }
   },
@@ -204,7 +241,7 @@ const asleep = runSensor(CLAUDE, {
   act: listeners => {
     listeners.get('keydown')?.({
       key: 'Enter', shiftKey: false, isComposing: false,
-      target: { tagName: 'DIV', isContentEditable: true, closest: sel => (sel === CLAUDE.dom.input ? {} : null) },
+      target: composerWith('hej Claude'),
     });
   },
 });

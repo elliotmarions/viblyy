@@ -409,6 +409,16 @@ value — without that second half the music stepped down on every turn, 0.30 to
 across four.
 
 
+**The music came back although I didn't send anything.**
+An Enter on an EMPTY composer is ignored since 2026-08-28 — nothing is sent, so it is not
+a send. Before that it was announced like any other Enter and the undo did not arrive for
+ten seconds, which under "As it arrives" meant the volume rose and stayed up that whole
+time. An Enter on a composer with text in it is still announced immediately and still
+revoked after ten seconds if no request follows: that is the credulity the head start is
+bought with, and it is unchanged. An attachment with no text is the one real send this
+drops, and it restores on the request instead, tens of milliseconds later.
+
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See

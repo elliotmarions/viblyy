@@ -207,6 +207,21 @@
     try { return !!document.querySelector(config.input); } catch { return false; }
   }
 
+  /**
+   * What is actually written in the composer right now.
+   *
+   * A textarea keeps it in `value` and a contenteditable in `textContent`, and the
+   * registry has both kinds — chatgpt's composer is a ProseMirror div, claude's an
+   * ordinary field. A placeholder is not text: it is drawn in CSS and the node behind it
+   * is empty, which is why reading the node is safe where reading the rendering would
+   * not be.
+   */
+  function composerText(node) {
+    if (!node) return '';
+    if (typeof node.value === 'string') return node.value;
+    return node.textContent ?? '';
+  }
+
   function onKeydown(ev) {
     if (dead || !isAiTab()) return;
     if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
@@ -246,6 +261,33 @@
       // nobody is looking. The worker records the domain — never the selector, never the
       // field, and nothing that was typed in it.
       post({ channel: 'flow/selector-miss' });
+    }
+
+    /*
+      AN EMPTY COMPOSER SENDS NOTHING, so this Enter is not a send.
+
+      The signal is deliberately credulous and `noteUserSent` revokes it after
+      `confirmWithinMs` when no request follows. That was cheap under on-response-end,
+      where the music was up anyway. Under on-response-start it is not: the restore is
+      immediate, so an Enter on an empty field lifted the volume and the undo did not
+      arrive for ten seconds. Reported 2026-08-28, and correctly — nothing was sent.
+
+      Emptiness is a fact about the field rather than a guess about intent, which is what
+      makes it safe to act on where a heuristic would not be. It is also nearly free: the
+      DOM send exists to buy a head start over the request, and on a real send the
+      network signal announces the same turn 5–25 ms later on chatgpt. Suppressing this
+      one costs those milliseconds and nothing else.
+
+      NOT GUARDED: an attachment with no text, which is a real send from an empty field.
+      It restores on the network signal instead, so the cost is the head start, not the
+      restore. And not the send BUTTON either — there the event target is the button, not
+      the field, so the same check would need a second lookup with its own way to be
+      wrong, and on every provider measured the button is not a send button when the
+      composer is empty.
+    */
+    if (!composerText(el.closest?.(config?.input) ?? el).trim()) {
+      console.log('[Flow/sensor] Enter in an empty composer, ignored');
+      return;
     }
 
     // A send opens a turn, and the answer to it has not been written yet.
