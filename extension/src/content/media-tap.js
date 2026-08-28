@@ -470,10 +470,38 @@
       // Set even for elements that are already ducked: it is a property of the service,
       // and the registry may have been updated since the last duck.
       s.reassertWhileDucked = reassertWhileDucked === true;
-      if (s.duckedByUs) continue;
+
+      /*
+        A HELD duck is not ducked again — that is what this guard is for, and the reason
+        is `volumeBeforeDuck` below: re-reading `el.volume` at an already ducked level
+        would take 15 % of the baseline as the new baseline, and the music would creep
+        downwards a step on every turn.
+
+        A duck that lands inside a RESTORE is the opposite case, and the flag could not
+        tell them apart. `restore` clears `duckedByUs` in its ramp's onDone, 800 ms after
+        it starts, so for the whole of that fade the element still reads as ducked while
+        the volume is on its way up. Under on-response-start the send restores and the
+        answer ducks, and on chatgpt the answer arrives 430, 654, 730 and 1183 ms after
+        the send — measured 2026-08-28. Three of those four land inside the fade, and
+        every one of them returned `affected: 0`. Reported as "it doesn't always duck
+        when it starts writing", which is exactly what one in four looks like.
+
+        `restoring` is the flag that does tell them apart. It is set for the length of
+        the ramp up and cleared when it finishes.
+      */
+      if (s.duckedByUs && !s.restoring) continue;
       s.cancelRamp?.();
+
+      /*
+        And the baseline comes from the restore, not from the element. Mid-ramp
+        `el.volume` is a partial value — 0.127 of a 0.30 baseline at 430 ms — and taking
+        it as the new normal is the same downward creep the guard above exists to
+        prevent, arriving by the other door. `volumeBeforeDuck` still holds what the
+        restore was heading for, because cancelling a ramp suppresses its onDone.
+      */
+      const base = s.restoring && s.volumeBeforeDuck !== null ? s.volumeBeforeDuck : el.volume;
       s.restoring = false;
-      s.volumeBeforeDuck = el.volume;
+      s.volumeBeforeDuck = base;
       s.duckFactor = volume;
       s.duckedByUs = true;
       s.duckedByTurn = true;
@@ -482,8 +510,11 @@
       // New round, new chance: a player may have changed track or state since last time.
       s.duckingUnsupported = false;
       s.lastRaiseValue = null;
+      // `from` is where the volume actually is, so the ramp does not jump; `to` is
+      // computed off the baseline, so an interrupted restore ducks to the same level a
+      // clean one would.
       const from = el.volume;
-      const to = from * volume;
+      const to = base * volume;
       s.cancelRamp = ramp(fadeMs, p => applyVolume(el, gainAt(from, to, ease(p)), s));
       affected++;
     }

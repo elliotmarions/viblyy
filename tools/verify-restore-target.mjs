@@ -176,10 +176,88 @@ for (const mode of ['always', 'respect-manual']) {
   }
 }
 
+// ---------------------------------------------------------------- 5: a duck inside a restore
+
+/*
+  THE TURN THAT DID NOT DUCK, and the reason it was intermittent rather than broken.
+
+  `restore` clears `duckedByUs` in its ramp's onDone, which is 800 ms after it starts. For
+  the whole of that fade the element still reads as ducked while its volume is on the way
+  up, and `duck` skips anything already ducked — a guard that exists so a held duck is not
+  re-based onto its own ducked level.
+
+  Under on-response-start the send restores and the answer ducks, and the gap between them
+  is the provider's. Measured on chatgpt 2026-08-28 over four turns: 430, 654, 730 and
+  1183 ms. Three land inside the fade. Against the tap as it stood, those three returned
+  `affected: 0` and the music simply stayed up — reported as "it doesn't always duck when
+  it starts writing", which is what one turn in four looks like from the outside.
+
+  The bug lives in the RELATIONSHIP between two durations — an answer that arrives before
+  a fade has finished — so the measured numbers are kept in the source and divided by ten
+  to run. FADE_MS at 40 ms could not express it at all: no real gap fits inside it. Run at
+  full scale the file took 21 seconds, which is a tenth of the whole suite for one case.
+*/
+
+const REAL_FADE = 800;                     // the settings default the gaps were measured against
+const SCALE = 10;
+const fade = REAL_FADE / SCALE;
+
+for (const measured of [430, 654, 730, 1183]) {
+  const gap = measured / SCALE;
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, 0.3);
+  await wait(20);
+
+  await send('duck', { volume: 0.15, fadeMs: fade });         // the previous answer
+  await wait(fade + 60);
+  await send('restore', { fadeMs: fade, mode: 'respect-manual' });   // the send
+  await wait(gap);                                            // the answer arrives
+  const res = await send('duck', { volume: 0.15, fadeMs: fade });
+  await wait(fade + 120);
+
+  if (!res.affected) {
+    problems.push(`an answer ${measured} ms after the send ducked nothing — it landed inside the fade`);
+  }
+  // 0.3 * 0.15 = 0.045. The tolerance is wide because what is being asserted is that the
+  // volume went down at all and to the right neighbourhood, not the shape of the ramp.
+  if (el.volume > 0.045 * 1.5) {
+    problems.push(`an answer ${measured} ms after the send left the volume at ${el.volume.toFixed(3)}`);
+  }
+}
+
+/*
+  And the baseline survives it. Interrupting a restore mid-ramp and reading `el.volume`
+  for the new `volumeBeforeDuck` would take a partial value as the new normal — 0.127 of
+  a 0.30 baseline at 430 ms — and the music would step downwards on every turn. That is
+  the same creep the skip-if-ducked guard exists to prevent, arriving by the other door,
+  and only a run of several turns shows it.
+*/
+{
+  const { HTMLMediaElement, send } = makeTap();
+  const el = playingAt(HTMLMediaElement, 0.3);
+  await wait(20);
+
+  for (let turn = 0; turn < 4; turn++) {
+    await send('duck', { volume: 0.15, fadeMs: fade });
+    await wait(fade + 60);
+    await send('restore', { fadeMs: fade, mode: 'respect-manual' });
+    await wait(430 / SCALE);               // the shortest measured gap, deepest into the fade
+    await send('duck', { volume: 0.15, fadeMs: fade });
+    await wait(fade + 120);
+  }
+
+  await send('restore', { fadeMs: fade, mode: 'respect-manual' });
+  await wait(fade + 120);
+
+  if (Math.abs(el.volume - 0.3) > 0.02) {
+    problems.push(`four interrupted restores moved the baseline: 0.30 → ${el.volume.toFixed(3)}`);
+  }
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
 
-console.log('OK — restore never goes to a volume Flow hasn\'t measured');
+console.log('OK — restore never goes to a volume Flow hasn\'t measured, and a duck inside a fade still lands');
 process.exit(0);

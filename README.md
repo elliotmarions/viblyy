@@ -397,6 +397,18 @@ fires on the response headers, which arrive 260–699 ms before the first charac
 the service — see [`docs/inspection.md`](docs/inspection.md). Claude Code and Cowork do
 not have the gap; they duck on the text itself.
 
+**In "As it arrives" it ducks on some turns and not others.**
+Fixed 2026-08-28, the same day the send was made to restore immediately — the two are
+the same event. `restore` clears `duckedByUs` in its ramp's onDone, 800 ms after it
+starts, and `duck` skips anything already ducked. So an answer that arrived inside that
+fade ducked nothing at all and the music stayed up. On chatgpt the answer lands 430, 654,
+730 and 1183 ms after the send; three of those four are inside the fade, which is what
+"not every time" looked like. A duck may now interrupt a restore that is still ramping,
+and it keeps the baseline the restore was heading for rather than reading the half-faded
+value — without that second half the music stepped down on every turn, 0.30 to 0.007
+across four.
+
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
