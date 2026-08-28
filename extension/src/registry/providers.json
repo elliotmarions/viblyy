@@ -1,6 +1,6 @@
 {
-  "version": 15,
-  "updated": "2026-08-26",
+  "version": 17,
+  "updated": "2026-08-28",
   "note": "Bundled fallback. The remote version is fetched every 12 hours and replaces this one if it has a higher version. Everything site-specific lives here — never in the code.",
 
   "desktop": {

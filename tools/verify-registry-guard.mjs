@@ -151,6 +151,38 @@ const good = (version, extra = {}) => ({
   ...extra,
 });
 
+// ------------------------------------------------- 0a: the bundled file must not be shadowed
+
+/*
+  THE REMOTE FILE CAN HIDE A CHANGE MADE TO THE BUNDLED ONE, AND IT DID.
+
+  `getRegistry()` prefers the cached remote whenever `stored.version > bundled.version`.
+  So on 2026-08-28, with the remote published at 16 and the bundle sitting at 15,
+  cowork's newly measured `dom.answerText` was written into a file the extension was no
+  longer reading. Nothing failed. The registry was valid, the update chain was healthy,
+  the field simply was not there — and `duckAt: on-response-start` went on ducking off
+  the stop button as if the measurement had never been taken.
+
+  It cost a full round trip to find, and the trace line that found it said
+  `dom-stopbutton` where it should have said `dom-answer-text`. Reading the code could
+  not have found it: both files were correct on their own.
+
+  The invariant is one comparison. A change to the bundled registry only reaches anyone
+  if its version is at least as high as whatever has been published — equal is enough,
+  since the remote is applied only when strictly greater.
+
+  LAST_PUBLISHED is bookkeeping and has to be raised BY HAND when flow-registry is
+  published. That is the point: publishing is a deliberate act, so recording it is one
+  too, and the alternative is a test that reaches the network and cannot run in CI.
+*/
+const LAST_PUBLISHED = 17;
+
+if (BUNDLED.version < LAST_PUBLISHED) {
+  problems.push(
+    `the bundled registry is v${BUNDLED.version} and v${LAST_PUBLISHED} has been published — ` +
+    'the remote copy wins, and every change made here is invisible to the extension');
+}
+
 // ------------------------------------------------- 0: the bundled file is the floor
 
 if (await activeVersion() !== BUNDLED.version) {

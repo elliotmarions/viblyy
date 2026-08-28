@@ -245,8 +245,23 @@ if ((info.detection ?? []).some(d => d.host.includes('/'))) {
   that the settings page says nothing about the registry — so if they are wrong or
   missing, a stalled update is invisible everywhere.
 */
-if (info.registry?.bundled !== 15) problems.push(`the bundled registry version is reported as ${info.registry?.bundled}`);
-if (info.registry?.active !== 15) problems.push(`the active registry version is reported as ${info.registry?.active}`);
+/*
+  Read from the shipped file, not written here as 15. A literal turned this into a test
+  of the registry's version number rather than of the report — it broke on the 2026-08-28
+  bump for no reason, and the tempting fix is to edit the number, which teaches the next
+  person that this assertion is noise. What is being claimed is that the report CARRIES
+  the bundled version, and with no remote applied that the active one equals it.
+*/
+const BUNDLED_VERSION = JSON.parse(
+  readFileSync(url('../extension/src/registry/providers.json'), 'utf8')).version;
+
+if (info.registry?.bundled !== BUNDLED_VERSION) {
+  problems.push(`the bundled registry is v${BUNDLED_VERSION} and the report says ${info.registry?.bundled}`);
+}
+if (info.registry?.active !== BUNDLED_VERSION) {
+  problems.push(`no remote was applied, so the active version should be v${BUNDLED_VERSION}, ` +
+                `not ${info.registry?.active}`);
+}
 if ('url' in (info.registry ?? {})) {
   problems.push('the report carries the registry URL; it is a constant in the source, not state worth reporting');
 }
