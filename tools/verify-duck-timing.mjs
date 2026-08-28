@@ -503,6 +503,28 @@ if (timeline().some(c => c.cmd === 'restore')) {
   problems.push(`a tool block inside the prose lifted the volume: ${shape()}`);
 }
 
+/*
+  AND THE END OF THE TURN IS NOT A RESTORE HERE — the half of the fix that is about not
+  breaking what worked.
+
+  When `onIdle` was first taught to restore under this mode it did so for every provider,
+  and that silently changed Code and Cowork, the only two that had always behaved. They
+  restore at the send through the immediate branch in `scheduleRestore`, because their
+  answer signal is its own event fifty seconds later and the send therefore has a real
+  window to raise the volume in. Restoring at the end of the turn as well would raise it
+  a second time, over the answer, while it is being read.
+
+  So the end-of-turn restore is for providers with no other way up, and this asserts the
+  line between them.
+*/
+reset();
+await detector.noteDomIdle(CODE.id, 'claude-code');
+await wait(400);
+if (timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`the end of the turn raised the volume on a provider that restores at ` +
+                `the send: ${shape()}`);
+}
+
 // ============================================================ 5: and no delay in the default
 
 /*

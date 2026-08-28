@@ -379,8 +379,9 @@ Claude Code and Cowork. The send scheduled the restore and the answer cancelled 
 handler the mode had switched off. The first answer of the session ducked correctly and
 the volume stayed there.
 
-The end of the answer now brings the music back, which is what the mode's own help text
-promised. A stray Enter in a composer was the same fault seen from the other side: it
+The end of the answer now brings the music back on those services — Claude Code and
+Cowork keep restoring at the send, which they could always do because their answer is a
+separate event a minute later. A stray Enter in a composer was the same fault seen from the other side: it
 raised the volume and the ten-second undo could not take it back. If you still see
 either, the extension has not been reloaded.
 

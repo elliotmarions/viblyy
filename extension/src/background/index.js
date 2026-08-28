@@ -1133,15 +1133,25 @@ initAiDetection({
     written and up the rest of the time, which is what the help text under the setting
     already promised — "Best if you read while the answer is being written."
 
+    AND ONLY WHERE THERE IS NO OTHER WAY UP. A provider with `dom.answerText` already
+    restores at the send, promptly, through the immediate branch in `scheduleRestore` —
+    its answer signal is its own event fifty seconds away, so the send has a real window
+    to raise the volume in. Restoring here as well would raise it a second time at the
+    end of the turn, while the answer is being read, which is the one thing the mode
+    exists to prevent. claude-code and cowork are that case and must keep the behaviour
+    they already had; this is for the providers whose answer signal arrives too close to
+    the send for that window to exist.
+
     THE ONE EXCEPTION is `dom-send-rollback`. That signal does not mean an answer
     finished; it means the Enter this sensor reported was never a send, and the restore
     it caused has to be taken back. Under both modes the undo is a duck.
   */
   onIdle: async ({ providerId, signal }) => {
     const atStart = (await getSettings()).duckAt === 'on-response-start';
+    const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
     seen(providerId);
 
-    if (atStart && signal !== 'dom-send-rollback') {
+    if (atStart && signal !== 'dom-send-rollback' && !provider?.dom?.answerText) {
       return act('restore', async () => {
         trace(`${providerId} → music back, the answer is finished (signal: ${signal})`);
         await restore();
