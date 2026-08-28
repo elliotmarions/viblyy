@@ -544,6 +544,84 @@ if (timeline().some(c => c.cmd === 'restore')) {
                 `the send: ${shape()}`);
 }
 
+// ============================================================ 4c: the user presses stop
+
+/*
+  THE STOP BUTTON UNDER on-response-start, reported from a real session on Claude Code:
+  everything else in the mode behaved, and pressing stop mid-turn left the music up.
+
+  It is the shape of the mode that makes it a hole rather than a detail. The volume comes
+  up when a turn starts and stays up through the whole working phase — minutes of it on an
+  agentic surface — and there is exactly one thing that ever takes it down again: the
+  answer arriving. Stop the turn before that and the answer never arrives, so nothing takes
+  it down, and nothing will until the answer to some LATER turn does. The end of an
+  ordinary turn is deliberately not a duck here, which is right for an answer that finished
+  and wrong for one that was cut off: after a stop you are reading the same screen the duck
+  exists for.
+
+  Two cases, and the first is the reported one — stop while the tools are running, with
+  nothing having ducked yet.
+*/
+reset();
+await detector.noteDomGenerating(CODE.id, 'claude-code');   // the turn starts, the music comes up
+await wait(200);
+
+const upBeforeStop = timeline().find(c => c.cmd === 'restore');
+if (!upBeforeStop) {
+  problems.push(`the turn started and the music did not come up: ${shape()}`);
+}
+
+await detector.noteAborted(CODE.id, 'dom');                 // the stop button, mid tool work
+await wait(300);
+
+const afterStop = timeline().find(c => c.cmd === 'duck');
+if (!afterStop) {
+  problems.push(`the user pressed stop during tool work and the music stayed up: ${shape()}`);
+} else if (upBeforeStop && afterStop.at < upBeforeStop.at) {
+  problems.push(`the duck came before the turn started: ${shape()}`);
+}
+
+/*
+  And the second, which is why the abort branch cancels before it ducks. The tools resuming
+  arms a restore RESTORE_DELAY_MS out, and a stop pressed during tool work lands inside that
+  window nearly every time — that is when the button is there to press. Without the bump the
+  music goes down on the stop and comes back up a second later, waiting for an answer that
+  was cancelled: the fault this scenario fixes, one second further on.
+
+  Asserted as the tail rather than the whole list, because the turn ahead of it legitimately
+  moves the volume three times: up at the send, down for the opening sentence, up again for
+  the tools.
+*/
+reset();
+await detector.noteDomGenerating(CODE.id, 'claude-code');   // a new turn
+await wait(150);
+await detector.noteDomWriting(CODE.id, 'claude-code');      // the opening sentence
+await wait(150);
+await detector.noteDomWorking(CODE.id, 'claude-code');      // the tools again — a restore is armed
+await wait(Math.round(DELAY / 4));
+await detector.noteAborted(CODE.id, 'dom');                 // stop, inside the armed window
+await wait(DELAY + 300);                                    // past where that restore would have fired
+
+const seqStop = timeline().map(c => c.cmd).join(' → ');
+if (!seqStop.endsWith('duck')) {
+  problems.push(`a stop inside the armed restore gave ${seqStop || '(nothing)'} — the volume ` +
+                'came back up on a turn that was cancelled');
+}
+
+/*
+  THE ABORT IS NOT ALLOWED TO BECOME THE END OF EVERY TURN. The signal is read, not the
+  mode alone, and an ordinary end of turn under this mode still does nothing at all — the
+  music went down when the answer began and stays down until the next send.
+*/
+reset();
+await detector.noteDomGenerating(CODE.id, 'claude-code');
+await wait(150);
+await detector.noteDomIdle(CODE.id, 'claude-code');
+await wait(300);
+if (timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`an ordinary end of turn ducked as though it were a stop: ${shape()}`);
+}
+
 // ============================================================ 5: and no delay in the default
 
 /*

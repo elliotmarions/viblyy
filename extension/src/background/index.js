@@ -1132,16 +1132,42 @@ initAiDetection({
     `scheduleRestore`. An end-of-answer restore was tried on 2026-08-28 and taken out the
     same day: it raised the volume over the answer, while it was being read.
 
-    THE ONE EXCEPTION is `dom-send-rollback`, and it is why this reads the signal rather
-    than the mode alone. That signal does not mean an answer finished; it means the Enter
-    the sensor reported was never a send, and the restore it caused has to be taken back.
-    Under both modes the undo is a duck. The early return that used to sit here swallowed
-    it, so under this mode a stray Enter in a composer raised the volume and nothing could
-    lower it again.
+    TWO EXCEPTIONS, and they are why this reads the signal rather than the mode alone.
+
+    `dom-send-rollback` does not mean an answer finished; it means the Enter the sensor
+    reported was never a send, and the restore it caused has to be taken back. Under both
+    modes the undo is a duck. The early return that used to sit here swallowed it, so
+    under this mode a stray Enter in a composer raised the volume and nothing could lower
+    it again.
+
+    `abort-*` is the user pressing stop, and it is the second one. It reaches here as an
+    idle because the turn is over, but it is not the end of an answer — it is the end of
+    the WAIT for one, and the two want opposite things under this mode. When the answer
+    had begun, the music is already down and this changes nothing. When it had not, the
+    music is up, because the mode holds it up through the whole working phase — and after
+    a stop nothing is ever going to bring it down: no answer is coming, and the only other
+    way down is the next turn's answer. Reported on Claude Code, where a turn is minutes of
+    tool work with the volume up, and pressing stop left it there.
+
+    So a stop is treated as an answer arriving: the moment you stop reading the screen for
+    what it is writing and start reading what it wrote. That is the same thing the duck is
+    for, and it makes the modes agree about the stop button — under `on-response-end` an
+    abort has ducked immediately, with no grace period, since long before this setting
+    existed.
+
+    THE CANCEL IS NOT OPTIONAL. Under this mode the tools resuming arms a restore
+    `RESTORE_DELAY_MS` out, and a stop pressed during tool work lands inside that window
+    far more often than not — the whole point of pressing it is that the tools are running.
+    Without the bump the volume goes down on the stop and comes back up a second later,
+    waiting for an answer that was cancelled. Same reason the cancel comes first in
+    `onResponseStart`.
   */
   onIdle: async ({ providerId, signal }) => {
     const atStart = (await getSettings()).duckAt === 'on-response-start';
-    if (atStart && signal !== 'dom-send-rollback') return;
+    const aborted = String(signal ?? '').startsWith('abort-');
+    if (atStart && signal !== 'dom-send-rollback' && !aborted) return;
+
+    if (atStart) await cancelScheduledRestore();
 
     seen(providerId);
     return act('duck', async () => {

@@ -740,6 +740,41 @@ is exactly the signal worth having.
 the end state is correct under both designs — the music is down either way, and only a
 reading taken across the window tells a cancelled restore from one that never existed.
 
+### A stop is not the end of an answer
+
+Reported 2026-08-28 from a real session on Claude Code: under `on-response-start`
+everything behaved except pressing the stop button, which left the music up.
+
+It is the shape of the mode that makes that a hole rather than a detail. The volume comes
+up when a turn starts and stays up through the working phase — minutes of it on an agentic
+surface — and exactly one event ever takes it down again: the answer arriving. Stop the
+turn before that and no answer arrives, so nothing lowers the music, and nothing will until
+some LATER turn answers. The ordinary end of a turn is deliberately not a duck here, which
+is right for an answer that finished and wrong for one that was cut off.
+
+| what the stop button means | |
+|---|---|
+| `on-response-end` | duck immediately, no grace period — since long before `duckAt` existed |
+| `on-response-start`, before | nothing at all, and nothing else was coming either |
+| `on-response-start`, now | duck, exactly as an answer arriving does |
+
+So `onIdle` reads the signal rather than the mode alone for a second reason. `abort-*`
+arrives there because the turn is over, but it is not the end of an answer — it is the end
+of the WAIT for one, and after a stop you are reading the same screen the quiet exists for.
+Where the answer had already begun the music is down and the duck is a no-op: the tap skips
+an element it has already ducked.
+
+**The cancel is not optional.** The tools resuming arms a restore `RESTORE_DELAY_MS` out,
+and a stop pressed during tool work lands inside that window nearly every time — that is
+when the button is there to press. Without bumping the sequence number first the music went
+down on the stop and came back up a second later, waiting for an answer that was cancelled.
+The second case in `verify-duck-timing.mjs` asserts the tail of that sequence and fails on
+`restore → duck → duck → restore` if the bump is removed.
+
+The stop reaches Flow as a click on the button, not as the button disappearing 208 ms
+later: `noteAborted` empties the pending set, so the `dom-stopbutton` idle that follows
+finds no turn to end and says nothing. One duck, from the faster of the two signals.
+
 ## Transport — localhost WebSocket
 
 The sensor connects to the desktop app over `ws://127.0.0.1:<port>`.

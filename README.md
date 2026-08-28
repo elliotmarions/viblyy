@@ -428,6 +428,18 @@ button whose whole text is the label now counts. Whole text, not a word inside i
 card the options sit in is a `[role="button"]` whose text runs to a paragraph.
 
 
+**In "As it arrives" the music stays up when I press stop.**
+Fixed 2026-08-28, reported from Claude Code. The mode holds the volume up through the whole
+working phase and has exactly one event that takes it down again: the answer arriving. Press
+stop before that and no answer ever arrives, so nothing lowered the music — and nothing
+would until some later turn answered. On a surface where a turn is minutes of tool work,
+that is the whole of the fault. A stop now ducks exactly as an answer arriving does: after
+one you are reading the same screen the quiet exists for. A restore armed by the tools
+resuming is cancelled first, otherwise the music went down on the stop and came back up a
+second later. Under "When it's done" a stop has always ducked immediately, with no grace
+period — the two modes now agree about the stop button.
+
+
 **On claude.ai/code the console says the composer was not found.**
 `div[data-testid="chat-input"]` belongs to `claude` and `cowork`; Code's composer is
 `div[aria-label="Prompt"]`. Seeing the first one on a /code page means the sensor is
