@@ -6,8 +6,8 @@
  *   on-response-end    the music comes back at the send and drops when the answer is
  *                      finished. The drop is the notification. This is what Flow has
  *                      always done and is the default.
- *   on-response-start  the music drops as the answer begins arriving and comes back
- *                      when it is finished.
+ *   on-response-start  the music drops as the answer begins arriving, stays down while
+ *                      it is read, and comes back at the next send.
  *
  * The second one cannot be built out of the first by moving one call, and this file
  * exists for the reason why. Under on-response-start the send and the first byte of the
@@ -221,31 +221,51 @@ await control('settings', { patch: { duckAt: 'on-response-start' } });
 await wait(50);
 
 /*
-  THE CENTRAL CASE. A send answered quickly — the ordinary one, on every provider we
-  have numbers for. The volume must not go up at any point between the request leaving
-  and the answer arriving, and the only way to know is to look at the whole window
-  rather than at the end of it.
+  THE CENTRAL CASE, and it asserts the opposite of what it used to.
 
-  The response is fired at a third of the delay, so a restore that was merely late
-  rather than cancelled would still land inside the observation below and be caught.
+  It used to require that the volume never rose between the request leaving and the
+  answer arriving — the flicker rule, applied to the send. Against a real provider that
+  rule had one consequence and only one: the music never came back. Measured on chatgpt
+  2026-08-28 with tools/inspect-ai-provider.js, four turns, the SSE response headers
+  landed 430, 654, 730 and 1183 ms after Enter, and every one of them cancelled a restore
+  scheduled 2000 ms out.
+
+  The requirement as it was finally stated: down as soon as the answer starts, up as soon
+  as you send. So the send restores now, and the shape of an ordinary turn is
+  restore → duck. The flicker is real — the first answer text was measured at 914 to
+  1882 ms, so the volume rises and falls inside about a second — and it is the accepted
+  cost, not an oversight.
+
+  The response is still fired at a third of the delay, so a restore that had merely moved
+  rather than become immediate would land inside the window below and be caught.
 */
 reset();
 const t2 = requestOut();
 await wait(Math.round(DELAY / 3));
 responseBegins(t2);
-await wait(DELAY + 400);                // well past when the restore would have fired
+await wait(DELAY + 400);                // well past the old delay, so a late one shows up
 
 const window2 = timeline();
-const rose = window2.filter(c => c.cmd === 'restore');
-if (rose.length) {
-  problems.push(`the volume was raised while the answer was arriving, at +${rose.map(r => r.at).join(', +')} ms: ${shape()}`);
+const rose2 = window2.find(c => c.cmd === 'restore');
+if (!rose2) {
+  problems.push(`the send did not bring the music back: ${shape()}`);
+} else if (rose2.at > DELAY / 4) {
+  problems.push(`the send restored after +${rose2.at} ms — it is still being made to wait`);
 }
-if (!window2.some(c => c.cmd === 'duck')) {
+const fell2 = window2.find(c => c.cmd === 'duck');
+if (!fell2) {
   problems.push(`the answer began and the music was not ducked: ${shape()}`);
+} else if (rose2 && fell2.at < rose2.at) {
+  problems.push(`the duck came before the restore: ${shape()}`);
 }
 // One duck, not one per request in the turn.
 if (window2.filter(c => c.cmd === 'duck').length !== 1) {
   problems.push(`one answer produced ${window2.filter(c => c.cmd === 'duck').length} ducks: ${shape()}`);
+}
+// And nothing lifts it again while the answer is still arriving. This is where the
+// flicker rule still lives: it governs the answer, not the send.
+if (fell2 && window2.some(c => c.cmd === 'restore' && c.at > fell2.at)) {
+  problems.push(`the volume was raised again while the answer was arriving: ${shape()}`);
 }
 
 /*
@@ -272,41 +292,36 @@ if (timeline().some(c => c.cmd === 'duck')) {
 }
 
 /*
-  IT IS THE RESTORE, and this assertion is the one whose absence let the mode ship
-  unusable on five of seven providers.
+  NOR IS IT THE RESTORE. The music stays down from the moment the answer began until the
+  next send, and that is the whole point of the mode: the quiet is for reading in.
 
-  Everything above this line passed while the music could never come back up. Each case
-  asserted that the volume did NOT rise — during the answer, on the second stream, at the
-  end of the turn — and a Flow that had lost the ability to raise the volume at all
-  satisfied every one of them. The end state was correct everywhere it was checked.
-
-  Reported from a real session on chatgpt 2026-08-28: the first answer ducked exactly as
-  intended and the music never returned, for the rest of the session. The send schedules a
-  restore, `onResponseStarted` cancels it 5–25 ms later (`enterToRequestMs` in the registry
-  entry), and nothing else was left that could raise the volume.
+  Restoring here was tried on 2026-08-28, as the fix for a music that could never come
+  back, and rejected the same day by the person who reported the original fault — it
+  lifts the volume over the answer while it is being read. The way back up is the send.
 */
-if (!timeline().some(c => c.cmd === 'restore')) {
-  problems.push(`the answer finished and the music never came back: ${shape()}`);
+if (timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`the end of the answer raised the volume, over an answer being read: ${shape()}`);
 }
 
 /*
-  And the turn after it, because "comes back once" and "works" are different claims. A
-  second send must duck again — a restore that fires but leaves the mode unable to duck
-  afterwards would be the same bug facing the other way.
+  THE SECOND TURN, because "works once" and "works" are different claims.
+
+  This is the case that no assertion covered while the mode was broken. Everything above
+  it once passed against a Flow that had lost the ability to raise the volume at all:
+  each case asserted that the volume did NOT rise, and silence satisfied all of them. A
+  full turn, twice, is the only shape that catches it.
 */
 reset();
-const t2c = requestOut();
+const t2c = requestOut();                 // the second send
 await wait(Math.round(DELAY / 3));
 responseBegins(t2c);
 await wait(300);
-if (!timeline().some(c => c.cmd === 'duck')) {
-  problems.push(`the second turn of the session did not duck: ${shape()}`);
+const seq2c = timeline().map(c => c.cmd).join(' → ');
+if (seq2c !== 'restore → duck') {
+  problems.push(`the second turn of the session gave ${seq2c || '(nothing)'}, not restore → duck`);
 }
 requestDone(t2c);
 await wait(1500);
-if (!timeline().some(c => c.cmd === 'restore')) {
-  problems.push(`the second turn ended and the music stayed down: ${shape()}`);
-}
 
 /*
   THE EXCEPTION, and the reason `onIdle` reads the signal rather than the mode alone.
@@ -327,27 +342,31 @@ if (!undo.some(c => c.cmd === 'duck')) {
 // ============================================================ 3: a send that is never answered
 
 /*
-  The other side of the delay. Nothing comes back — the request fails, the user
-  navigates away, the service is down — and the music must not stay down forever
-  waiting for an answer that is not coming.
+  Nothing comes back — the request fails, the user navigates away, the service is down —
+  and the music must not stay down waiting for an answer that is not coming.
+
+  This case used to be the argument FOR the delay: the restore it was waiting on arrived
+  at 2000 ms, late but reliably. Now the send has already raised the volume before this
+  scenario begins, so what is asserted is that nothing takes it back down again. The
+  failure it guards against is unchanged; only the moment the music returns has moved.
 */
 reset();
 const t3 = requestOut();
-await wait(Math.round(DELAY * 0.6));
-if (timeline().some(c => c.cmd === 'restore')) {
-  problems.push(`the restore fired before the delay was up: ${JSON.stringify(timeline())}`);
+await wait(150);                         // the restore runs through storage, not inline
+const back = timeline().find(c => c.cmd === 'restore');
+if (!back) {
+  problems.push(`the send did not bring the music back: ${shape()}`);
+} else if (back.at > DELAY / 4) {
+  problems.push(`the restore came at +${back.at} ms — the send is still being made to wait`);
 }
 
-await wait(DELAY * 0.6 + 400);
+await wait(DELAY + 400);                 // long past where the old schedule would have fired
 const window3 = timeline();
-const back = window3.find(c => c.cmd === 'restore');
-if (!back) {
-  problems.push(`no answer came and the music never came back: ${shape()}`);
-} else {
-  if (back.at < DELAY * 0.8) problems.push(`the restore came at +${back.at} ms, too early for a ${DELAY} ms delay`);
-  if (window3.some(c => c.cmd === 'duck' && c.at > back.at)) {
-    problems.push(`the music came back and went down again with no answer: ${shape()}`);
-  }
+if (window3.some(c => c.cmd === 'duck')) {
+  problems.push(`no answer came and the music went down anyway: ${shape()}`);
+}
+if (window3.filter(c => c.cmd === 'restore').length > 1) {
+  problems.push(`one send produced ${window3.filter(c => c.cmd === 'restore').length} restores: ${shape()}`);
 }
 
 // The turn is closed before moving on. A request left open would leave the tab
@@ -556,5 +575,6 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`OK — the default is unchanged, and at ${DELAY} ms the volume never rises between a send and its answer`);
+console.log('OK — the default is unchanged; under on-response-start the send raises the ' +
+            `volume, the answer takes it down, and at ${DELAY} ms a tool block inside the prose does not`);
 process.exit(0);

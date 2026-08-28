@@ -373,17 +373,29 @@ element isn't touched at all. If it still happens, the extension hasn't been rel
 
 **In "As it arrives" the music goes down once and never comes back.**
 Existed from the moment the setting shipped until 2026-08-28, on every service except
-Claude Code and Cowork. The send scheduled the restore and the answer cancelled it
-`RESTORE_DELAY_MS` later — on chatgpt the request leaves 5–25 ms after Enter, so the
-2000 ms window lost the race on every turn, and the end of the answer was the one
-handler the mode had switched off. The first answer of the session ducked correctly and
-the volume stayed there.
+Claude Code and Cowork. The send did not restore, it *scheduled* a restore
+`RESTORE_DELAY_MS` out, and the answer cancelled it on the way past. Measured on chatgpt
+over four turns: the response headers land 430–1183 ms after Enter, so a 2000 ms window
+lost the race every time. The first answer of the session ducked correctly and the volume
+stayed there.
 
-The end of the answer now brings the music back on those services — Claude Code and
-Cowork keep restoring at the send, which they could always do because their answer is a
-separate event a minute later. A stray Enter in a composer was the same fault seen from the other side: it
-raised the volume and the ten-second undo could not take it back. If you still see
-either, the extension has not been reloaded.
+The send now restores immediately, on every service. The cost is deliberate and audible
+on a fast one: the first answer text was measured 914–1882 ms after the send, so the
+volume rises and falls again inside about a second. A mode that never raises the volume
+is worse than one that raises it briefly. If you would rather not hear that, "When it's
+done" is the mode that suits a service which answers immediately — it holds the music up
+from the send until the answer is finished.
+
+A stray Enter in a composer was the same fault from the other side: it raised the volume
+and the ten-second undo could not take it back. If you still see either, the extension
+has not been reloaded.
+
+**In "As it arrives" the music drops before any text appears.**
+Known, and measured rather than guessed: on services without `dom.answerText` the duck
+fires on the response headers, which arrive 260–699 ms before the first character
+(chatgpt, four turns, 2026-08-28). Closing that gap needs a measured answer container for
+the service — see [`docs/inspection.md`](docs/inspection.md). Claude Code and Cowork do
+not have the gap; they duck on the text itself.
 
 ## Development
 

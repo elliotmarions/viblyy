@@ -13,7 +13,7 @@ import {
   noteDomGenerating, noteDomWriting, noteDomWorking, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
-  initRegistryUpdates, registryInfo, musicProviderFor, aiDomains, getRegistry,
+  initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats } from './events.js';
 import {
@@ -1025,24 +1025,37 @@ async function cancelScheduledRestore() {
 /**
  * @param mayBeImmediate  whether this caller is allowed to skip the wait entirely.
  *
- * True for a send, where the answer is its own event a long way off. FALSE for the tools
- * resuming mid-turn: there the whole point of the wait is that a tool block flickering
- * inside a stretch of prose must not lift the volume, and the next answer signal cancels
- * it before it fires. Same machinery, opposite reason for existing.
+ * TRUE for a send. FALSE for the tools resuming mid-turn: there the whole point of the
+ * wait is that a tool block flickering inside a stretch of prose must not lift the
+ * volume, and the next answer signal cancels it before it fires. Same machinery, and
+ * after 2026-08-28 only that one caller still uses it.
  */
 async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
   /*
-    No wait where the answer announces itself. See RESTORE_DELAY_MS: the delay guards
-    against a duck that follows the send by a fraction of a second, and a provider with
-    `dom.answerText` does not produce one — its answer signal is its own event, measured
-    50.5 seconds after the send on cowork. The restore is immediate there, which is what
-    the mode felt like it was missing: 2000 ms of delay plus an 800 ms fade is 2.8
-    seconds to full volume, against 800 ms in the other mode.
+    THE SEND RESTORES NOW, on every provider.
+
+    The wait used to apply to everyone without `dom.answerText`, and it made the mode
+    unusable on the five providers that lack it. Measured on chatgpt 2026-08-28 with
+    tools/inspect-ai-provider.js, over four turns: the SSE response headers — which are
+    what `onResponseStarted` fires on — landed 430, 654, 730 and 1183 ms after Enter. The
+    restore was scheduled 2000 ms out and cancelled every time, so the music went down on
+    the first answer of the session and stayed down.
+
+    Restoring at the end of the answer instead was tried and rejected by the person who
+    reported it: it lifts the volume while the answer is being read, which is the one
+    thing this mode exists to prevent.
+
+    THE COST, stated because it is real and was accepted deliberately. On a fast provider
+    the volume now rises and falls again inside about a second — the first answer text
+    was measured at 914, 1035, 1204 and 1882 ms after the send, so the window is roughly
+    0.9–1.9 s against an 800 ms fade. That is the flicker RESTORE_DELAY_MS was introduced
+    to prevent, and it is being spent on purpose: a mode that never raises the volume is
+    worse than one that raises it briefly. The requirement, in the words it was asked in:
+    down as soon as the answer starts, up as soon as you send.
   */
-  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
-  if (mayBeImmediate && provider?.dom?.answerText) {
+  if (mayBeImmediate) {
     return act('restore', async () => {
-      trace(`${providerId} → music back on the send, the answer has its own signal (signal: ${signal})`);
+      trace(`${providerId} → music back on the send (signal: ${signal})`);
       await restore();
     });
   }
@@ -1100,8 +1113,9 @@ initAiDetection({
 
   /*
     The tools are working again after a stretch of answer. The music comes back, through
-    the same cancellable schedule the send uses: a tool block that flickers inside the
-    prose is overtaken by the next answer signal before the restore ever fires.
+    the cancellable schedule — now the only caller that still uses it: a tool block that
+    flickers inside the prose is overtaken by the next answer signal before the restore
+    ever fires. The send does not wait any more, but this must.
   */
   onWorking: async ({ providerId, signal }) => {
     if ((await getSettings()).duckAt !== 'on-response-start') return;
@@ -1113,51 +1127,23 @@ initAiDetection({
 
     Under `on-response-end` it is the duck — the drop that says the answer is ready.
 
-    Under `on-response-start` it is the RESTORE, and this is the only moment that can
-    carry it. The mode used to return here, on the reasoning that the music had gone
-    down when the answer began and would come back at the next send. It never did. The
-    send schedules a restore through `scheduleRestore`, and on every provider whose
-    answer signal is not `dom.answerText` that schedule is cancelled by the answer
-    itself a fraction of a second later: chatgpt's request leaves 5–25 ms after Enter
-    (`enterToRequestMs` in its registry entry) and `onResponseStarted` follows it, so a
-    2000 ms delay loses the race every single time. The music went down on the first
-    answer of the session and could not come back up — reported from a real session on
-    chatgpt 2026-08-28, and true of claude, gemini, perplexity and copilot as well.
-    Only claude-code and cowork escaped it, because `answerText` gives them the
-    immediate branch in `scheduleRestore`.
+    Under `on-response-start` it is nothing at all. The music went down when the answer
+    began and stays down until the next send, which restores it immediately — see
+    `scheduleRestore`. An end-of-answer restore was tried on 2026-08-28 and taken out the
+    same day: it raised the volume over the answer, while it was being read.
 
-    Restoring here rather than shortening the delay is the fix because the delay is not
-    wrong: raising the volume for the fraction of a second between a send and its
-    answer is the flicker rule 3 exists to prevent. What was wrong is that the mode had no other
-    way up. It now has exactly one state: the music is down while the answer is being
-    written and up the rest of the time, which is what the help text under the setting
-    already promised — "Best if you read while the answer is being written."
-
-    AND ONLY WHERE THERE IS NO OTHER WAY UP. A provider with `dom.answerText` already
-    restores at the send, promptly, through the immediate branch in `scheduleRestore` —
-    its answer signal is its own event fifty seconds away, so the send has a real window
-    to raise the volume in. Restoring here as well would raise it a second time at the
-    end of the turn, while the answer is being read, which is the one thing the mode
-    exists to prevent. claude-code and cowork are that case and must keep the behaviour
-    they already had; this is for the providers whose answer signal arrives too close to
-    the send for that window to exist.
-
-    THE ONE EXCEPTION is `dom-send-rollback`. That signal does not mean an answer
-    finished; it means the Enter this sensor reported was never a send, and the restore
-    it caused has to be taken back. Under both modes the undo is a duck.
+    THE ONE EXCEPTION is `dom-send-rollback`, and it is why this reads the signal rather
+    than the mode alone. That signal does not mean an answer finished; it means the Enter
+    the sensor reported was never a send, and the restore it caused has to be taken back.
+    Under both modes the undo is a duck. The early return that used to sit here swallowed
+    it, so under this mode a stray Enter in a composer raised the volume and nothing could
+    lower it again.
   */
   onIdle: async ({ providerId, signal }) => {
     const atStart = (await getSettings()).duckAt === 'on-response-start';
-    const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
+    if (atStart && signal !== 'dom-send-rollback') return;
+
     seen(providerId);
-
-    if (atStart && signal !== 'dom-send-rollback' && !provider?.dom?.answerText) {
-      return act('restore', async () => {
-        trace(`${providerId} → music back, the answer is finished (signal: ${signal})`);
-        await restore();
-      });
-    }
-
     return act('duck', async () => {
       trace(`${providerId} → ducking (signal: ${signal})`);
       await duck(providerId);
