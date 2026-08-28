@@ -100,6 +100,16 @@ must(OPTIONS_HTML, 'Flow watches these to know when an answer arrives.',
      'options.html, the Services note');
 
 /*
+  The promise had to move when the sensor started watching the answer container on
+  2026-08-28. Observing that text grew is not reading it, but the old sentence — "never
+  what it contains" about requests alone — would have been describing a Flow that no
+  longer existed. The claim that survives is the one that matters and is still true:
+  lengths, never content, and nothing leaves the machine.
+*/
+must(OPTIONS_HTML, 'how much text appeared, never any of it',
+     'options.html, the promise about the answer watcher');
+
+/*
   Verbs that describe Flow's relation to an AI tab, in text the user reads. Each of
   these was in the interface at some point and means the same thing as "watch" — that
   is exactly what makes them expensive: nothing breaks, the reader simply cannot tell

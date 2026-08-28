@@ -610,9 +610,49 @@ bump — the same pattern the detector uses for pending sends.
 
 **The trigger is two signals, not one.** `chrome.webRequest.onResponseStarted` on the
 patterns already in use covers the four providers with a network signal. It never fires
-for claude-code, cowork or copilot, whose transports webRequest cannot see, so the stop
-button appearing stands in for it there. Without that second half the setting would do
-nothing on three of the seven services — including the one it was asked for.
+for claude-code, cowork or copilot, whose transports webRequest cannot see, so a DOM
+signal stands in for it there — but *which* DOM signal is the part that was got wrong.
+
+### The stop button is the turn, not the answer
+
+Fixed 2026-08-28, one day after it shipped. The first version used the stop button
+appearing as "the answer is arriving". On a chat surface that holds. On an agentic one it
+does not, and the gap is not marginal:
+
+| cowork, one measured turn | |
+|---|---|
+| send | 0 ms |
+| stop button appears | **273 ms** |
+| first character of the actual answer | **50820 ms** |
+| answer finished, button gone | 64893 ms |
+
+So `on-response-start` put the music down half a second after the send and held it there
+through fifty seconds of tool work. And because a response signal also cancels the pending
+restore, a message sent while the tools ran did not bring the music back either — one
+fault presenting as two.
+
+**The handle is where the answer is written.** All six growing elements belonging to the
+answer sat under `.standard-markdown`; not one working-phase element did — those are
+`[data-testid="session-status-line"]`, `[data-testid="tool-row-caret"]`,
+`.timeline-status-layer` and `p.pl-1.text-muted`. The registry therefore carries
+`dom.answerText` per provider, the sensor watches for growth inside it, and
+`noteDomWriting` is the response signal for anything that has one. The stop button keeps
+its old meaning for providers that do not — right where the turn is the answer (copilot),
+still wrong where it is not (claude-code, unmeasured).
+
+**Not the hashed siblings.** `_blocks_fp3b6_47` and `_animating_fp3b6_10` are CSS module
+hashes that change on any rebuild. Picking one would repeat exactly the mistake that
+removed the only working stop button selector on 2026-08-26.
+
+**Growth, never content.** The sensor asks which element a mutation landed in and nothing
+about what it said; no text reaches the worker or the report. The promise on the settings
+page was rewritten the same day to say so, because the old wording described a Flow that
+no longer existed.
+
+The instrument is `tools/inspect-ai-provider.js`, which records where the page grew, when,
+and by how much. It was itself measured against a synthetic turn with a known answer
+before being trusted: `textContent +=` replaces the text node rather than extending it, so
+counting only what arrived reported 9840 characters for 480 written.
 
 **Fired once per turn.** A turn is several requests on most providers — tool calls,
 artifacts — and each starts a response. Ducking on each is inaudible after the first, but

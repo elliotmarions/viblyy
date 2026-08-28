@@ -10,7 +10,7 @@
 
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
-  noteDomGenerating, noteDomIdle, listAiTabs, setPinnedAiTab,
+  noteDomGenerating, noteDomWriting, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
@@ -1222,6 +1222,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   // Tier 2. The sensor only sends these for providers whose completion signal is the
   // DOM, so a provider with a network signal can never get two bids on the same turn.
+  /*
+    The answer has started being written. Only sent by a sensor whose provider carries a
+    measured `dom.answerText`, and it is the signal `duckAt: on-response-start` acts on
+    for those providers — the stop button says the turn is running, which on an agentic
+    surface is a different thing entirely.
+  */
+  if (msg?.channel === 'flow/ai-writing') {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        if (p) noteDomWriting(tabId, p.id);
+      });
+    }
+    return;
+  }
+
   if (msg?.channel === 'flow/ai-generating' || msg?.channel === 'flow/ai-idle') {
     const tabId = sender.tab?.id;
     if (tabId != null) {

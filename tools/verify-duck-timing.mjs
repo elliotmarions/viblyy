@@ -303,21 +303,76 @@ if (!back) {
 requestDone(t3);
 await wait(1500);
 
-// ============================================================ 4: tier 2 has no network
+// ============================================================ 4: the agentic turn
 
 /*
-  claude-code, cowork and copilot carry their answers over transports webRequest cannot
-  see, so onResponseStarted never fires for them. Without the stop button standing in
-  for it, on-response-start would be a setting that does nothing on three of the seven
-  services — including cowork, which is what it was asked for.
+  THE CASE THIS WHOLE MECHANISM EXISTS FOR, and the one that shipped broken.
+
+  On cowork the stop button appears 273 ms after the send and the answer begins at
+  50820 ms — measured 2026-08-28, and written up in the provider's registry entry. The
+  first version treated the button as the answer, so the music went down half a second
+  after the send and stayed down through fifty seconds of tool work.
+
+  The assertion is therefore about the GAP, not the end state. Both designs end with the
+  music down; only a reading taken while the tools are running tells them apart. The
+  wait below stands in for those fifty seconds — shortened, because what is being
+  measured is that nothing happens during it, and nothing happens just as well in one
+  second as in fifty.
 */
 openTabs = [COWORK, MUSIC];
 COWORK.active = true;
+AI.active = false;
+await control('settings', { patch: { duckAt: 'on-response-start' } });
+await wait(50);
+
 reset();
-await detector.noteDomGenerating(COWORK.id, 'cowork');
+await detector.noteDomGenerating(COWORK.id, 'cowork');   // the stop button, 273 ms in
+await wait(900);                                          // the working phase
+
+const working = timeline();
+if (working.some(c => c.cmd === 'duck')) {
+  problems.push(`the music was ducked while the tools were still running, at ` +
+                `+${working.find(c => c.cmd === 'duck').at} ms: ${shape()}`);
+}
+
+await detector.noteDomWriting(COWORK.id, 'cowork');       // the answer begins
 await wait(250);
 if (!timeline().some(c => c.cmd === 'duck')) {
-  problems.push(`the stop button appeared on a tier 2 provider and the music stayed up: ${shape()}`);
+  problems.push(`the answer started being written and the music stayed up: ${shape()}`);
+}
+
+/*
+  And the second symptom, which was the same fault seen from the other end: a message
+  sent while the tools are running must bring the music back. It could not before,
+  because every stop button that appeared inside the delay cancelled the restore.
+*/
+reset();
+await detector.noteUserSent(COWORK.id, 0);
+await detector.noteDomGenerating(COWORK.id, 'cowork');    // the button, still up
+await wait(DELAY + 400);
+
+const afterSend = timeline();
+if (!afterSend.some(c => c.cmd === 'restore')) {
+  problems.push(`a message sent during tool work did not bring the music back: ${shape()}`);
+}
+if (afterSend.some(c => c.cmd === 'duck')) {
+  problems.push(`the stop button ducked again on a provider whose answer signal is the text: ${shape()}`);
+}
+
+/*
+  One answer, one duck: prose interrupted by a tool and resumed must not pump.
+
+  The gap is deliberately wider than DEBOUNCE_MS. At 120 ms the second duck was
+  swallowed by the debounce in act() rather than by the guard in noteDomWriting, so the
+  test passed with the guard deleted — it was measuring the wrong mechanism.
+*/
+reset();
+await detector.noteDomWriting(COWORK.id, 'cowork');
+await wait(500);
+await detector.noteDomWriting(COWORK.id, 'cowork');
+await wait(200);
+if (timeline().filter(c => c.cmd === 'duck').length > 1) {
+  problems.push(`one answer produced ${timeline().filter(c => c.cmd === 'duck').length} ducks: ${shape()}`);
 }
 
 // ============================================================ 5: and no delay in the default

@@ -136,6 +136,85 @@ if (unmeasured.length) {
   console.log(`unmeasured, not asserted: ${unmeasured.join(', ')}`);
 }
 
+// ------------------------------------------------- the answer container
+
+/*
+  `dom.answerText` says where the ANSWER is written, as opposed to where the turn is
+  running. It is the signal duckAt:on-response-start acts on, and it can fail in two
+  directions that look nothing alike:
+
+  - matching nothing, and the music never goes down at all;
+  - matching the working phase, and it goes down fifty seconds early, which is the
+    fault this field was added to fix.
+
+  So both directions are asserted against the same measurement. The fixture is the DOM
+  paths recorded by tools/inspect-ai-provider.js on cowork, 2026-08-28, split by which
+  phase of the turn they grew in. A path is not markup, so this is a narrower check than
+  the one above — it can tell whether the selector's class appears where the answer was
+  and not where the tools were, which is exactly the mistake worth catching.
+*/
+const ANSWER_FIXTURES = {
+  cowork: {
+    measuredAt: '2026-08-28',
+    // Everything that grew from 50820 ms onwards — the answer itself.
+    answer: [
+      'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > span._animating_fp3b6_10',
+      'div > div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words',
+      'div > div._blocks_fp3b6_47.standard-markdown > ul.[li_&]:mb-0.[li_&]:mt-1',
+      'div._blocks_fp3b6_47.standard-markdown > ul.[li_&]:mb-0.[li_&]:mt-1 > li.font-claude-response-body.whitespace-normal',
+      'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > strong',
+    ],
+    // Everything that grew between the stop button at 273 ms and the answer — the tools.
+    working: [
+      'div.mt-6.flex > div[data-testid="session-status-line"] > div.ml-2.pb-1.5',
+      'span.inline-flex.items-center > span.inline-grid.min-w-0 > span.timeline-status-layer.timeline-status-enter',
+      'div.flex.flex-row > div.flex.items-center > span[data-testid="tool-row-caret"]',
+      'button.group/row.flex > div.flex.flex-row > p.pl-1.text-muted',
+      'div.row-start-1.col-start-1 > div.relative > div.absolute.inset-x-0',
+      'div[role="feed"] > div[data-testid="transcript-sizer"] > div[data-testid="transcript-row"]',
+    ],
+  },
+};
+
+for (const provider of registry.ai ?? []) {
+  const selector = provider.dom?.answerText;
+  const fixture = ANSWER_FIXTURES[provider.id];
+
+  if (!selector) {
+    if (fixture) problems.push(`${provider.id} has a measured answer container but no dom.answerText`);
+    continue;
+  }
+  if (!fixture) {
+    problems.push(`${provider.id} carries dom.answerText with no measurement behind it — ` +
+                  'a selector nobody has seen match is a guess in the clothes of a measurement');
+    continue;
+  }
+
+  /*
+    A hashed class is the trap this repo has already walked into once. `_blocks_fp3b6_47`
+    and `_animating_fp3b6_10` are CSS module output and change on any rebuild; the day
+    they do, detection stops with nothing in the log to say why.
+  */
+  for (const cls of selector.split(/[\s,>]+/).filter(Boolean)) {
+    if (/^\._[a-z0-9]+_[a-z0-9]{4,}_\d+$/i.test(cls)) {
+      problems.push(`${provider.id}: ${cls} is a CSS module hash and will not survive a rebuild`);
+    }
+  }
+
+  const names = selector.split(',').map(x => x.trim()).filter(Boolean);
+  const hits = p => names.some(n => n.startsWith('.') && p.includes(n));
+
+  if (!fixture.answer.some(hits)) {
+    problems.push(`${provider.id}: ${selector} matches none of the ${fixture.answer.length} ` +
+                  `paths the answer grew in on ${fixture.measuredAt} — the music would never go down`);
+  }
+  const early = fixture.working.filter(hits);
+  if (early.length) {
+    problems.push(`${provider.id}: ${selector} also matches the working phase (${early[0]}) — ` +
+                  'the music would go down while the tools are still running');
+  }
+}
+
 if (problems.length) {
   console.error('verify-stop-selectors: FAIL');
   for (const p of problems) console.error(`  - ${p}`);

@@ -425,24 +425,37 @@ export async function noteDomGenerating(tabId, providerId) {
   const sentAt = state.pendingSend?.[key];
   const confirmsSend = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
 
-  state.tabs[key] = { providerId, pending: ['dom'], responded: true };
+  /*
+    Whether the button counts as the answer having started depends on whether anything
+    better was measured for this provider. Marking it `responded` unconditionally is
+    what made noteDomWriting return early on cowork: the button had already claimed the
+    answer fifty seconds before it began.
+  */
+  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
+  const buttonIsTheAnswer = !provider?.dom?.answerText;
+
+  state.tabs[key] = { providerId, pending: ['dom'], responded: buttonIsTheAnswer };
   delete state.pendingSend?.[key];
   await claimControl(state, tabId);
   await writeState(state);
 
   /*
-    The response signal for tier 2, and the reason it is announced here rather than only
-    from webRequest: claude-code, cowork and copilot carry their answers over transports
-    webRequest cannot see, so onResponseStarted never fires for them at all. The stop
-    button appearing is the same event — measured on cowork at 268 and 380 ms after the
-    send — and without this branch `duckAt: on-response-start` would be a setting that
-    does nothing on three of the seven services, including the one it was asked for.
+    THE STOP BUTTON IS ONLY THE ANSWER WHERE NOTHING BETTER HAS BEEN MEASURED.
 
-    Before the `confirmsSend` return below, because a stop button that confirms a send
-    is still an answer beginning. That branch is about not announcing the TURN twice;
-    the response inside it has still only started once.
+    It stood here unconditionally between 2026-08-28 and the measurement the same day,
+    and that was the whole fault: on cowork the button appears 273 ms after the send and
+    the answer begins at 50820 ms. Under `duckAt: on-response-start` the music went down
+    half a second after the send and stayed down through fifty seconds of tool work —
+    and because a stop button appearing also cancels the pending restore, a second
+    message did not bring it back either.
+
+    So a provider with a measured `dom.answerText` gets its response signal from
+    `noteDomWriting` instead, and the button goes back to meaning only what it has
+    always reliably meant: the turn is running. A provider without one keeps the old
+    behaviour, which is right where the turn IS the answer (copilot) and wrong where it
+    is not (claude-code, still unmeasured).
   */
-  if (mayAct(state, tabId, providerId, 'responding')) {
+  if (buttonIsTheAnswer && mayAct(state, tabId, providerId, 'responding')) {
     log(`${providerId}: RESPONDING (tab ${tabId}, stop button)`);
     handlers.onResponseStart({ providerId, tabId, signal: 'dom-stopbutton' });
   }
@@ -456,6 +469,33 @@ export async function noteDomGenerating(tabId, providerId) {
 
   log(`${providerId}: GENERATING (tab ${tabId}, stop button)`);
   handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
+}
+
+/**
+ * Tier 2: the answer has started being written.
+ *
+ * The counterpart to `noteDomGenerating`, and the distinction between them is the whole
+ * point: that one fires when the turn starts, this one when the answer does. On a chat
+ * surface they are the same moment; on an agentic one they were fifty seconds apart in
+ * the measurement behind cowork's registry entry.
+ *
+ * The sensor already holds this to once per turn. `responded` is set here anyway, so a
+ * network response arriving afterwards on a provider that has both cannot announce the
+ * same answer a second time.
+ */
+export async function noteDomWriting(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  if (state.tabs[key]?.responded) return;
+  state.tabs[key] = { providerId, pending: state.tabs[key]?.pending ?? ['dom'], responded: true };
+  await claimControl(state, tabId);
+  await writeState(state);
+
+  if (!mayAct(state, tabId, providerId, 'responding')) return;
+
+  log(`${providerId}: RESPONDING (tab ${tabId}, answer text)`);
+  handlers.onResponseStart({ providerId, tabId, signal: 'dom-answer-text' });
 }
 
 /** Tier 2: the stop button disappeared — the turn is over. */

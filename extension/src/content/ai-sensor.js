@@ -33,6 +33,19 @@
   let stopObserver = null;
   let stopTimer = null;
 
+  /*
+    The writing watcher. Separate from the stop button because they answer different
+    questions: the button says the TURN is running, this says the ANSWER is being
+    written. On an agentic surface those are minutes apart — measured on cowork
+    2026-08-28, the button at 273 ms after the send and the first character of the
+    answer at 50820 ms.
+
+    `answerArmed` is what keeps it to once per turn and stops it firing on a page that
+    is merely rendering an old conversation: only a send or a turn starting arms it.
+  */
+  let answerObserver = null;
+  let answerArmed = false;
+
   /**
    * The provider's id, or null if this tab is not a known AI service.
    *
@@ -75,6 +88,7 @@
   let dead = false;
 
   function standDown(reason) {
+    unwatchAnswerText();
     if (dead) return;
     dead = true;
 
@@ -204,6 +218,8 @@
       post({ channel: 'flow/selector-miss' });
     }
 
+    // A send opens a turn, and the answer to it has not been written yet.
+    answerArmed = true;
     report('enter');
   }
 
@@ -278,6 +294,12 @@
         if (settled === visible) return;
         visible = settled;
 
+        // Arming here as well as on the send: a turn can start without an Enter this
+        // sensor saw — the send button, a queued message, a session resumed from
+        // another device. Disarmed at the end so a re-render of the finished answer
+        // cannot announce a second one.
+        answerArmed = settled;
+
         console.log('[Flow/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
           channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
@@ -288,6 +310,54 @@
 
     stopObserver = new MutationObserver(check);
     stopObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  /**
+   * The answer has started being written, as opposed to the turn having started.
+   *
+   * Growth inside the registry's `answerText` container, once per turn. NEVER what the
+   * text says: the branch below asks which element a mutation landed in and nothing
+   * about its content, and no text leaves this function or reaches the worker.
+   *
+   * No settle window here, unlike the stop button. That one guards against a control
+   * being swapped out for a few frames and swinging back; text does not appear and then
+   * un-appear. What this needs instead is `answerArmed`, because the same growth
+   * happens when a conversation is scrolled back into view.
+   */
+  function watchAnswerText() {
+    if (answerObserver || !config?.answerText) return;
+
+    answerObserver = new MutationObserver(records => {
+      if (!answerArmed) return;
+
+      for (const r of records) {
+        const el = r.type === 'characterData' ? r.target.parentElement : r.target;
+        if (!el?.closest) continue;
+
+        let inside;
+        try { inside = el.closest(config.answerText); } catch { return unwatchAnswerText(); }
+        if (!inside) continue;
+
+        // Additions only. A turn being re-rendered removes nodes too, and a removal is
+        // not the answer arriving.
+        if (r.type === 'childList' && !r.addedNodes.length) continue;
+
+        answerArmed = false;
+        console.log('[Flow/sensor] the answer has started being written');
+        post({ channel: 'flow/ai-writing', signal: 'dom-answer-text' });
+        return;
+      }
+    });
+
+    answerObserver.observe(document.documentElement, {
+      characterData: true, childList: true, subtree: true,
+    });
+  }
+
+  function unwatchAnswerText() {
+    if (answerObserver) answerObserver.disconnect();
+    answerObserver = null;
+    answerArmed = false;
   }
 
   /**
@@ -324,11 +394,20 @@
       providerId ? `(${providerId}) — composer: ${config?.input ?? 'unknown'}`
         : '— no known AI service on this site');
 
+    unwatchAnswerText();
+
     if (res?.completion === 'dom' && config?.stopButton) {
       watchStopButton();
       console.log('[Flow/sensor] the stop button is the completion signal here (tier 2)');
     } else {
       unwatchStopButton();
+    }
+
+    // Independent of the tier. It says when the answer starts, which the stop button
+    // cannot on an agentic surface, and it only runs where the selector was measured.
+    if (config?.answerText) {
+      watchAnswerText();
+      console.log('[Flow/sensor] the answer container is watched here:', config.answerText);
     }
   }
 
