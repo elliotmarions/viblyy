@@ -21,6 +21,11 @@
     open http://127.0.0.1:8734/tools/probe-answer-shapes.html
     then in the console:  await runAll()
 
+  And claude-code's shape, which needs its own config and its own page load:
+
+    open http://127.0.0.1:8734/tools/probe-answer-shapes.html?provider=code
+    then in the console:  await runCode()
+
   Expected, and what it answered after the fix:
     A streaming            1 signal
     B short, all at once   1 signal   (0 before the fix — this is the regression)
@@ -45,15 +50,29 @@ window.chrome = {
     lastError: null,
     sendMessage(msg, cb) {
       if (msg && msg.channel === 'flow/ai-config') {
-        cb && cb({
-          id: 'cowork',
-          completion: 'dom',
-          dom: {
-            stopButton: 'button[aria-label="Stop response"]',
-            input: 'div[data-testid="chat-input"]',
-            answerText: '.standard-markdown',
-          },
-        });
+        // ?provider=code switches to claude-code's measured config. Two surfaces in one
+        // app with nothing in common here — different stop button, different composer,
+        // different answer container — which is why each is measured separately.
+        const code = new URLSearchParams(location.search).get('provider') === 'code';
+        cb && cb(code
+          ? {
+            id: 'claude-code',
+            completion: 'dom',
+            dom: {
+              stopButton: 'button[data-testid="code-prompt-stop"]',
+              input: 'div[data-testid="chat-input"]',
+              answerText: '.prose > .contents',
+            },
+          }
+          : {
+            id: 'cowork',
+            completion: 'dom',
+            dom: {
+              stopButton: 'button[aria-label="Stop response"]',
+              input: 'div[data-testid="chat-input"]',
+              answerText: '.standard-markdown',
+            },
+          });
         return;
       }
       window.__posted.push(msg);
@@ -122,6 +141,56 @@ async function caseEmptyFirst() {
   b.appendChild(p); await sleep(150);
   return { early, after: signals() };
 }
+
+/*
+  D: claude-code's shape, and the trap in it. Two elements carry `.contents`. The tool
+  block's parent is a plain div and grew fifteen seconds before the answer; the answer's
+  parent is `.prose`. A selector of `.contents` fires on both, which is why the measured
+  one is `.prose > .contents` — and why this case drives the wrong one first.
+*/
+async function caseCodeToolThenAnswer() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+
+  // the working phase: a .contents that is NOT under .prose
+  const toolWrap = document.createElement('div');
+  toolWrap.className = 'flex flex-col';
+  const toolContents = document.createElement('div');
+  toolContents.className = 'contents';
+  toolWrap.appendChild(toolContents);
+  conv.appendChild(toolWrap);
+  await sleep(50);
+  const toolRow = document.createElement('div');
+  toolRow.className = 'flex flex-col';
+  toolRow.textContent = 'Reading a file';
+  toolContents.appendChild(toolRow);
+  await sleep(200);
+  const duringTools = signals();
+
+  // the answer: .contents directly under .prose
+  const prose = document.createElement('div');
+  prose.className = 'prose';
+  const contents = document.createElement('div');
+  contents.className = 'contents';
+  prose.appendChild(contents);
+  conv.appendChild(prose);
+  await sleep(50);
+  const para = document.createElement('p');
+  contents.appendChild(para); await sleep(50);
+  para.textContent = 'the answer at last';
+  await sleep(200);
+
+  return { duringTools, afterAnswer: signals() };
+}
+
+window.runCode = async () => {
+  const d = await caseCodeToolThenAnswer();
+  const ok = d.duringTools === 0 && d.afterAnswer === 1;
+  console.table({ 'D code: tools then answer': { ...d, expected: '0 then 1' } });
+  console.log(ok ? 'OK — the tool .contents is ignored, the answer .contents is not'
+                 : 'FAIL — see the table above');
+  return ok;
+};
 
 window.runAll = async () => {
   const a = await caseStreaming();

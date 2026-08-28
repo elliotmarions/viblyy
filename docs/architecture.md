@@ -657,6 +657,19 @@ still wrong where it is not (claude-code, unmeasured).
 hashes that change on any rebuild. Picking one would repeat exactly the mistake that
 removed the only working stop button selector on 2026-08-26.
 
+**Per provider, and claude-code is why.** Measured 2026-08-28, one agentic turn: the stop
+button at 271 ms and the answer at 22543 ms — the same shape as cowork, and nothing else
+in common. There is no `.standard-markdown` on Code at all; the answer grows under
+`.prose > .contents`. The two surfaces already differed on the stop button (`aria-label`
+"Stop" against "Stop response") and the composer, so carrying one over to the other would
+have failed.
+
+And not `.contents` alone, which is the trap in that measurement: a second element with
+that class grows at 7544 ms, in the working phase, fifteen seconds before the answer. The
+two are told apart only by their parent — the answer's sits directly under `.prose`. A
+selector of `.contents` would duck while the tools were still running, which is the fault
+the field exists to fix. `verify-stop-selectors.mjs` holds both fixtures and rejects it.
+
 **Two shapes, not one.** A streaming answer grows inside a container already on the page,
 so the mutation's target sits inside it. An answer short enough to arrive complete is
 built detached and attached in one go, and then the target is the container's *parent* —

@@ -153,6 +153,55 @@ if (unmeasured.length) {
   the one above — it can tell whether the selector's class appears where the answer was
   and not where the tools were, which is exactly the mistake worth catching.
 */
+/**
+ * Does `selector` match anywhere in a recorded DOM path?
+ *
+ * A path is what tools/inspect-ai-provider.js records: three levels of ancestry, each
+ * written as `tag.class.class` or `tag[attr="value"]`. That is less than the real tree,
+ * so this can only answer for the levels captured — a selector matching an ancestor
+ * further up is neither confirmed nor refuted here, and the registry note says so.
+ *
+ * Substring matching was the first version and was wrong twice over: `.prose` would have
+ * matched `a.prose-link`, and `.prose > .contents` would have matched nothing at all.
+ * Both mattered — claude-code's answer container IS `.prose > .contents`, and the class
+ * `.contents` alone also appears fifteen seconds earlier in the working phase, on an
+ * element whose parent is not `.prose`. Telling those two apart is the entire job.
+ */
+function classesOf(segment) {
+  // Attributes are not classes: cut at the first bracket, then split off the tag.
+  const [head] = segment.split('[');
+  const parts = head.split('.');
+  return { tag: parts[0], classes: parts.slice(1).filter(Boolean), raw: segment };
+}
+
+/** Every class the compound asks for is present, and the tag agrees if one was given. */
+function compoundMatches(compound, segment) {
+  const want = classesOf(compound);
+  const have = classesOf(segment);
+  if (want.tag && want.tag !== have.tag) return false;
+  if (!want.classes.length && !want.tag) return false;
+  return want.classes.every(c => have.classes.includes(c));
+}
+
+function pathMatches(selector, path) {
+  const segments = path.split('>').map(s => s.trim());
+
+  for (const alternative of selector.split(',').map(s => s.trim()).filter(Boolean)) {
+    const compounds = alternative.split('>').map(s => s.trim());
+
+    if (compounds.length === 1) {
+      if (segments.some(seg => compoundMatches(compounds[0], seg))) return true;
+      continue;
+    }
+    // `A > B`: an adjacent pair, in order. Longer chains are not written today and
+    // would need more than three levels of path to verify anyway.
+    for (let i = 0; i + compounds.length <= segments.length; i++) {
+      if (compounds.every((c, k) => compoundMatches(c, segments[i + k]))) return true;
+    }
+  }
+  return false;
+}
+
 const ANSWER_FIXTURES = {
   cowork: {
     measuredAt: '2026-08-28',
@@ -172,6 +221,37 @@ const ANSWER_FIXTURES = {
       'button.group/row.flex > div.flex.flex-row > p.pl-1.text-muted',
       'div.row-start-1.col-start-1 > div.relative > div.absolute.inset-x-0',
       'div[role="feed"] > div[data-testid="transcript-sizer"] > div[data-testid="transcript-row"]',
+    ],
+  },
+
+  'claude-code': {
+    measuredAt: '2026-08-28',
+    /*
+      Only the paths that carry the whole `.prose > .contents` pair within the three
+      levels the instrument records. The answer also grows in places like
+      `div.contents > p > span._wordAnimating_fp3b6_12`, where `.prose` is a level above
+      what was captured — `closest` finds it on the real page, but this fixture cannot
+      say so and must not pretend to.
+    */
+    answer: [
+      'div.prose > div.contents > p',
+      'div.prose > div.contents > h3',
+      'div.prose > div.contents > ul',
+      'div.prose > div.contents > ol',
+    ],
+    /*
+      THE FIRST ENTRY IS THE TRAP. A second `.contents` grows at 7544 ms, fifteen seconds
+      before the answer, and it is what a selector of `.contents` alone would fire on.
+      Its parent is `div.flex.flex-col`, not `.prose`, and that is the only thing telling
+      the two apart.
+    */
+    working: [
+      'div.flex.flex-col > div.contents > div.flex.flex-col',
+      'button.relative.group/tool > span.group/morph.inline-grid > span.col-start-1.row-start-1',
+      'span.group/morph.inline-grid > span.col-start-1.row-start-1 > span.text-body.epitaxy-text-shine',
+      'div.flex.flex-col > button.relative.group/tool > span.sr-only',
+      'div[data-testid="transcript-sizer"] > div > div[data-testid="transcript-row"]',
+      'span.inline-flex.items-center > span.inline-flex.items-center > span.inline-flex',
     ],
   },
 };
@@ -201,8 +281,7 @@ for (const provider of registry.ai ?? []) {
     }
   }
 
-  const names = selector.split(',').map(x => x.trim()).filter(Boolean);
-  const hits = p => names.some(n => n.startsWith('.') && p.includes(n));
+  const hits = p => pathMatches(selector, p);
 
   if (!fixture.answer.some(hits)) {
     problems.push(`${provider.id}: ${selector} matches none of the ${fixture.answer.length} ` +
