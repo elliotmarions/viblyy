@@ -186,6 +186,51 @@ for (const [what, text] of [['empty', ''], ['whitespace', '  \n ']]) {
 }
 
 /*
+  THE BUTTON THAT ANSWERS A QUESTION.
+
+  Claude Code asks questions with options, and the button that hands the answer back is
+  invisible to the attribute matcher: measured on claude.ai/code 2026-08-28 it carries
+  `type="button"` and nothing else — no aria-label, no data-testid, no title. Only its
+  text says what it is. Answering therefore was not a send, so under on-response-start
+  the music stayed down while Code went back to work.
+
+  The card the options sit in is a `[role="button"]` whose text runs to a paragraph, and
+  `closest` matches it too. So the text counts only when it IS the label, and the case
+  below is the one that would fail if that were loosened to a search inside it.
+*/
+const clickButton = info => listeners => listeners.get('click')?.({
+  target: {
+    closest: () => ({
+      getAttribute: name => info[name] ?? null,
+      textContent: info.text ?? '',
+      type: info.type ?? 'button',
+    }),
+  },
+});
+
+const { sent: submitClick } = runSensor(CLAUDE, {
+  origin: 'https://claude.ai',
+  composerOnPage: true,
+  act: clickButton({ text: 'Submit' }),
+});
+if (!submitClick.some(m => m.channel === 'flow/ai-sent')) {
+  problems.push('the Submit button on a question with options was not reported as a send');
+}
+
+// The card around the options. Long text, and it must not read as a send however many
+// of the words appear inside it.
+const { sent: cardClick } = runSensor(CLAUDE, {
+  origin: 'https://claude.ai',
+  composerOnPage: true,
+  act: clickButton({
+    text: 'Vad vill du att jag söker upp om AIK? Skicka gärna flera alternativ, submit när du valt.',
+  }),
+});
+if (cardClick.some(m => m.channel === 'flow/ai-sent')) {
+  problems.push('a card whose paragraph contains the word was reported as a send');
+}
+
+/*
   AN ORPHANED SENSOR STANDS DOWN.
 
   Reload the extension with an AI tab open and the copy already in that page loses its

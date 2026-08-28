@@ -322,7 +322,27 @@
       post({ channel: 'flow/ai-stopped' });
       return;
     }
-    if (!/\b(send|skicka|submit)\b/i.test(label) && button.type !== 'submit') return;
+    /*
+      THE BUTTON'S OWN TEXT, and only when the text IS the label.
+
+      Claude Code asks questions with options, and the button that hands the answer back
+      carries nothing this matcher could see: measured 2026-08-28 on claude.ai/code, it
+      is `type="button"` with no aria-label, no data-testid and no title. The only thing
+      identifying it is its text, "Submit". So answering a question was not a send, and
+      under on-response-start the music stayed down while Code went back to work — which
+      is the second half of what was reported.
+
+      Whole-text equality rather than a search inside it, because `closest` here also
+      matches `[role="button"]`, and on this surface the question CARD is one of those.
+      Its text runs to a paragraph, and a card containing the word "skicka" somewhere in
+      an option would otherwise read as a send. A label is the whole text or it is not a
+      label. The cost is a button reading "Send message" rather than "Send", and that is
+      the trade for having no length threshold to guess at.
+    */
+    const ownLabel = (button.textContent ?? '').trim();
+    const textIsTheLabel = /^(send|skicka|submit)$/i.test(ownLabel);
+
+    if (!/\b(send|skicka|submit)\b/i.test(label) && button.type !== 'submit' && !textIsTheLabel) return;
 
     report('send-button');
   }

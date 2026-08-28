@@ -419,6 +419,15 @@ bought with, and it is unchanged. An attachment with no text is the one real sen
 drops, and it restores on the request instead, tens of milliseconds later.
 
 
+**In Claude Code the music stays down after I answer a question with options.**
+The button that hands the answer back was invisible to Flow until 2026-08-28: measured on
+claude.ai/code it carries `type="button"` and nothing else — no aria-label, no
+data-testid, no title, only the text "Submit". Answering was therefore not a send, and
+under "As it arrives" nothing brought the music back while Code went on working. A
+button whose whole text is the label now counts. Whole text, not a word inside it: the
+card the options sit in is a `[role="button"]` whose text runs to a paragraph.
+
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
