@@ -453,6 +453,32 @@ which step is being handled. Reload the tab to recover an old one; the first lin
 sensor logs names the provider it believes it is.
 
 
+**In Cowork the music goes down seconds after the send, long before any answer.**
+Fixed 2026-08-29, and it got worse the longer a session ran — which is the tell. Cowork's
+transcript is virtualised, so an older turn's `.standard-markdown` is mounted into the
+DOM again, whole, as the feed re-renders around a new turn. Flow counted that as the
+answer arriving. Measured with a probe mirroring the sensor's own counting: 1043 and 44
+characters arriving four times each inside one turn, byte-identical every time, the first
+of them 27 seconds before the answer began. Text being written never grows by the same
+amount twice. An arriving container now counts only when it is the newest one on the
+page — the answer being written always is, a re-mounted older turn never is.
+
+
+**In Cowork the music goes down while it says what it is about to do.**
+Fixed 2026-08-29 by the same instrument Claude Code got the day before, and the entry
+that used to say Cowork did not need it was simply wrong. Measured over one agentic turn:
+149 characters of narration at 20.6 s, 9.75 seconds of tool work, then the answer at
+31.0 s running to 462 characters. `answerMinChars` for Cowork is 320 — the geometric mean
+of 225 (the narration, including the 76 characters it re-mounts of its own paragraph) and
+462, so the headroom is the same 1.42x on both sides.
+
+The headroom is thin, and much thinner than Code's factor of 23. Two consequences follow
+and both are deliberate: an answer shorter than 320 characters never ducks, and a turn
+that narrates twice as much as the measured one still ducks early. If you see the second,
+that is the case for measuring a `workingText` handle here — the counter resets whenever
+the tools speak, which would leave the narration as the only floor.
+
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See

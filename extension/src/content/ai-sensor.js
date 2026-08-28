@@ -533,13 +533,44 @@
       return Math.max(0, added - removed);
     }
 
-    // Or arrived with the container itself.
+    /*
+      Or arrived with the container itself — and then it only counts if it is the
+      NEWEST one on the page.
+
+      Cowork's transcript is virtualised: `transcript-row` mounts and unmounts as the
+      feed re-renders, so an older turn's container arrives again, whole, with every
+      character it ever had. Measured 2026-08-28 — 1043 and 44 characters arriving four
+      times each within one turn, byte-identical every time, the first of them seconds
+      after the send and twenty-seven seconds before the answer began. Text being
+      written never grows by the same amount twice.
+
+      Position is what tells the two apart, and it is a fact about the page rather than
+      a threshold to guess: the answer being written is the last container in document
+      order, and a re-mounted older turn never is. The measurement carried the position
+      of every container it saw — every re-mount was `sist: false`, every real one true.
+
+      The branch itself stays. It was measured into existence the same week for a short
+      answer built detached and attached in one go, which is exactly what a trivial
+      question in Cowork does, and such an answer is always the newest container.
+    */
+    // Looked up lazily and at most once per record. This observer watches the whole
+    // document, so every childList mutation anywhere on the page reaches this branch;
+    // only the few that carry a container may pay for a querySelectorAll.
+    let last;
+    const newest = () => {
+      if (last === undefined) {
+        const all = document.querySelectorAll(selector);
+        last = all[all.length - 1] ?? null;
+      }
+      return last;
+    };
+
     for (const node of r.addedNodes) {
       if (node.nodeType !== 1) continue;
       const container = node.matches?.(selector)
         ? node
         : node.querySelector?.(selector);
-      if (container) added += container.textContent?.length ?? 0;
+      if (container && container === newest()) added += container.textContent?.length ?? 0;
     }
     return added;
   }
