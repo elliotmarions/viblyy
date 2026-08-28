@@ -331,16 +331,9 @@
       if (!answerArmed) return;
 
       for (const r of records) {
-        const el = r.type === 'characterData' ? r.target.parentElement : r.target;
-        if (!el?.closest) continue;
-
-        let inside;
-        try { inside = el.closest(config.answerText); } catch { return unwatchAnswerText(); }
-        if (!inside) continue;
-
-        // Additions only. A turn being re-rendered removes nodes too, and a removal is
-        // not the answer arriving.
-        if (r.type === 'childList' && !r.addedNodes.length) continue;
+        let hit;
+        try { hit = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
+        if (!hit) continue;
 
         answerArmed = false;
         console.log('[Flow/sensor] the answer has started being written');
@@ -352,6 +345,48 @@
     answerObserver.observe(document.documentElement, {
       characterData: true, childList: true, subtree: true,
     });
+  }
+
+  /**
+   * Did this mutation put text inside the answer container?
+   *
+   * TWO SHAPES, and only asking about the first one missed every short answer.
+   *
+   * A streaming answer grows inside a container that is already on the page, so the
+   * mutation's target sits INSIDE it and `closest` walks up to it. An answer short
+   * enough to arrive complete is built detached and attached in one go — and then the
+   * target is the container's PARENT, `closest` walks away from it, and nothing
+   * matches. Measured against this sensor in a harness on 2026-08-28: the streaming
+   * shape produced one signal, the all-at-once shape produced none, which is exactly
+   * what a trivial question in Cowork did on the real page.
+   *
+   * So an added element counts if it IS the container or holds one. Requiring text in
+   * it is what keeps an empty container being attached — which happens first in the
+   * streaming shape — from announcing an answer that has not started.
+   *
+   * Lengths, never content: `textContent` is measured and dropped on the same line.
+   */
+  function grewInsideTheAnswer(r) {
+    if (r.type === 'characterData') {
+      return !!r.target.parentElement?.closest?.(config.answerText);
+    }
+
+    // Additions only. A turn being re-rendered removes nodes too, and a removal is not
+    // the answer arriving.
+    if (!r.addedNodes.length) return false;
+
+    // Grown into a container that was already there.
+    if (r.target?.closest?.(config.answerText)) return true;
+
+    // Or arrived with the container itself.
+    for (const node of r.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      const container = node.matches?.(config.answerText)
+        ? node
+        : node.querySelector?.(config.answerText);
+      if (container && (container.textContent?.length ?? 0) > 0) return true;
+    }
+    return false;
   }
 
   function unwatchAnswerText() {

@@ -1,0 +1,141 @@
+<!--
+  Flow — does the sensor see the answer arrive, whichever shape it arrives in?
+
+  Runs the real ai-sensor.js against a stubbed chrome and drives the two ways a page can
+  put an answer on screen. It needs a browser and no dependencies, which is why it is a
+  probe rather than a verify-*.mjs: MutationObserver does not exist in node, and a stub
+  of it would be a test of the stub.
+
+  THE BUG IT WAS WRITTEN FOR, 2026-08-28. `grewInsideTheAnswer` asked only whether the
+  mutation's target sat inside the answer container. A streaming answer grows inside a
+  container already on the page, so that holds. An answer short enough to arrive complete
+  is built detached and attached in one go — and then the target is the container's
+  PARENT, `closest` walks away from it, and nothing matches. On the real page a trivial
+  question in Cowork produced `sent: enter`, the stop button appearing and going, and no
+  answer signal at all: the music simply never came down for short answers.
+
+  Run FROM THE REPO ROOT, not from tools/ — the page loads the sensor from
+  ../extension/, and a server rooted in tools/ refuses to serve above itself:
+
+    python -m http.server 8734
+    open http://127.0.0.1:8734/tools/probe-answer-shapes.html
+    then in the console:  await runAll()
+
+  Expected, and what it answered after the fix:
+    A streaming            1 signal
+    B short, all at once   1 signal   (0 before the fix — this is the regression)
+    C empty container      0 early, 1 once text arrives
+-->
+<meta charset="utf-8">
+<title>Flow — answer shapes</title>
+
+<div id="conv"></div>
+<div data-testid="chat-input" contenteditable="true">composer</div>
+
+<script>
+/*
+  Enough chrome for the sensor to boot and for the harness to see what it posts. The
+  config is exactly what the worker answers for cowork, read off the registry — if that
+  entry changes, change it here and note why.
+*/
+window.__posted = [];
+window.chrome = {
+  runtime: {
+    id: 'harness',
+    lastError: null,
+    sendMessage(msg, cb) {
+      if (msg && msg.channel === 'flow/ai-config') {
+        cb && cb({
+          id: 'cowork',
+          completion: 'dom',
+          dom: {
+            stopButton: 'button[aria-label="Stop response"]',
+            input: 'div[data-testid="chat-input"]',
+            answerText: '.standard-markdown',
+          },
+        });
+        return;
+      }
+      window.__posted.push(msg);
+    },
+    onMessage: { addListener() {} },
+  },
+};
+</script>
+
+<script src="../extension/src/content/ai-sensor.js"></script>
+
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const conv = document.getElementById('conv');
+const signals = () => window.__posted.filter(m => m && m.channel === 'flow/ai-writing').length;
+
+/** What pressing Enter in the composer does, which is what arms the watcher. */
+function send() {
+  document.querySelector('div[data-testid="chat-input"]')
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+function block() {
+  const el = document.createElement('div');
+  // The hashed class is deliberately present: it is what the real page carries, and the
+  // selector must keep working beside it rather than because of it.
+  el.className = '_blocks_hash_47 standard-markdown';
+  return el;
+}
+
+/** A: the long answer. Container first, text grows inside it. */
+async function caseStreaming() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  conv.appendChild(b); await sleep(50);
+  const p = document.createElement('p');
+  b.appendChild(p); await sleep(50);
+  p.textContent = 'the answer, streaming in';
+  await sleep(150);
+  return signals();
+}
+
+/** B: the short answer. Built detached, attached complete — one mutation, target is #conv. */
+async function caseAtOnce() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  const p = document.createElement('p');
+  p.textContent = '4';
+  b.appendChild(p);
+  conv.appendChild(b);
+  await sleep(200);
+  return signals();
+}
+
+/** C: an empty container attached first must not announce an answer that has not started. */
+async function caseEmptyFirst() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  conv.appendChild(b); await sleep(150);
+  const early = signals();
+  const p = document.createElement('p');
+  p.textContent = 'now it starts';
+  b.appendChild(p); await sleep(150);
+  return { early, after: signals() };
+}
+
+window.runAll = async () => {
+  const a = await caseStreaming();
+  const b = await caseAtOnce();
+  const c = await caseEmptyFirst();
+  const ok = a === 1 && b === 1 && c.early === 0 && c.after === 1;
+  console.table({
+    'A streaming': { signals: a, expected: 1 },
+    'B short, at once': { signals: b, expected: 1 },
+    'C empty first': { signals: `${c.early} then ${c.after}`, expected: '0 then 1' },
+  });
+  console.log(ok ? 'OK — the answer is seen in every shape' : 'FAIL — see the table above');
+  return ok;
+};
+
+console.log('[probe] ready. Run:  await runAll()');
+</script>

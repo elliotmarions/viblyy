@@ -657,6 +657,15 @@ still wrong where it is not (claude-code, unmeasured).
 hashes that change on any rebuild. Picking one would repeat exactly the mistake that
 removed the only working stop button selector on 2026-08-26.
 
+**Two shapes, not one.** A streaming answer grows inside a container already on the page,
+so the mutation's target sits inside it. An answer short enough to arrive complete is
+built detached and attached in one go, and then the target is the container's *parent* —
+`closest` walks away from it and nothing matches. The first version asked only the first
+question, so a trivial turn in Cowork produced the send, the stop button appearing and
+going, and no answer signal at all: short answers never quieted the music, and it looked
+like the selector was wrong rather than the walk. `tools/probe-answer-shapes.html` drives
+both shapes against the real sensor and is what says the fix holds.
+
 **Growth, never content.** The sensor asks which element a mutation landed in and nothing
 about what it said; no text reaches the worker or the report. The promise on the settings
 page was rewritten the same day to say so, because the old wording described a Flow that
