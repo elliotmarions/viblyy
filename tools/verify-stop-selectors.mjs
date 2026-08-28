@@ -356,6 +356,45 @@ for (const provider of registry.ai ?? []) {
   }
 }
 
+// ------------------------------------------------- the answer-length threshold
+
+/*
+  `answerMinChars` is what separates the model narrating its work from the model
+  answering, on a surface where the two are the same markup. It is a number and not a
+  selector, so the fixtures above say nothing about it — but the two ways it goes wrong
+  are worth naming, and both are visible from the value alone.
+
+  Too low and narration ducks: on Code the opening sentence measured about 120
+  characters. Too high and the answer never does, or does so late that the point is lost —
+  the paragraph reached 482 characters 4.1 seconds in, so every 100 characters is roughly
+  another second of the answer read over music.
+
+  A provider without the field announces the first character, which is right wherever the
+  answer is the only prose in the turn. Present and not a number is not a choice, it is a
+  typo that disables nothing and silently rounds to 1.
+*/
+for (const provider of registry.ai ?? []) {
+  const min = provider.dom?.answerMinChars;
+  if (min === undefined) continue;
+
+  if (typeof min !== 'number' || !Number.isFinite(min)) {
+    problems.push(`${provider.id}: answerMinChars is ${JSON.stringify(min)}, not a number`);
+    continue;
+  }
+  if (min < 150) {
+    problems.push(`${provider.id}: answerMinChars is ${min}, under the ~120 characters ` +
+                  'narration was measured at — the volume would dip while it narrates');
+  }
+  if (min > 1000) {
+    problems.push(`${provider.id}: answerMinChars is ${min}, which is most of a measured ` +
+                  'answer — the duck would arrive after the part worth reading quietly');
+  }
+  if (!provider.dom?.answerText) {
+    problems.push(`${provider.id}: answerMinChars without answerText — a threshold on a ` +
+                  'signal that does not exist');
+  }
+}
+
 if (problems.length) {
   console.error('verify-stop-selectors: FAIL');
   for (const p of problems) console.error(`  - ${p}`);

@@ -65,6 +65,17 @@
   let answerArmed = false;
   let workingSeen = false;
 
+  /*
+    Characters accumulated in the answer container since the turn began or since the tools
+    last spoke. The threshold it is measured against is `dom.answerMinChars` in the
+    registry, and it is the whole difference between "it is writing" and "it is
+    answering".
+
+    Reset by the tools, so an opening sentence never adds up with the answer that comes
+    after the commands.
+  */
+  let answerChars = 0;
+
   /**
    * The provider's id, or null if this tab is not a known AI service.
    *
@@ -241,6 +252,7 @@
     turnActive = true;
     answerArmed = true;
     workingSeen = false;
+    answerChars = 0;
     report('enter');
   }
 
@@ -322,6 +334,7 @@
         turnActive = settled;
         answerArmed = settled;
         workingSeen = false;
+        answerChars = 0;
 
         console.log('[Flow/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
@@ -353,31 +366,44 @@
     answerObserver = new MutationObserver(records => {
       if (!turnActive) return;
 
-      for (const r of records) {
-        let inAnswer;
-        try { inAnswer = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
+      /*
+        A threshold of 0 or 1 means "announce the first character", which is the old
+        behaviour and what cowork still wants — there the answer is the only prose in the
+        turn. Code sets it, because there it is not.
+      */
+      const minChars = Math.max(1, Number(config.answerMinChars) || 1);
 
-        if (inAnswer && answerArmed) {
+      for (const r of records) {
+        let grew;
+        try { grew = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
+
+        if (grew > 0) {
+          if (!answerArmed) continue;   // this stretch has already been announced
+
+          answerChars += grew;
+          if (answerChars < minChars) continue;   // still narration, as far as we can tell
+
           answerArmed = false;
           workingSeen = false;          // the tools may speak again after this
-          console.log('[Flow/sensor] the answer has started being written');
+          console.log(`[Flow/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
           post({ channel: 'flow/ai-writing', signal: 'dom-answer-text' });
           return;
         }
-        if (inAnswer) continue;         // the same stretch, already announced
 
         /*
-          The tools are working again. On an interleaved turn that is what says this
-          stretch of answer is over — and it re-arms the answer signal, so the prose that
-          comes after the commands is announced as its own beginning.
+          The tools are working again. On an interleaved turn that is what says the last
+          stretch of prose was narration rather than the answer — so the count starts
+          over, and a short sentence before the commands never adds up with the answer
+          that comes after them.
         */
-        if (!config.workingText || workingSeen || answerArmed) continue;
+        if (!config.workingText || workingSeen) continue;
         let inWork;
         try { inWork = grewInside(r, config.workingText); } catch { continue; }
         if (!inWork) continue;
 
         workingSeen = true;
         answerArmed = true;
+        answerChars = 0;
         console.log('[Flow/sensor] the tools are working');
         post({ channel: 'flow/ai-working', signal: 'dom-working-text' });
         return;
@@ -385,7 +411,7 @@
     });
 
     answerObserver.observe(document.documentElement, {
-      characterData: true, childList: true, subtree: true,
+      characterData: true, characterDataOldValue: true, childList: true, subtree: true,
     });
   }
 
@@ -410,19 +436,40 @@
    */
   const grewInsideTheAnswer = r => grewInside(r, config.answerText);
 
+  /**
+   * HOW MUCH text this mutation added inside `selector`. Characters, never any of them.
+   *
+   * Counting rather than detecting is what separates the model narrating its work from
+   * the model answering. On Code they are the same markup — both are prose in
+   * `.prose > .contents` — and the only thing that differs is length: an opening
+   * sentence runs to about 120 characters, the answer to a couple of thousand.
+   *
+   * Added minus removed, for the same reason the inspection tool subtracts:
+   * `el.textContent += more` drops the old text node and inserts a new one carrying the
+   * whole string, so counting only what arrived counts the whole answer again on every
+   * append. `oldValue` is read for its `.length` and dropped on the same line.
+   */
   function grewInside(r, selector) {
-    if (!selector) return false;
+    if (!selector) return 0;
 
     if (r.type === 'characterData') {
-      return !!r.target.parentElement?.closest?.(selector);
+      if (!r.target.parentElement?.closest?.(selector)) return 0;
+      return Math.max(0, (r.target.data?.length ?? 0) - (r.oldValue?.length ?? 0));
     }
 
     // Additions only. A turn being re-rendered removes nodes too, and a removal is not
     // the answer arriving.
-    if (!r.addedNodes.length) return false;
+    if (!r.addedNodes.length) return 0;
+
+    let added = 0;
+    let removed = 0;
 
     // Grown into a container that was already there.
-    if (r.target?.closest?.(selector)) return true;
+    if (r.target?.closest?.(selector)) {
+      for (const node of r.removedNodes) removed += node.textContent?.length ?? 0;
+      for (const node of r.addedNodes) added += node.textContent?.length ?? 0;
+      return Math.max(0, added - removed);
+    }
 
     // Or arrived with the container itself.
     for (const node of r.addedNodes) {
@@ -430,9 +477,9 @@
       const container = node.matches?.(selector)
         ? node
         : node.querySelector?.(selector);
-      if (container && (container.textContent?.length ?? 0) > 0) return true;
+      if (container) added += container.textContent?.length ?? 0;
     }
-    return false;
+    return added;
   }
 
   function unwatchAnswerText() {
@@ -441,6 +488,7 @@
     turnActive = false;
     answerArmed = false;
     workingSeen = false;
+    answerChars = 0;
   }
 
   /**

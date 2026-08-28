@@ -677,9 +677,25 @@ is the existing cancellable schedule rather than an immediate one — here the d
 its keep in the opposite direction from the send: a tool block that flickers inside a
 stretch of prose is overtaken by the next answer signal before the volume moves.
 
-The cost is a dip during the opening sentence: down, then up when the commands start.
-That is the honest consequence of not knowing which stretch of prose is the last one, and
-it is a couple of seconds rather than a couple of minutes.
+That was still not enough. The requirement, as stated after trying it: while the model
+works and narrates what it is doing, the volume stays up — it may only come down for the
+real answer. A dip during the opening sentence is not a smaller version of the right
+behaviour, it is the wrong behaviour for two seconds.
+
+**And nothing structural separates narration from the answer.** Both are prose in
+`.prose > .contents`. What separates them is length: the reported opening sentence ran to
+about 120 characters, the captured answer to 2760 across its containers. A factor of 23.
+
+So `dom.answerMinChars` is how many characters must accumulate in the answer container
+before it counts as the answer, reset whenever the tools speak. 400 on Code, with 3.3× of
+headroom above the narration and 6.9× below the answer. It is a threshold, and
+`docs/architecture.md` warns about those — the warning is against thresholds that are
+guessed, and both numbers behind this one are in the registry entry for the next person
+to judge.
+
+The cost has moved rather than gone: the duck now arrives about 3.5 seconds into the
+answer instead of at its first character, and an answer shorter than 400 characters never
+ducks at all. A one-line answer is also one nobody needs quiet to read.
 
 `workingText` is optional and absent on cowork, deliberately. Cowork behaves correctly as
 it is, and its obvious candidate is worse than nothing: `[data-testid="session-status-line"]`
