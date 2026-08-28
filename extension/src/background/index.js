@@ -13,7 +13,7 @@ import {
   noteDomGenerating, noteDomWriting, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
-  initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
+  initRegistryUpdates, registryInfo, musicProviderFor, aiDomains, getRegistry,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats } from './events.js';
 import {
@@ -968,21 +968,28 @@ const DEBOUNCE_MS = 250;
 /**
  * How long the music waits before coming back after a send, under `on-response-start`.
  *
- * The whole reason the mode needs one. Under `on-response-end` the restore happens at
- * the send and the duck at the end of the answer, minutes apart. Under
- * `on-response-start` those two moves are the send and the first byte of the reply,
- * which on the measured providers is a fraction of a second later — the volume would
- * rise and fall inside a second, which is precisely the flicker rule 3 exists to stop.
+ * It exists for one situation: the send and the answer arriving are so close together
+ * that raising the volume between them would be an audible bounce rather than music.
+ * That is the case wherever the answer cannot be told apart from the turn — the duck
+ * then follows the send by a fraction of a second, which is the flicker rule 3 exists
+ * to stop. 2000 ms covers it against the measurements we have: cowork's stop button at
+ * 268 and 380 ms, claude's first network signal at 71–4081 ms from Enter.
  *
- * So the restore is scheduled rather than done, and a response arriving first cancels
- * it outright. 2000 ms is chosen against the measurements we have: cowork's stop button
- * at 268 and 380 ms, claude's first network signal at 71–4081 ms from Enter. It covers
- * the common case comfortably and gives up on the long tail, which is the right way
- * round — a send that is answered in four seconds is one where the music was worth
- * having back.
+ * IT DOES NOT APPLY WHERE THE ANSWER HAS ITS OWN SIGNAL. A provider with a measured
+ * `dom.answerText` announces the answer separately from the turn, and the gap between
+ * them is not a fraction of a second — on cowork it was 50.5 seconds. There is nothing
+ * for the wait to protect against there, so it is skipped and the music comes back on
+ * the send, as it does under `on-response-end`. Keeping it would be 2000 ms of silence
+ * bought against a flicker that cannot happen.
  *
- * Under `on-response-end` this constant is not used at all: the restore is immediate,
- * exactly as before.
+ * That leaves one case it does not cover: a provider WITH an answer signal that answers
+ * a trivial question almost at once. The music would rise and fall a second or two
+ * apart. That is a human interval rather than a glitch, and it has not been measured —
+ * if it turns out to grate, the number belongs in the registry per provider, measured,
+ * not guessed at here.
+ *
+ * Under `on-response-end` the constant is not used at all: the restore is immediate,
+ * exactly as it has always been.
  */
 const RESTORE_DELAY_MS = 2000;
 
@@ -1016,6 +1023,22 @@ async function cancelScheduledRestore() {
 }
 
 async function scheduleRestore(providerId, signal) {
+  /*
+    No wait where the answer announces itself. See RESTORE_DELAY_MS: the delay guards
+    against a duck that follows the send by a fraction of a second, and a provider with
+    `dom.answerText` does not produce one — its answer signal is its own event, measured
+    50.5 seconds after the send on cowork. The restore is immediate there, which is what
+    the mode felt like it was missing: 2000 ms of delay plus an 800 ms fade is 2.8
+    seconds to full volume, against 800 ms in the other mode.
+  */
+  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
+  if (provider?.dom?.answerText) {
+    return act('restore', async () => {
+      trace(`${providerId} → music back on the send, the answer has its own signal (signal: ${signal})`);
+      await restore();
+    });
+  }
+
   const { restoreSeq = 0 } = await getState();
   const mine = restoreSeq + 1;
   await setState({ restoreSeq: mine });

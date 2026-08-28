@@ -602,6 +602,19 @@ So under `on-response-start` the restore is scheduled `RESTORE_DELAY_MS` (2000 m
 and a response arriving first cancels it outright. Under `on-response-end` there is no
 delay at all — the restore is immediate, exactly as before.
 
+**And no delay where the answer has its own signal.** The wait guards against a duck that
+follows the send by a fraction of a second. A provider with a measured `dom.answerText`
+does not produce one: its answer is a separate event, 50.5 seconds after the send in the
+cowork measurement. Keeping the wait there bought nothing and cost the whole point of
+pressing Enter — 2000 ms of delay on top of an 800 ms fade is 2.8 seconds to full volume,
+against 800 ms in the other mode, and that gap was audible enough to be reported. The
+restore is immediate for those providers.
+
+What that does not cover is a provider with an answer signal that answers a trivial
+question at once; the music would rise and fall a second or two apart. That is a human
+interval rather than a glitch, and it is unmeasured. If it grates, the number belongs in
+the registry per provider — measured, not guessed.
+
 **Cancelling is a sequence number in storage, not `clearTimeout`.** The worker sleeps
 between events and a timer id in a module variable does not survive that; the callback
 would return to a worker that had forgotten it was cancelled. Every scheduled restore

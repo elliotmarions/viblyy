@@ -345,17 +345,28 @@ if (!timeline().some(c => c.cmd === 'duck')) {
   And the second symptom, which was the same fault seen from the other end: a message
   sent while the tools are running must bring the music back. It could not before,
   because every stop button that appeared inside the delay cancelled the restore.
+
+  AND IT MUST BE PROMPT. The delay exists to bridge a send and a duck that are a
+  fraction of a second apart; here they are 50.5 seconds apart, so waiting buys nothing
+  and costs the whole point of pressing Enter. 2000 ms of delay plus an 800 ms fade was
+  2.8 seconds to full volume against 800 ms in the other mode, and that gap is what the
+  user heard. The assertion is on the interval again, not on the fact.
 */
 reset();
 await detector.noteUserSent(COWORK.id, 0);
 await detector.noteDomGenerating(COWORK.id, 'cowork');    // the button, still up
-await wait(DELAY + 400);
+await wait(300);
 
-const afterSend = timeline();
-if (!afterSend.some(c => c.cmd === 'restore')) {
-  problems.push(`a message sent during tool work did not bring the music back: ${shape()}`);
+const prompt = timeline().find(c => c.cmd === 'restore');
+if (!prompt) {
+  problems.push(`a message sent during tool work did not bring the music back within 300 ms: ${shape()}`);
+} else if (prompt.at > DELAY / 4) {
+  problems.push(`the music came back +${prompt.at} ms after the send on a provider whose ` +
+                'answer has its own signal — the delay is still being applied there');
 }
-if (afterSend.some(c => c.cmd === 'duck')) {
+
+await wait(DELAY + 200);
+if (timeline().some(c => c.cmd === 'duck')) {
   problems.push(`the stop button ducked again on a provider whose answer signal is the text: ${shape()}`);
 }
 
