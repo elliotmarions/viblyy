@@ -25,6 +25,12 @@
 
     open http://127.0.0.1:8734/tools/probe-answer-shapes.html?provider=code
     then in the console:  await runCode()
+                          await runInterleaved()
+
+  runInterleaved drives what Code actually does — a sentence, commands, the real answer —
+  and expects answer → working → answer. Announcing the answer once per turn gives
+  answer → working and leaves the music down through every command, which is the fault
+  reported on 2026-08-28.
 
   Expected, and what it answered after the fix:
     A streaming            1 signal
@@ -62,6 +68,7 @@ window.chrome = {
               stopButton: 'button[data-testid="code-prompt-stop"]',
               input: 'div[data-testid="chat-input"]',
               answerText: '.prose > .contents',
+              workingText: 'button[class~="group/tool"]',
             },
           }
           : {
@@ -182,6 +189,52 @@ async function caseCodeToolThenAnswer() {
 
   return { duringTools, afterAnswer: signals() };
 }
+
+/*
+  E: the interleaved turn, which is what Code actually does — a sentence, eleven commands,
+  then the real answer. The first version announced the answer once per turn, so the music
+  went down at that opening sentence and stayed down through every command.
+
+  Three signals in order, and the middle one is the whole point.
+*/
+async function caseInterleaved() {
+  window.__posted.length = 0;
+  const seen = () => window.__posted
+    .filter(m => m && (m.channel === 'flow/ai-writing' || m.channel === 'flow/ai-working'))
+    .map(m => m.channel === 'flow/ai-writing' ? 'answer' : 'working');
+
+  send(); await sleep(50);
+
+  const prose = () => {
+    const p = document.createElement('div');
+    p.className = 'prose';
+    const c = document.createElement('div');
+    c.className = 'contents';
+    const para = document.createElement('p');
+    para.textContent = 'a stretch of the answer';
+    c.appendChild(para); p.appendChild(c); conv.appendChild(p);
+  };
+
+  prose(); await sleep(200);                       // the opening sentence
+
+  const tool = document.createElement('button');
+  tool.className = 'relative group/tool';
+  tool.textContent = 'Ran 11 commands';
+  conv.appendChild(tool); await sleep(200);        // the commands
+
+  prose(); await sleep(200);                       // the real answer
+
+  return seen().join(' → ');
+}
+
+window.runInterleaved = async () => {
+  const got = await caseInterleaved();
+  const ok = got === 'answer → working → answer';
+  console.log('E interleaved:', got, '| expected: answer → working → answer');
+  console.log(ok ? 'OK — the tools interrupt the answer and it starts again after them'
+                 : 'FAIL — see above');
+  return ok;
+};
 
 window.runCode = async () => {
   const d = await caseCodeToolThenAnswer();

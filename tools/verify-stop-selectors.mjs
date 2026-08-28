@@ -168,10 +168,14 @@ if (unmeasured.length) {
  * element whose parent is not `.prose`. Telling those two apart is the entire job.
  */
 function classesOf(segment) {
-  // Attributes are not classes: cut at the first bracket, then split off the tag.
+  // Attributes are not classes, with one exception: `[class~="x"]` IS a class, and it is
+  // how a class carrying a slash is written without escaping it three times over —
+  // `group/tool` reaches CSS through JSON and JS, and every layer wants its own backslash.
   const [head] = segment.split('[');
   const parts = head.split('.');
-  return { tag: parts[0], classes: parts.slice(1).filter(Boolean), raw: segment };
+  const classes = parts.slice(1).filter(Boolean);
+  for (const m of segment.matchAll(/\[class~="([^"]+)"\]/g)) classes.push(m[1]);
+  return { tag: parts[0], classes, raw: segment };
 }
 
 /** Every class the compound asks for is present, and the tag agrees if one was given. */
@@ -260,8 +264,17 @@ for (const provider of registry.ai ?? []) {
   const selector = provider.dom?.answerText;
   const fixture = ANSWER_FIXTURES[provider.id];
 
-  if (!selector) {
+  /*
+    Absent is allowed — the field only exists where it has been measured. PRESENT AND
+    EMPTY is not: it reads as a decision that was made and then lost, and it disables the
+    signal in exactly the way an absent field does, silently.
+  */
+  if (selector === undefined) {
     if (fixture) problems.push(`${provider.id} has a measured answer container but no dom.answerText`);
+    continue;
+  }
+  if (!String(selector).trim()) {
+    problems.push(`${provider.id}: dom.answerText is present but empty`);
     continue;
   }
   if (!fixture) {
@@ -281,6 +294,25 @@ for (const provider of registry.ai ?? []) {
     }
   }
 
+  /*
+    A bare tag is never a handle. `button` matches every button on the page — the stop
+    button, the send button, every tool row — and the fixture cannot say so, because it
+    holds ten paths and not the whole document. So this is a rule about the selector
+    rather than a comparison against the measurement.
+  */
+  for (const [field, value] of [['answerText', selector], ['workingText', provider.dom?.workingText]]) {
+    if (!value) continue;
+    for (const alt of String(value).split(',')) {
+      for (const compound of alt.split('>')) {
+        const c = compound.trim();
+        if (c && !/[.\[]/.test(c)) {
+          problems.push(`${provider.id}: ${field} contains the bare tag \`${c}\` — ` +
+                        'a selector with no class or attribute matches far more than was measured');
+        }
+      }
+    }
+  }
+
   const hits = p => pathMatches(selector, p);
 
   if (!fixture.answer.some(hits)) {
@@ -291,6 +323,36 @@ for (const provider of registry.ai ?? []) {
   if (early.length) {
     problems.push(`${provider.id}: ${selector} also matches the working phase (${early[0]}) — ` +
                   'the music would go down while the tools are still running');
+  }
+
+  /*
+    And its mirror. `workingText` is what brings the music back mid-turn on a surface
+    where the answer is interleaved — Code writes a sentence, runs commands, writes the
+    real answer. It has to match the working phase and must NOT match the answer, or the
+    volume would come back up while the answer is being read, which is the opposite of
+    the whole mode.
+
+    Optional by design: cowork has none, because its obvious candidate also grows after
+    the answer is finished. A provider without one keeps announcing the answer once per
+    turn, which is right where a turn does not interleave.
+  */
+  const working = provider.dom?.workingText;
+  if (working === undefined) continue;
+  if (!String(working).trim()) {
+    problems.push(`${provider.id}: dom.workingText is present but empty`);
+    continue;
+  }
+
+  const worksIn = p => pathMatches(working, p);
+  if (!fixture.working.some(worksIn)) {
+    problems.push(`${provider.id}: workingText ${working} matches none of the ` +
+                  `${fixture.working.length} paths the tools grew in on ${fixture.measuredAt} — ` +
+                  'the music would never come back mid-turn');
+  }
+  const inAnswer = fixture.answer.filter(worksIn);
+  if (inAnswer.length) {
+    problems.push(`${provider.id}: workingText ${working} also matches the answer ` +
+                  `(${inAnswer[0]}) — the music would come back while it is being read`);
   }
 }
 

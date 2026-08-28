@@ -175,7 +175,7 @@ const good = (version, extra = {}) => ({
   published. That is the point: publishing is a deliberate act, so recording it is one
   too, and the alternative is a test that reaches the network and cannot run in CI.
 */
-const LAST_PUBLISHED = 17;
+const LAST_PUBLISHED = 18;
 
 if (BUNDLED.version < LAST_PUBLISHED) {
   problems.push(

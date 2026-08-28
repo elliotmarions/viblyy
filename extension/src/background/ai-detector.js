@@ -144,7 +144,7 @@ function mayAct(state, tabId, providerId, what) {
 
 // ------------------------------------------------------------ events
 
-let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () => {} };
+let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () => {}, onWorking: () => {} };
 
 /**
  * An abort is unambiguous: the user pressed stop, the turn is over. The grace period
@@ -496,6 +496,31 @@ export async function noteDomWriting(tabId, providerId) {
 
   log(`${providerId}: RESPONDING (tab ${tabId}, answer text)`);
   handlers.onResponseStart({ providerId, tabId, signal: 'dom-answer-text' });
+}
+
+/**
+ * Tier 2: the tools are working again, mid-turn.
+ *
+ * The counterpart to `noteDomWriting`, and what makes an interleaved turn work. Code
+ * writes a sentence, runs commands, then writes the real answer; without this the music
+ * went down at that first sentence and stayed down through the commands, which is what
+ * "far too early" meant when it was reported.
+ *
+ * `responded` is cleared, so the prose that follows the commands is announced as its own
+ * beginning rather than swallowed as a continuation of the first.
+ */
+export async function noteDomWorking(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  if (!state.tabs[key]?.responded) return;      // nothing has been announced to undo
+  state.tabs[key] = { ...state.tabs[key], responded: false };
+  await writeState(state);
+
+  if (!mayAct(state, tabId, providerId, 'working')) return;
+
+  log(`${providerId}: WORKING again (tab ${tabId})`);
+  handlers.onWorking({ providerId, tabId, signal: 'dom-working-text' });
 }
 
 /** Tier 2: the stop button disappeared — the turn is over. */

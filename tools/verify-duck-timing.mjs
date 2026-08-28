@@ -386,6 +386,71 @@ if (timeline().filter(c => c.cmd === 'duck').length > 1) {
   problems.push(`one answer produced ${timeline().filter(c => c.cmd === 'duck').length} ducks: ${shape()}`);
 }
 
+// ============================================================ 4b: the interleaved turn
+
+/*
+  WHAT CODE ACTUALLY DOES, and what the first version of this mechanism got wrong.
+
+  A turn is not prose-then-done. Claude Code writes a sentence — "I'll go deeper this
+  time" — then runs eleven commands, and only then writes the real answer. Announcing the
+  answer once per turn meant the music went down at that first sentence and stayed down
+  through every command: reported as "far too early", and correctly so.
+
+  So the tools resuming has to bring it back, and the prose after them has to take it
+  down again. The assertion is the whole sequence, because any single point of it looks
+  right on its own: down, up, down.
+*/
+const CODE = { id: 13, url: 'https://claude.ai/code/x', active: true, audible: false };
+openTabs = [CODE, MUSIC];
+COWORK.active = false;
+
+reset();
+await detector.noteDomGenerating(CODE.id, 'claude-code');   // the stop button
+await wait(150);
+await detector.noteDomWriting(CODE.id, 'claude-code');      // the opening sentence
+await wait(250);
+
+if (!timeline().some(c => c.cmd === 'duck')) {
+  problems.push(`the opening sentence did not duck: ${shape()}`);
+}
+
+await detector.noteDomWorking(CODE.id, 'claude-code');      // eleven commands
+await wait(DELAY + 400);
+
+const backUp = timeline().filter(c => c.cmd === 'restore');
+if (!backUp.length) {
+  problems.push(`the tools started again and the music stayed down: ${shape()}`);
+}
+
+await detector.noteDomWriting(CODE.id, 'claude-code');      // the real answer
+await wait(250);
+
+/*
+  Asserted as a tail, not as the whole list. The turn opens with a restore of its own —
+  the stop button appearing means a turn is starting and the music belongs up while it
+  works — so the full sequence is restore → duck → restore → duck. What this file is
+  about is the three moves after that first one.
+*/
+const seq = timeline().map(c => c.cmd).join(' → ');
+if (!seq.endsWith('duck → restore → duck')) {
+  problems.push(`an interleaved turn gave ${seq}, which does not end in duck → restore → duck`);
+}
+
+/*
+  And the reason the restore is scheduled rather than immediate here: a tool block that
+  flickers inside a stretch of prose must not lift the volume. The answer signal arriving
+  first cancels it.
+*/
+reset();
+await detector.noteDomWorking(CODE.id, 'claude-code');
+await wait(Math.round(DELAY / 4));
+await detector.noteDomWriting(CODE.id, 'claude-code');
+await wait(DELAY + 300);
+
+if (timeline().some(c => c.cmd === 'restore')) {
+  problems.push(`a tool block inside the prose lifted the volume: ${shape()}`);
+}
+
 // ============================================================ 5: and no delay in the default
 
 /*

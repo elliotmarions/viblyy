@@ -664,6 +664,28 @@ in common. There is no `.standard-markdown` on Code at all; the answer grows und
 "Stop" against "Stop response") and the composer, so carrying one over to the other would
 have failed.
 
+### A turn is not prose-then-done
+
+Found in use on 2026-08-28, the day the answer signal shipped. Code writes a sentence —
+"I'll go deeper this time" — then runs eleven commands, and only then writes the real
+answer. Announcing the answer once per turn put the music down at that opening sentence
+and left it there through every command.
+
+So the signal is two, not one. `dom.answerText` takes the music down, `dom.workingText`
+brings it back, and a turn may alternate between them as often as it likes. The restore
+is the existing cancellable schedule rather than an immediate one — here the delay earns
+its keep in the opposite direction from the send: a tool block that flickers inside a
+stretch of prose is overtaken by the next answer signal before the volume moves.
+
+The cost is a dip during the opening sentence: down, then up when the commands start.
+That is the honest consequence of not knowing which stretch of prose is the last one, and
+it is a couple of seconds rather than a couple of minutes.
+
+`workingText` is optional and absent on cowork, deliberately. Cowork behaves correctly as
+it is, and its obvious candidate is worse than nothing: `[data-testid="session-status-line"]`
+also grows after the answer is finished, which would raise the volume exactly while it is
+being read.
+
 And not `.contents` alone, which is the trap in that measurement: a second element with
 that class grows at 7544 ms, in the working phase, fifteen seconds before the answer. The
 two are told apart only by their parent — the answer's sits directly under `.prose`. A

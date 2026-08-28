@@ -10,7 +10,7 @@
 
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
-  noteDomGenerating, noteDomWriting, noteDomIdle, listAiTabs, setPinnedAiTab,
+  noteDomGenerating, noteDomWriting, noteDomWorking, noteDomIdle, listAiTabs, setPinnedAiTab,
 } from './ai-detector.js';
 import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains, getRegistry,
@@ -1022,7 +1022,15 @@ async function cancelScheduledRestore() {
   await setState({ restoreSeq: restoreSeq + 1 });
 }
 
-async function scheduleRestore(providerId, signal) {
+/**
+ * @param mayBeImmediate  whether this caller is allowed to skip the wait entirely.
+ *
+ * True for a send, where the answer is its own event a long way off. FALSE for the tools
+ * resuming mid-turn: there the whole point of the wait is that a tool block flickering
+ * inside a stretch of prose must not lift the volume, and the next answer signal cancels
+ * it before it fires. Same machinery, opposite reason for existing.
+ */
+async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
   /*
     No wait where the answer announces itself. See RESTORE_DELAY_MS: the delay guards
     against a duck that follows the send by a fraction of a second, and a provider with
@@ -1032,7 +1040,7 @@ async function scheduleRestore(providerId, signal) {
     seconds to full volume, against 800 ms in the other mode.
   */
   const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
-  if (provider?.dom?.answerText) {
+  if (mayBeImmediate && provider?.dom?.answerText) {
     return act('restore', async () => {
       trace(`${providerId} → music back on the send, the answer has its own signal (signal: ${signal})`);
       await restore();
@@ -1088,6 +1096,16 @@ initAiDetection({
       trace(`${providerId} → ducking as the answer arrives (signal: ${signal})`);
       await duck(providerId);
     });
+  },
+
+  /*
+    The tools are working again after a stretch of answer. The music comes back, through
+    the same cancellable schedule the send uses: a tool block that flickers inside the
+    prose is overtaken by the next answer signal before the restore ever fires.
+  */
+  onWorking: async ({ providerId, signal }) => {
+    if ((await getSettings()).duckAt !== 'on-response-start') return;
+    return scheduleRestore(providerId, signal, false);
   },
 
   /*
@@ -1251,6 +1269,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     for those providers — the stop button says the turn is running, which on an agentic
     surface is a different thing entirely.
   */
+  /*
+    The tools started again mid-turn. Only `on-response-start` acts on it, and only for a
+    provider whose registry entry carries a measured `workingText` — the field is absent
+    on cowork on purpose.
+  */
+  if (msg?.channel === 'flow/ai-working') {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        if (p) noteDomWorking(tabId, p.id);
+      });
+    }
+    return;
+  }
+
   if (msg?.channel === 'flow/ai-writing') {
     const tabId = sender.tab?.id;
     if (tabId != null) {

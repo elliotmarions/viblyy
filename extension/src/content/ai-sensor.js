@@ -44,7 +44,26 @@
     is merely rendering an old conversation: only a send or a turn starting arms it.
   */
   let answerObserver = null;
+
+  /*
+    THREE FLAGS, because a turn on Code is not prose-then-done. It writes a sentence, runs
+    commands, then writes the real answer — so the answer signal has to be able to fire
+    more than once, and something has to bring the music back in between. That something
+    is the tools starting again.
+
+    `turnActive`  a turn is running at all. Set by a send or the stop button appearing,
+                  cleared when it goes. Without it, an old conversation scrolling into
+                  view announces an answer.
+    `answerArmed` the next growth in the answer container may be announced. Cleared when
+                  it is, and set again by the tools, which is what makes the alternation
+                  work.
+    `workingSeen` a stretch of work has already been announced. Holds it to one message
+                  per stretch — a tool block growing for twenty seconds would otherwise
+                  post a hundred times.
+  */
+  let turnActive = false;
   let answerArmed = false;
+  let workingSeen = false;
 
   /**
    * The provider's id, or null if this tab is not a known AI service.
@@ -219,7 +238,9 @@
     }
 
     // A send opens a turn, and the answer to it has not been written yet.
+    turnActive = true;
     answerArmed = true;
+    workingSeen = false;
     report('enter');
   }
 
@@ -298,7 +319,9 @@
         // sensor saw — the send button, a queued message, a session resumed from
         // another device. Disarmed at the end so a re-render of the finished answer
         // cannot announce a second one.
+        turnActive = settled;
         answerArmed = settled;
+        workingSeen = false;
 
         console.log('[Flow/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
@@ -328,16 +351,35 @@
     if (answerObserver || !config?.answerText) return;
 
     answerObserver = new MutationObserver(records => {
-      if (!answerArmed) return;
+      if (!turnActive) return;
 
       for (const r of records) {
-        let hit;
-        try { hit = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
-        if (!hit) continue;
+        let inAnswer;
+        try { inAnswer = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
 
-        answerArmed = false;
-        console.log('[Flow/sensor] the answer has started being written');
-        post({ channel: 'flow/ai-writing', signal: 'dom-answer-text' });
+        if (inAnswer && answerArmed) {
+          answerArmed = false;
+          workingSeen = false;          // the tools may speak again after this
+          console.log('[Flow/sensor] the answer has started being written');
+          post({ channel: 'flow/ai-writing', signal: 'dom-answer-text' });
+          return;
+        }
+        if (inAnswer) continue;         // the same stretch, already announced
+
+        /*
+          The tools are working again. On an interleaved turn that is what says this
+          stretch of answer is over — and it re-arms the answer signal, so the prose that
+          comes after the commands is announced as its own beginning.
+        */
+        if (!config.workingText || workingSeen || answerArmed) continue;
+        let inWork;
+        try { inWork = grewInside(r, config.workingText); } catch { continue; }
+        if (!inWork) continue;
+
+        workingSeen = true;
+        answerArmed = true;
+        console.log('[Flow/sensor] the tools are working');
+        post({ channel: 'flow/ai-working', signal: 'dom-working-text' });
         return;
       }
     });
@@ -366,9 +408,13 @@
    *
    * Lengths, never content: `textContent` is measured and dropped on the same line.
    */
-  function grewInsideTheAnswer(r) {
+  const grewInsideTheAnswer = r => grewInside(r, config.answerText);
+
+  function grewInside(r, selector) {
+    if (!selector) return false;
+
     if (r.type === 'characterData') {
-      return !!r.target.parentElement?.closest?.(config.answerText);
+      return !!r.target.parentElement?.closest?.(selector);
     }
 
     // Additions only. A turn being re-rendered removes nodes too, and a removal is not
@@ -376,14 +422,14 @@
     if (!r.addedNodes.length) return false;
 
     // Grown into a container that was already there.
-    if (r.target?.closest?.(config.answerText)) return true;
+    if (r.target?.closest?.(selector)) return true;
 
     // Or arrived with the container itself.
     for (const node of r.addedNodes) {
       if (node.nodeType !== 1) continue;
-      const container = node.matches?.(config.answerText)
+      const container = node.matches?.(selector)
         ? node
-        : node.querySelector?.(config.answerText);
+        : node.querySelector?.(selector);
       if (container && (container.textContent?.length ?? 0) > 0) return true;
     }
     return false;
@@ -392,7 +438,9 @@
   function unwatchAnswerText() {
     if (answerObserver) answerObserver.disconnect();
     answerObserver = null;
+    turnActive = false;
     answerArmed = false;
+    workingSeen = false;
   }
 
   /**
