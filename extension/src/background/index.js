@@ -1210,19 +1210,56 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   // injection asks for itself, and it asks with the right URL.
   if (changeInfo.status) return;
 
-  providerForTabUrl(changeInfo.url).then(async provider => {
-    // The turn in progress belonged to the old provider. If the bookkeeping stayed, its
-    // undo would fire in the middle of the next provider's turn.
-    await forgetTab(tabId);
-
-    const config = provider
-      ? { id: provider.id, dom: provider.dom, completion: provider.completion ?? 'network' }
-      : null;
-
-    chrome.tabs.sendMessage(tabId, { channel: 'flow/ai-config-changed', config })
-      .catch(() => { /* no sensor in the tab yet — normal on a full page load */ });
-  });
+  pushProviderConfig(tabId, changeInfo.url);
 });
+
+/**
+ * Tell the sensor in this tab which provider it is sitting on now.
+ *
+ * THE URL IS READ FROM THE TAB, NOT FROM THE EVENT, and that is the whole of this
+ * function. `changeInfo.url` is the address of one step, and a client-side navigation
+ * arrives as several — including intermediate ones like https://claude.ai/ that match
+ * only the broad `claude` entry. The lookup that follows is asynchronous, so two steps
+ * race, and the one that resolves LAST wins. When that was the intermediate step, the
+ * sensor was left as `claude` on a /code page for the rest of the tab's life, looking
+ * for a composer that is not there.
+ *
+ * Reported 2026-08-28 from a real session: `composer not found —
+ * div[data-testid="chat-input"]` on claude.ai/code, while a reload of the same tab
+ * announced `active on /code/... (claude-code)`. Right at injection, wrong afterwards —
+ * which is exactly the shape of a push that overwrote it.
+ *
+ * Reading the tab settles it without depending on the order two promises resolve in:
+ * whichever step is being handled, the answer is computed from where the tab actually
+ * is. `changeInfo.url` remains the fallback for the case where the tab cannot be read,
+ * because a null config would put the sensor to sleep on a page it belongs on.
+ *
+ * The guard above still matters and is unchanged: a real page load carries `status`, and
+ * there the injection asks for itself with the right URL. This path is for the day
+ * claude.ai routes client-side — measured as never firing on 2026-07-31, and the report
+ * above is the first sign that it does now.
+ */
+async function pushProviderConfig(tabId, eventUrl) {
+  let settled = null;
+  try {
+    settled = (await chrome.tabs.get(tabId))?.url ?? null;
+  } catch {
+    return;   // the tab is gone; there is nobody to tell
+  }
+
+  const provider = await providerForTabUrl(settled ?? eventUrl ?? '');
+
+  // The turn in progress belonged to the old provider. If the bookkeeping stayed, its
+  // undo would fire in the middle of the next provider's turn.
+  await forgetTab(tabId);
+
+  const config = provider
+    ? { id: provider.id, dom: provider.dom, completion: provider.completion ?? 'network' }
+    : null;
+
+  chrome.tabs.sendMessage(tabId, { channel: 'flow/ai-config-changed', config })
+    .catch(() => { /* no sensor in the tab yet — normal on a full page load */ });
+}
 
 // ------------------------------------------------------------ diagnostics
 

@@ -428,6 +428,19 @@ button whose whole text is the label now counts. Whole text, not a word inside i
 card the options sit in is a `[role="button"]` whose text runs to a paragraph.
 
 
+**On claude.ai/code the console says the composer was not found.**
+`div[data-testid="chat-input"]` belongs to `claude` and `cowork`; Code's composer is
+`div[aria-label="Prompt"]`. Seeing the first one on a /code page means the sensor is
+running as the wrong provider, not that the registry is stale. It fetches its identity
+once at injection, with the right URL, and the worker pushes a new one when the tab
+navigates client-side — and until 2026-08-28 that push looked the provider up from the
+url of ONE navigation step. Several arrive per navigation, intermediate addresses like
+`https://claude.ai/` among them, and the lookups race: whichever resolved last decided.
+The push now reads the tab's settled address instead, so the answer does not depend on
+which step is being handled. Reload the tab to recover an old one; the first line the
+sensor logs names the provider it believes it is.
+
+
 ## Development
 
 The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
