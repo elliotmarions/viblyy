@@ -86,8 +86,14 @@ jobs:
       # `flow-extension/` folder rather than loose files. That folder is the one to
       # point at, and keeping the name stable means you can unpack over the previous
       # one and the extension card keeps working.
+      # Ninety days, written out rather than left to the default, because the two probe
+      # workflows now say 7 and the asymmetry is the point: this is the artifact someone
+      # comes back to on a cold machine weeks later, and at about 130 KB it costs
+      # nothing to keep. Stating it also means a change to the repository default cannot
+      # quietly shorten the one retention that matters.
       - uses: actions/upload-artifact@v7
         with:
           name: flow-extension
           path: dist
+          retention-days: 90
           if-no-files-found: error

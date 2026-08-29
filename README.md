@@ -49,7 +49,12 @@ yourself in the settings, and Flow never sees addresses to sites you didn't choo
 The Windows app is only needed if you play music in an **application** — the Spotify
 desktop app, Tidal, foobar2000, VLC. If you play in the browser, including Spotify
 installed as a web app, the extension is enough. The app is built in GitHub Actions;
-fetch the `flow-probe` artefact from the latest run.
+fetch the `flow-probe` artefact from the latest run. **It is kept for seven days, not
+ninety.** The binary is self-contained and weighs about 89 MB, and ninety days of those
+is what exhausted the shared storage quota on 2026-08-29 — which took down the
+`flow-extension` artefact with it, on a build that was otherwise green. If the run you
+want is older than a week, run the `desktop` workflow by hand from **Actions**; it
+rebuilds from the same commit in about seventy seconds.
 
 ## Connecting the extension to the app
 

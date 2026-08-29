@@ -42,8 +42,21 @@ jobs:
           -p:PublishSingleFile=true
           -o publish
 
+      # Seven days, and the number is arithmetic rather than taste. The binary is
+      # self-contained and single-file, so it weighs about 89 MB, and the default
+      # retention is 90 days — twenty-five runs of this workflow had therefore parked
+      # roughly 2.2 GB against a shared 500 MB quota. On 2026-08-29 that quota ran out
+      # and the extension workflow, which is the one people actually download from,
+      # failed on a green build: everything compiled, the suite passed, and only
+      # upload-artifact could not write.
+      #
+      # Nothing is lost that cannot be rebuilt in about seventy seconds — the measured
+      # time of the last five runs here. This artifact is fetched the day it is built;
+      # flow-extension is the one anyone comes back to weeks later, and it keeps the
+      # full ninety days precisely because it is 130 KB and costs nothing to keep.
       - uses: actions/upload-artifact@v7
         with:
           name: flow-probe
           path: publish/flow-probe.exe
+          retention-days: 7
           if-no-files-found: error
