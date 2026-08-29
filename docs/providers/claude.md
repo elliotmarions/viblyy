@@ -94,6 +94,45 @@ The weakness: `aria-label` is in English. Change the UI language in Claude and t
 changes and the selector stops matching. Since this is only a fallback we accept it, but
 it is one of the entries that must be fixable with a registry update without a reinstall.
 
+## The answer container — why the network is not enough
+
+Measured 2026-08-29 over three turns, the first of them a web search, and confirmed with
+a second probe that mirrors `grewInside` in the sensor branch for branch.
+
+The network says when the **turn** started. On a turn that only writes prose those are
+the same moment; on a turn that searches the web first they are not:
+
+| From Enter | |
+|---|---|
+| 25 ms | `POST .../completion` goes out |
+| 329 ms | the stop button appears |
+| **1293 ms** | **response headers — where Flow ducked** |
+| 2844 ms | the tool row grows: the search |
+| **7297 ms** | the first character of the answer |
+
+Six seconds of ducked music for a search nobody was reading. The two other turns in the
+same capture lagged by 1939 ms and 228 ms, so the fault scales with how much work the
+turn does and vanishes on a turn that does none — which is exactly how it was reported:
+"as soon as chat does something".
+
+The answer streams into `span._animating_fp3b6_10` inside `p.font-claude-response-body`
+inside `div._blocks_fp3b6_47.standard-markdown`. Two of those three are CSS module
+hashes and die on the next rebuild. `.standard-markdown` is the unhashed name, and it is
+the same handle Cowork uses — **claude.ai and Cowork share a design system, and
+claude-code shares nothing with either.** Three surfaces, three measurements; two of
+them happening to agree is not a reason to skip the third.
+
+`workingText` is what makes the threshold safe on the turn that matters: the tools speak
+at 1850 ms, after all 82 characters of render warmup and 4.4 seconds before the answer,
+so the counter resets and the answer is measured from zero.
+
+**claude is the first provider to carry an answer container alongside a network
+pattern**, and the code had no rule for that combination — `onResponseBegan` fired
+regardless of the field, so the selector alone would have changed nothing. The rule now
+sits in `ai-detector.js`: where a measured `dom.answerText` exists, the headers stand
+down and leave `responded` alone so the text can claim the turn. Held by
+[`../../tools/verify-answer-outranks-network.mjs`](../../tools/verify-answer-outranks-network.mjs).
+
 ## Registry entry
 
 ```json
@@ -106,11 +145,21 @@ it is one of the entries that must be fixable with a registry update without a r
   "send": { "source": "dom", "confirmWithinMs": 10000 },
   "dom": {
     "stopButton": "button[aria-label=\"Stop response\"]",
-    "input": "div[data-testid=\"chat-input\"]"
+    "input": "div[data-testid=\"chat-input\"]",
+    "answerText": ".standard-markdown",
+    "workingText": "button[class~=\"group/row\"], p.pl-1.text-muted",
+    "answerMinChars": 160
   },
   "heuristic": { "enabled": false }
 }
 ```
+
+`answerMinChars` is the geometric mean of 120 and 215. The ceiling is measured — the
+short answer on the search turn ran to about 215 characters. The floor is not: 82
+characters of render warmup were measured, but the number used is Code's ~120-character
+narration sentence, carried over as a prior because no captured turn here narrated
+before searching. That is the weakest number in the entry and the first one to re-measure
+if the music dips while Claude is still talking about what it is going to do.
 
 `tap` is off because `webRequest` suffices for Claude. It is turned on for WebSocket-based
 providers, or if Claude ever stops closing the stream promptly.

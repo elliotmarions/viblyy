@@ -994,6 +994,21 @@ const DEBOUNCE_MS = 250;
 const RESTORE_DELAY_MS = 2000;
 
 /**
+ * Did anything announce the answer in the turn now running?
+ *
+ * Read only by `onIdle`, and only to tell a short answer apart from a selector that has
+ * stopped matching — see the third exception there. Cleared where a turn begins and set
+ * where the answer is announced, by either route: the network on providers without a
+ * measured container, `flow/ai-writing` on the ones with.
+ *
+ * A single flag rather than one per provider, because rule 5 means one controlling AI
+ * tab at a time and the turn it is in is the only one that ever reaches these handlers.
+ * A worker torn down mid-turn loses it, and the cost of that is one duck at the end of
+ * one turn — the same cost as the failure it guards against, and it does not compound.
+ */
+let answerAnnounced = false;
+
+/**
  * Rule 3: several rapid messages must not make the volume flicker. We ignore an action
  * that repeats the previous one within the debounce window, but always let through a
  * direction that differs from the last one.
@@ -1087,6 +1102,7 @@ initAiDetection({
   */
   onGenerating: async ({ providerId, signal }) => {
     seen(providerId);
+    answerAnnounced = false;
     if ((await getSettings()).duckAt === 'on-response-start') {
       return scheduleRestore(providerId, signal);
     }
@@ -1104,6 +1120,7 @@ initAiDetection({
   onResponseStart: async ({ providerId, signal }) => {
     if ((await getSettings()).duckAt !== 'on-response-start') return;
     await cancelScheduledRestore();
+    answerAnnounced = true;
     seen(providerId);
     return act('duck', async () => {
       trace(`${providerId} → ducking as the answer arrives (signal: ${signal})`);
@@ -1162,10 +1179,38 @@ initAiDetection({
     waiting for an answer that was cancelled. Same reason the cancel comes first in
     `onResponseStart`.
   */
-  onIdle: async ({ providerId, signal }) => {
+  onIdle: async ({ providerId, signal, deferredToText }) => {
     const atStart = (await getSettings()).duckAt === 'on-response-start';
     const aborted = String(signal ?? '').startsWith('abort-');
-    if (atStart && signal !== 'dom-send-rollback' && !aborted) return;
+
+    /*
+      A THIRD EXCEPTION, added 2026-08-29 with the answer container on claude.
+
+      Handing the duck to `dom.answerText` buys the whole point of the mode — the music
+      stays up through a web search — and pays for it with a way to fail silently. If
+      the selector stops matching, nothing announces the answer, and under this mode
+      nothing else ever would: the music simply stays up for the life of the tab. That
+      is exactly the shape that took Cowork down on 2026-08-26 and went unnoticed
+      because the console went on printing `sent: enter` the whole time.
+
+      So a turn that was deferred to the text and ended without the text ever speaking
+      ducks here instead. The mode then degrades to `on-response-end` for that turn
+      rather than to silence, which is a behaviour someone can hear and report.
+
+      It costs the deliberate exemption for short answers: an answer under
+      `answerMinChars` now ducks when it finishes rather than not at all. On claude that
+      is the better trade, and only because claude HAS a completion signal — the network
+      stream closing. Code and Cowork have none and never reach this branch, so their
+      "a one-line answer is one nobody needs quiet to read" stands untouched.
+
+      `deferredToText` comes from the detector rather than from a registry lookup here,
+      because the turn has to be judged by what was true when it STARTED. A registry
+      update landing mid-turn would otherwise make the two ends disagree.
+    */
+    const missedTheAnswer = atStart && deferredToText && !answerAnnounced;
+
+    if (atStart && signal !== 'dom-send-rollback' && !aborted && !missedTheAnswer) return;
+    if (missedTheAnswer) trace(`${providerId} → the answer never announced itself; ducking at the end of the turn`);
 
     if (atStart) await cancelScheduledRestore();
 
@@ -1351,8 +1396,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // Tier 2. The sensor only sends these for providers whose completion signal is the
-  // DOM, so a provider with a network signal can never get two bids on the same turn.
+  // The sensor sends these for any provider carrying a measured `dom.answerText`,
+  // whatever its tier. That used to mean tier 2 only; since 2026-08-29 claude carries
+  // one too, and there the headers stand down for the text rather than bidding against
+  // it — see onResponseBegan in ai-detector.js.
   /*
     The answer has started being written. Only sent by a sensor whose provider carries a
     measured `dom.answerText`, and it is the signal `duckAt: on-response-start` acts on

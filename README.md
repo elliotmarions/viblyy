@@ -394,8 +394,27 @@ has not been reloaded.
 Known, and measured rather than guessed: on services without `dom.answerText` the duck
 fires on the response headers, which arrive 260–699 ms before the first character
 (chatgpt, four turns, 2026-08-28). Closing that gap needs a measured answer container for
-the service — see [`docs/inspection.md`](docs/inspection.md). Claude Code and Cowork do
-not have the gap; they duck on the text itself.
+the service — see [`docs/inspection.md`](docs/inspection.md). Claude, Claude Code and
+Cowork do not have the gap; they duck on the text itself.
+
+**In "As it arrives" the music drops the moment Claude starts searching the web.**
+Fixed 2026-08-29, reported from claude.ai. The duck fired on the response headers, which
+land about 1.3 s after Enter whether the model is writing the answer or starting a search
+— the search runs inside the same stream, so the network cannot tell them apart.
+Measured on the reported turn: headers at 1293 ms, the tool row at 2844 ms, the first
+character of the answer at 7297 ms. Six seconds of quiet for a search nobody was reading.
+
+claude now carries a measured `dom.answerText`, and it is the first provider to have one
+alongside a network pattern. That combination had no rule in the code — the headers fired
+regardless — so the field alone would have changed nothing; the rule that the text
+outranks the headers is in `ai-detector.js`. The scale of the fault follows how much work
+the turn does: the other two turns in the same capture were 1.9 s and 0.2 s early, which
+is why it looked like it only happened when Claude did something.
+
+If the music now stays up through the answer as well, the class has been renamed. Flow
+ducks at the end of the turn in that case rather than not at all, so what you hear is
+"As it arrives" behaving like "When it's done" — say so, and the container needs
+re-measuring.
 
 **In "As it arrives" it ducks on some turns and not others.**
 Fixed 2026-08-28, the same day the send was made to restore immediately — the two are

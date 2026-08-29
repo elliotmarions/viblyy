@@ -57,11 +57,24 @@ if (bare > 1) {
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/x', active: true, audible: false };
+/*
+  THE NETWORK-TIER STAND-IN IS CHATGPT, and it was claude until 2026-08-29.
+
+  Everything below case 2 is about WHEN the restore lands relative to the response
+  headers, so it needs a provider for which the headers are still the answer signal.
+  claude stopped being one the day it got a measured `dom.answerText`: its headers now
+  stand down for the answer container, and the four cases here would have been asserting
+  the old behaviour against a provider that had deliberately left it — see
+  tools/verify-answer-outranks-network.mjs, which is where that behaviour is now held.
+
+  chatgpt is the right stand-in rather than a convenient one: the measurements the
+  constant is argued from were taken on it, four turns on 2026-08-28.
+*/
+const AI = { id: 11, url: 'https://chatgpt.com/c/x', active: true, audible: false };
 const COWORK = { id: 12, url: 'https://claude.ai/cowork/x', active: false, audible: false };
 const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
 
-const COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
+const COMPLETION = 'https://chatgpt.com/backend-api/f/conversation';
 
 let openTabs = [AI, COWORK, MUSIC];
 const commands = [];

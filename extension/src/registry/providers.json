@@ -1,5 +1,5 @@
 {
-  "version": 21,
+  "version": 22,
   "updated": "2026-08-29",
   "note": "Bundled fallback. The remote version is fetched every 12 hours and replaces this one if it has a higher version. Everything site-specific lives here — never in the code.",
 
@@ -87,7 +87,10 @@
 
       "dom": {
         "stopButton": "button[aria-label=\"Stop response\"]",
-        "input": "div[data-testid=\"chat-input\"]"
+        "input": "div[data-testid=\"chat-input\"]",
+        "answerText": ".standard-markdown",
+        "workingText": "button[class~=\"group/row\"], p.pl-1.text-muted",
+        "answerMinChars": 160
       },
 
       "tap": { "enabled": false, "sentinel": "message_stop" },
@@ -95,10 +98,11 @@
       "heuristic": { "enabled": false },
 
       "verified": {
-        "at": "2026-07-31",
+        "at": "2026-08-29",
         "networkLeadsDomMs": [1068, 672, 472, 8891, 949, 4321, 469],
         "maxMidStreamGapMs": 3864,
-        "note": "Extended thinking gives several seconds of network silence mid-answer — hence heuristics off. Re-measured 2026-07-31 over three turns, one of them aborted: nine pauses over 500 ms in a single answer, the longest 3864 ms."
+        "answerLagsNetworkMs": [6004, 1939, 228, 4947],
+        "note": "Extended thinking gives several seconds of network silence mid-answer — hence heuristics off. Re-measured 2026-07-31 over three turns, one of them aborted: nine pauses over 500 ms in a single answer, the longest 3864 ms.\n\nTHE ANSWER CONTAINER, added 2026-08-29, and claude is the FIRST provider to carry one alongside a network pattern. Reported from a real session: under duckAt on-response-start the music went down as soon as Claude started a web search, and stayed down through the whole search. Measured with tools/inspect-ai-provider.js over three turns, then a second time with a probe mirroring grewInside branch for branch.\n\nThe numbers on the search turn, from Enter: request out at 25 ms, stop button at 329 ms, RESPONSE HEADERS AT 1293 ms — which is where Flow ducked — the tool row growing at 2844 ms, and the first character of the actual answer at 7297 ms. Six seconds of quiet for a search nobody was reading. The other two turns in the same capture lagged by 1939 ms and 228 ms, so the fault scales with how much work the turn does and disappears on a turn that does none.\n\nWHY THE FIELD ALONE WOULD NOT HAVE HELPED: onResponseBegan fired regardless, twenty seconds before the text. The rule that a measured answerText outranks the network response signal is in ai-detector.js, and tools/verify-answer-outranks-network.mjs holds it.\n\nNOT THE HASHED SIBLINGS. The answer streams into span._animating_fp3b6_10 inside p.font-claude-response-body inside div._blocks_fp3b6_47.standard-markdown. _animating_fp3b6_10 and _blocks_fp3b6_47 are CSS module hashes and change on any rebuild — the same class of mistake that removed cowork's only working stop button selector on 2026-08-26. .standard-markdown is the unhashed name, and it is the same handle cowork uses: claude.ai and Cowork share a design system, which claude-code does not.\n\nANSWER LENGTH 160, the geometric mean of two figures rather than a round number. THE FLOOR has two parts and the higher one wins. The measured part is 82 characters of warmup: on the first turn after a page load div[class] render-path-warmup renders markup inside .standard-markdown, and the probe counted 14 chars at 220 ms and 68 more at 350 ms before anything had been answered. The larger part is NOT measured on this surface and is carried over from Code as a prior — an opening narration sentence there ran to about 120 characters, and the same model writing the same kind of sentence here is a reasonable expectation but not a reading. THE CEILING is measured: the short answer on the search turn of the first capture, about 215 characters. sqrt(120 x 215) = 160, which leaves 1.33x of headroom either way.\n\nTHE HEADROOM IS THIN, thinner than claude-code's factor of 23 and about the same as cowork's 1.42x. A no-tools turn that renders more warmup than this one ducks early; a real answer shorter than 130 characters never ducks at all. The second is deliberate on the same grounds as Code and Cowork — a one-line answer is one nobody needs quiet to read — and it is now caught by the end-of-turn fallback in index.js, which claude can afford because it has a completion signal and they do not.\n\nWORKING CONTAINER, and it is what makes the thin headroom safe on the turn that matters: the tools speak at 1850 ms, AFTER all 82 characters of warmup and 4.4 seconds before the answer, so the counter is reset to zero and the answer is measured from nothing. Observed in the probe as `TOOLS (+34) raknaren 82 -> 0`, then two more resets at 2960 ms.\n\nBOTH SELECTORS WERE MEASURED AS ONE, and neither was isolated. The probe ran them as a list and the log does not say which of the two matched. p.pl-1.text-muted sits inside button.group/row in the capture, so the button alone would probably cover it — probably is not measured, so the list stays as it was tested. group/row is a Tailwind group name, which survives a rebuild in a way a hash does not; pl-1 and text-muted are utility classes and are the weaker half.\n\nNOT span.timeline-status-layer, which grew at 6573 ms on the search turn — 700 ms BEFORE the answer began, and it would have raised the music just as it needed to come down. It is the same trap [data-testid=\"session-status-line\"] was on cowork, twice.\n\nn=2 captures, one surface, English interface, Chrome 151. What is NOT measured: a turn that interleaves prose, tools and more prose the way Claude Code does. Both captured search turns put the tools before the answer and nothing after."
       }
     },
     {

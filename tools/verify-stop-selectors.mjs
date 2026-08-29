@@ -228,6 +228,44 @@ const ANSWER_FIXTURES = {
     ],
   },
 
+  /*
+    Measured 2026-08-29 with tools/inspect-ai-provider.js over three turns, the first of
+    them a web search, and confirmed with a probe mirroring `grewInside`. On that turn
+    the response headers landed at 1293 ms, the tool row grew at 2844 ms and the first
+    character of the answer arrived at 7297 ms — six seconds of ducked music for a search
+    nobody was reading, which is the fault the entry exists to fix.
+
+    claude.ai shares `.standard-markdown` with cowork and nothing with claude-code, which
+    is the opposite of what the Code entry warns about and worth stating: the surfaces
+    have to be measured one at a time, and two of these three happen to agree.
+  */
+  claude: {
+    measuredAt: '2026-08-29',
+    // Everything that grew from 7297 ms onwards — the answer itself.
+    answer: [
+      'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > span._animating_fp3b6_10',
+      'div > div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words',
+      'div > div._blocks_fp3b6_47.standard-markdown > ul.[li_&]:mb-0.[li_&]:mt-1',
+      'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > strong',
+      'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > em',
+    ],
+    /*
+      Everything that grew between the stop button at 329 ms and the answer — the search.
+      THE TRAP IS `timeline-status-layer`, which grew at 6573 ms, 700 ms BEFORE the answer
+      began. As a working handle it would raise the music exactly as it needed to come
+      down, which is what [data-testid="session-status-line"] already was on cowork twice.
+    */
+    working: [
+      'div.flex.flex-col > div > div.flex.flex-row',
+      'button.group/row.flex > div.flex.flex-row > p.pl-1.text-muted',
+      'div.flex.flex-row > div.flex.items-center > span.truncate.min-w-0',
+      'div.font-claude-response.relative > div.pt-4.pb-4 > div.relative.font-ui',
+      'span.inline-flex.items-center > span.inline-grid.min-w-0 > span.timeline-status-layer',
+      'div.group.relative > div.font-claude-response.relative > div.message-fade-up',
+      'div[role="feed"] > div[data-testid="transcript-sizer"] > div[data-testid="transcript-row"]',
+    ],
+  },
+
   'claude-code': {
     measuredAt: '2026-08-28',
     /*

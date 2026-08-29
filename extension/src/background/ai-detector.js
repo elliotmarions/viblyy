@@ -229,6 +229,22 @@ async function onRequestStart(details) {
  * a no-op after the first, but the log would fill with a line per tool call and the
  * per-mode counter in the stats would count one answer as six. `responded` is cleared
  * where a turn ends and where a new one is announced.
+ *
+ * WHAT THE HEADERS ACTUALLY SAY is that the turn has started, not that the answer has.
+ * On a service that only ever writes prose those are the same moment to within half a
+ * second. On one that can search the web first they are not: measured on claude.ai
+ * 2026-08-29, the headers landed 1293 ms after Enter and the first character of the
+ * answer 7297 ms after it, with a web search in between. Under on-response-start the
+ * music went down for the whole search — reported from a real session, and the reason
+ * `dom.answerText` now exists on a provider that also has a network pattern.
+ *
+ * So where the registry carries a MEASURED answer container, the text owns this signal
+ * and the headers stay quiet. The turn is still booked — `responded`, `claimControl`
+ * and the pending set are unchanged — because everything else in the file depends on
+ * that bookkeeping being complete whichever signal ends up ducking.
+ *
+ * Providers without the field are untouched: chatgpt, gemini and perplexity duck on the
+ * headers exactly as before, which is right for them until someone measures a container.
  */
 async function onResponseBegan(details) {
   const provider = await providerFor(details.url);
@@ -241,6 +257,23 @@ async function onResponseBegan(details) {
   // A response with no request behind it in our books is one that started before the
   // worker woke. Nothing to attach it to, and the turn it belongs to was never seen.
   if (!tab || tab.responded) return;
+
+  /*
+    `responded` IS NOT BOOKED HERE when the text owns the signal, and that is the whole
+    of making this work rather than half of it. The flag is what `noteDomWriting` checks
+    to see whether this turn's answer has already been claimed — set it on the headers
+    and the answer container arrives four seconds later to find the turn spoken for, and
+    nothing ducks at all. Leaving it false is what lets the text claim the turn when it
+    finally speaks, and `onRequestEnd` clears it either way when the turn ends.
+
+    The cost is that a turn with several completion requests logs this line once per
+    request. On claude a turn is one request — the web search happens inside the stream —
+    so it is one line, and a noisy log is the right price for not stealing the signal.
+  */
+  if (provider.dom?.answerText) {
+    log(`${provider.id}: headers in, deferring to the answer container (tab ${details.tabId})`);
+    return;
+  }
 
   state.tabs[key] = { ...tab, responded: true };
   await writeState(state);
@@ -282,7 +315,16 @@ async function onRequestEnd(details) {
     if (!mayAct(latest, details.tabId, provider.id, 'done')) return;
 
     log(`${provider.id}: DONE (tab ${details.tabId})`);
-    handlers.onIdle({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
+    // `deferredToText` says the duck was handed to the answer container at the start of
+    // this turn. The consumer needs it to know whether a turn that ends without an
+    // answer signal is a short answer to be left alone or a selector that has rotted —
+    // see onIdle in index.js.
+    handlers.onIdle({
+      providerId: provider.id,
+      tabId: details.tabId,
+      signal: 'network',
+      deferredToText: !!provider.dom?.answerText,
+    });
   }, GRACE_MS);
 }
 
