@@ -190,13 +190,37 @@ try {
     bad('desktop-raden tar Windows-vägen på en icke-Windows-maskin', `"${desktopState}"`);
   }
 
-  const registryState = (await options.textContent('#registry-state').catch(() => ''))?.trim();
-  if (registryState && registryState !== 'Läser in…') ok('registret rapporterar', `"${registryState}"`);
-  else bad('registret fastnade', registryState || 'ingen text');
+  /**
+   * Registret och diagnostiken läses ur `support-info`, inte ur sidan.
+   *
+   * Fram till 2026-08-27 stod båda i markupen: `#registry-state` visade versionen och
+   * `#diagnostics` en rad per leverantör. Sedan blev registret en konstant i
+   * `registry.js` och listan den rapport Copy-knappen skriver, och sidan säger numera
+   * ingenting om någotdera. Kontrollerna här läste kvar på selektorerna och föll på
+   * tomhet — vilket är samma sak som att inte mäta, fast rött. Ingen konfliktmarkör
+   * kunde ha visat det: filerna som ändrades var inte den här.
+   *
+   * Nyttolasten är där mätningen finns kvar. `active`/`bundled` är versionerna
+   * `registryInfo` läser, och `detection` byggs av `aiDomains` ur registrets
+   * `ai`-lista — så en icke-tom lista säger att filen både laddades och tog sig
+   * igenom `validate`, vilket är vad radräkningen sa förut.
+   */
+  const support = await options.evaluate(() =>
+    chrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'support-info' }).catch(() => null));
 
-  const diagnostics = await options.$$eval('#diagnostics li', els => els.length).catch(() => 0);
-  if (diagnostics > 0) ok('diagnostikvyn ritades', `${diagnostics} rader`);
-  else bad('diagnostikvyn är tom', 'anropet finns men gav inga rader');
+  const reg = support?.registry;
+  if (!support) {
+    bad('support-info svarade inte', 'workern tog inte emot flow/control');
+  } else if (reg?.active != null && reg?.bundled != null) {
+    // Lika versioner är normalläget på en färsk profil: ingen fjärrfil har hämtats än.
+    ok('registret rapporterar', `aktiv v${reg.active} · medföljande v${reg.bundled}`);
+  } else {
+    bad('registret fastnade', 'support-info svarade utan versioner');
+  }
+
+  const detection = support?.detection ?? [];
+  if (detection.length) ok('detektionen ritades', `${detection.length} domäner ur registret`);
+  else bad('detektionen är tom', 'registret gav inga leverantörer');
 
   await options.close();
 
