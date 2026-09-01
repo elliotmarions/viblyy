@@ -230,27 +230,33 @@ async function renderStatus() {
     `status()`, so this costs no new bookkeeping — it was only never shown.
   */
   const phase = turnPhase(s, driving.id);
-  const atStart = s.settings.duckAt === 'on-response-start';
 
   showStatus({
     state: 'live',
     line: `${music[0]} is playing`,
-    // Each line names where the turn is AND what Flow does next, because the second
-    // half is the one that makes the first half legible: "working" with no promise
-    // attached still reads as Flow having missed the turn.
+    /*
+      THREE PHASES, THREE WORDS, AND NO MECHANISM.
+
+      The first version of these lines carried a promise each — what Flow would do next
+      — on the reasoning that "working" with the music up reads as a fault unless
+      something says it is deliberate. That was the wrong half to argue with. What made
+      the old readout unreadable was that it said the SAME thing in every phase, so it
+      could not be read as a progression at all. Once the phases differ, the sequence
+      does the explaining: waiting, working, writing, and the box changing under your
+      eyes is the evidence that Flow is following the turn.
+
+      The clauses were answering a question nobody had asked by the time they were read,
+      and paying for it in a line that had to be read twice. Removed on report, twice, a
+      minute apart — which is how long it took to notice that the second one was the
+      same mistake as the first.
+
+      The mode is not named either. `on-response-start` and `on-response-end` differ in
+      WHEN the music comes down, and the box already says that by coming down; the
+      setting that decides it is two rows below on the same screen.
+    */
     sub: {
       idle: `Waiting for ${driving.label}.`,
-      working: `${driving.label} is working. The music stays up${atStart ? ' until the answer starts' : ''}.`,
-      // No promise attached, in either mode. The other two lines carry one because
-      // "waiting" and "working" are states a reader can mistake for a fault, and the
-      // promise is what says they are not. "Is writing" cannot be mistaken for
-      // anything — it is the state everyone opened the popup expecting to see, and the
-      // clause after it explained a mechanism nobody was asking about.
-      //
-      // Under `on-response-end` this is the ordinary middle of a turn. Under
-      // `on-response-start` it is reachable when the answer was announced but the duck
-      // found nothing to hold, and naming the phase still beats claiming quiet that
-      // isn't there.
+      working: `${driving.label} is working.`,
       answering: `${driving.label} is writing.`,
     }[phase],
     chips,
