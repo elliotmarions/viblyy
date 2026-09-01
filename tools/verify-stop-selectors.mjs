@@ -240,7 +240,7 @@ const ANSWER_FIXTURES = {
     have to be measured one at a time, and two of these three happen to agree.
   */
   claude: {
-    measuredAt: '2026-08-29',
+    measuredAt: '2026-09-01',
     // Everything that grew from 7297 ms onwards — the answer itself.
     answer: [
       'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > span._animating_fp3b6_10',
@@ -248,6 +248,12 @@ const ANSWER_FIXTURES = {
       'div > div._blocks_fp3b6_47.standard-markdown > ul.[li_&]:mb-0.[li_&]:mt-1',
       'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > strong',
       'div._blocks_fp3b6_47.standard-markdown > p.font-claude-response-body.break-words > em',
+      // 2026-09-01: headings, lists and tables from the agentic turn, all answer content.
+      'div.prose > div._blocks_fp3b6_47.standard-markdown > h3',
+      'div._blocks_fp3b6_47.standard-markdown > h3 > span._animating_fp3b6_10',
+      'div._blocks_fp3b6_47.standard-markdown > ul > li',
+      'div._blocks_fp3b6_47.standard-markdown > ol > li',
+      'div.prose > div._blocks_fp3b6_47.standard-markdown > div.md-table-scroll.prose-scroll',
     ],
     /*
       Everything that grew between the stop button at 329 ms and the answer — the search.
@@ -263,6 +269,23 @@ const ANSWER_FIXTURES = {
       'span.inline-flex.items-center > span.inline-grid.min-w-0 > span.timeline-status-layer',
       'div.group.relative > div.font-claude-response.relative > div.message-fade-up',
       'div[role="feed"] > div[data-testid="transcript-sizer"] > div[data-testid="transcript-row"]',
+      /*
+        THE AGENTIC TURN of 2026-09-01: half a minute of tool work before a single
+        character of answer, and these are the paths that carried it.
+
+        THE LAST ONE IS THE NEAR MISS. `a.group/row.flex` is a chat-history link in the
+        sidebar and it grew 65 characters mid-turn. It carries the same Tailwind group
+        name as the tool row, so `.group/row` on its own would match it — which is why
+        `dom.workingText` says `button[class~="group/row"]` and the tag is not decoration.
+        Sidebar links grow when the conversation list updates, and that is not bound to
+        the working phase; workingText raises the music.
+      */
+      'div.group.relative > div.font-claude-response.relative > div',
+      'div > div.flex.flex-col > div',
+      'span.inline-flex.items-center > span.inline-grid.min-w-0 > span.timeline-status-layer.timeline-status-enter',
+      'div.row-start-1.col-start-1 > div.relative > div.absolute.inset-x-0',
+      'div.flex.items-center > span.relative.truncate > span',
+      'div.group/titem.flex > div.flex-1.min-w-0 > a.group/row.flex',
     ],
   },
 
@@ -294,6 +317,68 @@ const ANSWER_FIXTURES = {
       'div.flex.flex-col > button.relative.group/tool > span.sr-only',
       'div[data-testid="transcript-sizer"] > div > div[data-testid="transcript-row"]',
       'span.inline-flex.items-center > span.inline-flex.items-center > span.inline-flex',
+    ],
+  },
+
+  /*
+    Measured 2026-09-01 with tools/inspect-ai-provider.js over three turns, the last of
+    them a web search that ended in a chart. The response headers landed 767 ms after the
+    send and the first character of the answer at 3227 ms — two and a half seconds of
+    ducked music for a search, against 632 and 277 ms on the two turns that ran no tools.
+
+    CHATGPT IS THE ONE SURFACE WHERE THE CONTAINER IS CLEAN, and it is why this entry
+    carries no answerMinChars. On cowork and claude the narration shares markup with the
+    answer, so both need a threshold. Here the working phase is a shimmer in a sibling
+    subtree and the search result is a recharts widget that labels itself `not-prose`;
+    nothing measured writes into the answer container before the answer does.
+  */
+  chatgpt: {
+    measuredAt: '2026-09-01',
+    // Everything that grew from 3227 ms onwards — the answer itself.
+    answer: [
+      'div.flex.w-full > div.streaming-animation.markdown > p',
+      'div.min-h-8.text-message > div.flex.w-full > div.streaming-animation.markdown',
+      'div.streaming-animation.markdown > p > strong',
+      'div.streaming-animation.markdown > p > span.contents',
+      // Second capture, 2026-09-01: maths and tables are answer content and land inside.
+      'div.flex.w-full > div.streaming-animation.markdown > h3',
+      'div.flex.w-full > div.streaming-animation.markdown > span[role="math"]',
+      'div.streaming-animation.markdown > span[role="math"] > span.katex-display',
+      'div.flex.w-full > div.streaming-animation.markdown > div.group.TyagGW_tableContainer',
+    ],
+    /*
+      Everything that grew between the stop button at 316 ms and the answer at 3227 ms.
+      `.text-message` is the near miss worth keeping: it is an ancestor of the answer on
+      one path and grew on its own at 3174 ms on another, so a selector reaching for it
+      fires 53 ms early and on every user message besides.
+
+      NOT A WORKING PATH, and recorded here because no list on this fixture can hold it:
+      the finished answer is swapped into `div.markdown.prose` at 5547 ms, and every
+      earlier turn in the transcript sits in one of those. `.markdown` alone therefore
+      matches answers this turn never wrote — which is the cowork re-mount fault, and
+      the reason the selector names `.streaming-animation` instead.
+    */
+    working: [
+      'div.flex.min-h-0 > div > div',
+      'div.mx-auto.flex-1 > div.flex.max-w-full > div.flex.flex-col',
+      'div.flex.flex-col > div.inline-flex.items-center > span.loading-shimmer-tertiary.text-token-text-tertiary',
+      'div.YlkxtG_TransitionItem.w-full > div.flex.items-start > div.block.relative',
+      'div.mx-auto.flex-1 > div.flex.max-w-full > div.min-h-8.text-message',
+      'body > div[role="status"] > span',
+      /*
+        THE THINKING PHASE, from the second capture of 2026-09-01 — a reasoning turn that
+        thought and searched for 10.3 seconds before answering. These are the paths that
+        carried it, and the point of listing them is that NONE holds `.streaming-animation`:
+        that is the whole argument for this entry shipping without an answerMinChars.
+
+        The containers are CSS module hashes and are not handles for anything. The cot-v5
+        testids beside them are the unhashed names, for whoever measures workingText.
+      */
+      'div.flex.flex-col > div.fKQ0lq_Layout.w-full > div.fKQ0lq_TransitionItem.w-full',
+      'div.YlkxtG_TransitionItem.w-full > div.flex.items-start > span[data-testid="cot-v5-tool-icon-pile"]',
+      'div.flex.items-start > span[data-testid="cot-v5-tool-icon-pile"] > img[data-testid="cot-v5-favicon"]',
+      'div.text-token-text-tertiary.flex > div.pointer-events-none.contents > div.flex.flex-col',
+      'div.fKQ0lq_TransitionItem.WlXitW_TransitionGroupChild > div.select-none.active:select-auto > button.flex.items-center',
     ],
   },
 };

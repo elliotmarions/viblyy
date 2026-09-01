@@ -55,11 +55,36 @@ const registry = JSON.parse(readFileSync(url('../extension/src/registry/provider
 // ------------------------------------------------------------ the browser
 
 const AI = { id: 11, url: 'https://claude.ai/chat/x', active: true, audible: false };
-const GPT = { id: 13, url: 'https://chatgpt.com/c/x', active: false, audible: false };
+/*
+  The control for case 3 is a provider that has a network pattern and NO measured answer
+  container, so the headers are still the best signal it has. It is chosen from the
+  registry rather than named, because the named one keeps getting fixed: this was chatgpt
+  until 2026-09-01, when chatgpt gained a container of its own and the case began failing
+  for the best possible reason. Each candidate carries the two URLs the harness needs.
+*/
+const CONTROL_CANDIDATES = [
+  {
+    id: 'perplexity',
+    url: 'https://www.perplexity.ai/search/x',
+    completion: 'https://www.perplexity.ai/rest/sse/perplexity_ask',
+  },
+  {
+    id: 'gemini',
+    url: 'https://gemini.google.com/app/x',
+    completion: 'https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate',
+  },
+];
+
+const headersOnly = CONTROL_CANDIDATES.find(c => {
+  const p = (registry.ai ?? []).find(x => x.id === c.id);
+  return p && p.network?.length && !p.dom?.answerText;
+});
+
+const GPT = { id: 13, url: headersOnly?.url ?? 'https://www.perplexity.ai/search/x', active: false, audible: false };
 const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
 
 const CLAUDE_COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
-const GPT_COMPLETION = 'https://chatgpt.com/backend-api/f/conversation';
+const GPT_COMPLETION = headersOnly?.completion ?? 'https://www.perplexity.ai/rest/sse/perplexity_ask';
 
 const openTabs = [AI, GPT, MUSIC];
 const commands = [];
@@ -223,14 +248,21 @@ if (shape() !== 'restore → duck') {
 // ============================================================ 3: a provider without one
 
 /*
-  chatgpt has no measured container, so the headers are still the best thing it has and
-  must go on ducking. A fix that quietened every provider would have been a regression
-  dressed as a fix.
+  A provider without a measured container: the headers are the best thing it has and must
+  go on ducking. A fix that quietened every provider would have been a regression dressed
+  as a fix.
+
+  If every provider carrying a network pattern has since been measured, this case has
+  nothing left to assert. It says so and skips, rather than passing on an empty room —
+  a green line for a case that ran no assertion is worse than no line at all.
 */
+if (!headersOnly) {
+  console.log('case 3 skipped: every provider with a network pattern now has dom.answerText');
+} else {
 /*
   Rule 5 first: only the tab you are looking at may touch the music. Without the switch
-  the claude tab still holds control and chatgpt is ignored for a reason that has nothing
-  to do with what is being tested — the test would pass on the wrong grounds.
+  the claude tab still holds control and the control tab is ignored for a reason that has
+  nothing to do with what is being tested — the test would pass on the wrong grounds.
 */
 reset();
 AI.active = false;
@@ -242,10 +274,12 @@ responseBegins(t3);
 await wait(400);
 
 if (shape() !== 'restore → duck') {
-  problems.push(`chatgpt stopped ducking on the headers it has nothing better than: got ${shape()}`);
+  problems.push(`${headersOnly.id} stopped ducking on the headers it has nothing better than: got ${shape()}`);
 }
 requestDone(t3);
 await wait(1500);
+
+}
 
 AI.active = true;
 GPT.active = false;

@@ -58,23 +58,31 @@ if (bare > 1) {
 // ------------------------------------------------------------ the browser
 
 /*
-  THE NETWORK-TIER STAND-IN IS CHATGPT, and it was claude until 2026-08-29.
+  THE NETWORK-TIER STAND-IN IS GEMINI. It was claude until 2026-08-29 and chatgpt until
+  2026-09-01, and the reason it keeps moving is the same one both times.
 
   Everything below case 2 is about WHEN the restore lands relative to the response
-  headers, so it needs a provider for which the headers are still the answer signal.
-  claude stopped being one the day it got a measured `dom.answerText`: its headers now
-  stand down for the answer container, and the four cases here would have been asserting
-  the old behaviour against a provider that had deliberately left it — see
+  headers, so it needs a provider for which the headers are still the answer signal. A
+  provider stops being one the day it gets a measured `dom.answerText`: its headers then
+  stand down for the answer container, and these four cases would be asserting the old
+  behaviour against a provider that had deliberately left it — see
   tools/verify-answer-outranks-network.mjs, which is where that behaviour is now held.
 
-  chatgpt is the right stand-in rather than a convenient one: the measurements the
-  constant is argued from were taken on it, four turns on 2026-08-28.
+  THE NUMBERS BEHIND THE CONSTANT ARE STILL CHATGPT'S, four turns on 2026-08-28, and
+  gemini's own timings have never been measured against it. That is a real weakness and
+  it is the reason to say it out loud rather than let the stand-in look like evidence:
+  what gemini supplies here is a provider that reaches the network tier at all, not a
+  second reading of the delay. Case 2's comment holds the measurement itself.
+
+  Gemini is the last one left. When it is measured too, these cases need a hand-built
+  provider rather than a real one, and that is a better problem than a silent pass.
 */
-const AI = { id: 11, url: 'https://chatgpt.com/c/x', active: true, audible: false };
+const AI = { id: 11, url: 'https://gemini.google.com/app/x', active: true, audible: false };
 const COWORK = { id: 12, url: 'https://claude.ai/cowork/x', active: false, audible: false };
 const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
 
-const COMPLETION = 'https://chatgpt.com/backend-api/f/conversation';
+const COMPLETION =
+  'https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate';
 
 let openTabs = [AI, COWORK, MUSIC];
 const commands = [];

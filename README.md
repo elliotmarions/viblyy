@@ -397,10 +397,33 @@ has not been reloaded.
 
 **In "As it arrives" the music drops before any text appears.**
 Known, and measured rather than guessed: on services without `dom.answerText` the duck
-fires on the response headers, which arrive 260–699 ms before the first character
-(chatgpt, four turns, 2026-08-28). Closing that gap needs a measured answer container for
-the service — see [`docs/inspection.md`](docs/inspection.md). Claude, Claude Code and
-Cowork do not have the gap; they duck on the text itself.
+fires on the response headers, which land before the first character — 260–699 ms when
+the turn runs no tools, and further out the more work it does. Closing that gap needs a
+measured answer container for the service — see
+[`docs/inspection.md`](docs/inspection.md). Claude, Claude Code, Cowork and ChatGPT do
+not have the gap; they duck on the text itself. Gemini, Perplexity and Copilot still do,
+and Perplexity is the one to expect it on: it searches before every answer, so no turn
+there is a turn without tools.
+
+**In "As it arrives" the music drops while ChatGPT is still searching.**
+Fixed 2026-09-01, and it is the same fault claude had two days earlier — the headers say
+the turn began, not that the answer did. Measured over three turns: the response headers
+landed 767 ms after Enter and the first character of the answer at 3227 ms on a turn that
+searched the web and drew a chart. The two turns that ran no tools were 632 and 277 ms
+early, which is the same shape at a tenth of the scale.
+
+ChatGPT is the first surface whose answer container needs no length threshold. On Claude
+and Cowork the narration and the answer are the same markup, so a signal firing on the
+first character cannot tell them apart; here the working phase is a shimmer in a
+different subtree and the search result is a chart widget that labels itself `not-prose`.
+Nothing measured writes into `.streaming-animation` before the answer, so Flow ducks on
+its first character.
+
+A second capture the same day closed the one doubt left. On a reasoning turn — the
+chain-of-thought interface rendered, and the reasoning quota fell — the headers landed at
+794 ms and the answer at 11117 ms. **Ten seconds of thinking and searching, and not one
+character of it inside the answer container.** The container is clean for narration, tools
+and thinking alike.
 
 **In "As it arrives" the music drops the moment Claude starts searching the web.**
 Fixed 2026-08-29, reported from claude.ai. The duck fired on the response headers, which
@@ -415,6 +438,12 @@ regardless — so the field alone would have changed nothing; the rule that the 
 outranks the headers is in `ai-detector.js`. The scale of the fault follows how much work
 the turn does: the other two turns in the same capture were 1.9 s and 0.2 s early, which
 is why it looked like it only happened when Claude did something.
+
+Re-measured 2026-09-01 on a turn that ran tools for half a minute before answering: the
+headers landed at 863 ms and the first character of the answer at **37712 ms**. Thirty-
+seven seconds, six times the worst reading behind the original fix. The container and the
+working signal both held — the tools wrote four times and never once after the answer had
+begun.
 
 If the music now stays up through the answer as well, the class has been renamed. Flow
 ducks at the end of the turn in that case rather than not at all, so what you hear is

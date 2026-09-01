@@ -76,6 +76,12 @@ The aborted message gave **2 network chunks over 6881 ms**, mid
 running answer. A "no updates for 800 ms → done" heuristic would have ducked the music
 mid reasoning.
 
+The recorded worst gap has been revised **upward**: `maxMidStreamGapMs` stood at 3864 ms
+from 2026-07-31 and is now **6690 ms**, measured on the agentic turn of 2026-09-01. The
+quieter turn of the same capture reached 5774 ms. The field is the argument for the
+heuristic tier being off here, so it is corrected upward rather than left at the
+friendlier number.
+
 The heuristic tier is not used for Claude. For providers without a network signal the
 threshold has to sit around 15 s, not below one second.
 
@@ -125,6 +131,42 @@ them happening to agree is not a reason to skip the third.
 `workingText` is what makes the threshold safe on the turn that matters: the tools speak
 at 1850 ms, after all 82 characters of render warmup and 4.4 seconds before the answer,
 so the counter resets and the answer is measured from zero.
+
+### The interleaved turn — measured 2026-09-01
+
+The paragraph above used to end by saying this case was *not* measured: a turn that runs
+prose, tools and more prose the way Claude Code does. It is measured now, and it is the
+worst reading this provider has produced.
+
+| From Enter | |
+|---|---|
+| 863 ms | response headers — where Flow would have ducked |
+| 7002 ms | the tool row starts writing |
+| 9892, 17021, 20026 ms | three further stretches of tool work |
+| **37712 ms** | the first character of the answer |
+
+**Thirty-seven seconds**, six times the previous worst entry in `answerLagsNetworkMs`.
+The first turn of the same capture lagged 6575 ms.
+
+The entry behaved throughout, which is why the turn is worth recording even though
+nothing had to be fixed:
+
+- `workingText` grew four times during the work and **never after the answer began** —
+  the last of them 17.7 seconds ahead of it.
+- Nothing grew inside `.standard-markdown` during the whole working phase, so the counter
+  met the answer at zero and `answerMinChars: 160` was reached 632 ms after the first
+  character.
+- `span.timeline-status-layer` — the trap this entry already warns about — grew four
+  times, all of them before the answer. It stays unused.
+
+**The `button` in `button[class~="group/row"]` is load-bearing**, and this capture is the
+first evidence of it. `a.group/row.flex` grew 65 characters at 13583 ms: a chat-history
+link in the sidebar, carrying the same Tailwind group name as the tool row. The selector
+names the tag, so it does not match. Worth stating plainly, because a later tidy-up to a
+bare `.group/row` would look harmless and would not be — sidebar links grow when the
+conversation list updates, which is not bound to the working phase, and `workingText`
+raises the music. Whether such a link ever grows mid-answer is not measured; the tag makes
+it moot.
 
 **claude is the first provider to carry an answer container alongside a network
 pattern**, and the code had no rule for that combination — `onResponseBegan` fired
