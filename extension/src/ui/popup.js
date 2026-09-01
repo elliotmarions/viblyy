@@ -104,6 +104,25 @@ function showStatus({ line, sub = null, state = '', chips = [], fix = null }) {
   document.getElementById('status-chips').replaceChildren(...chips);
 }
 
+/**
+ * Where the controlling tab is in its turn: `idle`, `working` or `answering`.
+ *
+ * Both fields come from the detector's own record in `status().detection.tabs`, keyed
+ * by tab id as a string. `pending` holds the signals that opened the turn and have not
+ * been answered yet; `responded` says the answer itself has been announced — the same
+ * flag `duck` acts on under `on-response-start`.
+ *
+ * A turn with nothing pending is over: `responded` is reset with it, in ai-detector.js,
+ * so `idle` cannot be read as a stale `answering`. That is why this needs no timestamp
+ * and no expiry of its own — the readout can only be as stale as the state it renders,
+ * and the refresh below keeps that to one storage write.
+ */
+function turnPhase(s, tabId) {
+  const turn = s.detection?.tabs?.[String(tabId)];
+  if (!(turn?.pending ?? []).length) return 'idle';
+  return turn.responded ? 'answering' : 'working';
+}
+
 async function renderStatus() {
   let s;
   try { s = await send('status'); } catch { s = null; }
@@ -141,18 +160,26 @@ async function renderStatus() {
   if (holding) {
     const level = Math.round((s.settings.duckVolume ?? 0.15) * 100);
 
-    // Who finished, not who is driving. Flow ducks when an answer has LANDED, so this
-    // line describes something over and done with — it used to say "is writing", which
-    // is true of the state where the music is UP. And the name comes from the worker's
-    // record of the turn: `driving` is whichever tab has the controls now, which is a
-    // different tab the moment you switch while the music is down.
+    // The name comes from the worker's record of the turn, not from `driving`: the
+    // latter is whichever tab has the controls now, which is a different tab the moment
+    // you switch while the music is down.
+    //
+    // WHAT THE TURN IS DOING DEPENDS ON THE MODE, and saying it wrong is worse than
+    // saying nothing. Under `on-response-end` the duck follows a finished answer, so
+    // "finished writing" is the whole truth. Under `on-response-start` it follows the
+    // answer STARTING — the model is still writing while the music is down, and the
+    // line said it had finished. That was the only mode-blind sentence in the readout,
+    // and it was wrong for every user of the mode this line matters most in.
     const by = s.session?.duckedBy ?? null;
+    const atStart = s.settings.duckAt === 'on-response-start';
     showStatus({
       state: 'ducking',
       line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
-      sub: by ? `${aiLabelFor(by)} finished writing.` : null,
+      sub: by
+        ? `${aiLabelFor(by)} ${atStart ? 'is writing the answer.' : 'finished writing.'}`
+        : null,
       chips,
     });
     return;
@@ -186,7 +213,43 @@ async function renderStatus() {
     return;
   }
 
-  showStatus({ state: 'live', line: `${music[0]} is playing`, chips });
+  /*
+    THE MUSIC BEING UP IS THREE DIFFERENT SITUATIONS, and until now they all read
+    "Spotify is playing".
+
+    That is the half of the turn Flow spends deliberately doing nothing, and it is the
+    half that looks broken. Under `on-response-start` the whole point of the answer
+    containers measured into the registry is that the music STAYS UP while the model
+    thinks, searches and runs tools — fifteen seconds on gemini, up to twenty-eight on
+    perplexity. A readout that says the same thing before you send, while the model
+    works, and while the answer streams cannot tell "waiting on purpose" from "not
+    working", and the one it looks like is the wrong one.
+
+    The phase is read rather than guessed: `pending` is the turn the detector is holding
+    open and `responded` is whether the answer has been announced. Both are already on
+    `status()`, so this costs no new bookkeeping — it was only never shown.
+  */
+  const phase = turnPhase(s, driving.id);
+  const atStart = s.settings.duckAt === 'on-response-start';
+
+  showStatus({
+    state: 'live',
+    line: `${music[0]} is playing`,
+    // Each line names where the turn is AND what Flow does next, because the second
+    // half is the one that makes the first half legible: "working" with no promise
+    // attached still reads as Flow having missed the turn.
+    sub: {
+      idle: `Waiting for ${driving.label}.`,
+      working: `${driving.label} is working. The music stays up${atStart ? ' until the answer starts' : ''}.`,
+      answering: atStart
+        // Reachable when the answer is announced but the duck found nothing to hold —
+        // the music started after the turn did, say. Naming it beats claiming quiet
+        // that isn't there.
+        ? `${driving.label} is writing.`
+        : `${driving.label} is writing. The music comes down when the answer is done.`,
+    }[phase],
+    chips,
+  });
 }
 
 // ------------------------------------------------------------ controlling tab
@@ -439,6 +502,39 @@ slider.addEventListener('change', async () => {
 
 document.getElementById('openOptions').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
+});
+
+/**
+ * The readout follows the turn while you watch it.
+ *
+ * Naming the phases is only half the job: the popup drew itself once at open and then
+ * stood still, so a turn that moved on while the window was up left the box describing
+ * a moment that had passed. On the phase that lasts longest — the model working, up to
+ * twenty-eight seconds on perplexity — a still picture is wrong for most of the time it
+ * is on screen.
+ *
+ * Driven by storage rather than by a timer. Both the session state and the detector's
+ * turn record live in `storage.session`, so every transition this box can show is a
+ * write to that area and nothing else has to be polled. A popup that is closed costs
+ * nothing, which a timer would not have been.
+ *
+ * Coalesced with a short delay because one transition is several writes — the duck
+ * writes ducked tabs and the turn record separately — and rendering each of them would
+ * paint states that were never true for longer than a frame.
+ *
+ * The picker is deliberately NOT redrawn here. It is a `select` the user may have open
+ * at this moment, and rebuilding its options under an open dropdown loses the choice
+ * being made. It changes only when a tab opens or closes, which the status line already
+ * reports in words.
+ */
+let refreshQueued = false;
+chrome.storage.onChanged.addListener((_changes, area) => {
+  if (area !== 'session' || refreshQueued) return;
+  refreshQueued = true;
+  setTimeout(() => {
+    refreshQueued = false;
+    renderStatus().catch(() => { /* the box already says what it can */ });
+  }, 150);
 });
 
 // ------------------------------------------------------------ start

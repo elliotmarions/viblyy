@@ -181,6 +181,11 @@ const document = {
 };
 
 const popupChrome = {
+  // The popup subscribes to `storage.session` to follow a turn while it is open.
+  // Stubbed here because the popup now depends on it at load: without the field the
+  // script throws before it has drawn anything, which every assertion below reads as
+  // its own failure.
+  storage: { onChanged: { addListener: () => {} } },
   runtime: {
     id: 'flow-test',
     getURL: p => url(`../extension/${p}`).href,

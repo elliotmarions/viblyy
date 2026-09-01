@@ -190,6 +190,11 @@ const document = {
 };
 
 const popupChrome = {
+  // The popup subscribes to `storage.session` to follow a turn while it is open.
+  // Stubbed here because the popup now depends on it at load: without the field the
+  // script throws before it has drawn anything, which every assertion below reads as
+  // its own failure.
+  storage: { onChanged: { addListener: () => {} } },
   runtime: {
     id: 'flow-test',
     getURL: p => url(`../extension/${p}`).href,
@@ -271,6 +276,41 @@ if (/copilot/i.test(held.sub)) {
     'end this turn');
 }
 
+// ============================================================ the same duck, other mode
+
+// The assertion above is right for `on-response-end` and was applied to both modes.
+// Under `on-response-start` the duck follows the answer STARTING, so the model is still
+// writing while the music is down — and "finished writing" was then a claim about a turn
+// that had barely begun. Measured on the reporting machine 2026-09-01: gemini spends up
+// to fifteen seconds writing after the duck lands.
+//
+// The mode is read where the line is drawn, so switching it under a held duck exercises
+// exactly the branch that was wrong. The held state is the previous turn's on purpose:
+// what is under test is the rendering, not a second route into the duck.
+await toWorker({ channel: 'flow/control', cmd: 'settings', patch: { duckAt: 'on-response-start' } });
+await wait(200);
+
+const atStart = await mountPopup();
+
+if (/finished writing/i.test(atStart.sub)) {
+  problems.push(
+    `under on-response-start the sub-line says "${atStart.sub}" — the duck follows the ` +
+    'answer starting, so the answer is being written right now, not over');
+}
+
+if (!/is writing/i.test(atStart.sub)) {
+  problems.push(
+    `under on-response-start the sub-line says "${atStart.sub}" — it has to name the ` +
+    'phase, which is the answer arriving');
+}
+
+if (!/cowork/i.test(atStart.sub)) {
+  problems.push(`the mode changed and the cause was lost: "${atStart.sub}"`);
+}
+
+await toWorker({ channel: 'flow/control', cmd: 'settings', patch: { duckAt: 'on-response-end' } });
+await wait(200);
+
 // ============================================================ and back up
 
 await toWorker({ channel: 'flow/control', cmd: 'restore' });
@@ -283,6 +323,44 @@ if (after.duckedBy != null) {
     'with duckedTabs and has to be cleared with them, or the popup can name a turn that ' +
     'is long over');
 }
+
+// ============================================================ the music is up
+
+/*
+  The other half of the turn, and until 2026-09-01 the readout said "<music> is playing"
+  through all of it. Under `on-response-start` that half is where the answer containers
+  earn their keep: the music deliberately stays up while the model thinks, searches and
+  runs tools. Reported the same day — the box says the same thing before you send, while
+  the model works and while the answer streams, so waiting on purpose cannot be told
+  apart from Flow having missed the turn.
+
+  Idle and working are the two states the popup can reach without a duck, and the
+  distinction between them is the whole of the report.
+*/
+await toWorker({ channel: 'flow/control', cmd: 'pin-ai-tab', tabId: COWORK.id });
+await wait(200);
+
+const idle = await mountPopup();
+if (!/waiting/i.test(idle.sub)) {
+  problems.push(`with no turn in flight the sub-line says "${idle.sub}" — nothing is happening, and the line has to say so`);
+}
+
+await toWorker({ channel: 'flow/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await wait(400);
+
+const working = await mountPopup();
+if (!/working/i.test(working.sub)) {
+  problems.push(
+    `while the turn is in flight the sub-line says "${working.sub}" — the model is working ` +
+    'and the music is up on purpose, which is exactly the state that read as a fault');
+}
+
+if (working.sub === idle.sub) {
+  problems.push('the sub-line is the same before the turn and during it — the phase is not being read');
+}
+
+await toWorker({ channel: 'flow/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await wait(300);
 
 // ------------------------------------------------------------ report
 
