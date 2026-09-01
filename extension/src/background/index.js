@@ -1252,7 +1252,60 @@ chrome.tabs.onRemoved.addListener(async tabId => {
   } catch { /* rule 4: a log line must never be able to stop the cleanup below */ }
 
   await forgetTab(tabId);
+  await releaseIfStranded(tabId);
 });
+
+/**
+ * A tab closed and left a duck nobody can take back.
+ *
+ * Closing the AI tab mid-turn is the one way a duck outlives everything that would end
+ * it. The turn ends by the answer finishing or by the stop button, and both are read
+ * from a page that no longer exists — so neither can ever arrive. The comment on the
+ * listener above has described the result since the log line was added: a player sitting
+ * at 15 % with no reason on screen. It only ever wrote it down.
+ *
+ * Observed in the field 2026-09-01, in a support report: duck at 19:25, `ai-tab-lost` at
+ * 19:26, and nothing after it. The music stayed down until the extension was reloaded
+ * and the boot sweep cleaned up, which is a repair that happens to arrive rather than one
+ * anybody could ask for.
+ *
+ * THE TEST IS "NO AI TAB IS OPEN", not "an AI tab just closed", and the difference is a
+ * hole rather than a nicety. Whether the closing tab was an AI tab is read from the
+ * detector, which only knows a tab once a turn has run in it. Close the tab that ducked
+ * while a second, never-used AI tab is still open and the release correctly waits; close
+ * that second one and the detector has never heard of it, so the release would never
+ * fire at all. Asking what is left open instead has no such gap: with no AI tab on the
+ * screen no turn can end, so a turn's duck is stranded by definition.
+ *
+ * That is also why closing an unrelated window is not a false trigger. It is the same
+ * question either way — is anything holding music that nothing can release — and the
+ * answer does not depend on which tab prompted it.
+ *
+ * NOTHING HELD, NOTHING DONE, and it is the first line for two reasons. It is what "the
+ * music is already up" has to cost, and it keeps the common case — closing any tab at
+ * all, all day — to a single storage read instead of a `tabs.query` per close.
+ *
+ * The closing tab is subtracted explicitly rather than trusted to be gone from
+ * `tabs.query`. It is, in every reading of the event order, but "the release happens only
+ * if Chrome has already updated its own bookkeeping" is a race worth not having: losing
+ * it leaves exactly the state this exists to prevent.
+ *
+ * `releaseAll` and not `restore`: this is Flow handing back what it holds rather than a
+ * turn ending, the same shape as switching Flow off. It asks for no mode, so music the
+ * user paused by hand is left alone.
+ */
+async function releaseIfStranded(closedTabId) {
+  try {
+    const { duckedTabs = [], pausedTabs = [] } = await getState();
+    if (!duckedTabs.length && !pausedTabs.length) return;
+
+    const { tabs = [] } = await listAiTabs();
+    if (tabs.some(t => t.id !== closedTabId)) return;
+
+    const { affected } = await releaseAll();
+    log(`no AI tab is open and the music was still down — ${affected} element(s) back up`);
+  } catch { /* rule 4 */ }
+}
 
 /**
  * claude.ai is an SPA: `/chat` and `/code` are two providers on the same origin, and
