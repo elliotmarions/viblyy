@@ -435,6 +435,60 @@ const ANSWER_FIXTURES = {
     levels and the instrument records three, so the chain is a reading of four
     measurements rather than one path anybody saw whole.
   */
+  /*
+    Measured 2026-09-01 over four turns, the last of them stopped during thinking. Gemini
+    has the longest silent stretch of any surface here that is not agentic: a thinking
+    phase runs before every answer, and the first character arrived 7996, 13360 and
+    14607 ms after the send.
+
+    THE THINKING TEXT IS OUTSIDE THE PANEL, which is why there is no answerMinChars.
+    `thinking-overlay` is a sibling of `structured-content-container`, not an ancestor of
+    the markdown panel, so nothing measured writes into the container before the answer.
+
+    THE SELECTOR NAMES THE STREAMING MARKER, and `lateGrowth` below is why. Gemini tags
+    text as it arrives — `p.pending`, `span.pending`, `p.animating` — and drops those
+    classes when the turn finishes. A bare `.markdown-main-panel` reaches the re-render of
+    the PREVIOUS answer, which lands 64 ms after the next send carrying thousands of
+    characters. The fourth surface to need this care, and the fourth shape it takes.
+  */
+  gemini: {
+    measuredAt: '2026-09-01',
+    // Everything that grew from 7996, 13360 and 14607 ms onwards — the answer itself.
+    answer: [
+      'message-content.ng-star-inserted > div.markdown.markdown-main-panel > p.pending',
+      'message-content.ng-star-inserted > div.markdown.markdown-main-panel > ul.pending',
+      'div.markdown.markdown-main-panel > p.first-token.animating > span.pending',
+      'div.markdown.markdown-main-panel > p.animating > span.pending',
+      'div.markdown.markdown-main-panel > p.pending > span.pending',
+      'div.markdown.markdown-main-panel > p.animating > b.pending',
+      'div.markdown.markdown-main-panel > ul.animating > li.pending',
+    ],
+    /*
+      The thinking phase, and the user's own query echoing back into the transcript. None
+      of it is in the markdown panel; the point of listing it is that the selector cannot
+      reach any of it.
+    */
+    working: [
+      'div.thinking-container.gds-body-l > div[data-testid="thinking-overlay-content"] > span.ng-star-inserted',
+      'html > body.enable-lm-loading-animation.lr26 > div.cdk-live-announcer-element.cdk-visually-hidden',
+      'div.response-content.ng-tns-c873965239-12 > div > h6.cdk-visually-hidden.ng-star-inserted',
+      'span.horizontal-container.ng-star-inserted > div.query-text.gds-body-l > p.query-text-line.ng-star-inserted',
+      'infinite-scroller[data-testid="chat-history-container"] > pending-request.conversation-container.ng-star-inserted > user-query.ng-star-inserted',
+    ],
+    /*
+      The previous answer being re-rendered into the persistent conversation container as
+      the next turn starts: 6368 characters 64 ms after the third send, 2230 characters
+      121 ms after the fourth, and 3184 more when the second turn finished.
+
+      Every one of them landed in a PLAIN `p` — no `.pending`, no `.animating`. That is
+      the whole difference between this path and the answer paths above, and it is why a
+      bare `.markdown-main-panel` fails here while the selector passes.
+    */
+    lateGrowth: [
+      'message-content.ng-star-inserted > div.markdown.markdown-main-panel > p',
+    ],
+  },
+
   copilot: {
     measuredAt: '2026-09-01',
     // Everything that grew from 1567, 944, 3640 and 3880 ms onwards.

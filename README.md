@@ -401,8 +401,20 @@ fires on the response headers, which land before the first character — 260–6
 the turn runs no tools, and further out the more work it does. Closing that gap needs a
 measured answer container for the service — see
 [`docs/inspection.md`](docs/inspection.md). Claude, Claude Code, Cowork, ChatGPT and
-Perplexity and Copilot do not have the gap; they duck on the text itself. Gemini is the
-last one that still does.
+Perplexity, Copilot and Gemini do not have the gap either. **Every provider now ducks on
+the text itself.**
+
+**In "As it arrives" the music drops while Gemini is still thinking.**
+Fixed 2026-09-01, the last surface to get an answer container, and the longest wait of any
+that is not agentic: Gemini thinks before every answer. Measured over four turns — the
+request goes out within 41 ms of Enter, and the first character of the answer arrived at
+7996, 13360 and 14607 ms. Eight to fifteen seconds of quiet before there was anything to
+read.
+
+The thinking text lives outside the answer container, so no length threshold is needed. The
+selector names Gemini's own streaming marker — `.markdown-main-panel .pending` — because a
+bare panel selector reaches the *previous* answer being re-rendered, which lands 64 ms after
+the next send carrying 6368 characters.
 
 **In "As it arrives" the music drops while Copilot is still searching.**
 Fixed 2026-09-01. Copilot has no network signal at all — the answer comes over a WebSocket

@@ -58,31 +58,43 @@ if (bare > 1) {
 // ------------------------------------------------------------ the browser
 
 /*
-  THE NETWORK-TIER STAND-IN IS GEMINI. It was claude until 2026-08-29 and chatgpt until
-  2026-09-01, and the reason it keeps moving is the same one both times.
+  THE NETWORK-TIER STAND-IN IS BUILT BY HAND, and it had to become one.
 
-  Everything below case 2 is about WHEN the restore lands relative to the response
-  headers, so it needs a provider for which the headers are still the answer signal. A
-  provider stops being one the day it gets a measured `dom.answerText`: its headers then
-  stand down for the answer container, and these four cases would be asserting the old
-  behaviour against a provider that had deliberately left it — see
-  tools/verify-answer-outranks-network.mjs, which is where that behaviour is now held.
+  It was claude until 2026-08-29, chatgpt until 2026-09-01 and gemini for a few hours the
+  same day. Everything below case 2 is about WHEN the restore lands relative to the
+  response headers, so it needs a provider for which the headers are still the answer
+  signal — and a provider stops being one the day it gets a measured `dom.answerText`.
+  Gemini got one, and with it EVERY shipped provider now has an answer container. There
+  is no real network-tier provider left to borrow.
 
-  THE NUMBERS BEHIND THE CONSTANT ARE STILL CHATGPT'S, four turns on 2026-08-28, and
-  gemini's own timings have never been measured against it. That is a real weakness and
-  it is the reason to say it out loud rather than let the stand-in look like evidence:
-  what gemini supplies here is a provider that reaches the network tier at all, not a
-  second reading of the delay. Case 2's comment holds the measurement itself.
+  The previous comment here predicted exactly this and called it a better problem than a
+  silent pass. It is: a stand-in spliced into the registry cannot quietly stop testing
+  what it claims to, the way a real provider can by being improved somewhere else.
 
-  Gemini is the last one left. When it is measured too, these cases need a hand-built
-  provider rather than a real one, and that is a better problem than a silent pass.
+  IT IS NOT SHIPPED. The entry below exists only in this file, and is pushed into the
+  copy the worker fetches. Nothing writes it to providers.json, and verify-registry-guard
+  would object if anything did.
+
+  THE NUMBERS BEHIND THE CONSTANT ARE STILL CHATGPT'S, four turns on 2026-08-28. That was
+  worth saying when gemini stood in and it is worth saying now: what this supplies is a
+  provider that reaches the network tier at all, not a second reading of the delay.
+  Case 2's comment holds the measurement itself.
 */
-const AI = { id: 11, url: 'https://gemini.google.com/app/x', active: true, audible: false };
+const NETWORK_TIER_STAND_IN = {
+  id: 'network-tier-stand-in',
+  label: 'Network tier stand-in',
+  match: ['*://network-tier.test/*'],
+  network: ['*://network-tier.test/completion*'],
+  send: { source: 'dom', confirmWithinMs: 10000 },
+  dom: { input: '#prompt' },
+  heuristic: { enabled: false },
+};
+
+const AI = { id: 11, url: 'https://network-tier.test/chat', active: true, audible: false };
 const COWORK = { id: 12, url: 'https://claude.ai/cowork/x', active: false, audible: false };
 const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
 
-const COMPLETION =
-  'https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate';
+const COMPLETION = 'https://network-tier.test/completion';
 
 let openTabs = [AI, COWORK, MUSIC];
 const commands = [];
@@ -180,7 +192,11 @@ globalThis.chrome = new Proxy({
 
 globalThis.fetch = async u => {
   if (!String(u).startsWith('file:')) throw new Error('network disabled in the test');
-  return { ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) };
+  const data = JSON.parse(readFileSync(new URL(u), 'utf8'));
+  // The stand-in goes first: providerForTabUrl takes the first hit, and nothing else
+  // claims network-tier.test anyway.
+  if (Array.isArray(data.ai)) data.ai = [NETWORK_TIER_STAND_IN, ...data.ai];
+  return { ok: true, json: async () => data };
 };
 
 await import('../extension/src/background/index.js');
