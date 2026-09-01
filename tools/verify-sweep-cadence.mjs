@@ -1,20 +1,20 @@
 /**
- * Flow — prövar portsvepets kadens
+ * Flow — tests the cadence of the port sweep
  *
- * Överlämningen 2026-08-03 lämnade en öppen punkt efter 61f0c91: att kadensen
- * återvänder till svep var femte återförsök var *uträknat men aldrig sett*. Stämmer
- * det inte hittas en flyttad port aldrig igen förrän tillägget laddas om, och det
- * felet ser ut som att desktop-kopplingen bara slutat fungera.
+ * The handover on 2026-08-03 left an open point after 61f0c91: that the cadence
+ * returns to a sweep every fifth retry was *computed but never seen*. If it isn't
+ * true, a moved port is never found again until the extension is reloaded, and that
+ * the failure looks like the desktop connection has simply stopped working.
  *
- * Skriptet importerar `portOrder` och `retryDelayMs` ur desktop-link.js och kör
- * dem. Det prövar alltså den kod som körs i tillägget, inte en kopia av logiken —
- * en kopia hade bara bevisat att kopian stämmer med sig själv.
+ * The script imports `portOrder` and `retryDelayMs` from desktop-link.js and runs
+ * them. It therefore tests the code that runs in the extension, not a copy of the
+ * logic — a copy would only have proved that the copy agrees with itself.
  *
- * Räknaren stegas som `scheduleRetry` gör det: `attempts++` villkorslöst efter
- * varje misslyckad runda. Det är den enda platsen räknaren växer, och den enda
- * platsen som kan få den att fastna.
+ * The counter is stepped the way `scheduleRetry` steps it: `attempts++`
+ * unconditionally after every failed round. That is the only place the counter
+ * grows, and the only place that can make it stick.
  *
- * Kör:  node tools/verify-sweep-cadence.mjs
+ * Run:  node tools/verify-sweep-cadence.mjs
  */
 
 import { portOrder, retryDelayMs } from '../extension/src/background/desktop-link.js';
@@ -27,8 +27,8 @@ let elapsedMs = 0;
 let redLines = 0;
 const sweeps = [];
 
-console.log(`ihågkommen port ${REMEMBERED}, appen nere, ${ROUNDS} rundor\n`);
-console.log('runda  attempts  fördröjning  portar som provas');
+console.log(`remembered port ${REMEMBERED}, app down, ${ROUNDS} rounds\n`);
+console.log('round  attempts  delay        ports tried');
 console.log('─'.repeat(64));
 
 for (let round = 1; round <= ROUNDS; round++) {
@@ -36,9 +36,9 @@ for (let round = 1; round <= ROUNDS; round++) {
   const sweep = order.length > 1;
   if (sweep) sweeps.push({ round, atMs: elapsedMs, lines: redLines });
 
-  // Varje port som provas mot en nedstängd app är en misslyckad WebSocket, och
-  // Chrome loggar den som ett rött fel oavsett att vi hanterar den. Det är den här
-  // summan hela ändringen handlade om.
+  // Every port tried against a shut-down app is a failed WebSocket, and Chrome logs
+  // it as a red error regardless of us handling it. This sum is what the whole change
+  // was about.
   redLines += order.length;
 
   const delay = retryDelayMs(attempts);
@@ -50,53 +50,53 @@ for (let round = 1; round <= ROUNDS; round++) {
     order.join(', '),
     sweep ? '  ← SVEP' : '');
 
-  // Exakt vad scheduleRetry gör efter en misslyckad runda.
+  // Exactly what scheduleRetry does after a failed round.
   elapsedMs += delay;
   attempts++;
 }
 
 console.log('─'.repeat(64));
 
-// ------------------------------------------------------------ slutsatser
+// ------------------------------------------------------------ conclusions
 
 const gaps = sweeps.slice(1).map((s, i) => s.round - sweeps[i].round);
 const even = gaps.every(g => g === gaps[0]);
 
 console.log(`\nsvep vid runda: ${sweeps.map(s => s.round).join(', ')}`);
-console.log(`avstånd:        ${gaps.join(', ')} rundor${even ? ' — jämnt' : ' — OJÄMNT'}`);
+console.log(`spacing:        ${gaps.join(', ')} rounds${even ? ' — even' : ' — UNEVEN'}`);
 
-// Det som gör punkten öppen är inte första svepet utan att det kommer tillbaka.
+// What makes the point open is not the first sweep but that it comes back.
 if (sweeps.length < 2) {
-  console.log('\nFEL: svepet återkommer inte. En flyttad port hittas aldrig igen.');
+  console.log('\nFAIL: the sweep does not return. A moved port is never found again.');
   process.exit(1);
 }
 if (!even) {
-  console.log('\nFEL: kadensen är ojämn.');
+  console.log('\nFAIL: the cadence is uneven.');
   process.exit(1);
 }
 
-// Väggklockan mellan två svep är det tal kommentaren i desktop-link.js påstår.
+// The wall clock between two sweeps is the number the comment in desktop-link.js claims.
 const between = sweeps.slice(1).map((s, i) => (s.atMs - sweeps[i].atMs) / 1000);
 const settled = between[between.length - 1];
 
-console.log(`\nväggklocka mellan svep: ${between.map(s => `${s}s`).join(', ')}`);
-console.log(`med backoffen på taket: ${settled}s (${(settled / 60).toFixed(1)} min)`);
+console.log(`\nwall clock between sweeps: ${between.map(s => `${s}s`).join(', ')}`);
+console.log(`with the backoff at its ceiling: ${settled}s (${(settled / 60).toFixed(1)} min)`);
 
-// Bruset i första fönstret är det överlämningen mätte för hand med appen stoppad.
-// Stämmer det här talet mot den mätningen beskriver modellen verkligheten.
+// The noise in the first window is what the handover measured by hand with the app stopped.
+// If this number matches that measurement, the model describes reality.
 const firstWindow = sweeps[1].atMs / 1000;
 const firstLines = sweeps[1].lines;
-console.log(`\nförsta fönstret: ${firstLines} röda rader över ${firstWindow}s`);
-console.log(`överlämningen mätte för hand: 9 rader över 104 s`);
+console.log(`\nfirst window: ${firstLines} red lines over ${firstWindow}s`);
+console.log(`the handover measured by hand: 9 lines over 104 s`);
 console.log(firstLines === 9 && firstWindow === 104
-  ? 'samma tal — modellen beskriver det som faktiskt hände'
-  : 'AVVIKER från handmätningen — någon av dem är fel');
+  ? 'same number — the model describes what actually happened'
+  : 'DIFFERS from the hand measurement — one of them is wrong');
 
-// Vilan är det andra talet i överlämningen: 1,8 rader/min mot 5,0 före ändringen.
+// The rest is the second number in the handover: 1.8 lines/min against 5.0 before the change.
 const settledLines = sweeps[sweeps.length - 1].lines - sweeps[sweeps.length - 2].lines;
-console.log(`\ni vila: ${(settledLines / (settled / 60)).toFixed(1)} rader/min`);
-// Gamla koden svepte varje runda: fem portar per runda, fem rundor per fönster.
-console.log(`gamla koden hade gett: ${(5 * 5 / (settled / 60)).toFixed(1)} rader/min`);
+console.log(`\nat rest: ${(settledLines / (settled / 60)).toFixed(1)} lines/min`);
+// The old code swept every round: five ports per round, five rounds per window.
+console.log(`the old code would have given: ${(5 * 5 / (settled / 60)).toFixed(1)} lines/min`);
 
-console.log('\nOK — svepet återkommer, kadensen är jämn, och en flyttad port hittas');
-console.log(`inom ${(settled / 60).toFixed(1)} minuter i insvängt läge.`);
+console.log('\nOK — the sweep returns, the cadence is even, and a moved port is found');
+console.log(`within ${(settled / 60).toFixed(1)} minutes once settled.`);

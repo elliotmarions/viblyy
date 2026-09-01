@@ -1,67 +1,94 @@
 /**
- * Flow — provider-registret
+ * Flow — the provider registry
  *
- * All sajtspecifik kunskap på ett ställe, hämtningsbar utan ominstallation.
- * När en tjänst byter markup eller endpoint pushas en ny JSON i stället för en
- * ny version av tillägget.
+ * All site-specific knowledge in one place, fetchable without a reinstall. When a
+ * service changes its markup or endpoint we push a new JSON instead of a new
+ * version of the extension.
  *
- * Tre källor, högsta version vinner:
- *   1. bundlad fil — finns alltid, fungerar utan nät
- *   2. cache i storage.local — senast hämtade fjärrversion
- *   3. fjärr — hämtas var 12:e timme
+ * Three sources, highest version wins:
+ *   1. bundled file — always present, works offline
+ *   2. cache in storage.local — the most recently fetched remote version
+ *   3. remote — fetched every 12 hours
  *
- * Registret innehåller bara data: match-mönster och selektorer, aldrig kod. Det
- * är avsiktligt. En fjärrhämtad fil som kunde köra något vore en bakdörr in i
- * varje installation, och den sortens produkt är inte värd att sälja.
+ * The registry contains data only: match patterns and selectors, never code. That
+ * is deliberate. A remotely fetched file that could execute something would be a
+ * back door into every installation, and that kind of product isn't worth selling.
  */
 
+import { note } from './events.js';
+
 const CACHE_KEY = 'flow/registry-cache';
-const URL_KEY = 'flow/registry-url';
+const CHECK_KEY = 'flow/registry-checked';
 const ALARM_NAME = 'flow/registry-refresh';
 const REFRESH_MINUTES = 12 * 60;
 
-const DEFAULT_URL = 'https://elliotmarions.github.io/flow-registry/providers.json';
+/**
+ * Where the registry comes from. A constant in the source, and deliberately not a
+ * setting.
+ *
+ * It was a field on the settings page with an "Update now" button beside it. Three
+ * things were wrong with that. It offered a control for something that has no failure
+ * a user can fix — the file is either newer or it isn't, and either way Flow works. It
+ * put the source of every match pattern in the extension under the control of whoever
+ * can type in that box, which is the one place a hijacked registry could get in. And it
+ * made the product look half-built: a URL in a text field is a thing that is not
+ * finished being configured.
+ *
+ * As a constant it is also reviewable. The address is in the diff, in git history, and
+ * in the packaged folder anyone can read — not in a storage key whose value nobody can
+ * see after the fact.
+ */
+const REGISTRY_URL = 'https://elliotmarions.github.io/flow-registry/providers.json';
 
 let memo = null;
 
-// ------------------------------------------------------------ validering
+// ------------------------------------------------------------ validation
 
 /**
- * Släpper bara igenom en fjärrfil som ser ut som ett register. Utan det här
- * skulle en trasig eller kapad fil kunna tömma alla mönster och tyst stänga av
- * detektionen — ett fel som är mycket svårare att förstå än ett nätverksfel.
+ * Only lets through a remote file that looks like a registry. Without this a
+ * broken or hijacked file could empty every pattern and silently turn detection
+ * off — a failure much harder to understand than a network error.
  */
 function validate(data) {
-  if (!data || typeof data !== 'object') return 'inte ett objekt';
-  if (typeof data.version !== 'number') return 'version saknas eller är inte ett tal';
-  if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai eller music är inte listor';
-  if (!data.ai.length) return 'inga AI-providers';
+  if (!data || typeof data !== 'object') return 'not an object';
+  if (typeof data.version !== 'number') return 'version is missing or not a number';
+  if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai or music is not a list';
+  if (!data.ai.length) return 'no AI providers';
+
+  // The field may be absent — an older remote file doesn't know about it, and then
+  // "not available" applies. But if it is present it must be a real boolean, for
+  // the same reason as reassertWhileDucked below: the string "false" is truthy, and
+  // then we offer pairing against an app that can't be downloaded yet.
+  if (data.desktop != null) {
+    if (typeof data.desktop !== 'object' || Array.isArray(data.desktop)) return 'desktop is not an object';
+    if (typeof data.desktop.available !== 'boolean') return 'desktop.available is not a boolean';
+  }
 
   for (const p of [...data.ai, ...data.music]) {
-    if (typeof p?.id !== 'string' || !p.id) return 'en provider saknar id';
-    if (!Array.isArray(p.match) || !p.match.length) return `${p.id} saknar match-mönster`;
+    if (typeof p?.id !== 'string' || !p.id) return 'a provider is missing an id';
+    if (!Array.isArray(p.match) || !p.match.length) return `${p.id} has no match patterns`;
     for (const pattern of [...(p.match ?? []), ...(p.network ?? []), ...(p.abort ?? [])]) {
-      if (typeof pattern !== 'string') return `${p.id} har ett mönster som inte är en sträng`;
-      // Ett mönster utan schema matchar bredare än avsett.
-      if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} har mönstret ${pattern} utan schema`;
+      if (typeof pattern !== 'string') return `${p.id} has a pattern that is not a string`;
+      // A pattern without a scheme matches more broadly than intended.
+      if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} has the pattern ${pattern} without a scheme`;
     }
-    // Flaggan får bara vara en äkta boolean. Kommer den in som strängen "false"
-    // är den sann i tappen, och då börjar Flow ta tillbaka volymen på en spelare
-    // som aldrig bad om det — inklusive när användaren själv drar i reglaget.
+    // The flag may only be a real boolean. If it arrives as the string "false" it
+    // is truthy in the tap, and then Flow starts taking the volume back on a player
+    // that never asked for it — including while the user is dragging the slider.
     if (p.reassertWhileDucked != null && typeof p.reassertWhileDucked !== 'boolean') {
-      return `${p.id} har reassertWhileDucked som inte är en boolean`;
+      return `${p.id} has reassertWhileDucked that is not a boolean`;
     }
   }
   return null;
 }
 
-// ------------------------------------------------------------ mönstermatchning
+// ------------------------------------------------------------ pattern matching
 
 /**
- * Chromes match patterns i regex-form.
+ * Chrome's match patterns in regex form.
  *
- * Bor här och inte hos konsumenterna: mönstren är registrets format, och två
- * kopior av tolkningen hade kunnat glida isär utan att något test märkte det.
+ * Lives here and not with the consumers: the patterns are the registry's format,
+ * and two copies of the interpretation could drift apart without any test noticing.
  */
 function patternToRegex(pattern) {
   const escaped = pattern
@@ -83,11 +110,11 @@ export function matchesPatterns(url, patterns) {
 }
 
 /**
- * Musikprovidern för en flik-URL, eller null.
+ * The music provider for a tab URL, or null.
  *
- * Finns för att tappen ska kunna få sajtspecifika värden med i kommandot i
- * stället för att bära konstanter som bara stämmer för vissa spelare. Första
- * träffen vinner, precis som på AI-sidan — ordningen i registret betyder något.
+ * Exists so the tap can receive site-specific values with the command instead of
+ * carrying constants that only hold for some players. First match wins, just like
+ * on the AI side — the order in the registry means something.
  */
 export async function musicProviderFor(url) {
   if (!url) return null;
@@ -95,18 +122,40 @@ export async function musicProviderFor(url) {
   return (registry.music ?? []).find(p => matchesPatterns(url, p.match)) ?? null;
 }
 
-// ------------------------------------------------------------ läsning
+/**
+ * May pairing with Flow Desktop be offered, and may the extension connect?
+ *
+ * Lives in the registry rather than as a constant in the code so it can be turned
+ * on the day the app is downloadable, without a new store submission. See
+ * `architecture.md#distribution-lives-in-the-extension`.
+ *
+ * Strict `=== true`: if the field is missing — an older remote file doesn't know
+ * about it — the answer is no. Guessing the other way would mean offering an app
+ * that doesn't exist.
+ */
+export async function desktopAvailable() {
+  const registry = await getRegistry();
+  return registry.desktop?.available === true;
+}
+
+// ------------------------------------------------------------ reading
 
 async function loadBundled() {
   try {
     return await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
   } catch (e) {
-    log('kunde inte läsa den bundlade filen', e?.message ?? e);
+    log('could not read the bundled file', e?.message ?? e);
     return { version: 0, ai: [], music: [] };
   }
 }
 
-/** Bundlad eller cachad — den med högst version. */
+/**
+ * Bundled or cached — whichever has the higher version.
+ *
+ * `source` is a machine code, not prose: the settings page compares against it.
+ * It used to be Swedish text, which invites the next person to reword it and
+ * breaks the comparison silently.
+ */
 export async function getRegistry() {
   if (memo) return memo;
 
@@ -114,77 +163,198 @@ export async function getRegistry() {
   const stored = (await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY];
 
   if (stored?.data && stored.data.version > bundled.version) {
-    memo = { ...stored.data, source: 'fjärr', fetchedAt: stored.fetchedAt };
+    memo = { ...stored.data, source: 'remote', fetchedAt: stored.fetchedAt };
   } else {
-    memo = { ...bundled, source: 'bundlad', fetchedAt: null };
+    memo = { ...bundled, source: 'bundled', fetchedAt: null };
   }
   return memo;
 }
 
-export async function getRegistryUrl() {
-  return (await chrome.storage.local.get(URL_KEY))[URL_KEY] ?? DEFAULT_URL;
-}
-
-export async function setRegistryUrl(url) {
-  await chrome.storage.local.set({ [URL_KEY]: url || DEFAULT_URL });
-}
-
-// ------------------------------------------------------------ hämtning
+// ------------------------------------------------------------ fetching
 
 /**
- * Returnerar alltid ett resultatobjekt i stället för att kasta. Ett misslyckat
- * försök får aldrig försämra något — den gamla versionen ligger kvar.
+ * The host scope a match pattern belongs to: `*://claude.ai/code?*` → `*://claude.ai/*`.
+ *
+ * The question asked of Chrome is about the DOMAIN, not the path, and the two are not
+ * interchangeable here: a registry pattern may carry a path and a query — the two Claude
+ * surfaces differ only in theirs — and those are not part of what a host permission
+ * grants. Reducing to the host first also keeps us from handing `permissions.contains`
+ * a shape it rejects, which would fail closed on a pattern that was perfectly fine.
  */
-export async function refreshNow() {
-  const url = await getRegistryUrl();
+const hostOf = pattern => String(pattern ?? '').replace(/^[^:]*:\/\//, '').split('/')[0];
+
+const scopeOf = pattern => {
+  const host = hostOf(pattern);
+  return host ? `*://${host}/*` : null;
+};
+
+/**
+ * The AI services with one domain each, for the support report.
+ *
+ * The domain comes out of the match pattern rather than being written a second time:
+ * `*://claude.ai/code` and `*://claude.ai/*` are two providers on one host, and a
+ * report that listed both would be reporting on the registry's structure instead of on
+ * what the user can see. Deduplicated, first label wins.
+ */
+export async function aiDomains() {
+  const registry = await getRegistry();
+  const out = new Map();
+
+  for (const p of registry.ai ?? []) {
+    for (const pattern of p.match ?? []) {
+      const host = hostOf(pattern);
+      if (!host || host.includes('*')) continue;
+      if (!out.has(host)) out.set(host, { host, label: p.label ?? p.id, ids: [] });
+      out.get(host).ids.push(p.id);
+      break;
+    }
+  }
+  return [...out.values()];
+}
+
+/**
+ * THE RULE A REGISTRY MAY NOT BREAK: it can never widen Flow's reach.
+ *
+ * Everything else in `validate` is about a file being malformed. This one is about a
+ * file being hostile, and it is the reason a remotely fetched registry is a tolerable
+ * idea at all. The file decides which sites Flow watches; without this check, whoever
+ * serves it decides which sites Flow gets access to — and the user's answer to that
+ * question, given once per service on the settings page, would be worth nothing.
+ *
+ * So a new service in the registry does not grant itself. It stays inert until the
+ * person adds the domain themselves under "Missing a service?", and only then does the
+ * entry that has been waiting for it start to apply.
+ *
+ * Fails closed: a pattern we cannot ask about is a pattern we do not accept.
+ */
+async function outsideGrantedScope(data) {
+  const patterns = [...(data.ai ?? []), ...(data.music ?? [])].flatMap(p => p.match ?? []);
+
+  for (const scope of new Set(patterns.map(scopeOf))) {
+    if (!scope) return 'a pattern with no host';
+    try {
+      if (!await chrome.permissions.contains({ origins: [scope] })) return scope;
+    } catch {
+      return scope;
+    }
+  }
+  return null;
+}
+
+/**
+ * One check. Never throws, never makes anything worse, never says anything to the user.
+ *
+ * There is no button behind this and no indicator in front of it: it runs on an alarm,
+ * at install and at browser start. That is a deliberate absence. A failed check has no
+ * action a person could take — they are offline, or the host is down, or the file is
+ * newer than their permissions allow — and Flow keeps working throughout, on the
+ * registry it already has. An error message would offer worry in place of a fix.
+ *
+ * The failures are not swallowed, though; they go where a failure belongs, which is the
+ * support report. `registry-update-failed` with a short reason, readable months later by
+ * whoever is asked why a service stopped being detected.
+ */
+async function checkForUpdate() {
+  // Stamped before the work and whatever the outcome: "when did Flow last look" is a
+  // different question from "when did it last change", and the report answers both.
+  await stampCheck();
 
   let data;
   try {
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) return { ok: false, reason: `servern svarade ${res.status}` };
+    const res = await fetch(REGISTRY_URL, { cache: 'no-store' });
+    if (!res.ok) return failed(`the server answered ${res.status}`);
     data = await res.json();
   } catch (e) {
-    return { ok: false, reason: `kunde inte hämtas: ${e?.message ?? e}` };
+    return failed(`could not be fetched: ${e?.message ?? e}`);
   }
 
   const problem = validate(data);
-  if (problem) {
-    log('fjärregistret avvisades:', problem);
-    return { ok: false, reason: `filen såg fel ut: ${problem}` };
-  }
+  if (problem) return failed(`the file looked wrong: ${problem}`);
 
   const current = await getRegistry();
-  if (data.version <= current.version) {
-    return { ok: true, changed: false, version: current.version };
+
+  /*
+    Equal is the ordinary outcome, twice a day, for as long as nothing is published. It
+    is not a failure and must not be recorded as one: twenty entries is the whole event
+    buffer, and a line every twelve hours would push out the ducks and the lost tabs
+    that the buffer exists to keep. A LOWER version is a different matter — that is a
+    downgrade, which is either a mistake at the source or an attempt to walk an
+    installation back to an older set of patterns, and it goes in the log.
+  */
+  if (data.version === current.version) return { ok: true, changed: false, version: current.version };
+  if (data.version < current.version) {
+    return failed(`version ${data.version} is older than the active ${current.version}`);
   }
+
+  const outside = await outsideGrantedScope(data);
+  if (outside) return failed(`it reaches for ${outside}, which is not allowed`);
 
   await chrome.storage.local.set({ [CACHE_KEY]: { data, fetchedAt: Date.now() } });
   memo = null;
-  log(`registret uppdaterat: version ${current.version} → ${data.version}`);
+  log(`registry updated: version ${current.version} → ${data.version}`);
+
+  /*
+    The counterpart to `failed`, and the reason it exists: until this line the buffer
+    could only say the update went badly. A report with no registry line at all left
+    the reader to guess between "it has never had anything to apply" and "it has been
+    failing quietly since install" — two very different answers to why a service
+    stopped being detected.
+
+    Only on an actual change. The equal-version case returns above without a word,
+    which is what keeps this out of the buffer twice a day forever.
+  */
+  await note('registry-updated', `v${current.version} → v${data.version}`);
   return { ok: true, changed: true, version: data.version, from: current.version };
 }
 
+function failed(reason) {
+  log('the remote registry was not applied:', reason);
+  note('registry-update-failed', reason);
+  return { ok: false, reason };
+}
+
+async function stampCheck() {
+  try {
+    await chrome.storage.local.set({ [CHECK_KEY]: Date.now() });
+  } catch { /* rule 4 */ }
+}
+
 /**
- * chrome.alarms, inte setTimeout. Tolv timmar överlever inte en service worker
- * som somnar efter trettio sekunder.
+ * Three triggers, one function, no interface.
+ *
+ * chrome.alarms and not setTimeout: twelve hours does not survive a service worker that
+ * falls asleep after thirty seconds. The other two cover the moments an alarm cannot —
+ * a fresh installation has no history to wait on, and a browser that was shut for a
+ * week should not run on week-old patterns until the next alarm comes round.
  */
 export function initRegistryUpdates() {
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: REFRESH_MINUTES });
   chrome.alarms.onAlarm.addListener(alarm => {
-    if (alarm.name === ALARM_NAME) refreshNow();
+    if (alarm.name === ALARM_NAME) checkForUpdate();
   });
+
+  chrome.runtime.onInstalled.addListener(() => checkForUpdate());
+  chrome.runtime.onStartup.addListener(() => checkForUpdate());
 }
 
+/**
+ * What the support report says about the registry, and the only place any of it is
+ * visible. Three numbers that answer three different questions: what shipped, what is
+ * actually in use, and whether the checks are still happening at all.
+ */
 export async function registryInfo() {
-  const [registry, url] = await Promise.all([getRegistry(), getRegistryUrl()]);
+  const [registry, bundled, checked] = await Promise.all([
+    getRegistry(),
+    loadBundled(),
+    chrome.storage.local.get(CHECK_KEY).then(s => s[CHECK_KEY] ?? null).catch(() => null),
+  ]);
+
   return {
-    version: registry.version,
+    active: registry.version,
+    bundled: bundled.version,
     source: registry.source,
     fetchedAt: registry.fetchedAt,
-    url,
-    updated: registry.updated ?? null,
-    ai: (registry.ai ?? []).map(p => ({ id: p.id, label: p.label })),
-    music: (registry.music ?? []).map(p => ({ id: p.id, label: p.label })),
+    lastCheckedAt: checked,
   };
 }
 

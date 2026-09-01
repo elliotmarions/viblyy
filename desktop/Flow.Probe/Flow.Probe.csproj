@@ -2,9 +2,9 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- Versionsnumret behovs for WinRT-projektionerna: SMTC ligger i
-         Windows.Media.Control och nas inte fran net8.0-windows utan version.
-         17763 racker for API:t; 19041 ar det som gar att lita pa i praktiken. -->
+    <!-- The version number is needed for the WinRT projections: SMTC lives in
+         Windows.Media.Control and is not reachable from net8.0-windows without a version.
+         17763 is enough for the API; 19041 is the one that can be trusted in practice. -->
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
@@ -16,9 +16,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Rå COM-interop mot IAudioSessionManager2 hade varit möjlig, men den går
-         inte att iterera på utan att kunna köra .NET lokalt. NAudio är MIT och
-         gör exakt det vi behöver: sessioner per process, volym och peak-mätning. -->
+    <!-- Raw COM interop against IAudioSessionManager2 would have been possible, but it
+         cannot be iterated on without being able to run .NET locally. NAudio is MIT and
+         does exactly what we need: sessions per process, volume and peak measurement. -->
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
 

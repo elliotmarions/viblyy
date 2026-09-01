@@ -1,12 +1,13 @@
 /**
- * Flow — AI-detektion (SignalStack tier 1: nätverk)
+ * Flow — AI detection (SignalStack tier 1: network)
  *
- * Observerar completion-requesten via chrome.webRequest. Uppmätt på claude.ai
- * ligger nätverkssignalen 0,5–8,9 s före stopp-knappen i DOM:en, och försprånget
- * växer med svarets längd. Därför är nätverket primärsignal och DOM bara fallback.
+ * Observes the completion request via chrome.webRequest. Measured on claude.ai the
+ * network signal is 0.5–8.9 s ahead of the stop button in the DOM, and the lead
+ * grows with the length of the answer. Hence the network is the primary signal and
+ * the DOM only a fallback.
  *
- * webRequest används enbart observerande. Inget webRequestBlocking, ingen
- * modifiering — vi tittar på när strömmen öppnas och stängs, inget annat.
+ * webRequest is used purely for observation. No webRequestBlocking, no modification
+ * — we watch when the stream opens and closes, nothing else.
  */
 
 import { getRegistry, matchesPatterns as matches } from './registry.js';
@@ -15,90 +16,164 @@ import { LOOPBACK_ORIGIN } from './desktop-link.js';
 const STATE_KEY = 'flow/ai-state';
 
 /**
- * Andrum innan ett tomt request-set räknas som "svaret är klart".
+ * Grace period before an empty request set counts as "the answer is done".
  *
- * Var 300 ms, vilket är för kort. En tur kan bestå av flera strömmar efter
- * varandra — verktygsanrop, artifacts — och mellan dem hinner vi annars dämpa
- * och genast återuppta. Det är exakt det flimmer regel 3 handlar om, och
- * debouncen fångar det inte eftersom riktningarna växlar.
+ * It was 300 ms, which is too short. A turn can consist of several streams in a row
+ * — tool calls, artifacts — and between them we would otherwise turn the music down
+ * and immediately back up. That is exactly the flicker rule 3 is about, and the
+ * debounce doesn't catch it because the directions alternate.
  *
- * Kostnaden är att dämpningen kommer en sekund senare. Den ligger i slutet av
- * ett svar man ändå ska läsa, så den är omärklig — till skillnad från flimret.
+ * The cost is that the duck arrives a second later. It falls at the end of an answer
+ * you are going to read anyway, so it goes unnoticed — unlike the flicker.
  */
 const GRACE_MS = 1200;
 
 /**
- * Hur länge ett registrerat skick får bekräftas av stopp-knappen innan det räknas
- * som glömt. Se `noteDomGenerating` — fönstret ska rymma en trög sessionsstart
- * (uppmätt 3639 ms) men aldrig sträcka sig in i nästa tur.
+ * How long a registered send may wait to be confirmed by the stop button before it
+ * counts as forgotten. See `noteDomGenerating` — the window must accommodate a slow
+ * session start (measured at 3639 ms) but never reach into the next turn.
  */
 const SEND_CONFIRM_WINDOW_MS = 15000;
 
-// ------------------------------------------------------------ mönstermatchning
+// ------------------------------------------------------------ pattern matching
 
-// Matchningen ligger i registry.js. Vi matchar själva i stället för att låta
-// webRequest filtrera, eftersom lyssnaren måste registreras synkront vid start —
-// innan registret hunnit läsas in.
+// The matching lives in registry.js. We match ourselves rather than letting
+// webRequest filter, because the listener has to be registered synchronously at
+// startup — before the registry has been read.
 
 async function providerFor(url) {
   const registry = await getRegistry();
   for (const provider of registry.ai ?? []) {
     if (!matches(url, provider.network)) continue;
-    // Uteslutningarna finns för att /title och /stop_response ligger under samma
-    // prefix som completion och är POST — de skulle annars se ut som svar.
+    // The exclusions exist because /title and /stop_response sit under the same
+    // prefix as completion and are also POST — they would otherwise look like answers.
     if (matches(url, provider.networkExclude)) return null;
     return provider;
   }
   return null;
 }
 
-// ------------------------------------------------------------ tillstånd
+// ------------------------------------------------------------ state
 
 /**
- * MV3-workern somnar mellan webRequest-events, så mängden pågående requests får
- * inte bo i en modulvariabel. Nyckeln är tabId, värdet är request-ID:n.
+ * The MV3 worker sleeps between webRequest events, so the set of in-flight requests
+ * must not live in a module variable. The key is tabId, the value is request IDs.
  *
- * Att räkna requests och inte bara sätta en flagga är nödvändigt: en enda tur
- * kan innehålla flera överlappande anrop, och vi går till IDLE först när den
- * sista faktiskt stängts.
+ * Counting requests rather than just setting a flag is necessary: a single turn can
+ * contain several overlapping calls, and we only go to IDLE once the last one has
+ * actually closed.
  */
 async function readState() {
   const stored = await chrome.storage.session.get(STATE_KEY);
-  return stored[STATE_KEY] ?? { tabs: {}, activeAiTabId: null, lastTransition: 0 };
+  return stored[STATE_KEY] ?? { tabs: {}, activeAiTabId: null, pinnedAiTabId: null, lastTransition: 0 };
 }
 
 async function writeState(state) {
   await chrome.storage.session.set({ [STATE_KEY]: state });
 }
 
-// ------------------------------------------------------------ händelser
-
-let handlers = { onGenerating: () => {}, onIdle: () => {} };
+// ------------------------------------------------------------ rule 5: who controls
 
 /**
- * Ett avbrott är entydigt: användaren tryckte stopp, turen är slut. Då ska
- * grace-perioden hoppas över helt — den finns bara för att skydda mot att en tur
- * består av flera strömmar, vilket inte kan hända efter ett avbrott.
+ * Which tab may touch the music right now?
+ *
+ * A lock always beats focus. `?? null` because a state written before the field
+ * existed has `undefined` there, and `undefined !== tabId` would have looked like a
+ * lock to nothing — that is, silence instead of automatic behaviour.
+ */
+function controllingTab(state) {
+  return state.pinnedAiTabId ?? state.activeAiTabId ?? null;
+}
+
+/**
+ * No controlling tab at all — look up the one the user is actually looking at.
+ *
+ * This happens at browser startup and after the controlling tab is closed: neither
+ * `onActivated` nor `onFocusChanged` fires for a state that hasn't changed, so if
+ * you are already sitting in an AI tab when Flow wakes up, Flow doesn't know it.
+ *
+ * The temptation is to let the first signal take control instead. That looks like it
+ * works and does the wrong thing exactly when it matters: the first signal comes
+ * just as readily from the background tab writing to itself, and then control is
+ * handed to the tab you are not looking at. Here focus is looked up rather than
+ * guessed.
+ */
+async function adoptFocusedAiTab(state) {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id == null || !tab.url) return;
+    const registry = await getRegistry();
+    if (!(registry.ai ?? []).some(p => matches(tab.url, p.match))) return;
+    state.activeAiTabId = tab.id;
+    log(`no controlling tab — adopting the focused AI tab ${tab.id}`);
+  } catch { /* rule 4 */ }
+}
+
+/**
+ * Let a tab take over control, if it may.
+ *
+ * If the user has locked a tab, nobody takes over, full stop. Otherwise the tab must
+ * actually be the one being looked at — a background tab that happens to generate
+ * must not snatch control from the tab you are sitting in.
+ *
+ * Nobody taking over is a valid outcome. If no AI tab is focused either, Flow leaves
+ * the music alone for that turn, and that is right: better a missing duck than a duck
+ * coming from a tab the user isn't even looking at. The next turn in a focused tab
+ * sets control.
+ */
+async function claimControl(state, tabId) {
+  if ((state.pinnedAiTabId ?? null) !== null) return;
+  if (await isTabActive(tabId)) { state.activeAiTabId = tabId; return; }
+  if (state.activeAiTabId == null) await adoptFocusedAiTab(state);
+}
+
+/**
+ * May this tab act, or should the signal only be recorded?
+ *
+ * The bookkeeping always happens — the turn is running whoever is watching, and if
+ * we drop it the tab stays marked as generating forever. It is only the music that
+ * is reserved for the controlling tab.
+ */
+function mayAct(state, tabId, providerId, what) {
+  const controlling = controllingTab(state);
+  if (controlling === tabId) return true;
+  log(`${providerId}: ${what} in tab ${tabId}, but the controlling tab is ${controlling} — ` +
+      `the music is left alone (rule 5${(state.pinnedAiTabId ?? null) !== null ? ', locked' : ''})`);
+  return false;
+}
+
+// ------------------------------------------------------------ events
+
+let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () => {}, onWorking: () => {} };
+
+/**
+ * An abort is unambiguous: the user pressed stop, the turn is over. The grace period
+ * should then be skipped entirely — it only exists to protect against a turn made of
+ * several streams, which cannot happen after an abort.
  */
 export async function noteAborted(tabId, source) {
   const state = await readState();
   const key = String(tabId);
-  const providerId = state.tabs[key]?.providerId ?? 'okänd';
+  const providerId = state.tabs[key]?.providerId ?? 'unknown';
 
-  // Töm mängden pågående requests. Den avbrutna strömmens onErrorOccurred kommer
-  // strax efter och hittar då inget att ta bort, så vi dämpar inte två gånger.
+  // Empty the set of in-flight requests. The aborted stream's onErrorOccurred arrives
+  // shortly after and then finds nothing to remove, so we don't duck twice.
   if (!state.tabs[key]?.pending?.length && source === 'network') return;
   state.tabs[key] = { providerId, pending: [] };
   delete state.pendingSend?.[key];
   await writeState(state);
 
-  log(`${providerId}: AVBRUTET av användaren (${source}) — dämpar utan andrum`);
+  // The bookkeeping above applies whoever is in control — the turn is over in that
+  // tab. But an abort in a tab that doesn't control the music is no reason to duck.
+  if (!mayAct(state, tabId, providerId, 'aborted')) return;
+
+  log(`${providerId}: ABORTED by the user (${source}) — ducking with no grace period`);
   handlers.onIdle({ providerId, tabId, signal: `abort-${source}` });
 }
 
 async function onRequestStart(details) {
-  // Avbrottsmönstret måste testas före completion-matchningen, för det ligger
-  // under samma prefix och är också POST.
+  // The abort pattern must be tested before the completion match, because it sits
+  // under the same prefix and is also POST.
   const registry = await getRegistry();
   for (const p of registry.ai ?? []) {
     if (p.abort?.length && matches(details.url, p.abort)) {
@@ -116,22 +191,97 @@ async function onRequestStart(details) {
   const wasIdle = pending.size === 0;
 
   pending.add(details.requestId);
-  state.tabs[key] = { providerId: provider.id, pending: [...pending] };
+  // Cleared only when this request opens a turn. The second and third request of one
+  // answer must not re-arm the response signal — see onResponseBegan.
+  const responded = wasIdle ? false : (state.tabs[key]?.responded ?? false);
+  state.tabs[key] = { providerId: provider.id, pending: [...pending], responded };
 
-  // Bara en flik som användaren faktiskt tittar på får ta över styrningen.
-  // Tidigare sattes den här av varje request, vilket lät en bakgrundsflik som
-  // råkade generera rycka kontrollen från fliken man satt i.
-  if (await isTabActive(details.tabId)) state.activeAiTabId = details.tabId;
+  // Only a tab the user is actually looking at may take over control. This used to be
+  // set by every request, which let a background tab that happened to generate snatch
+  // control from the tab you were sitting in.
+  await claimControl(state, details.tabId);
 
-  // Requesten kom — den väntande ångerknappen från DOM-sensorn behövs inte.
+  // The request arrived — the pending undo from the DOM sensor isn't needed.
   delete state.pendingSend?.[key];
 
   await writeState(state);
 
-  if (wasIdle) {
-    log(`${provider.id}: GENERERAR (flik ${details.tabId})`);
-    handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
+  if (!wasIdle) return;
+
+  // Rule 5 applies in BOTH directions, since 2026-08-14. It used to sit only on the
+  // duck, and that asymmetry was what ruined the flow with two AI tabs open: a
+  // background tab that started writing brought the music back in the middle of your
+  // reading, and when that same tab finished, the duck was stopped by the rule — so
+  // the music stayed up until the next time YOUR tab completed a whole turn.
+  if (!mayAct(state, details.tabId, provider.id, 'generating')) return;
+
+  log(`${provider.id}: GENERATING (tab ${details.tabId})`);
+  handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
+}
+
+/**
+ * The answer has started arriving. Only interesting under `duckAt: on-response-start`,
+ * and the consumer decides that — this file reports what happened, it does not read
+ * settings.
+ *
+ * Fired ONCE per turn. A turn is several requests in a row on most providers — tool
+ * calls, artifacts — and every one of them starts a response. Ducking on each would be
+ * a no-op after the first, but the log would fill with a line per tool call and the
+ * per-mode counter in the stats would count one answer as six. `responded` is cleared
+ * where a turn ends and where a new one is announced.
+ *
+ * WHAT THE HEADERS ACTUALLY SAY is that the turn has started, not that the answer has.
+ * On a service that only ever writes prose those are the same moment to within half a
+ * second. On one that can search the web first they are not: measured on claude.ai
+ * 2026-08-29, the headers landed 1293 ms after Enter and the first character of the
+ * answer 7297 ms after it, with a web search in between. Under on-response-start the
+ * music went down for the whole search — reported from a real session, and the reason
+ * `dom.answerText` now exists on a provider that also has a network pattern.
+ *
+ * So where the registry carries a MEASURED answer container, the text owns this signal
+ * and the headers stay quiet. The turn is still booked — `responded`, `claimControl`
+ * and the pending set are unchanged — because everything else in the file depends on
+ * that bookkeeping being complete whichever signal ends up ducking.
+ *
+ * Providers without the field are untouched: chatgpt, gemini and perplexity duck on the
+ * headers exactly as before, which is right for them until someone measures a container.
+ */
+async function onResponseBegan(details) {
+  const provider = await providerFor(details.url);
+  if (!provider) return;
+
+  const state = await readState();
+  const key = String(details.tabId);
+  const tab = state.tabs[key];
+
+  // A response with no request behind it in our books is one that started before the
+  // worker woke. Nothing to attach it to, and the turn it belongs to was never seen.
+  if (!tab || tab.responded) return;
+
+  /*
+    `responded` IS NOT BOOKED HERE when the text owns the signal, and that is the whole
+    of making this work rather than half of it. The flag is what `noteDomWriting` checks
+    to see whether this turn's answer has already been claimed — set it on the headers
+    and the answer container arrives four seconds later to find the turn spoken for, and
+    nothing ducks at all. Leaving it false is what lets the text claim the turn when it
+    finally speaks, and `onRequestEnd` clears it either way when the turn ends.
+
+    The cost is that a turn with several completion requests logs this line once per
+    request. On claude a turn is one request — the web search happens inside the stream —
+    so it is one line, and a noisy log is the right price for not stealing the signal.
+  */
+  if (provider.dom?.answerText) {
+    log(`${provider.id}: headers in, deferring to the answer container (tab ${details.tabId})`);
+    return;
   }
+
+  state.tabs[key] = { ...tab, responded: true };
+  await writeState(state);
+
+  if (!mayAct(state, details.tabId, provider.id, 'responding')) return;
+
+  log(`${provider.id}: RESPONDING (tab ${details.tabId})`);
+  handlers.onResponseStart({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
 }
 
 async function onRequestEnd(details) {
@@ -143,32 +293,42 @@ async function onRequestEnd(details) {
   const pending = new Set(state.tabs[key]?.pending ?? []);
   if (!pending.delete(details.requestId)) return;
 
-  state.tabs[key] = { providerId: provider.id, pending: [...pending] };
+  // An emptied set is the end of the turn, and that is where the response signal is
+  // re-armed. While requests are still open it must survive, or the next tool call in
+  // the same answer would read as a fresh response.
+  state.tabs[key] = {
+    providerId: provider.id,
+    pending: [...pending],
+    responded: pending.size > 0 ? (state.tabs[key]?.responded ?? false) : false,
+  };
   await writeState(state);
   if (pending.size > 0) return;
 
-  // Kort andrum innan vi kallar det klart. En tur kan bestå av två strömmar i
-  // följd, och ett IDLE mitt emellan hade dämpat musiken i en halv sekund.
+  // A short grace period before we call it done. A turn can consist of two streams in
+  // a row, and an IDLE in between would have ducked the music for half a second.
   setTimeout(async () => {
     const latest = await readState();
     if ((latest.tabs[key]?.pending ?? []).length > 0) return;
 
-    // Regel 5: bara den senast använda AI-fliken styr musiken. En bakgrundsflik
-    // som blir klar med ett gammalt svar får inte dämpa medan du jobbar i en annan.
-    if (latest.activeAiTabId !== details.tabId) {
-      log(`${provider.id}: klart i flik ${details.tabId}, men styrande flik är ` +
-          `${latest.activeAiTabId} — ignoreras (regel 5)`);
-      return;
-    }
-    log(`${provider.id}: klart i flik ${details.tabId}, styrande flik är ` +
-        `${latest.activeAiTabId} — agerar`);
+    // Rule 5: only the controlling AI tab touches the music. A background tab
+    // finishing an old answer must not duck while you're working in another.
+    if (!mayAct(latest, details.tabId, provider.id, 'done')) return;
 
-    log(`${provider.id}: KLART (flik ${details.tabId})`);
-    handlers.onIdle({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
+    log(`${provider.id}: DONE (tab ${details.tabId})`);
+    // `deferredToText` says the duck was handed to the answer container at the start of
+    // this turn. The consumer needs it to know whether a turn that ends without an
+    // answer signal is a short answer to be left alone or a selector that has rotted —
+    // see onIdle in index.js.
+    handlers.onIdle({
+      providerId: provider.id,
+      tabId: details.tabId,
+      signal: 'network',
+      deferredToText: !!provider.dom?.answerText,
+    });
   }, GRACE_MS);
 }
 
-// ------------------------------------------------------------ fokus (regel 5)
+// ------------------------------------------------------------ focus (rule 5)
 
 async function isTabActive(tabId) {
   try {
@@ -180,11 +340,12 @@ async function isTabActive(tabId) {
 }
 
 /**
- * Regel 5: bara den aktiva eller senast använda AI-fliken styr musiken.
+ * Rule 5: only the active or most recently used AI tab controls the music.
  *
- * "Senast använd" måste betyda senast tittad på, inte senast begärd. Att kräva
- * att fliken är i fokus just när svaret blir klart vore fel åt andra hållet —
- * då hade man aldrig fått tystnad, eftersom man typiskt hunnit byta till editorn.
+ * "Most recently used" has to mean most recently looked at, not most recently
+ * requested. Requiring the tab to be focused exactly when the answer finishes would
+ * be wrong in the other direction — you would never get silence, because you have
+ * typically already switched to the editor.
  */
 async function noteFocusedTab(tabId) {
   let tab;
@@ -196,8 +357,14 @@ async function noteFocusedTab(tabId) {
   if (!isAi) return;
 
   const state = await readState();
+
+  // The lock is the whole point: looking at another AI tab must not move control.
+  // Without this line the choice in the popup released as soon as you clicked over
+  // to read what the other tab had come up with.
+  if ((state.pinnedAiTabId ?? null) !== null) return;
+
   if (state.activeAiTabId === tabId) return;
-  log(`styrande AI-flik: ${state.activeAiTabId} → ${tabId}`);
+  log(`controlling AI tab: ${state.activeAiTabId} → ${tabId}`);
   state.activeAiTabId = tabId;
   await writeState(state);
 }
@@ -210,54 +377,68 @@ function initFocusTracking() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, windowId });
       if (tab?.id != null) noteFocusedTab(tab.id);
-    } catch { /* fönstret hann stängas */ }
+    } catch { /* the window closed in the meantime */ }
   });
 }
 
-// ------------------------------------------------------------ DOM-send (regel: återuppta i tid)
+// ------------------------------------------------------------ DOM send (rule: resume in time)
 
 /**
- * Uppmätt tid från Enter till att completion-requesten går ut: 71, 80, 71 —
- * och 4081 ms. Väntar vi på requesten sitter användaren med dämpad musik i fyra
- * sekunder efter att ha tryckt Enter i det fjärde fallet.
+ * Measured time from Enter to the completion request going out: 71, 80, 71 — and
+ * 4081 ms. If we wait for the request, the user sits with ducked music for four
+ * seconds after pressing Enter in that fourth case.
  *
- * Därför återupptas musiken på DOM-signalen, och requesten får bekräfta i
- * efterhand. Kommer ingen request var det inget riktigt skick, och vi dämpar igen.
+ * Hence the music resumes on the DOM signal, and the request confirms afterwards. If
+ * no request arrives it wasn't a real send, and we duck again.
  */
 export async function noteUserSent(tabId, confirmWithinMs = 10000) {
   const state = await readState();
   const key = String(tabId);
 
+  // A send is the strongest expression of intent there is — the user typed in this
+  // tab, just now — and therefore takes over control without the tab needing to be
+  // `active`. Except when another tab is locked: then the choice is already made, and
+  // it must not be possible to route around it by typing somewhere else.
+  const pinned = state.pinnedAiTabId ?? null;
+  if (pinned !== null && pinned !== tabId) {
+    log(`send in tab ${tabId}, but tab ${pinned} is locked — the music is left alone`);
+    return;
+  }
   state.activeAiTabId = tabId;
   state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
+  // A send is the start of a turn, whatever the last one left behind.
+  if (state.tabs[key]) state.tabs[key] = { ...state.tabs[key], responded: false };
   await writeState(state);
 
-  handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'okänd', tabId, signal: 'dom-send' });
+  handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'unknown', tabId, signal: 'dom-send' });
 
-  // confirmWithinMs 0 betyder att providern inte har någon request som kan
-  // bekräfta skicket. Claude Code strömmar över WebSocket, som webRequest inte
-  // ser, och ångerknappen nedan hade då alltid löst ut — tio sekunder in i ett
-  // svar som fortfarande skrevs.
+  // confirmWithinMs 0 means the provider has no request that can confirm the send.
+  // Claude Code streams over WebSocket, which webRequest does not see, and the undo
+  // below would then always have fired — ten seconds into an answer still being written.
   if (!confirmWithinMs) return;
 
   setTimeout(async () => {
     const latest = await readState();
-    if (!latest.pendingSend?.[key]) return;              // requesten kom, allt väl
+    if (!latest.pendingSend?.[key]) return;              // the request arrived, all is well
     if ((latest.tabs[key]?.pending ?? []).length > 0) return;
 
     delete latest.pendingSend[key];
     await writeState(latest);
-    log(`ingen request efter ${confirmWithinMs} ms — det var inget skick, dämpar igen`);
-    handlers.onIdle({ providerId: 'okänd', tabId, signal: 'dom-send-rollback' });
+
+    // Ten seconds is plenty of time to switch tabs or lock another one. Undoing a
+    // send that no longer controls the music would duck something that isn't ours.
+    if (!mayAct(latest, tabId, 'unknown', 'undo')) return;
+
+    log(`no request after ${confirmWithinMs} ms — that wasn't a send, ducking again`);
+    handlers.onIdle({ providerId: 'unknown', tabId, signal: 'dom-send-rollback' });
   }, confirmWithinMs);
 }
 
 /**
- * Vilken provider gäller för en given flik? Används av DOM-sensorn.
+ * Which provider applies to a given tab? Used by the DOM sensor.
  *
- * Första träffen vinner, så ordningen i registret är betydelsebärande: den mer
- * specifika posten måste ligga först. `claude-code` före `claude`, eftersom
- * claudes `*://claude.ai/*` matchar även `/code/`.
+ * First match wins, so the order in the registry carries meaning: the more specific
+ * entry must come first.
  */
 export async function providerForTabUrl(url) {
   const registry = await getRegistry();
@@ -265,104 +446,188 @@ export async function providerForTabUrl(url) {
 }
 
 /**
- * Tier 2: stopp-knappen dök upp. Bara för providers utan nätverkssignal — se
- * `completion: "dom"` i registret.
+ * Tier 2: the stop button appeared. Only for providers without a network signal —
+ * see `completion: "dom"` in the registry.
  */
 export async function noteDomGenerating(tabId, providerId) {
   const state = await readState();
   const key = String(tabId);
 
-  // Fanns ett färskt skick bekräftar stopp-knappen samma tur, den startar ingen ny.
-  // Utan den här grenen annonseras turen två gånger och musiken återupptas två
-  // gånger. Debouncen i act() räcker inte: den är 250 ms, och knappen är uppmätt
-  // till 261–262 ms efter Enter. Och i det uppmätta fallet där miljön provisioneras
-  // dröjde den 3639 ms — ingen tidsgräns fångar det. Idempotensen hör till turen.
+  // If there was a fresh send, the stop button confirms that same turn, it doesn't
+  // start a new one. Without this branch the turn is announced twice and the music
+  // resumes twice. The debounce in act() isn't enough: it is 250 ms, and the button
+  // is measured at 261–262 ms after Enter. And in the measured case where the
+  // environment was provisioned it took 3639 ms — no time limit catches that. The
+  // idempotence belongs to the turn.
   //
-  // Fönstret finns ändå, för providers med confirmWithinMs 0 har ingen ångertimer
-  // som städar pendingSend. En post som blir liggande skulle annars svälja nästa
-  // turs signal, och musiken kom aldrig tillbaka — värre än den dubblering vi
-  // rättar. Tilltaget i förhållande till 3639 ms, snålt mot en hel session.
+  // The window exists anyway, because providers with confirmWithinMs 0 have no undo
+  // timer to clean up pendingSend. An entry left lying around would otherwise swallow
+  // the next turn's signal, and the music never came back — worse than the duplication
+  // we are fixing. Generous relative to 3639 ms, stingy against a whole session.
   const sentAt = state.pendingSend?.[key];
-  const bekräftarSkick = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
+  const confirmsSend = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
 
-  state.tabs[key] = { providerId, pending: ['dom'] };
+  /*
+    Whether the button counts as the answer having started depends on whether anything
+    better was measured for this provider. Marking it `responded` unconditionally is
+    what made noteDomWriting return early on cowork: the button had already claimed the
+    answer fifty seconds before it began.
+  */
+  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
+  const buttonIsTheAnswer = !provider?.dom?.answerText;
+
+  state.tabs[key] = { providerId, pending: ['dom'], responded: buttonIsTheAnswer };
   delete state.pendingSend?.[key];
-  if (await isTabActive(tabId)) state.activeAiTabId = tabId;
+  await claimControl(state, tabId);
   await writeState(state);
 
-  if (bekräftarSkick) {
-    log(`${providerId}: stopp-knappen bekräftar skicket (flik ${tabId})`);
+  /*
+    THE STOP BUTTON IS ONLY THE ANSWER WHERE NOTHING BETTER HAS BEEN MEASURED.
+
+    It stood here unconditionally between 2026-08-28 and the measurement the same day,
+    and that was the whole fault: on cowork the button appears 273 ms after the send and
+    the answer begins at 50820 ms. Under `duckAt: on-response-start` the music went down
+    half a second after the send and stayed down through fifty seconds of tool work —
+    and because a stop button appearing also cancels the pending restore, a second
+    message did not bring it back either.
+
+    So a provider with a measured `dom.answerText` gets its response signal from
+    `noteDomWriting` instead, and the button goes back to meaning only what it has
+    always reliably meant: the turn is running. A provider without one keeps the old
+    behaviour, which is right where the turn IS the answer (copilot) and wrong where it
+    is not (claude-code, still unmeasured).
+  */
+  if (buttonIsTheAnswer && mayAct(state, tabId, providerId, 'responding')) {
+    log(`${providerId}: RESPONDING (tab ${tabId}, stop button)`);
+    handlers.onResponseStart({ providerId, tabId, signal: 'dom-stopbutton' });
+  }
+
+  if (confirmsSend) {
+    log(`${providerId}: the stop button confirms the send (tab ${tabId})`);
     return;
   }
 
-  log(`${providerId}: GENERERAR (flik ${tabId}, stopp-knappen)`);
+  if (!mayAct(state, tabId, providerId, 'generating')) return;
+
+  log(`${providerId}: GENERATING (tab ${tabId}, stop button)`);
   handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
 }
 
-/** Tier 2: stopp-knappen försvann — turen är slut. */
+/**
+ * Tier 2: the answer has started being written.
+ *
+ * The counterpart to `noteDomGenerating`, and the distinction between them is the whole
+ * point: that one fires when the turn starts, this one when the answer does. On a chat
+ * surface they are the same moment; on an agentic one they were fifty seconds apart in
+ * the measurement behind cowork's registry entry.
+ *
+ * The sensor already holds this to once per turn. `responded` is set here anyway, so a
+ * network response arriving afterwards on a provider that has both cannot announce the
+ * same answer a second time.
+ */
+export async function noteDomWriting(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  if (state.tabs[key]?.responded) return;
+  state.tabs[key] = { providerId, pending: state.tabs[key]?.pending ?? ['dom'], responded: true };
+  await claimControl(state, tabId);
+  await writeState(state);
+
+  if (!mayAct(state, tabId, providerId, 'responding')) return;
+
+  log(`${providerId}: RESPONDING (tab ${tabId}, answer text)`);
+  handlers.onResponseStart({ providerId, tabId, signal: 'dom-answer-text' });
+}
+
+/**
+ * Tier 2: the tools are working again, mid-turn.
+ *
+ * The counterpart to `noteDomWriting`, and what makes an interleaved turn work. Code
+ * writes a sentence, runs commands, then writes the real answer; without this the music
+ * went down at that first sentence and stayed down through the commands, which is what
+ * "far too early" meant when it was reported.
+ *
+ * `responded` is cleared, so the prose that follows the commands is announced as its own
+ * beginning rather than swallowed as a continuation of the first.
+ */
+export async function noteDomWorking(tabId, providerId) {
+  const state = await readState();
+  const key = String(tabId);
+
+  if (!state.tabs[key]?.responded) return;      // nothing has been announced to undo
+  state.tabs[key] = { ...state.tabs[key], responded: false };
+  await writeState(state);
+
+  if (!mayAct(state, tabId, providerId, 'working')) return;
+
+  log(`${providerId}: WORKING again (tab ${tabId})`);
+  handlers.onWorking({ providerId, tabId, signal: 'dom-working-text' });
+}
+
+/** Tier 2: the stop button disappeared — the turn is over. */
 export async function noteDomIdle(tabId, providerId) {
   const state = await readState();
   const key = String(tabId);
 
-  // Försvann den utan att ha synts har vi ingen tur att avsluta. Kan hända vid
-  // sidladdning, och ska inte dämpa musiken av sig självt.
+  // If it disappeared without ever having been seen, we have no turn to end. That can
+  // happen on a page load, and must not duck the music by itself.
   if (!(state.tabs[key]?.pending ?? []).length) return;
 
   state.tabs[key] = { providerId, pending: [] };
   delete state.pendingSend?.[key];
   await writeState(state);
 
-  if (state.activeAiTabId !== tabId) {
-    log(`${providerId}: klart i flik ${tabId}, men styrande flik är ` +
-        `${state.activeAiTabId} — ignoreras (regel 5)`);
-    return;
-  }
+  if (!mayAct(state, tabId, providerId, 'done')) return;
 
-  // Inget extra andrum här. Det finns för att en tur kan bestå av två strömmar i
-  // följd; stopp-knappen känner inte till strömmar, den känner till turen — och
-  // sensorn har redan väntat ut sitt eget stabiliseringsfönster.
-  log(`${providerId}: KLART (flik ${tabId}, stopp-knappen)`);
+  // No extra grace period here. It exists because a turn can consist of two streams
+  // in a row; the stop button knows nothing about streams, it knows about the turn —
+  // and the sensor has already waited out its own settle window.
+  log(`${providerId}: DONE (tab ${tabId}, stop button)`);
   handlers.onIdle({ providerId, tabId, signal: 'dom-stopbutton' });
 }
 
-// ------------------------------------------------------------ registrering
+// ------------------------------------------------------------ registration
 
 function addListeners(urls) {
   if (!urls.length) return;
   const filter = { urls, types: ['xmlhttprequest', 'other'] };
   chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
+  // The moment the answer begins arriving, as opposed to the moment the request left.
+  // Observation only, like the other three — headers, never a body.
+  chrome.webRequest.onResponseStarted.addListener(d => { onResponseBegan(d); }, filter);
   chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
   chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
 }
 
 /**
- * Lyssnarna måste registreras synkront när workern startar. Den kan somna när
- * som helst, och ett filter som sätts efter ett await hinner missa events.
+ * The listeners must be registered synchronously when the worker starts. It can fall
+ * asleep at any time, and a filter set after an await will miss events.
  *
- * Därför filtret från manifestets host_permissions, som går att läsa synkront.
- * `<all_urls>` fungerar tekniskt men får Chrome att varna — med rätta: att be om
- * att se all trafik när man bara har rätt till tretton domäner är att begära mer
- * än man behöver, och det syns i en butiksgranskning.
+ * Hence the filter comes from the manifest's host_permissions, which can be read
+ * synchronously. `<all_urls>` works technically but makes Chrome warn — rightly:
+ * asking to see all traffic when you only have rights to thirteen domains is asking
+ * for more than you need, and it shows in a store review.
  *
- * Origins användaren lagt till själv registreras strax efter. De kan i värsta
- * fall missa ett event under den första bråkdelen av en workerstart; nästa tur
- * fångas.
+ * Origins the user added themselves are registered shortly after. In the worst case
+ * they may miss an event during the first fraction of a worker start; the next turn
+ * is caught.
  */
 export function initAiDetection(callbacks) {
   handlers = { ...handlers, ...callbacks };
 
   if (!chrome.webRequest) {
-    log('webRequest-behörighet saknas — AI-detektionen är av');
+    log('webRequest permission missing — AI detection is off');
     return false;
   }
 
   const fromManifest = chrome.runtime.getManifest().host_permissions ?? [];
   addListeners(fromManifest);
 
-  // Loopback är beviljad för att nå desktop-appen, inte för att observeras. Utan
-  // filtret sitter detektionen och tittar på trafik mot användarens egen maskin —
-  // ofarligt, men i strid med det enda löftet som gör behörighetsmodellen värd
-  // något: Flow ser aldrig adresser till tjänster du inte valt.
+  // Loopback is granted to reach the desktop app, not to be observed. Without the
+  // filter, detection sits watching traffic to the user's own machine — harmless, but
+  // against the one promise that makes the permission model worth anything: Flow
+  // never sees addresses to services you didn't choose.
   const observable = origins => (origins ?? [])
     .filter(o => !fromManifest.includes(o) && o !== LOOPBACK_ORIGIN);
 
@@ -370,9 +635,9 @@ export function initAiDetection(callbacks) {
     const extra = observable(origins);
     if (extra.length) {
       addListeners(extra);
-      log(`lyssnar även på ${extra.length} tillagd(a) origin(s)`);
+      log(`also listening on ${extra.length} added origin(s)`);
     }
-  }).catch(() => { /* tyst */ });
+  }).catch(() => { /* silent */ });
 
   chrome.permissions.onAdded.addListener(({ origins }) => {
     addListeners(observable(origins));
@@ -380,25 +645,99 @@ export function initAiDetection(callbacks) {
 
   initFocusTracking();
 
-  log(`AI-detektion aktiv (${fromManifest.length} domäner)`);
+  log(`AI detection active (${fromManifest.length} domains)`);
   return true;
 }
 
-/** Rensar bort flikar som stängts, så tillståndet inte växer i all oändlighet. */
+/** Clears out tabs that have closed, so the state doesn't grow forever. */
 export async function forgetTab(tabId) {
   const state = await readState();
   delete state.tabs[String(tabId)];
   if (state.activeAiTabId === tabId) state.activeAiTabId = null;
+
+  // A lock to a closed tab is worse than no lock: `controllingTab` answers with an id
+  // that can never match, and then Flow never touches the music again. Silently, and
+  // with nothing in the interface to explain why.
+  if ((state.pinnedAiTabId ?? null) === tabId) {
+    state.pinnedAiTabId = null;
+    log(`the locked tab ${tabId} was closed — control follows focus again`);
+  }
   await writeState(state);
 }
 
-/** Används av popupen för att visa vilken signal som faktiskt bär just nu. */
+// ------------------------------------------------------------ pick controlling tab
+
+/**
+ * Open AI tabs, for the picker in the popup.
+ *
+ * `chrome.tabs.query({})` enumerates everything, but `url` and `title` are only
+ * filled in for origins we have host permission to — the same rule as in
+ * `findAudibleTabs`. We also filter on the tab matching a provider, so what leaves
+ * this function is never anything other than AI tabs.
+ *
+ * The title comes along because it is the only thing that tells two tabs on the same
+ * service apart. "Claude" and "Claude" is useless when the choice is the whole point.
+ */
+export async function listAiTabs() {
+  const [registry, state] = await Promise.all([getRegistry(), readState()]);
+
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({}); } catch { /* rule 4 */ }
+
+  const out = [];
+  for (const tab of tabs) {
+    if (tab.id == null || !tab.url) continue;
+    const provider = (registry.ai ?? []).find(p => matches(tab.url, p.match));
+    if (!provider) continue;
+    out.push({
+      id: tab.id,
+      providerId: provider.id,
+      label: provider.label ?? provider.id,
+      title: tab.title ?? '',
+      active: !!tab.active,
+    });
+  }
+
+  return {
+    tabs: out,
+    pinnedTabId: state.pinnedAiTabId ?? null,
+    controllingTabId: controllingTab(state),
+  };
+}
+
+/**
+ * Lock control to a tab, or release it with `null`.
+ *
+ * Lives in `storage.session` and not in `storage.local` on purpose. A tab id means
+ * nothing after a browser restart — it then points at someone else's tab, or at none
+ * — and a lock that outlives its own object is exactly the kind of silent failure
+ * that is hardest to understand.
+ */
+export async function setPinnedAiTab(tabId) {
+  const state = await readState();
+  state.pinnedAiTabId = tabId ?? null;
+
+  // The lock also sets the focus trail. If you release it afterwards, control should
+  // stay where you chose it, not jump back to some tab you happened to look at half
+  // an hour ago.
+  if (tabId != null) state.activeAiTabId = tabId;
+
+  await writeState(state);
+  log(tabId == null
+    ? 'lock released — control follows the tab you used last'
+    : `tab ${tabId} controls the music until the lock is released`);
+  return listAiTabs();
+}
+
+/** Used by the popup to show which signal is actually carrying right now. */
 export async function detectionStatus() {
   const [state, registry] = await Promise.all([readState(), getRegistry()]);
   return {
     hasWebRequest: !!chrome.webRequest,
     registryVersion: registry.version,
     activeAiTabId: state.activeAiTabId,
+    pinnedAiTabId: state.pinnedAiTabId ?? null,
+    controllingTabId: controllingTab(state),
     tabs: state.tabs,
     providers: (registry.ai ?? []).map(p => ({ id: p.id, label: p.label, signal: 'network' })),
   };

@@ -1,7 +1,7 @@
 name: desktop
 
-# Bygger Windows-delen. Utvecklingsmaskinen har ingen .NET-kedja, så CI är enda
-# stället koden kompileras — artefakten här är den som testas för hand.
+# Builds the Windows side. The development machine has no .NET toolchain, so CI is the
+# only place the code is compiled — the artifact here is the one tested by hand.
 
 on:
   push:
@@ -19,9 +19,12 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # Pinned to majors that run on Node 24. v4 of all three ran on Node 20, which the
+      # runners now force onto 24 anyway and warn about on every run — a warning on a
+      # green build is noise that trains you to stop reading the log.
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '8.0.x'
 
@@ -31,7 +34,7 @@ jobs:
       - name: Build
         run: dotnet build desktop/Flow.Probe/Flow.Probe.csproj -c Release --no-restore
 
-      # Self-contained: användaren ska kunna köra exe:n utan att installera .NET.
+      # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
         run: >
           dotnet publish desktop/Flow.Probe/Flow.Probe.csproj
@@ -39,8 +42,21 @@ jobs:
           -p:PublishSingleFile=true
           -o publish
 
-      - uses: actions/upload-artifact@v4
+      # Seven days, and the number is arithmetic rather than taste. The binary is
+      # self-contained and single-file, so it weighs about 89 MB, and the default
+      # retention is 90 days — twenty-five runs of this workflow had therefore parked
+      # roughly 2.2 GB against a shared 500 MB quota. On 2026-08-29 that quota ran out
+      # and the extension workflow, which is the one people actually download from,
+      # failed on a green build: everything compiled, the suite passed, and only
+      # upload-artifact could not write.
+      #
+      # Nothing is lost that cannot be rebuilt in about seventy seconds — the measured
+      # time of the last five runs here. This artifact is fetched the day it is built;
+      # flow-extension is the one anyone comes back to weeks later, and it keeps the
+      # full ninety days precisely because it is 130 KB and costs nothing to keep.
+      - uses: actions/upload-artifact@v7
         with:
           name: flow-probe
           path: publish/flow-probe.exe
+          retention-days: 7
           if-no-files-found: error

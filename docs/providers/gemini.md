@@ -1,120 +1,158 @@
 # Provider: Gemini (gemini.google.com)
 
-Verifierat 2026-08-04 med `tools/inspect-ai-provider.js`, inloggat konto, **svenskt
-gränssnitt**, 4 meddelanden (kort, långt, långt, resonemang).
+Verified 2026-08-04 with `tools/inspect-ai-provider.js`, logged-in account, **Swedish
+interface**. Two sessions: first 4 messages (short, long, long, reasoning), then an abort
+session — see [Abort](#abort).
 
-Att gränssnittet var svenskt är inte en detalj — det är det som avslöjade att Gemini
-saknar språkoberoende DOM-handtag. Se [DOM](#sekundärsignal--dom).
+That the interface was in Swedish is not a detail — it is what revealed that Gemini has no
+language-independent DOM handles. See [DOM](#secondary-signal--dom).
 
-Konversations-ID nedan är utbytt mot `{convId}`.
+Conversation IDs below are replaced with `{convId}`.
 
-## Primärsignal — nätverk
+## Primary signal — network
 
 ```
 POST https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate
 ```
 
-Match-mönster:
+Match pattern:
 
 ```
 network: *://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate*
 ```
 
-**Ingen `networkExclude` behövs**, till skillnad från både Claude och ChatGPT. Bruset
-ligger visserligen under samma prefix `/_/BardChatUi/data/`, men på `batchexecute` —
-och den fullständiga RPC-sökvägen till `StreamGenerate` skiljer dem åt utan hjälp.
+**No `networkExclude` is needed**, unlike both Claude and ChatGPT. The noise does sit under
+the same prefix `/_/BardChatUi/data/`, but on `batchexecute` — and the full RPC path to
+`StreamGenerate` separates them without help.
 
-Requests i samma fönster som INTE är completions:
+Requests in the same window that are NOT completions:
 
-| Request | Metod | Varför den inte är en completion |
+| Request | Method | Why it isn't a completion |
 |---|---|---|
-| `/_/BardChatUi/data/batchexecute?rpcids=ESY5D` | POST | fyrar under och efter strömmen |
-| `/_/BardChatUi/data/batchexecute?rpcids=VxUbXb` | POST | flera gånger per tur |
-| `/_/BardChatUi/data/batchexecute?rpcids=aPya6c` | POST | flera gånger per tur |
-| `gemini.gstatic.com/_/boq-bard-web/_/r/*.json` | GET | annan värd, bundle |
-| `play.google.com/log` | POST | telemetri, ~40 anrop per session |
-| `region1.google-analytics.com/g/collect` | POST | telemetri |
+| `/_/BardChatUi/data/batchexecute?rpcids=ESY5D` | POST | fires during and after the stream |
+| `/_/BardChatUi/data/batchexecute?rpcids=VxUbXb` | POST | several times per turn |
+| `/_/BardChatUi/data/batchexecute?rpcids=aPya6c` | POST | several times per turn |
+| `/_/BardChatUi/data/batchexecute?rpcids=NkpXw` | POST | **not noise** — it is the abort, see [Abort](#abort) |
+| `gemini.gstatic.com/_/boq-bard-web/_/r/*.json` | GET | different host, bundle |
+| `play.google.com/log` | POST | telemetry, ~40 calls per session |
+| `region1.google-analytics.com/g/collect` | POST | telemetry |
 
-**Mönstret får inte pinna `hl=`.** URL:en bär gränssnittsspråket som query-parameter —
-`hl=sv` i mätningen — och en post som låser den fungerar bara för ett språk.
+**The pattern must not pin `hl=`.** The URL carries the interface language as a query
+parameter — `hl=sv` in the measurement — and an entry that locks it works for one language
+only.
 
-Strömmen går över **XHR**, inte `fetch`. Det spelar ingen roll för `chrome.webRequest`,
-men det betyder att inspektionsverktyget inte gör gap-analys på den; se
-[Otestat](#otestat).
+The stream goes over **XHR**, not `fetch`. That makes no difference to `chrome.webRequest`,
+but it means the inspection tool does no gap analysis on it; see [Untested](#untested).
 
-## Mätvärden
+## Measurements
 
-| Meddelande | Enter→request | Ström stängd efter send | Chunks | Nätverket före DOM |
+| Message | Enter→request | Stream closed after send | Chunks | Network before DOM |
 |---|---|---|---|---|
-| kort | 30 ms | 3474 ms | 5 | 532 ms |
-| långt | 22 ms | 7941 ms | 42 | 778 ms |
-| långt | 18 ms | 8793 ms | 37 | 231 ms |
-| resonemang | 15 ms | 3572 ms | 8 | 797 ms |
+| short | 30 ms | 3474 ms | 5 | 532 ms |
+| long | 22 ms | 7941 ms | 42 | 778 ms |
+| long | 18 ms | 8793 ms | 37 | 231 ms |
+| reasoning | 15 ms | 3572 ms | 8 | 797 ms |
 
-1. **Nätverket leder DOM med 231–797 ms** — samma ordning som Claude, tvärtemot
-   ChatGPT där DOM är snabbare. Nätverket är primärsignal här av båda skälen: det är
-   både sanningen om när strömmen stängde och det snabbare av de två.
+1. **The network leads DOM by 231–797 ms** — the same order as Claude, the opposite of
+   ChatGPT where DOM is faster. The network is the primary signal here for both reasons: it
+   is both the truth about when the stream closed and the faster of the two.
 
-2. **Enter→request är 15–30 ms**, alltså ännu stabilare än ChatGPTs 5–25 ms och långt
-   från Claudes spann upp till 4081 ms. Ångerknappen i `noteUserSent` behövs i
-   praktiken aldrig, men `confirmWithinMs: 10000` står kvar som skydd.
+2. **Enter→request is 15–30 ms**, so even steadier than ChatGPT's 5–25 ms and far from
+   Claude's range up to 4081 ms. The undo in `noteUserSent` is never needed in practice, but
+   `confirmWithinMs: 10000` stays as a safeguard.
 
-3. **Stopp-knappen dök upp efter 2500 ms i första turen och 290–299 ms i de tre
-   följande.** Samma mönster som Claude Code, där första mätningen togs innan sidan
-   var varm. Den är oanvänd här, men värdet är noterat om någon senare överväger
-   `completion: "dom"`.
+3. **The stop button appeared after 2500 ms on the first turn and 290–299 ms on the three
+   following ones.** The same pattern as Claude Code, where the first measurement was taken
+   before the page was warm. It is unused here, but the value is noted should anyone later
+   consider `completion: "dom"`.
 
-## Sekundärsignal — DOM
+## Secondary signal — DOM
 
 ```
 input: div.ql-editor
 ```
 
-**Ingen `stopButton`, och det är avsikten.**
+**No `stopButton`, and that is deliberate.**
 
-Gemini märker stopp-knappen enbart med ett lokaliserat `aria-label` — `"Stoppa svar"`
-i mätningen. Det finns inget `data-testid`. Och klasserna går inte att använda, för de
-är **identiska** med skicka-knappens:
+Gemini marks the stop button with a localised `aria-label` only — `"Stoppa svar"` in the
+measurement. There is no `data-testid`. And the classes cannot be used, because they are
+**identical** to the send button's:
 
 ```
-stopp:  mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
-skicka: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
+stop: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
+send: mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed …
 ```
 
-Det finns alltså ingen språkoberoende selektor att skriva. Fältet läses ändå bara när
-`completion === "dom"` ([`ai-sensor.js`](../../extension/src/content/ai-sensor.js)),
-och Gemini har nätverkssignal — så att skriva in den svenska strängen vore dött värde
-*och* en fälla: den dagen någon växlar `completion` hit skulle detektionen tyst sluta
-fungera för alla utom svenska användare.
+So there is no language-independent selector to write. The field is only read when
+`completion === "dom"` ([`ai-sensor.js`](../../extension/src/content/ai-sensor.js)), and
+Gemini has a network signal — so writing in the Swedish string would be dead weight *and* a
+trap: the day someone switches `completion` here, detection would quietly stop working for
+everyone but Swedish users.
 
-`input` använder Quills egen klass av samma skäl. Fältets `aria-label` är
-`"Ange en prompt för Gemini"`, alltså också lokaliserat. Elementet bär klasserna
-`ql-editor ql-blank textarea new-input-ui`, och syskonnoden `div.ql-clipboard` saknar
-`ql-editor` — så `.ql-editor` träffar bara det riktiga fältet.
+`input` uses Quill's own class for the same reason. The field's `aria-label` is
+`"Ange en prompt för Gemini"`, so also localised. The element carries the classes
+`ql-editor ql-blank textarea new-input-ui`, and the sibling node `div.ql-clipboard` lacks
+`ql-editor` — so `.ql-editor` hits only the real field.
 
-## Avbrott — OMÄTT
+## Abort
 
-Posten saknar `abort`. Inget stopp trycktes under sessionen; tidslinjen innehåller
-inget `stopbutton:click`.
+Gemini **sends** an abort command. It sits on `batchexecute` with `rpcids=NkpXw` — an RPC
+that appeared exactly once in the whole capture.
 
-Följden är begränsad men verklig: ett användaravbrott får det vanliga andrummet på
-1200 ms i stället för tystnad direkt. Strömmen stänger ändå, så detektionen håller —
-bara skärpan saknas.
+```
+abort: *://gemini.google.com/_/BardChatUi/data/batchexecute*rpcids=NkpXw*
+```
 
-**Så här mäts det**, och det är det enda som återstår för den här providern:
+The timeline around the click:
 
-1. Öppna `gemini.google.com` inloggad, devtools → Console, `allow pasting` om Chrome frågar
-2. Klistra in hela `tools/inspect-ai-provider.js`
-3. Skicka `skriv 500 ord om Östersjöns historia` och **tryck stopp efter ett par sekunder**
-4. Upprepa en gång till, så det finns två mätpunkter
-5. `copy(FLOW.report())` — kör den *före* `FLOW.stop()`, eller använd `copy(FLOW_REPORT)` efteråt
+| t (ms) | Event |
+|---|---|
+| 9311 | `StreamGenerate` starts |
+| 12263 | `stopbutton:click` |
+| **12266** | **`batchexecute?rpcids=NkpXw`** — 3 ms after the click |
+| 12791 | the abort answers 200 |
+| 14006 | `StreamGenerate` closes, 16 chunks |
 
-Leta i tidslinjen efter en request som fyrar strax efter `stopbutton:click`. Finns
-en sådan blir den `abort`-mönstret. Gör det inte — alltså om Gemini bara stänger XHR:en
-klientsidan — är det också ett svar: då finns inget avbrottskommando att lyssna på, och
-den här sektionen ska säga det i stället för att stå kvar som en öppen punkt.
+**The signal is worth an entry of its own.** The stream lived 1740 ms after the click.
+Without `abort`, Flow goes to IDLE only once the stream has closed plus the 1200 ms of
+headroom — so 2940 ms after the user pressed. With `abort` the headroom is skipped entirely
+([`noteAborted`](../../extension/src/background/ai-detector.js)), and the music comes back
+the moment the button is pressed.
 
-## Registerpost
+The pattern doesn't pin the parameter order, so it holds even if `rpcids` moves in the query
+string or is batched together with other calls. The RPC id, on the other hand, is Google's:
+it can change with a server rollout. If it stops matching, the consequence is merely the old
+1200 ms of headroom — not broken detection.
+
+### Only one data point — and why
+
+The session was meant to give two aborts. It gave one.
+
+After the first stop **Gemini's interface stopped sending `StreamGenerate`**. The two
+following sends were recorded as `SEND` (Enter in the field was captured) but produced zero
+requests over 20 seconds. Nor did the stop button ever disappear from the DOM — there is not
+a single `stopbutton:disappear` in the whole capture. The second stop click therefore hit a
+button with no stream behind it, and fired only `ESY5D`.
+
+Two consequences, and they pull in different directions:
+
+1. **`abortRpcId` rests on n=1** and deserves confirming the next time someone measures
+   Gemini. Published anyway: the RPC id is distinct, never appeared otherwise in the
+   capture, and the distance to the click is 3 ms.
+
+2. **It strengthens the decision not to write any `stopButton`.** A button that stays in the
+   DOM after the turn has ended would, with `completion: "dom"`, be read as Gemini
+   generating forever — and the music would be ducked until the tab was closed. The reason
+   before was that the selector is language-dependent; now there is a second, independent
+   one.
+
+Flow takes no harm from the stuck state: `noteAborted` returns without action when no
+requests are in flight, so an abort with no stream is a no-op.
+
+Whether the state is a Gemini bug or deliberate is not established, and it doesn't need to
+be — Flow reacts to streams, not to the interface being well.
+
+## Registry entry
 
 ```json
 {
@@ -122,31 +160,109 @@ den här sektionen ska säga det i stället för att stå kvar som en öppen pun
   "label": "Gemini",
   "match": ["*://gemini.google.com/*"],
   "network": ["*://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate*"],
+  "abort": ["*://gemini.google.com/_/BardChatUi/data/batchexecute*rpcids=NkpXw*"],
   "send": { "source": "dom", "confirmWithinMs": 10000 },
   "dom": { "input": "div.ql-editor" },
   "heuristic": { "enabled": false }
 }
 ```
 
-Publicerad i registret som **version 8**, 2026-08-04.
+Published in the registry as **version 9**, 2026-08-04. (Version 8 was the same entry
+without `abort`.)
 
-Mönstret är prövat mot registrets egen `matchesPatterns` med de exakta URL:erna ur
-rapporten: strömmen träffar (även med `hl=en-US`), allt brus faller utanför, och en
-Gemini-flik landar på rätt provider.
+Both patterns are exercised by
+[`tools/verify-provider-patterns.mjs`](../../tools/verify-provider-patterns.mjs) against the
+registry's own `patternToRegex` — extracted from
+[`registry.js`](../../extension/src/background/registry.js) in the test, so the
+interpretation cannot drift apart from the code — with the exact URLs from the report:
 
-## Otestat
+- the stream hits `network`, even with `hl=en-US`
+- the abort hits `abort`, even with the parameter order reversed and in a batch with several `rpcids`
+- all the noise (`ESY5D`, `aPya6c`, `VxUbXb`, bundle, telemetry) falls outside both
+- `abort` and `network` do not overlap
+- a Gemini tab lands on the right provider
 
-**Tysta pauser mitt i svar.** En resonemangsprompt kördes, men Gemini strömmar över
-XHR och inspektionsverktyget gör bara gap-analys på `fetch`-strömmar — `xhr:end` bär
-varken `maxGapMs`, `longGaps` eller `tail`. Vi vet därför inte om Gemini går tyst i
-flera sekunder mitt i ett svar som Claudes extended thinking gör.
+## Untested
 
-Det saknar betydelse så länge `heuristic` är av och nätverkssignalen är strömmens
-faktiska stängning. Men heuristiken får aldrig slås på här förrän det är uppmätt, och
-att mäta det kräver först att verktyget får gap-analys på XHR.
+**Silent pauses mid-answer.** A reasoning prompt was run, but Gemini streams over XHR and
+the inspection tool only does gap analysis on `fetch` streams — `xhr:end` carries neither
+`maxGapMs`, `longGaps` nor `tail`. We therefore don't know whether Gemini goes silent for
+several seconds mid-answer the way Claude's extended thinking does.
 
-**Sentinel för MAIN-world-tappen.** Av samma skäl finns ingen `tail` fångad, så posten
-har inget `tap.sentinel`. Tappen är avstängd för alla AI-providers i dag.
+That doesn't matter for as long as `heuristic` is off and the network signal is the stream's
+actual close. But the heuristic must never be switched on here until it has been measured,
+and measuring it first requires the tool to get gap analysis on XHR.
 
-**`bard.google.com`** ingår inte i mönstret. Den omdirigerar till `gemini.google.com`
-i dag, men det är inte verifierat att den alltid gör det.
+**Sentinel for the MAIN-world tap.** For the same reason no `tail` is captured, so the entry
+has no `tap.sentinel`. The tap is switched off for every AI provider today.
+
+**`bard.google.com`** is not part of the pattern. It redirects to `gemini.google.com` today,
+but it is not verified that it always does.
+
+## The answer container — the last one measured
+
+```
+answerText: .markdown-main-panel .pending
+```
+
+Added 2026-09-01. Gemini has the longest silent stretch of any surface here that is not
+agentic: a **thinking phase runs before every answer**.
+
+| Turn | Stop button | First answer character |
+|---|---|---|
+| short | 322 ms | 7996 ms |
+| 500 words | 295 ms | 13360 ms |
+| web search | 285 ms | 14607 ms |
+| stopped during thinking | 306 ms | — |
+
+The request goes out 12–41 ms after Enter, so the headers Flow ducks on land within a few
+hundred milliseconds. That is between **eight and fifteen seconds** of quiet before there
+is anything to read.
+
+**No `answerMinChars`.** The thinking text grows in
+`div.thinking-container > div[data-testid="thinking-overlay-content"] > span`, and
+`thinking-overlay` is a *sibling* of `structured-content-container` rather than an ancestor
+of the markdown panel. Nothing measured writes into the container before the answer — the
+same reading as ChatGPT and Perplexity.
+
+### Why not `.markdown-main-panel` on its own
+
+The fourth surface to need this care, and the fourth shape the fault takes.
+
+When a new turn starts, the previous answer is re-rendered into the persistent conversation
+container. `div.markdown.markdown-main-panel > p` gained **6368 characters 64 ms after the
+third send**, and 2230 characters 121 ms after the fourth. A bare panel selector ducks
+there — before the turn it belongs to has thought a single thought.
+
+**Gemini tags text as it arrives.** `p.pending`, `span.pending`, `b.pending`, `ul.pending`,
+`li.pending`, `p.animating`, `p.first-token.animating` — and it **drops those classes when
+the turn finishes**. Every re-render above landed in a plain `p` with no marker at all.
+
+So `.markdown-main-panel .pending` reaches the answer being written and cannot reach one
+already written. It is the same shape as ChatGPT's `.streaming-animation`, arrived at from
+the opposite direction. Neither class is hashed.
+
+`tools/verify-stop-selectors.mjs` holds the re-render as `lateGrowth` and fails against the
+bare panel.
+
+## Reconfirmed 2026-09-01
+
+**The missing stop button, and the entry was right about why.** The button is
+`button[aria-label="Stoppa svar"]` — Swedish, no `data-testid` — and its class string is
+byte-identical to the send button's for the whole 160 characters the instrument records.
+Both read `mdc-icon-button mat-mdc-icon-button mat-mdc-button-base mat-badge mat-unthemed
+mat-badge-overlap mat-badge-above mat-badge-after mat-badge-small mat-badge-hidde[n]`.
+There is still no language-independent selector to write.
+
+**The composer.** Its first candidate was `div[aria-label="Ange en prompt för Gemini"]`,
+which is localised. `.ql-editor` stands, and `ql-clipboard` was again a sibling without it.
+
+**The abort, with the numbers moved.** The stop click at 3671 ms was followed by
+`rpcids=NkpXw` 18 ms later — against 3 ms on 2026-08-04 — and the `StreamGenerate` XHR
+closed 522 ms after the click rather than 1740. The signal is still worth its own pattern;
+the margin it buys is smaller than it was.
+
+**The send fires twice** in the instrument on Gemini and only here: Enter is seen, and the
+send-button click Angular raises from it is seen 4–6 ms later. That is the tool, not the
+provider — Flow debounces the send — but it is worth writing down before someone reads two
+SENDs as two turns.

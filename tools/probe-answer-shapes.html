@@ -1,0 +1,324 @@
+<!--
+  Flow — does the sensor see the answer arrive, whichever shape it arrives in?
+
+  Runs the real ai-sensor.js against a stubbed chrome and drives the two ways a page can
+  put an answer on screen. It needs a browser and no dependencies, which is why it is a
+  probe rather than a verify-*.mjs: MutationObserver does not exist in node, and a stub
+  of it would be a test of the stub.
+
+  THE BUG IT WAS WRITTEN FOR, 2026-08-28. `grewInsideTheAnswer` asked only whether the
+  mutation's target sat inside the answer container. A streaming answer grows inside a
+  container already on the page, so that holds. An answer short enough to arrive complete
+  is built detached and attached in one go — and then the target is the container's
+  PARENT, `closest` walks away from it, and nothing matches. On the real page a trivial
+  question in Cowork produced `sent: enter`, the stop button appearing and going, and no
+  answer signal at all: the music simply never came down for short answers.
+
+  Run FROM THE REPO ROOT, not from tools/ — the page loads the sensor from
+  ../extension/, and a server rooted in tools/ refuses to serve above itself:
+
+    python -m http.server 8734
+    open http://127.0.0.1:8734/tools/probe-answer-shapes.html
+    then in the console:  await runAll()
+
+  And claude-code's shape, which needs its own config and its own page load:
+
+    open http://127.0.0.1:8734/tools/probe-answer-shapes.html?provider=code
+    then in the console:  await runCode()
+                          await runInterleaved()
+
+  runInterleaved drives what Code actually does — a sentence, commands, the real answer —
+  and expects answer → working → answer. Announcing the answer once per turn gives
+  answer → working and leaves the music down through every command, which is the fault
+  reported on 2026-08-28.
+
+  Expected, and what it answered after the fix:
+    A streaming            1 signal
+    B short, all at once   1 signal   (0 before the fix — this is the regression)
+    C empty container      0 early, 1 once text arrives
+-->
+<meta charset="utf-8">
+<title>Flow — answer shapes</title>
+
+<div id="conv"></div>
+<div data-testid="chat-input" contenteditable="true">composer</div>
+
+<script>
+/*
+  Enough chrome for the sensor to boot and for the harness to see what it posts. The
+  config is exactly what the worker answers for cowork, read off the registry — if that
+  entry changes, change it here and note why.
+*/
+window.__posted = [];
+window.chrome = {
+  runtime: {
+    id: 'harness',
+    lastError: null,
+    sendMessage(msg, cb) {
+      if (msg && msg.channel === 'flow/ai-config') {
+        // ?provider=code switches to claude-code's measured config. Two surfaces in one
+        // app with nothing in common here — different stop button, different composer,
+        // different answer container — which is why each is measured separately.
+        const code = new URLSearchParams(location.search).get('provider') === 'code';
+        cb && cb(code
+          ? {
+            id: 'claude-code',
+            completion: 'dom',
+            dom: {
+              stopButton: 'button[data-testid="code-prompt-stop"]',
+              input: 'div[data-testid="chat-input"]',
+              answerText: '.prose > .contents',
+              workingText: 'button[class~="group/tool"]',
+              answerMinChars: 400,
+            },
+          }
+          : {
+            id: 'cowork',
+            completion: 'dom',
+            dom: {
+              stopButton: 'button[aria-label="Stop response"]',
+              input: 'div[data-testid="chat-input"]',
+              answerText: '.standard-markdown',
+            },
+          });
+        return;
+      }
+      window.__posted.push(msg);
+    },
+    onMessage: { addListener() {} },
+  },
+};
+</script>
+
+<script src="../extension/src/content/ai-sensor.js"></script>
+
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const conv = document.getElementById('conv');
+const signals = () => window.__posted.filter(m => m && m.channel === 'flow/ai-writing').length;
+
+/** What pressing Enter in the composer does, which is what arms the watcher. */
+function send() {
+  document.querySelector('div[data-testid="chat-input"]')
+    .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+function block() {
+  const el = document.createElement('div');
+  // The hashed class is deliberately present: it is what the real page carries, and the
+  // selector must keep working beside it rather than because of it.
+  el.className = '_blocks_hash_47 standard-markdown';
+  return el;
+}
+
+/** A: the long answer. Container first, text grows inside it. */
+async function caseStreaming() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  conv.appendChild(b); await sleep(50);
+  const p = document.createElement('p');
+  b.appendChild(p); await sleep(50);
+  p.textContent = 'the answer, streaming in';
+  await sleep(150);
+  return signals();
+}
+
+/** B: the short answer. Built detached, attached complete — one mutation, target is #conv. */
+async function caseAtOnce() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  const p = document.createElement('p');
+  p.textContent = '4';
+  b.appendChild(p);
+  conv.appendChild(b);
+  await sleep(200);
+  return signals();
+}
+
+/** C: an empty container attached first must not announce an answer that has not started. */
+async function caseEmptyFirst() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+  const b = block();
+  conv.appendChild(b); await sleep(150);
+  const early = signals();
+  const p = document.createElement('p');
+  p.textContent = 'now it starts';
+  b.appendChild(p); await sleep(150);
+  return { early, after: signals() };
+}
+
+/*
+  D: claude-code's shape, and the trap in it. Two elements carry `.contents`. The tool
+  block's parent is a plain div and grew fifteen seconds before the answer; the answer's
+  parent is `.prose`. A selector of `.contents` fires on both, which is why the measured
+  one is `.prose > .contents` — and why this case drives the wrong one first.
+*/
+async function caseCodeToolThenAnswer() {
+  window.__posted.length = 0;
+  send(); await sleep(50);
+
+  // the working phase: a .contents that is NOT under .prose
+  const toolWrap = document.createElement('div');
+  toolWrap.className = 'flex flex-col';
+  const toolContents = document.createElement('div');
+  toolContents.className = 'contents';
+  toolWrap.appendChild(toolContents);
+  conv.appendChild(toolWrap);
+  await sleep(50);
+  const toolRow = document.createElement('div');
+  toolRow.className = 'flex flex-col';
+  toolRow.textContent = 'Reading a file';
+  toolContents.appendChild(toolRow);
+  await sleep(200);
+  const duringTools = signals();
+
+  // the answer: .contents directly under .prose
+  const prose = document.createElement('div');
+  prose.className = 'prose';
+  const contents = document.createElement('div');
+  contents.className = 'contents';
+  prose.appendChild(contents);
+  conv.appendChild(prose);
+  await sleep(50);
+  const para = document.createElement('p');
+  contents.appendChild(para); await sleep(50);
+  // Past answerMinChars: this case is about which .contents is watched, not about length.
+  para.textContent = 'the answer at last, and long enough to pass the threshold. '.repeat(10);
+  await sleep(200);
+
+  return { duringTools, afterAnswer: signals() };
+}
+
+/*
+  E: the interleaved turn, which is what Code actually does — a sentence, eleven commands,
+  then the real answer. The first version announced the answer once per turn, so the music
+  went down at that opening sentence and stayed down through every command.
+
+  Three signals in order, and the middle one is the whole point.
+*/
+async function caseInterleaved() {
+  window.__posted.length = 0;
+  const seen = () => window.__posted
+    .filter(m => m && (m.channel === 'flow/ai-writing' || m.channel === 'flow/ai-working'))
+    .map(m => m.channel === 'flow/ai-writing' ? 'answer' : 'working');
+
+  send(); await sleep(50);
+
+  const prose = () => {
+    const p = document.createElement('div');
+    p.className = 'prose';
+    const c = document.createElement('div');
+    c.className = 'contents';
+    const para = document.createElement('p');
+    // Past answerMinChars on purpose: this case is about the ALTERNATION, and a stretch
+    // under the threshold would be silent for a different and correct reason. Case F is
+    // where the threshold itself is measured.
+    para.textContent = 'a stretch of the answer, long enough to count. '.repeat(12);
+    c.appendChild(para); p.appendChild(c); conv.appendChild(p);
+  };
+
+  prose(); await sleep(200);                       // the opening sentence
+
+  const tool = document.createElement('button');
+  tool.className = 'relative group/tool';
+  tool.textContent = 'Ran 11 commands';
+  conv.appendChild(tool); await sleep(200);        // the commands
+
+  prose(); await sleep(200);                       // the real answer
+
+  return seen().join(' → ');
+}
+
+/*
+  F: the requirement as stated — while the model works and narrates, the volume stays up.
+  It may only come down for the real answer.
+
+  So the opening sentence must produce NOTHING. Not a dip that is undone a second later:
+  nothing at all. Narration and answer are the same markup, so the only thing standing
+  between them is answerMinChars, and this is what says the number does its job.
+*/
+async function caseNarrationThenAnswer() {
+  window.__posted.length = 0;
+  const seen = () => window.__posted
+    .filter(m => m && (m.channel === 'flow/ai-writing' || m.channel === 'flow/ai-working'))
+    .map(m => m.channel === 'flow/ai-writing' ? 'answer' : 'working');
+
+  send(); await sleep(50);
+
+  const writeProse = async text => {
+    const p = document.createElement('div');
+    p.className = 'prose';
+    const c = document.createElement('div');
+    c.className = 'contents';
+    const para = document.createElement('p');
+    c.appendChild(para); p.appendChild(c); conv.appendChild(p);
+    await sleep(30);
+    // streamed in pieces, as the real page does
+    for (let i = 0; i < text.length; i += 40) {
+      para.textContent += text.slice(i, i + 40);
+      await sleep(20);
+    }
+    await sleep(120);
+  };
+
+  // ~120 characters, the length of the reported opening sentence
+  await writeProse('I will go deeper this time - reading the SQL functions and the game loop properly instead of just listing files.');
+  const afterNarration = seen().join(' → ') || '(nothing)';
+
+  const tool = document.createElement('button');
+  tool.className = 'relative group/tool';
+  tool.textContent = 'Ran 11 commands';
+  conv.appendChild(tool); await sleep(200);
+
+  // the real answer, comfortably past the threshold
+  await writeProse('x'.repeat(900));
+
+  return { afterNarration, whole: seen().join(' → ') };
+}
+
+window.runNarration = async () => {
+  const d = await caseNarrationThenAnswer();
+  const ok = d.afterNarration === '(nothing)' && d.whole === 'working → answer';
+  console.log('F narration:', JSON.stringify(d));
+  console.log(ok ? 'OK — the opening sentence is silent, the answer is not'
+                 : 'FAIL — expected nothing after the narration, then working → answer');
+  return ok;
+};
+
+window.runInterleaved = async () => {
+  const got = await caseInterleaved();
+  const ok = got === 'answer → working → answer';
+  console.log('E interleaved:', got, '| expected: answer → working → answer');
+  console.log(ok ? 'OK — the tools interrupt the answer and it starts again after them'
+                 : 'FAIL — see above');
+  return ok;
+};
+
+window.runCode = async () => {
+  const d = await caseCodeToolThenAnswer();
+  const ok = d.duringTools === 0 && d.afterAnswer === 1;
+  console.table({ 'D code: tools then answer': { ...d, expected: '0 then 1' } });
+  console.log(ok ? 'OK — the tool .contents is ignored, the answer .contents is not'
+                 : 'FAIL — see the table above');
+  return ok;
+};
+
+window.runAll = async () => {
+  const a = await caseStreaming();
+  const b = await caseAtOnce();
+  const c = await caseEmptyFirst();
+  const ok = a === 1 && b === 1 && c.early === 0 && c.after === 1;
+  console.table({
+    'A streaming': { signals: a, expected: 1 },
+    'B short, at once': { signals: b, expected: 1 },
+    'C empty first': { signals: `${c.early} then ${c.after}`, expected: '0 then 1' },
+  });
+  console.log(ok ? 'OK — the answer is seen in every shape' : 'FAIL — see the table above');
+  return ok;
+};
+
+console.log('[probe] ready. Run:  await runAll()');
+</script>

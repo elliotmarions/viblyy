@@ -1,0 +1,285 @@
+/**
+ * Flow — tests the providers' network and abort patterns against real URLs
+ *
+ * A pattern that is too broad ducks the music when nothing is being generated, and one
+ * that is too narrow never releases. Both failures look like "the extension is broken"
+ * and neither is visible in the code — they are only visible against the URLs the site
+ * actually sends. Hence the URLs are here, unchanged from the inspection reports.
+ *
+ * `patternToRegex` is extracted from registry.js rather than copied here, and the
+ * patterns are read from the bundled providers.json. A copy of either would only have
+ * proved that the copy agrees with itself.
+ *
+ * The outcome is computed against the WHOLE registry, not one provider at a time. That
+ * is what `ai-detector.js` does, and the difference isn't cosmetic: an entry whose
+ * pattern swallowed another provider's traffic would have looked green in a test that
+ * only asked "does gemini match this?" — the failure arises at the neighbour's. Abort
+ * is tested before network for the same reason as in `onRequestStart`.
+ *
+ * Run:  node tools/verify-provider-patterns.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+const src = readFileSync(join(here, '../extension/src/background/registry.js'), 'utf8');
+const fnSrc = src.match(/function patternToRegex\(pattern\) \{[\s\S]*?\n\}/);
+if (!fnSrc) { console.error('could not find patternToRegex in registry.js'); process.exit(1); }
+const patternToRegex = eval(`(${fnSrc[0].replace('function patternToRegex', 'function')})`);
+const matches = (url, pats) => (pats ?? []).some(p => patternToRegex(p).test(url));
+
+const registry = JSON.parse(readFileSync(join(here, '../extension/src/registry/providers.json'), 'utf8'));
+const ai = registry.ai ?? [];
+const providerFor = id => {
+  const p = ai.find(x => x.id === id);
+  if (!p) { console.error(`no ${id} entry in the registry`); process.exit(1); }
+  return p;
+};
+
+// ---------------------------------------------------------------- registrets logik
+// Mirrors ai-detector.js. If that changes, this has to change too, and that is
+// deliberately cheaper than letting the test believe something other than production.
+
+/** `providerFor(url)` in ai-detector.js: the first network hit that isn't excluded. */
+function networkOwner(url) {
+  for (const p of ai) {
+    if (!matches(url, p.network)) continue;
+    if (matches(url, p.networkExclude)) return null;
+    return p.id;
+  }
+  return null;
+}
+
+/** `onRequestStart`: abort is tested across all providers, before completion. */
+function abortOwner(url) {
+  for (const p of ai) if (p.abort?.length && matches(url, p.abort)) return p.id;
+  return null;
+}
+
+/** `providerForTabUrl`: the first match hit wins — the order carries meaning. */
+function tabOwner(url) {
+  return ai.find(p => matches(url, p.match))?.id ?? null;
+}
+
+// ---------------------------------------------------------------- fall
+// net/abort: expected outcome, `true` = the suite's own provider. Everything else must
+// fall outside both patterns, at every provider in the registry.
+
+const A = 'https://claude.ai/api/organizations/11111111-2222-3333-4444-555555555555';
+const CONV = `${A}/chat_conversations/66666666-7777-8888-9999-000000000000`;
+const O = 'https://chatgpt.com/backend-api';
+const G = 'https://gemini.google.com/_/BardChatUi/data';
+const gq = 'source-path=%2Fapp%2F9bb04422b19cebb4&bl=boq_assistant-bard-web-server_20260802.16_p0&f.sid=-7580703027364369474&hl=sv&_reqid=3355834&rt=c';
+const P = 'https://www.perplexity.ai';
+const C = 'https://copilot.microsoft.com';
+
+const suites = [
+  {
+    id: 'claude',
+    tabUrl: 'https://claude.ai/chat/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['stream (completion)',            `${CONV}/completion`,                                        { net: true }],
+      ['stream with query',              `${CONV}/completion?rendering_mode=messages`,                 { net: true }],
+      ['ABORT (stop_response)',        `${CONV}/stop_response`,                                     { abort: true }],
+      // The trap: a POST under the same prefix as completion, firing ~1.4 s after send.
+      // Without networkExclude it reads as a new generation and the music comes back at
+      // the very moment it should be ducked.
+      ['TRAP title generation',          `${CONV}/title`,                                             {}],
+      ['refetching the thread',          `${CONV}?tree=True&rendering_mode=messages`,                 {}],
+      ['bootstrap organisationen',       A,                                                           {}],
+      ['bootstrap memory',               `${A}/memory/settings`,                                      {}],
+      ['bootstrap notifieringar',        `${A}/notification/preferences`,                             {}],
+      ['bootstrap skills',               `${A}/skills/list-skills`,                                   {}],
+      ['artifacts',                      `${A}/artifacts/12345678-90ab-cdef-1234-567890abcdef/versions`, {}],
+      ['telemetri event_logging',        'https://claude.ai/api/event_logging/v2/batch',               {}],
+      ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser', {}],
+      ['telemetri a-api',                'https://a-api.anthropic.com/v1/m',                          {}],
+    ],
+  },
+  {
+    // Claude Code has neither network nor abort: the answer goes over WebSocket, which
+    // webRequest never sees, and the stop button is the completion signal. The suite is
+    // a guard against anyone "fixing" the missing signal with a pattern on claude.ai —
+    // such a pattern would have swallowed all of claude's traffic into the bargain.
+    id: 'claude-code',
+    tabUrl: 'https://claude.ai/code/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['stream (not visible to webRequest)', 'wss://claude.ai/v1/sessions/ws/66666666/subscribe',      {}],
+      // Claude's completion belongs to claude, not to claude-code. If it lands here,
+      // someone has given claude-code a network pattern, and tier 2 stops applying.
+      ["claude's completion belongs to claude", `${CONV}/completion`,                                 { net: 'claude' }],
+    ],
+  },
+  {
+    id: 'chatgpt',
+    tabUrl: 'https://chatgpt.com/c/66666666-7777-8888-9999-000000000000',
+    cases: [
+      ['stream (/f/conversation)',       `${O}/f/conversation`,                                       { net: true }],
+      ['ABORT (stop_conversation)',    `${O}/stop_conversation`,                                    { abort: true }],
+      // The dangerous one: fires within a second of the stream closing. Without the
+      // exclusion on one further slash it reads as a new generation.
+      ['TRAP /f/conversation/prepare',   `${O}/f/conversation/prepare`,                               {}],
+      ['stream_status',                  `${O}/conversation/66666666/stream_status`,                  {}],
+      ['textdocs',                       `${O}/conversation/66666666/textdocs`,                       {}],
+      ['bot-kontroll sentinel',          `${O}/sentinel/ping`,                                        {}],
+      ['bot-kontroll chat-requirements', `${O}/chat-requirements/prepare`,                            {}],
+      ['bootstrap sources_dropdown',     `${O}/apps/sources_dropdown`,                                {}],
+      ['telemetri ces',                  'https://chatgpt.com/ces/v1/t',                              {}],
+      ['telemetri ces flush',            'https://chatgpt.com/ces/statsc/flush',                      {}],
+    ],
+  },
+  {
+    id: 'gemini',
+    tabUrl: 'https://gemini.google.com/app/9bb04422b19cebb4',
+    cases: [
+      ['stream (StreamGenerate, hl=sv)', `${G}/assistant.lamda.BardFrontendService/StreamGenerate?bl=x&f.sid=-758&hl=sv&_reqid=3255834&rt=c`, { net: true }],
+      ['stream (English interface)',     `${G}/assistant.lamda.BardFrontendService/StreamGenerate?bl=x&hl=en-US&_reqid=1&rt=c`,                  { net: true }],
+      ['ABORT rpcids=NkpXw',           `${G}/batchexecute?rpcids=NkpXw&${gq}`,                                                                  { abort: true }],
+      ['abort, reversed order',          `${G}/batchexecute?source-path=%2Fapp%2Fx&rpcids=NkpXw&rt=c`,                                            { abort: true }],
+      ['abort, batched with others',     `${G}/batchexecute?rpcids=NkpXw,aPya6c&${gq}`,                                                           { abort: true }],
+      ['noise rpcids=ESY5D',              `${G}/batchexecute?rpcids=ESY5D&${gq}`,                                                                  {}],
+      ['noise rpcids=aPya6c',             `${G}/batchexecute?rpcids=aPya6c&${gq}`,                                                                 {}],
+      ['noise rpcids=VxUbXb',             `${G}/batchexecute?rpcids=VxUbXb&${gq}`,                                                                 {}],
+      ['bundle (other host)',            'https://gemini.gstatic.com/_/boq-bard-web/_/r/XytT4kFAhW4.json',                                        {}],
+      ['telemetri play.google.com',      'https://play.google.com/log?format=json&hasfast=true&authuser=0',                                       {}],
+    ],
+  },
+  {
+    id: 'perplexity',
+    tabUrl: 'https://www.perplexity.ai/search/nagot-d100-4e57-962b-nagot',
+    cases: [
+      ['stream (perplexity_ask)',        `${P}/rest/sse/perplexity_ask`,                                            { net: true }],
+      ['stream with query',              `${P}/rest/sse/perplexity_ask?version=2.18&source=default`,                 { net: true }],
+      ['ABORT (perplexity_terminate)', `${P}/rest/sse/perplexity_terminate?version=2.18&source=default`,           { abort: true }],
+      // The trap: the same /rest/sse/ prefix, but a long-lived stream spanning several
+      // turns. If it matches network, the music is held down continuously.
+      ['TRAP recent_thread_updates',     `${P}/rest/sse/recent_thread_updates`,                                      {}],
+      ['noise ask-complete',             `${P}/rest/visitor/ask-complete`,                                           {}],
+      ['noise rate-limit/status',        `${P}/rest/rate-limit/status?version=2.18&source=default`,                  {}],
+      ['noise thread/list_recent',       `${P}/rest/thread/list_recent?exclude_asi=false&version=2.18`,              {}],
+      ['noise auth/session',             `${P}/api/auth/session?version=2.18&source=default`,                        {}],
+      ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser',         {}],
+      ['telemetri singular',             'https://sdk-api-v1.singular.net/api/v1/event?custom_user_id=x',            {}],
+      ['suggest websocket (other host)', 'wss://suggest.perplexity.ai/suggest/ws',                                   {}],
+    ],
+  },
+  {
+    // Copilot has neither network nor abort, and that is the whole point: the answer goes
+    // over WebSocket, which webRequest doesn't see. Every case below must therefore fall
+    // outside both patterns — the suite is a guard against anyone "fixing" the missing
+    // network signal by adding a pattern on the origin.
+    id: 'copilot',
+    tabUrl: 'https://copilot.microsoft.com/chats/wFSZGT5iasB3KcWPPfxtV',
+    cases: [
+      ['TRAP telemetry /cl/collect', `${C}/cl/eus-b/collect`,                                                    {}],
+      ['TRAP autosuggest while typing', `${C}/c/api/conversations/<id>/autosuggest?query=hello&features=x`,        {}],
+      ['chat socket (not visible to webRequest)', `wss://copilot.microsoft.com/c/api/chat?api-version=2&clientSessionId=x`, {}],
+      ['telemetri OneCollector',      'https://browser.events.data.microsoft.com/OneCollector/1.0/?cors=true',     {}],
+    ],
+  },
+];
+
+/**
+ * Provider selection per tab URL. The first match hit wins, so the order in the registry
+ * carries meaning: `claude-code` must come before `claude`, because claude's
+ * `*://claude.ai/*` matches `/code/` too. If they swap, the Code tab gets claude's
+ * network signal — which never fires, because the answer goes over WebSocket — and tier 2
+ * stops applying without anything looking broken.
+ */
+const tabCases = [
+  ['claude.ai/code (no session)',     'https://claude.ai/code',                              'claude-code'],
+  ['claude.ai/code?query',            'https://claude.ai/code?onboarding=1',                 'claude-code'],
+  ['claude.ai/code/<session>',        'https://claude.ai/code/66666666-7777-8888-9999-0000', 'claude-code'],
+  // Cowork has the same trap as Code: claude's `*://claude.ai/*` swallows /cowork/, and
+  // if Cowork inherits claude's network pattern it never fires — Cowork doesn't go
+  // through chat_conversations. The consequence is not silence but the undo in
+  // noteUserSent firing mid-answer and ducking while the stop button is still up.
+  ['claude.ai/cowork (no session)',   'https://claude.ai/cowork',                            'cowork'],
+  ['claude.ai/cowork?query',          'https://claude.ai/cowork?new=1',                      'cowork'],
+  ['claude.ai/cowork/<session>',      'https://claude.ai/cowork/cse_01KksfzsJ9RaamniePCLinc5', 'cowork'],
+  ['claude.ai/chat/<id>',             'https://claude.ai/chat/66666666-7777-8888-9999-0000', 'claude'],
+  ['claude.ai/ (rot)',                'https://claude.ai/',                                  'claude'],
+  ['claude.ai/new',                   'https://claude.ai/new',                               'claude'],
+  ['claude.ai/projects/<id>',         'https://claude.ai/project/66666666-7777',             'claude'],
+  ['chatgpt.com/c/<id>',              'https://chatgpt.com/c/66666666-7777',                 'chatgpt'],
+  ['gemini.google.com/app/<id>',      'https://gemini.google.com/app/9bb04422b19cebb4',      'gemini'],
+  ['perplexity.ai/search/<slug>',     'https://www.perplexity.ai/search/nagot-d100',         'perplexity'],
+  ['copilot.microsoft.com/chats/<id>', 'https://copilot.microsoft.com/chats/wFSZGT5iasB3',   'copilot'],
+  ['unknown site',                    'https://example.com/chat',                            null],
+  // Music tabs must never be read as AI services: a music tab that happened to match
+  // would become the controlling AI tab under rule 5 and could duck itself.
+  ['music tab open.spotify.com',     'https://open.spotify.com/track/abc',                  null],
+  ['music tab music.youtube.com',    'https://music.youtube.com/watch?v=abc',               null],
+];
+
+// ---------------------------------------------------------------- run
+
+let fail = 0;
+
+for (const suite of suites) {
+  const p = providerFor(suite.id);
+  const head = `${p.label}  —  network: ${p.network?.join(', ') ?? '(none)'}`;
+  console.log(`\n${'='.repeat(78)}\n${head}\n${' '.repeat(p.label.length)}     abort:   ${p.abort?.join(', ') ?? '(none)'}`);
+  if (p.networkExclude?.length) console.log(`${' '.repeat(p.label.length)}     utesluter: ${p.networkExclude.join(', ')}`);
+  console.log('='.repeat(78));
+
+  for (const [name, url, exp] of suite.cases) {
+    const want = {
+      net: exp.net === true ? suite.id : (exp.net ?? null),
+      abort: exp.abort === true ? suite.id : (exp.abort ?? null),
+    };
+    const got = { abort: abortOwner(url), net: null };
+    // Abort wins, exactly as in onRequestStart — it is tested before completion.
+    if (!got.abort) got.net = networkOwner(url);
+
+    const ok = got.net === want.net && got.abort === want.abort;
+    if (!ok) fail++;
+    const show = o => o.abort ? `abort:${o.abort}` : o.net ? `network:${o.net}` : 'none';
+    console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${name.padEnd(36)} want: ${show(want).padEnd(18)} got: ${show(got)}`);
+  }
+
+  // The tab URL must hit the match pattern, otherwise the provider is never found.
+  const tabOk = matches(suite.tabUrl, p.match);
+  if (!tabOk) fail++;
+  console.log(`  ${tabOk ? '✓' : '✗ FAIL'}  the tab URL hits the match pattern`);
+
+  // onRequestStart tests abort before completion, but an overlap would still be a bug.
+  const overlap = (p.abort ?? []).some(a => matches(a.replace(/\*/g, 'x'), p.network));
+  if (overlap) { fail++; console.log('  ✗ FAIL  abort overlaps network'); }
+  else console.log('  ✓  abort does not overlap network');
+}
+
+console.log(`\n${'='.repeat(78)}\nProvider selection per tab URL  —  the first match hit wins\n${'='.repeat(78)}`);
+
+for (const [name, url, want] of tabCases) {
+  const got = tabOwner(url);
+  const ok = got === want;
+  if (!ok) fail++;
+  console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${name.padEnd(36)} want: ${String(want).padEnd(14)} got: ${String(got)}`);
+}
+
+// Every AI provider must have a signal that can end a turn. Without network and without
+// stopButton there is none — the music is never ducked, and the entry still looks whole.
+console.log(`\n${'='.repeat(78)}\nEvery provider has a completion signal\n${'='.repeat(78)}`);
+
+for (const p of ai) {
+  const viaNetwork = (p.network?.length ?? 0) > 0 && p.completion !== 'dom';
+  const viaDom = p.completion === 'dom' && !!p.dom?.stopButton;
+  const ok = viaNetwork || viaDom;
+  if (!ok) fail++;
+  const how = viaNetwork ? 'network' : viaDom ? 'dom (stop button)' : 'NONE';
+  console.log(`  ${ok ? '✓' : '✗ FAIL'}  ${p.id.padEnd(14)} completion: ${how}`);
+
+  // completion "dom" without confirmWithinMs: 0 means the undo in noteUserSent waits
+  // for a request that never comes, and ducks in the middle of the answer.
+  if (p.completion === 'dom' && p.send?.confirmWithinMs !== 0) {
+    fail++;
+    console.log(`  ✗ FAIL  ${p.id}: completion "dom" requires confirmWithinMs: 0`);
+  }
+}
+
+console.log(fail ? `\n${fail} FAILED` : `\nAll cases green (registry version ${registry.version}).`);
+process.exit(fail ? 1 : 0);

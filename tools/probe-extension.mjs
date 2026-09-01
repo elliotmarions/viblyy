@@ -17,7 +17,7 @@
  * läses i ändpunkterna — att rampen låter jämn är inte samma sak som att den
  * börjar och slutar rätt, och det hörs bara med öron.
  *
- * Kör:  npm run verify:extension        (kräver display; i CI: xvfb-run)
+ * Kör:  npm run probe:extension        (kräver display; i CI: xvfb-run)
  *
  * Det här är repots enda JS-beroende. Skälet är att dämpningen inte går att pröva
  * utan en webbläsare som kör tillägget på riktigt, och en mätning som bara finns i
@@ -87,7 +87,7 @@ const profile = mkdtempSync(path.join(tmpdir(), 'flow-verify-'));
  * orsaken är webbläsaren; mätt på Chrome 151 den 2026-08-09.
  *
  *   FLOW_CHROME="$PWD/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
- *     npm run verify:extension
+ *     npm run probe:extension
  *
  * På macOS 12 finns skälet dubbelt: senaste Chrome installeras inte där alls.
  */

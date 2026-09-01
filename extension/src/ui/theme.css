@@ -1,0 +1,598 @@
+/*
+  Flow — the interface token layer.
+
+  Shared by the popup and the settings page. Neither may invent colours of its own:
+  a button that is green in one place and indigo in another reads as two different
+  products. The accent is the brand's indigo (#4F46E5 in `icons/flow.svg`).
+
+  BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
+  the grounds that Chrome's own parts are otherwise drawn light in the middle of a
+  dark panel. That reasoning was right but solved the wrong problem: a popup opens on
+  top of Chrome's own interface, and for anyone on a light system Flow was a black
+  rectangle in a light browser. `color-scheme: light dark` gives the same protection
+  both ways — Chrome draws scrollbars, sliders and focus rings after the mode in force.
+
+  Contrasts, measured against each ground (WCAG 2.1, requirement 4.5:1 below 18 pt):
+
+              light on #FFFFFF      dark on #0B0F17
+    --text        17,7:1                16,5:1
+    --text-2       7,1:1                 8,5:1
+    --text-3       5,2:1                 6,0:1
+    --brand-ink    7,9:1                 6,4:1
+    --ok           5,5:1                10,0:1
+    --warn         5,0:1                11,5:1
+    --danger       6,5:1                 6,9:1
+
+  White on `--brand` gives 6.3:1 in both modes — hence filled buttons are the same
+  indigo whatever the mode. Below `--text-3` there is nothing that carries meaning.
+*/
+
+:root {
+  color-scheme: light;
+
+  /* surfaces, from the bottom up */
+  --bg: #ffffff;
+  --surface: #f7f8fc;
+  --surface-2: #eff1f8;
+  --line: #e3e7f0;
+  --line-strong: #cbd2e1;
+
+  /* text in three steps: carrying, supporting, secondary */
+  --text: #131824;
+  --text-2: #4d5875;
+  --text-3: #626c86;
+
+  /* the brand */
+  --brand: #4f46e5;
+  --brand-hi: #4338ca;
+  --brand-ink: #4338ca;
+  --brand-soft: rgb(79 70 229 / 10%);
+
+  /* states — always together with text, never the colour alone */
+  --ok: #047857;
+  --ok-soft: rgb(4 120 87 / 12%);
+  --warn: #b45309;
+  --danger: #b91c1c;
+
+  /* the services' brand colours, see `.chip.svc` at the bottom */
+  --svc-claude: #ae5130;
+  --svc-chatgpt: #0b7a5e;
+  --svc-gemini: #1a63d8;
+  --svc-perplexity: #1c737f;
+  --svc-copilot: #0060a9;
+
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+
+  /* The knob in the switch. It used to live only inside a media query, i.e. a colour
+     whose only definition sat behind `prefers-color-scheme` — it would have stopped
+     applying the moment a manual choice existed. It is a token now, like everything else. */
+  --switch-knob: #ffffff;
+
+  --shadow: 0 1px 2px rgb(16 21 33 / 8%), 0 12px 28px -18px rgb(16 21 33 / 40%);
+
+  /* A single rhythm. Everything that moves does it at the same speed. */
+  --t: 150ms cubic-bezier(.2, .6, .3, 1);
+
+  --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/*
+  THREE MODES, not two. `theme` in the settings is 'system' | 'light' | 'dark'.
+
+  'system' stamps nothing on <html>, and then the media query below is the only thing
+  separating light from dark — exactly as before. An explicit choice stamps
+  `data-theme`, and then that choice must win in BOTH directions: `:not([data-theme="light"])`
+  makes light beat a dark system, and the block below makes dark beat a light one.
+
+  The two dark palettes are deliberately identical and must move together.
+  `verify-theme-modes.mjs` compares them token by token so they cannot drift apart —
+  a colour fixed in only one place is otherwise invisible until someone switches mode.
+
+  DARK-BLOCK-START
+*/
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b0f17;
+    --surface: #141b2b;
+    --surface-2: #1b2436;
+    --line: #232d42;
+    --line-strong: #33405b;
+
+    --text: #eaeef6;
+    --text-2: #a2adc2;
+    --text-3: #8590a6;
+
+    /* The fill is the same indigo — white on it gives 6.3:1 in both modes. Only the
+       hover and the text variant move, because a link in #4338CA disappears against
+       a dark ground. */
+    --brand-hi: #6366f1;
+    --brand-ink: #818cf8;
+    --brand-soft: rgb(99 102 241 / 18%);
+
+    --ok: #34d399;
+    --ok-soft: rgb(52 211 153 / 15%);
+    --warn: #fbbf24;
+    --danger: #f87171;
+
+    --svc-claude: #d97757;
+    --svc-chatgpt: #10a37f;
+    --svc-gemini: #4285f4;
+    --svc-perplexity: #3ba9b8;
+    --svc-copilot: #3fa0f0;
+
+    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -18px rgb(0 0 0 / 90%);
+    --switch-knob: #94a0b8;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0f17;
+  --surface: #141b2b;
+  --surface-2: #1b2436;
+  --line: #232d42;
+  --line-strong: #33405b;
+
+  --text: #eaeef6;
+  --text-2: #a2adc2;
+  --text-3: #8590a6;
+
+  /* The fill is the same indigo — white on it gives 6.3:1 in both modes. Only the
+     hover and the text variant move, because a link in #4338CA disappears against
+     a dark ground. */
+  --brand-hi: #6366f1;
+  --brand-ink: #818cf8;
+  --brand-soft: rgb(99 102 241 / 18%);
+
+  --ok: #34d399;
+  --ok-soft: rgb(52 211 153 / 15%);
+  --warn: #fbbf24;
+  --danger: #f87171;
+
+  --svc-claude: #d97757;
+  --svc-chatgpt: #10a37f;
+  --svc-gemini: #4285f4;
+  --svc-perplexity: #3ba9b8;
+  --svc-copilot: #3fa0f0;
+
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -18px rgb(0 0 0 / 90%);
+  --switch-knob: #94a0b8;
+}
+/* DARK-BLOCK-END */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/*
+  The typography is in rem, not px. If someone raises Chrome's minimum font size, or
+  zooms the page, the text should grow — not be clipped. The popup therefore has a min
+  and max width rather than a fixed one, so it can flow with the text instead of cutting it.
+*/
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Focus must be visible — but only when tabbing, otherwise it rings every click. */
+:focus-visible {
+  outline: 2px solid var(--brand-hi);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+:focus:not(:focus-visible) { outline: none; }
+
+/* ------------------------------------------------------------ the brand */
+
+.brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.brand-mark { flex: none; display: block; border-radius: 5px; }
+.brand-name { font-weight: 600; letter-spacing: -.01em; margin: 0; }
+
+/* ------------------------------------------------------------ icons */
+
+/*
+  All icons are strokes of the same weight with rounded ends. Mixed stroke widths are
+  what make an interface look assembled from parts.
+*/
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ text */
+
+/*
+  Section labels in sentence case, not tracked uppercase.
+
+  `.eyebrow` was 10.5 px uppercase with 0.07 em tracking — the smallest text in the
+  interface set in the hardest form to read, and screen readers sometimes spell
+  uppercase runs letter by letter. The colon makes them what they are: an introduction
+  to the control below or beside it.
+*/
+.glabel {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-2);
+  margin: 0 0 8px;
+}
+
+.note {
+  color: var(--text-2);
+  font-size: 0.75rem;
+  margin: 0;
+}
+
+.note code, code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: .92em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--brand-ink);
+}
+
+/* ------------------------------------------------------------ buttons */
+
+/*
+  Hit targets. The desktop floor is 28×28 px, absolute minimum 20×20 — everything below
+  sits at or above that. The switch used to be 38×22 and the slider knob 14 px, i.e.
+  below the floor.
+*/
+.btn {
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 8px 14px;
+  min-height: 32px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--t), border-color var(--t), color var(--t);
+}
+.btn:hover { background: var(--surface); border-color: var(--brand); }
+.btn:active { filter: brightness(.96); }
+
+.btn.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.btn.on:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
+
+.btn:disabled { opacity: .45; cursor: default; }
+
+/* ------------------------------------------------------------ switch */
+
+/*
+  44×26 with a 20 px knob. The label carries 1 px of air above and below, so the whole
+  hit target is 44×28 — exactly on the floor.
+*/
+.switch { position: relative; display: inline-flex; flex: none; cursor: pointer; padding: 1px 0; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch .track {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  transition: background var(--t), border-color var(--t);
+}
+.switch .track::after {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 20px;
+  margin: 2px;
+  border-radius: 50%;
+  background: var(--switch-knob);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
+  transition: transform var(--t);
+}
+.switch input:checked + .track { background: var(--brand); border-color: var(--brand); }
+.switch input:checked + .track::after { transform: translateX(18px); background: #fff; }
+
+/* A statement on the left, a switch on the right. No explanation underneath. */
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 38px;
+  padding: 2px 0;
+}
+.toggle-row .lbl { flex: 1; min-width: 0; font-size: 0.78rem; color: var(--text); }
+
+/* ------------------------------------------------------------ segment */
+
+/*
+  Two modes that exclude each other. The marker is a filled plate — the fill behind the
+  text, never a frame around the whole group that changes width.
+*/
+.seg {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+.seg button {
+  flex: 1;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  padding: 8px;
+  min-height: 30px;
+  cursor: pointer;
+  transition: background var(--t), color var(--t);
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+}
+.seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
+
+/* A narrow segment sharing its row with its label. */
+.seg.mini { flex: none; padding: 2px; }
+.seg.mini button { flex: none; padding: 6px 12px; min-height: 28px; }
+
+/*
+  Wraps rather than overflows. Measured after the interface moved to English: the label
+  and the segment together came to 288 px of 288 available at the 320 px minimum width —
+  exactly full, with no slack at all. Swedish was shorter and hid that. One notch of
+  Chrome's minimum font size, or one longer label, and the row would have pushed the
+  popup sideways.
+
+  Wrapping is the graceful failure here: the segment drops below its own label, and the
+  popup grows in height, which it has room for. That also keeps the promise of
+  supporting 200 % text, which a single fixed row could not.
+*/
+.inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+/* `1 1 0` and not `1 1 auto`: the label must give way first and wrap its own text.
+   With `auto` as the basis it refuses to shrink, and the whole segment drops to a new
+   line already at the 320 px minimum — a worse trade than a two-line label. */
+.inline .glabel { margin: 0; flex: 1 1 0; min-width: 0; }
+
+/* ------------------------------------------------------------ dropdown */
+
+/*
+  One row however many services are open. The vertical list it replaces grew 39 px per
+  AI tab, and the popup's height therefore differed from day to day.
+*/
+.selwrap { position: relative; display: block; }
+.selwrap select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 8px 32px 8px 11px;
+  min-height: 34px;
+  cursor: pointer;
+  transition: border-color var(--t), background var(--t);
+}
+.selwrap select:hover { background: var(--surface-2); border-color: var(--brand); }
+
+/*
+  Disabled is the empty state: no AI tab is open, so the list has nothing in it to show.
+  It has to read as unavailable rather than merely quiet — and the hover highlight has to
+  go with it, since it promises a menu that will not come.
+*/
+.selwrap select:disabled { color: var(--text-3); cursor: default; }
+.selwrap select:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
+.selwrap .chev {
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------------------------------------ chips and badges */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  padding: 3px 9px 3px 7px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip .icon { width: 12px; height: 12px; color: var(--ok); }
+
+/*
+  The service chip carries the controlling AI service's brand colour.
+
+  The colour carries nothing on its own — the name sits next to it and the chip has the
+  same shape whatever the service, so someone who can't tell orange from teal loses no
+  information. The brands' own tones don't meet the requirement on both grounds
+  (Anthropic's clay gives 3.1:1 against white), so each tone exists in two adjusted
+  variants in the token blocks above. All of them are above 5:1.
+*/
+.chip.svc {
+  color: var(--svc, var(--brand-ink));
+  background: color-mix(in srgb, var(--svc, var(--brand-ink)) 10%, transparent);
+  border-color: color-mix(in srgb, var(--svc, var(--brand-ink)) 34%, transparent);
+  font-weight: 600;
+}
+.chip.svc .icon { color: inherit; }
+
+/* `claude` and `claude-code` are separate providers but the same brand, so the same tone. */
+.chip.svc[data-svc="claude"],
+.chip.svc[data-svc="claude-code"],
+.chip.svc[data-svc="cowork"]     { --svc: var(--svc-claude); }
+.chip.svc[data-svc="chatgpt"]    { --svc: var(--svc-chatgpt); }
+.chip.svc[data-svc="gemini"]     { --svc: var(--svc-gemini); }
+.chip.svc[data-svc="perplexity"] { --svc: var(--svc-perplexity); }
+.chip.svc[data-svc="copilot"]    { --svc: var(--svc-copilot); }
+
+/*
+  The service list on the settings page used to end in a right-hand column of states —
+  "Included" on every one of the thirteen rows, since the manifest grants them all. The
+  column is gone with the rows; the list is pills now, and `.pill` in options.html is
+  where the three shapes live. Nothing else shared `.row-state`, so it went with them.
+*/
+
+/* ------------------------------------------------------------ the level meter */
+
+/*
+  The brand mark is three bars — a frozen level meter. Here it is alive, and it replaces
+  the single-colour dot. It still carries no meaning on its own: the status line next to
+  it says the same thing in plain words.
+*/
+.meter { flex: none; display: flex; align-items: center; gap: 2.5px; height: 20px; margin-top: 1px; }
+.meter i {
+  display: block;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--text-3);
+  transition: height var(--t), background var(--t);
+}
+.meter i:nth-child(1) { height: 8px; }
+.meter i:nth-child(2) { height: 14px; }
+.meter i:nth-child(3) { height: 6px; }
+
+.status.live .meter i { background: var(--ok); animation: flow-level 1.1s ease-in-out infinite; }
+.status.live .meter i:nth-child(2) { animation-delay: .18s; }
+.status.live .meter i:nth-child(3) { animation-delay: .36s; }
+
+.status.ducking .meter i { background: var(--brand-ink); animation: flow-level-low 1.6s ease-in-out infinite; }
+.status.ducking .meter i:nth-child(2) { animation-delay: .2s; }
+.status.ducking .meter i:nth-child(3) { animation-delay: .4s; }
+
+.status.warn .meter i { background: var(--warn); }
+.status.err .meter i { background: var(--danger); }
+
+@keyframes flow-level     { 0%, 100% { height: 6px; } 50% { height: 17px; } }
+@keyframes flow-level-low { 0%, 100% { height: 4px; } 50% { height: 8px; } }
+
+/* ------------------------------------------------------------ fields */
+
+.input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  padding: 8px 11px;
+  min-height: 32px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+.input::placeholder { color: var(--text-3); }
+.input:focus {
+  outline: none;
+  border-color: var(--brand-hi);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+
+/* ------------------------------------------------------------ slider */
+
+/*
+  The fill to the left of the knob is drawn from `--pct`, which JS writes. Without it
+  the slider looks the same at 5 % and 55 % until you find the knob. The knob is 20 px,
+  not 14 — the old one sat below the floor for hit targets.
+*/
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0;
+}
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background:
+    linear-gradient(var(--brand), var(--brand)) 0 / var(--pct, 0%) 100% no-repeat,
+    var(--line-strong);
+}
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid rgb(0 0 0 / 12%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 32%);
+  transition: box-shadow var(--t), transform var(--t);
+}
+.range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 7px var(--brand-soft), 0 1px 4px rgb(0 0 0 / 32%); }
+.range:active::-webkit-slider-thumb { transform: scale(1.1); }
+
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -2px;
+  font-size: 0.66rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ motion */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

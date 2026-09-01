@@ -1,73 +1,74 @@
-# Steg 0 — inspektion av AI-providers
+# Step 0 — inspecting AI providers
 
-Syftet är att fylla provider-registret med **verifierade** endpoints och selektorer.
-Inget i registret får komma från gissningar.
+The purpose is to fill the provider registry with **verified** endpoints and selectors.
+Nothing in the registry may come from guesses.
 
-## Så här kör du
+## How to run it
 
-1. Öppna AI-tjänsten i Chrome (börja med `claude.ai`).
-2. Öppna devtools (`F12`) → fliken **Console**.
-3. Chrome blockerar inklistrad kod första gången. Skriv `allow pasting` + Enter om den frågar.
-4. Klistra in hela innehållet i [`tools/inspect-ai-provider.js`](../tools/inspect-ai-provider.js).
-5. Skicka **tre meddelanden**, och variera dem — det är variationen som avslöjar
-   var signalen är svag:
-   - ett kort ("hej") → kort ström
-   - ett långt ("skriv 500 ord om X") → lång ström
-   - ett där du **trycker stopp** halvvägs → visar hur avbrott ser ut
-   - om tjänsten har extended thinking: ett som utlöser det → visar hur långa
-     tysta pauser mitt i ett svar ser ut. Det är det farligaste fallet för oss.
-6. Kör `FLOW.summary()` för en snabbkoll att fångsten blev vettig.
-7. Kör `copy(FLOW.report())` — rapporten hamnar i urklipp. Klistra in den till mig.
-8. `FLOW.stop()` när du är klar.
+1. Open the AI service in Chrome (start with `claude.ai`).
+2. Open devtools (`F12`) → the **Console** tab.
+3. Chrome blocks pasted code the first time. Type `allow pasting` + Enter if it asks.
+4. Paste the whole contents of
+   [`tools/inspect-ai-provider.js`](../tools/inspect-ai-provider.js).
+5. Send **three messages**, and vary them — it is the variation that reveals where the
+   signal is weak:
+   - a short one ("hi") → a short stream
+   - a long one ("write 500 words about X") → a long stream
+   - one where you **press stop** halfway → shows what an abort looks like
+   - if the service has extended thinking: one that triggers it → shows what long silent
+     pauses mid-answer look like. That is the most dangerous case for us.
+6. Run `FLOW.summary()` for a quick check that the capture made sense.
+7. Run `copy(FLOW.report())` — the report lands on the clipboard. Paste it back to me.
+8. `FLOW.stop()` when you are done.
 
-`summary()` är inte rapporten. Den skriver en översikt i konsolen för att du ska se
-att fångsten blev vettig, men den innehåller varken URL:er eller tidslinje — alltså
-inget av det registerposten byggs av. En skärmbild av `summary()` går inte att göra
-en provider av.
+`summary()` is not the report. It writes an overview to the console so you can see the
+capture made sense, but it contains neither URLs nor a timeline — so none of what the
+registry entry is built from. A screenshot of `summary()` cannot be turned into a
+provider.
 
-Kör du `stop()` utan att ha kört `report()` läggs rapporten undan i `FLOW_REPORT`, så
-`copy(FLOW_REPORT)` fungerar efteråt. Det gällde inte före 2026-08-04: då tog `stop()`
-med sig enda referensen till mätningen, och en session på åtta meddelanden gick
-förlorad i ett anrop.
+If you run `stop()` without having run `report()`, the report is put aside in
+`FLOW_REPORT`, so `copy(FLOW_REPORT)` works afterwards. That was not the case before
+2026-08-04: back then `stop()` took the only reference to the measurement with it, and a
+session of eight messages was lost in one call.
 
-Det som *inte* går att rädda är en omladdad sida. Scriptet lever bara i den laddade
-sidan.
+What *cannot* be rescued is a reloaded page. The script only lives in the loaded page.
 
-Ladda inte om sidan mellan meddelandena; scriptet lever bara i den laddade sidan.
+Don't reload the page between messages; the script only lives in the loaded page.
 
-## Vad scriptet gör
+## What the script does
 
-Wrappar `fetch`, `XMLHttpRequest` och `WebSocket` och tidsstämplar när en ström
-**stängs** — det är den signal vi bygger på. Parallellt letar en MutationObserver
-efter stopp-knappskandidater och loggar när de dyker upp och försvinner.
+It wraps `fetch`, `XMLHttpRequest` and `WebSocket` and timestamps when a stream
+**closes** — that is the signal we build on. In parallel a MutationObserver looks for
+stop button candidates and logs when they appear and disappear.
 
-Det observerar bara. Requests, svar och DOM lämnas orörda; svarsströmmar läses via
-en klon så sidan får sitt original intakt. Allt går att rulla tillbaka med `FLOW.stop()`.
+It only observes. Requests, responses and the DOM are left untouched; response streams
+are read through a clone so the page gets its original intact. Everything can be rolled
+back with `FLOW.stop()`.
 
-## Vad jag läser ut ur rapporten
+## What I read out of the report
 
-| Ur rapporten | Vad det blir i registret |
+| From the report | What it becomes in the registry |
 |---|---|
-| `stream:end` med högst `chunks` efter varje SEND | `network`-mönstret (primärsignal) |
-| Andra requests i samma fönster | uteslutningsmönster, så titel-/telemetri-requests inte räknas |
-| `tail` — sista bytes i strömmen | sentinel för MAIN-world-tappen (`message_stop`, `[DONE]`) |
-| `stopbutton:appear` / `:disappear` mot SEND-tiden | `dom.stopButton` (sekundärsignal) |
+| `stream:end` with the most `chunks` after each SEND | the `network` pattern (primary signal) |
+| Other requests in the same window | exclusion patterns, so title/telemetry requests don't count |
+| `tail` — the last bytes of the stream | a sentinel for the MAIN world tap (`message_stop`, `[DONE]`) |
+| `stopbutton:appear` / `:disappear` against the SEND time | `dom.stopButton` (secondary signal) |
 | `composerCandidates` | `dom.input` |
-| `ws:*` om de dyker upp | avgör om providern behöver tier 1.5 istället för webRequest |
+| `ws:*` if they appear | decides whether the provider needs tier 1.5 instead of webRequest |
 
-## Sekretess
+## Privacy
 
-Rapporten innehåller URL:er, selektorer och de **sista ~400 tecknen** av varje
-**strömmande** svar (det är där avslutningsmarkören sitter). Prompttexten fångas inte,
-men svarssvansen kan innehålla delar av AI:ns svar. Skicka därför inte en rapport från
-en konversation med känsligt innehåll — testa med harmlösa prompter.
+The report contains URLs, selectors and the **last ~400 characters** of every
+**streaming** response (that is where the terminator sits). The prompt text is not
+captured, but the response tail may contain parts of the AI's answer. So don't send a
+report from a conversation with sensitive content — test with harmless prompts.
 
-Svansar sparades tidigare för *alla* svar, även vanliga JSON-anrop. En verklig
-rapport från 2026-07-31 innehöll därför användarens minnesanteckningar, konversations-
-text och konto-uppgifter — hämtade från `/memory`, `/chat_conversations/…` och
-`/current_user_access`, ingen av dem en ström. Nu behålls svansen bara när svaret
-faktiskt strömmade, vilket är exakt de svar markören kan sitta i.
+Tails used to be saved for *all* responses, including ordinary JSON calls. A real report
+from 2026-07-31 therefore contained the user's notes, conversation text and account
+details — taken from `/memory`, `/chat_conversations/…` and `/current_user_access`, none
+of them a stream. The tail is now kept only when the response actually streamed, which is
+exactly the responses the marker can sit in.
 
-URL:er förkortas men rensas inte. Ett org- eller konversations-UUID följer med, och
-det är avsiktligt: mönstren i registret byggs av just de URL:erna. Läs igenom
-rapporten innan du skickar den vidare.
+URLs are shortened but not scrubbed. An org or conversation UUID comes along, and that is
+deliberate: the patterns in the registry are built from those very URLs. Read the report
+through before you pass it on.

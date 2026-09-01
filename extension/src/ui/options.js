@@ -1,16 +1,17 @@
 /**
- * Flow — inställningar och onboarding.
+ * Flow — settings and onboarding.
  *
- * Chrome visar ingen manuell kontroll för `optional_host_permissions`; de måste
- * begäras av extensionen själv, och `chrome.permissions.request()` kräver en
- * användargest. Därför är den här sidan inte kosmetik — den är enda vägen till
- * åtkomst, och måste finnas innan något annat går att testa.
+ * Chrome offers no manual control for `optional_host_permissions`; they must be
+ * requested by the extension itself, and `chrome.permissions.request()` requires a
+ * user gesture. This page is therefore not cosmetic — it is the only route to
+ * access, and has to exist before anything else can be tested.
  *
- * Katalogen nedan flyttar in i provider-registret i steg 7. Tills dess bor den här.
+ * The catalogue below moves into the provider registry in step 7. Until then it
+ * lives here.
  */
 
-// Importerad, inte kopierad: en origin som glider isär mellan sidan och workern hade
-// gett en behörighet som begärs men aldrig används.
+// Imported, not copied: an origin that drifted apart between the page and the
+// worker would give a permission that is requested but never used.
 import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';
 
 const CATALOG = {
@@ -34,6 +35,51 @@ const CATALOG = {
 };
 
 const pattern = host => `*://${host}/*`;
+
+/* What the catalogue covers, as origins. Anything granted that is not in here was
+   typed into the field on the page, and is shown as such. */
+const CATALOG_ORIGINS = new Set(Object.values(CATALOG).flat().map(item => pattern(item.host)));
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * The marks inside the pills. Built here rather than written in options.html because
+ * the pills are built here; `.icon` carries the stroke, so they are the same weight as
+ * every other icon on the page.
+ *
+ * Both are decorative. The plus sits inside a button whose accessible name already
+ * says "Allow Tidal (listen.tidal.com)", and the cross inside one that says "Remove" —
+ * a screen reader should read that once, not twice.
+ */
+function mark(d, box = 16) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', `0 0 ${box} ${box}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+const plus = () => mark('M8 3.5v9M3.5 8h9');
+const cross = () => mark('M4 4l8 8M12 4l-8 8');
+
+/**
+ * The page's only line to the worker. Every question on this page goes through it —
+ * permissions, settings, the support payload.
+ *
+ * It used to sit halfway down the file under a "the registry" heading, because that was
+ * the first thing to need it. When that section was removed the whole page lost its
+ * transport, and everything failed at once in the quietest possible way: each caller
+ * has a `catch` for a worker that is asleep, so a `ReferenceError` looked exactly like
+ * an extension that had not woken up yet. It belongs at the top, where what it is for
+ * is obvious.
+ */
+const control = (cmd, extra = {}) =>
+  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+
 const msg = document.getElementById('msg');
 
 function say(text, isError = false) {
@@ -46,48 +92,24 @@ async function grantedOrigins() {
   return new Set(all.origins ?? []);
 }
 
-/**
- * Tjänster vi stödjer officiellt ligger i manifestet och är beviljade från start,
- * så Flow fungerar direkt efter installation utan att man behöver göra något.
- *
- * De går inte att ta bort med permissions.remove(), och ska därför inte se ut
- * som reglage — en knapp som inte gör något är sämre än ingen knapp. Vill man
- * stänga av Flow finns huvudströmbrytaren i popupen. Åtkomst är en sak,
- * aktivering en annan.
- */
+/* The permissions that ship with the extension. `grantedPill` below is where this
+   matters: they are granted from the start and cannot be taken back. */
 const BUILT_IN = new Set(chrome.runtime.getManifest().host_permissions ?? []);
 
 /**
- * webRequest är en obligatorisk behörighet sedan 2026-07-30.
+ * Which AI services the registry can actually detect.
  *
- * Den låg först i optional_permissions för att hålla installationsvarningen
- * liten, men vinsten fanns inte där: varningen som skrämmer kommer från host
- * permissions, och dem behåller vi valfria. Som valfri kunde den däremot
- * misslyckas tyst — beviljade origins men ingen lyssnare — och det ser för
- * användaren ut som att hela funktionen är trasig.
- */
-async function renderWebRequest() {
-  const el = document.getElementById('webrequest');
-  const has = await chrome.permissions.contains({ permissions: ['webRequest'] });
-  el.textContent = has
-    ? 'Detektionen är aktiv.'
-    : 'Behörigheten saknas — ladda om tillägget på chrome://extensions.';
-}
-
-/**
- * Vilka AI-tjänster registret faktiskt kan detektera.
+ * The catalogue above lists what can be allowed; the registry decides whether
+ * anything happens once you do. The two drifted apart: the catalogue offered five
+ * services while the registry only recognised Claude, so four of them could be
+ * switched on and then do nothing at all.
  *
- * Katalogen ovan är en lista över vad som går att släppa in; registret avgör om
- * något händer när man gör det. De två gick isär: katalogen erbjöd fem tjänster
- * medan registret bara kände igen Claude, så fyra av dem kunde slås på och sedan
- * inte göra någonting alls.
+ * The question goes to the service worker rather than the bundled file, because a
+ * remote update may have added providers since the extension was installed. The
+ * badge should then disappear by itself, without anyone editing here.
  *
- * Frågan går till service workern och inte till den bundlade filen, eftersom en
- * fjärruppdatering kan ha lagt till providers sedan tillägget installerades. Då
- * ska märkningen försvinna av sig själv, utan att någon behöver ändra här.
- *
- * `null` betyder "vet inte" — då märks ingenting. Att gissa åt andra hållet vore
- * att skriva "inte stödd än" på tjänster som fungerar.
+ * `null` means "don't know" — then nothing is marked. Guessing the other way would
+ * mean writing "not supported yet" on services that work.
  */
 async function supportedAiIds() {
   try {
@@ -99,67 +121,110 @@ async function supportedAiIds() {
   }
 }
 
+/**
+ * One service, one pill.
+ *
+ * Three shapes, and only the exceptions carry words. A service Flow already reaches
+ * is a fact — the group above it has said what happens to it, and the pill's job is
+ * to be in that group. A service that still needs permission is the only thing here
+ * that can be pressed, so it is a button. A service the registry cannot detect is
+ * the awkward one: allowing it would succeed and change nothing, so it says so.
+ */
+function servicePill(kind, item, granted, supported) {
+  const origin = pattern(item.host);
+
+  // The registry doesn't recognise the service yet, so nothing happens if you allow
+  // it. Say so, instead of letting it look finished.
+  if (kind === 'ai' && supported && !supported.has(item.id)) {
+    const el = document.createElement('span');
+    el.className = 'pill off';
+    el.title = item.host;
+    const tag = document.createElement('span');
+    tag.className = 'pill-tag';
+    tag.textContent = 'not supported yet';
+    el.append(item.name, ' ', tag);
+    return el;
+  }
+
+  if (granted.has(origin)) return grantedPill(item.name, item.host, origin);
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'pill';
+  button.title = item.host;
+  button.setAttribute('aria-label', `Allow ${item.name} (${item.host})`);
+  button.append(plus(), item.name);
+  button.addEventListener('click', () => toggle(origin, false, item.name));
+  return button;
+}
+
+/**
+ * A permission Flow already holds.
+ *
+ * The cross appears only where it would work. Services we support officially sit in
+ * the manifest and are granted from the start, so Flow works right after installation
+ * without anyone doing anything — and permissions.remove() cannot touch them. A cross
+ * on those pills would be a button that does nothing, which is worse than no button.
+ * To turn Flow off there is the main switch in the popup: access is one thing,
+ * activation another.
+ */
+function grantedPill(label, title, origin) {
+  const el = document.createElement('span');
+  el.className = 'pill';
+  el.title = title;
+  el.append(label);
+  if (BUILT_IN.has(origin)) return el;
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'pill-x';
+  remove.title = `Remove access to ${label}`;
+  remove.setAttribute('aria-label', `Remove access to ${label}`);
+  remove.append(cross());
+  remove.addEventListener('click', () => toggle(origin, true, label));
+  el.append(remove);
+  return el;
+}
+
+const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '');
+
 async function render() {
-  await renderWebRequest();
   const granted = await grantedOrigins();
   const supported = await supportedAiIds();
 
   for (const [kind, items] of Object.entries(CATALOG)) {
-    const list = document.getElementById(kind);
-    list.replaceChildren();
-
-    for (const item of items) {
-      const origin = pattern(item.host);
-      const on = granted.has(origin);
-
-      const li = document.createElement('li');
-
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.append(item.name, ' ');
-      const host = document.createElement('span');
-      host.className = 'host';
-      host.textContent = item.host;
-      name.append(host);
-
-      // Registret känner inte igen tjänsten än, alltså händer ingenting om man
-      // släpper in den. Säg det, i stället för att låta den se färdig ut.
-      const unmeasured = kind === 'ai' && supported && !supported.has(item.id);
-
-      if (unmeasured) {
-        const badge = document.createElement('span');
-        badge.className = 'host';
-        badge.textContent = 'inte stödd än';
-        li.append(name, badge);
-      } else if (BUILT_IN.has(origin)) {
-        const badge = document.createElement('span');
-        badge.className = 'host';
-        badge.textContent = 'ingår';
-        li.append(name, badge);
-      } else {
-        const button = document.createElement('button');
-        button.textContent = on ? 'Påslagen' : 'Slå på';
-        if (on) button.className = 'on';
-        button.addEventListener('click', () => toggle(origin, on, item.name));
-        li.append(name, button);
-      }
-
-      list.append(li);
-    }
+    document.getElementById(kind).replaceChildren(
+      ...items.map(item => servicePill(kind, item, granted, supported)),
+    );
   }
 
-  // Egna sajter som inte finns i katalogen visas ändå, annars ser det ut som om
-  // de försvunnit efter att man lagt till dem.
-  const known = new Set(Object.values(CATALOG).flat().map(i => pattern(i.host)));
-  const extra = [...granted].filter(o => !known.has(o));
-  document.getElementById('granted').textContent = granted.size
-    ? [...granted].join('  ·  ') + (extra.length ? '' : '')
-    : 'Inga tjänster insläppta än.';
+  /*
+    Everything granted that the catalogue doesn't know about was typed in here, and
+    is shown — otherwise it looks as if it vanished the moment it was added. The
+    loopback origin is the one exception: it is the desktop app's connection, not a
+    service, and it reports for itself under Advanced.
+  */
+  const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o) && o !== LOOPBACK_ORIGIN);
+
+  /*
+    The count is what Flow knows, not what Chrome has said yes to. Those were the same
+    number for the thirteen in the manifest, and the summary line is read closed — so
+    it has to keep meaning something on the day they differ.
+  */
+  const total = CATALOG_ORIGINS.size + custom.length;
+  document.getElementById('services-state').textContent =
+    total === 1 ? '1 supported' : `${total} supported`;
+
+  document.getElementById('custom-group').hidden = custom.length === 0;
+  document.getElementById('granted').replaceChildren(
+    ...custom.map(origin => grantedPill(hostOf(origin), origin, origin)),
+  );
 }
 
 /**
- * request() måste kallas direkt i klickhanteraren. Ligger ett await före
- * anropet räknar Chrome inte längre gesten som färsk och begäran avvisas tyst.
+ * request() must be called directly in the click handler. Put an await before the
+ * call and Chrome no longer counts the gesture as fresh, and the request is
+ * rejected silently.
  */
 function toggle(origin, isOn, label) {
   const action = isOn
@@ -168,9 +233,9 @@ function toggle(origin, isOn, label) {
 
   action.then(ok => {
     if (ok) {
-      say(isOn ? `${label} borttagen.` : `${label} insläppt.`);
+      say(isOn ? `${label} removed.` : `${label} allowed.`);
     } else {
-      say(isOn ? `Kunde inte ta bort ${label}.` : `Du avböjde åtkomst till ${label}.`, true);
+      say(isOn ? `Could not remove ${label}.` : `You declined access to ${label}.`, true);
     }
     return render();
   }).catch(e => say(String(e?.message ?? e), true));
@@ -181,72 +246,43 @@ document.getElementById('add').addEventListener('click', () => {
   const raw = input.value.trim();
   if (!raw) return;
 
-  // Tål att man klistrar in en hel adress i stället för bara domänen.
+  // Tolerates pasting a whole address instead of just the domain.
   let host;
   try {
     host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname;
   } catch {
-    say('Det där ser inte ut som en domän.', true);
+    say("That doesn't look like a domain.", true);
     return;
   }
 
   chrome.permissions.request({ origins: [pattern(host)] })
     .then(ok => {
-      if (ok) { input.value = ''; say(`${host} insläppt.`); }
-      else say(`Du avböjde åtkomst till ${host}.`, true);
+      if (ok) { input.value = ''; say(`${host} allowed.`); }
+      else say(`You declined access to ${host}.`, true);
       return render();
     })
     .catch(e => say(String(e?.message ?? e), true));
 });
 
-// ------------------------------------------------------------ registret
+// ------------------------------------------------------------ the registry
 
-const control = (cmd, extra = {}) =>
-  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+/*
+  Nothing. The URL is a constant in `registry.js`, the check runs on an alarm, and the
+  page says nothing about either.
 
-function describeSource(info) {
-  if (info.source === 'bundlad') {
-    return `Version ${info.version}, levererad med tillägget. Ingen fjärrversion hämtad ännu.`;
-  }
-  const when = info.fetchedAt ? new Date(info.fetchedAt).toLocaleString('sv-SE') : 'okänt';
-  return `Version ${info.version}, hämtad ${when}.`;
-}
+  What stood here was a version line, a URL field and an "Update now" button. The line
+  read "Version 15, shipped with the extension. No remote version fetched yet." — which
+  is not a state anyone can act on: it says a check has not happened yet or did not
+  bring anything new, on a machine where Flow is working perfectly either way. Offered
+  as a sentence in a settings page it reads as a fault, and the button beside it as a
+  repair for it. Neither was true.
 
-async function renderRegistry() {
-  const state = document.getElementById('registry-state');
-  const input = document.getElementById('registry-url');
-  try {
-    const info = await control('registry-info');
-    state.textContent = describeSource(info);
-    if (document.activeElement !== input) input.value = info.url ?? '';
-  } catch {
-    state.textContent = 'Kunde inte läsa registret.';
-  }
-}
+  The registry's state is now three numbers in the copied support report, where a thing
+  the user cannot fix belongs — and where whoever is asked about it can actually read
+  them: bundled, active, and when the last check ran.
+*/
 
-document.getElementById('registry-refresh').addEventListener('click', async () => {
-  const state = document.getElementById('registry-state');
-  const url = document.getElementById('registry-url').value.trim();
-
-  state.textContent = 'Hämtar…';
-  try {
-    if (url) await control('registry-url', { url });
-    const result = await control('registry-refresh');
-    if (!result?.ok) {
-      // Ett misslyckat försök försämrar ingenting — den gamla versionen ligger kvar.
-      state.textContent = `Ingen uppdatering: ${result?.reason ?? 'okänt fel'}. Den befintliga versionen används.`;
-      return;
-    }
-    state.textContent = result.changed
-      ? `Uppdaterat från version ${result.from} till ${result.version}.`
-      : `Redan aktuell (version ${result.version}).`;
-    setTimeout(renderRegistry, 2500);
-  } catch (e) {
-    state.textContent = String(e?.message ?? e);
-  }
-});
-
-// ------------------------------------------------------------ desktop-appen
+// ------------------------------------------------------------ the desktop app
 
 let desktopConnected = false;
 
@@ -279,20 +315,21 @@ async function currentOs() {
 }
 
 function describeDesktop(info) {
-  if (!info.enabled) return 'Inte påslagen. Tillägget pratar bara med flikar.';
+  if (!info.enabled) return 'Not enabled. The extension only talks to tabs.';
   if (info.connected) {
     const names = info.sources.map(s => s.name).join(', ');
     return names
-      ? `Ansluten på port ${info.port}. Styr just nu: ${names}.`
-      : `Ansluten på port ${info.port}. Inget program spelar just nu.`;
+      ? `Connected on port ${info.port}. Currently controlling: ${names}.`
+      : `Connected on port ${info.port}. No application is playing right now.`;
   }
-  if (info.error === 'appen avvisade token') return 'Appen avvisade din token. Kör flow-probe pair igen.';
-  if (info.error === 'åtkomst till 127.0.0.1 saknas') return 'Åtkomsten till din egen maskin togs bort. Tryck Anslut igen.';
-  if (!info.hasToken) return 'Ingen token angiven.';
-  return 'Appen svarar inte — är flow-probe serve igång? Flow fortsätter försöka.';
+  if (info.error === 'bad-token') return 'The app rejected your token. Run flow-probe pair again.';
+  if (info.error === 'no-loopback-permission') return 'Access to your own machine was removed. Press Connect again.';
+  if (!info.hasToken) return 'No token entered.';
+  return 'The app is not responding — is flow-probe serve running? Flow keeps trying.';
 }
 
 async function renderDesktop() {
+  const section = document.getElementById('desktop-section');
   const state = document.getElementById('desktop-state');
   const button = document.getElementById('desktop-toggle');
   const input = document.getElementById('desktop-token');
@@ -308,117 +345,418 @@ async function renderDesktop() {
 
   let info;
   try { info = await control('desktop-info'); } catch { info = null; }
-  if (!info) { state.textContent = 'Kunde inte läsa kopplingen.'; return; }
+
+  // The registry decides whether the connection is even on offer — see
+  // `desktop.available` in providers.json. If the answer doesn't arrive we don't
+  // know, and then hidden is the right guess: a pairing box against an app that
+  // can't be downloaded is the only one of the two failures the user notices. The
+  // interval below redraws every three seconds, so a temporary gap fixes itself.
+  section.hidden = !info?.available;
+
+  /*
+    And with it the drawer, which now holds nothing else. An "Advanced" heading that
+    opens on an empty body is worse than no heading: it reads as a section that failed
+    to load, and it invites the one click that proves there was nothing there.
+  */
+  document.getElementById('advanced').hidden = !info?.available;
+  if (!info?.available) return;
 
   desktopConnected = info.enabled;
   state.textContent = describeDesktop(info);
-  button.textContent = info.enabled ? 'Koppla från' : 'Anslut';
-  button.className = info.connected ? 'on' : '';
+  button.textContent = info.enabled ? 'Disconnect' : 'Connect';
+  button.className = info.connected ? 'btn on' : 'btn';
+
+  // A closed drawer still reports: with one thing inside, the summary is that thing's
+  // state, and it is the half of it that can be acted on.
+  document.getElementById('advanced-state').textContent = info.connected ? 'Connected' : 'Not connected';
 }
 
 /**
- * Statusraden måste kunna ändra sig utan att användaren rör något. Appen kan gå ner
- * och komma tillbaka medan sidan står öppen, och en rad som säger "Ansluten" om en
- * död koppling är värre än ingen rad alls.
+ * The status line must be able to change without the user touching anything. The
+ * app can go down and come back while the page is open, and a line saying
+ * "Connected" about a dead connection is worse than no line at all.
  */
 setInterval(() => {
   if (document.visibilityState === 'visible') renderDesktop();
 }, 3000);
 
 /**
- * Samma regel som för tjänsterna ovan: permissions.request() måste ligga direkt i
- * klickhanteraren. Ett await före anropet och Chrome räknar inte gesten som färsk.
+ * Same rule as for the services above: permissions.request() must sit directly in
+ * the click handler. One await before the call and Chrome stops counting the
+ * gesture as fresh.
  */
 document.getElementById('desktop-toggle').addEventListener('click', () => {
   const state = document.getElementById('desktop-state');
   const input = document.getElementById('desktop-token');
 
   if (desktopConnected) {
-    state.textContent = 'Kopplar från…';
+    state.textContent = 'Disconnecting…';
     control('desktop-disconnect').then(renderDesktop).catch(e => { state.textContent = String(e?.message ?? e); });
     return;
   }
 
   const token = input.value.trim();
   if (!token) {
-    state.textContent = 'Klistra in token du fick av flow-probe pair.';
+    state.textContent = 'Paste the token you got from flow-probe pair.';
     return;
   }
 
   chrome.permissions.request({ origins: [LOOPBACK_ORIGIN] })
     .then(async ok => {
       if (!ok) {
-        state.textContent = 'Du avböjde åtkomst till din egen maskin. Kopplingen kan inte öppnas utan den.';
+        state.textContent = "You declined access to your own machine. The connection can't open without it.";
         return;
       }
-      state.textContent = 'Ansluter…';
+      state.textContent = 'Connecting…';
       await control('desktop-connect', { token });
-      // Fältet töms så att token inte blir stående i klartext på skärmen. Den
-      // ligger kvar i tilläggets lagring — det är där den ska bo.
+      // The field is cleared so the token isn't left in plain text on screen. It
+      // stays in the extension's storage — that is where it belongs.
       input.value = '';
       await renderDesktop();
     })
     .catch(e => { state.textContent = String(e?.message ?? e); });
 });
 
-// ------------------------------------------------------------ diagnostik
+// ------------------------------------------------------------ support
 
-async function renderDiagnostics() {
-  const list = document.getElementById('diagnostics');
-  list.replaceChildren();
+/*
+  The diagnostics list lived here until 2026-08-27 — a row per provider reading
+  "signal: network", a row per anomaly, and `renderAdvancedState` opening the drawer
+  when there was something in it. It asked the user to be the one who reads and
+  interprets. What follows reverses that: they press a button and the machine writes
+  the report.
 
+  Everything in the blob comes from one payload, `support-info`, and that is the point.
+  The worker decides there, once, what may leave — see `supportInfo()` in index.js. This
+  file only lays it out. If a future field is added to the worker's `status()`, it
+  cannot reach a stranger's inbox through here, because this never reads `status()`.
+*/
+
+/**
+ * The browser and the platform, in as few bits as will do.
+ *
+ * `userAgentData.brands` carries the major version and nothing else, which is exactly
+ * the resolution a report needs: "Chrome 141" narrows a bug, "141.0.7390.55" narrows
+ * the reader. The full string is available through `getHighEntropyValues` and is
+ * deliberately not asked for — an identifier is what it would become.
+ */
+function platformLine() {
+  const data = navigator.userAgentData;
+  if (data?.brands?.length) {
+    const real = data.brands.filter(b => !/not.a.brand/i.test(b.brand ?? ''));
+    const brand = real.find(b => !/^chromium$/i.test(b.brand)) ?? real[0];
+    const name = brand ? `${brand.brand} ${brand.version}` : 'unknown browser';
+    return `${name} · ${data.platform || 'unknown platform'}`;
+  }
+
+  // Older engines, and anything that hides the hints. One match and no more: a report
+  // that says "unknown" is more use than one that says something wrong.
+  const ua = navigator.userAgent ?? '';
+  const browser = ua.match(/(Edg|OPR|Chrome|Firefox|Safari)\/(\d+)/);
+  const os = /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X/.test(ua) ? 'macOS'
+    : /Linux/.test(ua) ? 'Linux' : 'unknown platform';
+  return `${browser ? `${browser[1]} ${browser[2]}` : 'unknown browser'} · ${os}`;
+}
+
+const two = n => String(n).padStart(2, '0');
+const hhmm = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const stamp = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${hhmm(d)}`;
+
+/**
+ * A time in the report.
+ *
+ * `14:12` for today, `08-26 14:12` for anything older. The specification asked for the
+ * first, and the second is the same answer to the question it was asked: a bare `14:12`
+ * against an event from last week says the wrong thing confidently, and a support
+ * report is read by someone who was not there.
+ */
+function when(t, now = new Date()) {
+  const d = new Date(t);
+  const sameDay = d.toDateString() === now.toDateString();
+  return sameDay ? hhmm(d) : `${two(d.getMonth() + 1)}-${two(d.getDate())} ${hhmm(d)}`;
+}
+
+const ago = (t, now = Date.now()) => {
+  const min = Math.round((now - t) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+};
+
+/** `Enabled:` and the rest line up in a column, so the eye can run down the values. */
+const field = name => `  ${(name + ':').padEnd(14)}`;
+
+/**
+ * The report itself.
+ *
+ * Plain text, and shaped to be skimmed: sections with blank lines between them, one
+ * fact per line, everything left-aligned in two columns. That is a privacy requirement
+ * as much as a legibility one — the person is asked to read this before they send it,
+ * and nobody reads a wall.
+ */
+function buildReport(info, now = new Date()) {
+  const lines = [];
+
+  lines.push(`Flow ${info.version ?? '?'}`);
+  lines.push(platformLine());
+  lines.push(`Generated: ${stamp(now)}`);
+  lines.push('');
+
+  const music = (info.music ?? []).length
+    ? info.music
+      .map(m => `${m.label}${m.host ? ` (${m.host})` : ''} — ${m.controllable ? 'controllable' : 'not controllable'}`)
+      .join(', ')
+    : 'none';
+
+  const ai = info.aiTabs ?? [];
+  const last = info.ducks?.lastAt
+    ? `${when(info.ducks.lastAt, now)} (${ago(info.ducks.lastAt, now.getTime())})`
+    : 'never';
+
+  lines.push('State');
+  lines.push(`${field('Enabled')}${info.enabled ? 'yes' : 'no'}`);
+  lines.push(`${field('Music tab')}${music}`);
+  lines.push(`${field('AI tabs')}${ai.length}${ai.length ? ` — ${ai.join(', ')}` : ''}`);
+  lines.push(`${field('Last duck')}${last}`);
+  lines.push(`${field('Ducks')}${info.ducks?.today ?? 0} today / ${info.ducks?.total ?? 0} total`);
+
+  /*
+    The mode, and how much each has actually been used. Cumulative and not reset when
+    the mode changes: "1 as it arrives / 40 when done" from someone now sitting in the
+    first is a different report from "40 / 1", and only the running totals tell them
+    apart. The counts are absent on an installation that ducked before the setting
+    existed, which reads correctly as two zeroes rather than as an error.
+  */
+  const by = info.ducks?.byMode ?? {};
+  const quiet = info.duckAt === 'on-response-start' ? 'as the answer arrives' : 'when the answer is done';
+  lines.push(`${field('Quiet at')}${quiet}`);
+  lines.push(`${field('By mode')}${by['on-response-start'] ?? 0} as it arrives / ${by['on-response-end'] ?? 0} when done`);
+
+  /*
+    The only place the registry is visible at all, now that the page says nothing about
+    it. Three numbers, and the gaps between them are what carry: bundled below active
+    means a fetched file is in use; bundled equal to active means none has ever been
+    applied, which is the ordinary state and not a fault; and a check that is days old
+    says the twelve-hourly alarm has stopped happening — the one registry failure worth
+    anyone's attention, and one that nothing else on this machine would reveal.
+  */
+  const reg = info.registry ?? {};
+  const check = reg.lastCheckedAt ? `${stamp(new Date(reg.lastCheckedAt))}` : 'never';
+  lines.push(`${field('Registry')}bundled v${reg.bundled ?? '?'} · active v${reg.active ?? '?'} · last check ${check}`);
+  lines.push('');
+
+  /*
+    The column is measured, not guessed. A fixed twenty characters looked right until
+    `copilot.microsoft.com` turned up at twenty-one and pushed its own row out of line —
+    and a report that has to be read carefully is a report that gets skimmed instead.
+  */
+  const detection = info.detection ?? [];
+  const hostWidth = Math.max(0, ...detection.map(d => d.host.length)) + 2;
+
+  lines.push('Detection (last observed, not capability)');
+  for (const d of detection) {
+    lines.push(`  ${d.host.padEnd(hostWidth)}${d.lastSeen ? `last seen ${when(d.lastSeen, now)}` : 'never seen'}`);
+  }
+  lines.push('');
+
+  lines.push('Permissions granted');
+  lines.push(`  ${(info.granted ?? []).join(', ') || 'none'}`);
+  lines.push('');
+
+  // "last 20" is the window, not a count: it says the log is capped, which is the one
+  // thing the reader has to know before concluding that nothing else happened.
+  const events = info.events ?? [];
+  const codeWidth = Math.max(0, ...events.map(e => String(e.code).length)) + 2;
+
+  lines.push('Recent events (last 20)');
+  if (!events.length) lines.push('  nothing recorded yet');
+  for (const e of events) {
+    lines.push(`  ${when(e.t, now)}  ${String(e.code).padEnd(codeWidth)}${e.detail ?? ''}`.trimEnd());
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * The label says what happened, and says it where the finger already is.
+ *
+ * Two seconds, then back. A confirmation that stays is a button that has stopped
+ * offering to be pressed again, and the second press is the common one: the first
+ * copy goes missing in the mail client.
+ */
+let copyTimer = null;
+
+function flashLabel(button, text, ms = 2000) {
+  if (copyTimer) clearTimeout(copyTimer);
+  const original = button.dataset.label ?? button.textContent;
+  button.dataset.label = original;
+  button.textContent = text;
+  copyTimer = setTimeout(() => {
+    button.textContent = button.dataset.label ?? original;
+    copyTimer = null;
+  }, ms);
+}
+
+document.getElementById('copy-diag').addEventListener('click', async ev => {
+  const button = ev.currentTarget;
+  try {
+    const info = await control('support-info');
+    const text = buildReport(info);
+    await navigator.clipboard.writeText(text);
+    flashLabel(button, 'Copied ✓');
+  } catch (e) {
+    // The clipboard can refuse — an unfocused document, a policy. Saying so is the
+    // whole of the recovery: the button is still there, and pressing it again after
+    // clicking the page is what works.
+    console.error('[Flow] could not copy the report', e);
+    flashLabel(button, "Couldn't copy");
+  }
+});
+
+/**
+ * The mail is addressed and titled from here rather than in the markup, because the
+ * version belongs in the subject line and only the manifest knows it. The href in
+ * options.html is the same address without a subject, so the link still works if this
+ * never runs.
+ */
+function renderContact() {
+  const version = chrome.runtime.getManifest().version;
+  const link = document.getElementById('contact');
+  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Flow – ${version}`)}`;
+}
+
+/**
+ * One state is worth saying out loud rather than leaving in the blob: without the
+ * webRequest permission Flow cannot see an answer arrive at all, so nothing works and
+ * nothing on the page would otherwise say why. It used to be a row in the diagnostics
+ * list, which opened the Advanced drawer by itself; it is now a line above the button
+ * that offers to explain it — visible, in words, with the fix in the sentence.
+ */
+async function renderSupportWarning() {
+  const el = document.getElementById('support-warning');
   let status;
   try { status = await control('status'); } catch { status = null; }
-  if (!status) return;
 
-  const rows = [];
+  const broken = status?.detection?.hasWebRequest === false;
+  el.hidden = !broken;
+  el.textContent = broken
+    ? 'AI detection is off: the webRequest permission is missing. Reload Flow at chrome://extensions.'
+    : '';
+}
 
-  for (const p of status.detection?.providers ?? []) {
-    rows.push([p.label ?? p.id, `signal: ${p.signal}`]);
-  }
-  if (!status.detection?.hasWebRequest) {
-    rows.push(['AI-detektion', 'behörighet saknas — ladda om tillägget']);
-  }
+// ------------------------------------------------------------ appearance
 
-  // Auto-degradering: tjänster som visat sig behöva mer än det generiska lagret.
-  const seen = new Set();
-  for (const d of status.session?.diagnostics ?? []) {
-    const key = `${d.origin}|${d.reason}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const text = {
-      'player-restored-volume': 'spelaren återställer volymen — Flow tar tillbaka den',
-      'ducking-unsupported': 'spelaren vinner volymstriden — behöver en anpassning',
-      // Fördröjningen är hela poängen med den här raden: den visar att det var
-      // spelaren och inte användaren, vilket är underlaget för att sätta
-      // reassertWhileDucked på tjänstens registerpost.
-      'player-restored-volume-late': d.afterMs
-        ? `spelaren återställde volymen efter ${(d.afterMs / 1000).toFixed(1)} s — utanför fönstret, dämpningen släpptes`
-        : 'spelaren återställde volymen efter fönstret — dämpningen släpptes',
-      'autoplay-blocked': 'webbläsaren blockerade automatisk uppspelning',
-    }[d.reason] ?? d.reason;
-    rows.push([d.origin?.replace(/^https?:\/\//, '') ?? 'okänd', text]);
-  }
+/**
+ * The stamp is applied immediately, not at the next page load: someone switching
+ * mode wants to see the switch. `theme-init.js` does the same at startup, and the
+ * popup re-reads the value the next time it opens.
+ */
+function applyTheme(theme) {
+  const root = document.documentElement;
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  else delete root.dataset.theme;
 
-  if (!rows.length) rows.push(['Allt ser bra ut', 'inga avvikelser registrerade']);
-
-  for (const [name, detail] of rows) {
-    const li = document.createElement('li');
-    const left = document.createElement('span');
-    left.className = 'name';
-    left.textContent = name;
-    const right = document.createElement('span');
-    right.className = 'host';
-    right.textContent = detail;
-    li.append(left, right);
-    list.append(li);
+  for (const button of document.querySelectorAll('#theme button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === theme));
   }
 }
 
-render();
-renderRegistry();
-renderDesktop();
+async function renderTheme() {
+  try {
+    const s = await control('status');
+    applyTheme(s?.settings?.theme ?? 'system');
+  } catch {
+    applyTheme('system');
+  }
+}
 
-// Diagnostikvyn ritades aldrig: funktionen fanns, anropet saknades, och avsnittet
-// stod tomt oavsett vad som hänt. Anropet råkade sedan bli inlagt två gånger.
-renderDiagnostics();
+document.getElementById('theme').addEventListener('click', async ev => {
+  const theme = ev.target.closest('button')?.dataset.value;
+  if (!theme) return;
+  applyTheme(theme);
+  await control('settings', { patch: { theme } }).catch(() => {});
+});
+
+// ------------------------------------------------------------ when the music quiets
+
+/**
+ * The two situations, said as situations. The labels on the buttons say what happens;
+ * these say who each one is for, which is the part the reader cannot work out from
+ * "As it arrives" alone.
+ */
+const DUCKAT_HELP = {
+  'on-response-start': 'Best if you read while the answer is being written.',
+  'on-response-end': "The drop tells you the answer is ready — useful if you step away from the screen.",
+};
+
+function paintDuckAt(value) {
+  for (const button of document.querySelectorAll('#duckAt button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.value === value));
+  }
+  document.getElementById('duckat-help').textContent = DUCKAT_HELP[value] ?? '';
+}
+
+async function renderDuckAt() {
+  try {
+    const s = await control('status');
+    paintDuckAt(s?.settings?.duckAt ?? 'on-response-end');
+  } catch {
+    // The same floor the worker uses. A page that cannot reach the worker must not
+    // show the other mode as chosen — that would be a wrong answer, not a missing one.
+    paintDuckAt('on-response-end');
+  }
+}
+
+document.getElementById('duckAt').addEventListener('click', async ev => {
+  const duckAt = ev.target.closest('button')?.dataset.value;
+  if (!duckAt) return;
+  paintDuckAt(duckAt);
+  await control('settings', { patch: { duckAt } }).catch(() => {});
+});
+
+// ------------------------------------------------------------ resume behaviour
+
+/**
+ * `resumeMode` controls exactly one thing: whether Flow may override a pause the
+ * user made themselves. The music starts in both modes — `restore()` fires when the
+ * AI begins answering either way — but in `respect-manual` the tap only touches
+ * elements it turned down or paused itself. Hence the label says "resume", not "start
+ * the music": what the setting governs is a pause that already exists.
+ *
+ * Both lines name the state they describe. Without the prefix the sentence under an
+ * unlabelled switch reads as what will happen if you press it, which is the opposite
+ * of what it means.
+ */
+const RESUME_HELP = {
+  'respect-manual': 'Off: if you pause the music yourself, Flow leaves it alone.',
+  'always': 'On: Flow starts the music again even if you paused it yourself.',
+};
+
+async function renderResume() {
+  const box = document.getElementById('resumeMode');
+  const help = document.getElementById('resume-help');
+  try {
+    const s = await control('status');
+    const mode = s?.settings?.resumeMode ?? 'respect-manual';
+    box.checked = mode === 'always';
+    help.textContent = RESUME_HELP[mode] ?? '';
+  } catch {
+    help.textContent = 'Could not read the setting.';
+  }
+}
+
+document.getElementById('resumeMode').addEventListener('change', async ev => {
+  const mode = ev.target.checked ? 'always' : 'respect-manual';
+  await control('settings', { patch: { resumeMode: mode } }).catch(() => {});
+  document.getElementById('resume-help').textContent = RESUME_HELP[mode] ?? '';
+});
+
+render();
+renderDesktop();
+renderDuckAt();
+renderResume();
+renderTheme();
+renderContact();
+renderSupportWarning();

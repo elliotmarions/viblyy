@@ -1,15 +1,15 @@
 <!--
-  Flow — ikonens källa. PNG:erna bredvid genereras ur den här filen med
-  tools/build-icons.sh; ändra aldrig en PNG för hand.
+  Flow — the icon's source. The PNGs beside it are generated from this file with
+  tools/build-icons.py; never edit a PNG by hand.
 
-  Märket är tre staplar där den mittersta är kort: volymen som dyker och kommer
-  tillbaka, alltså precis det produkten gör. Tre staplar och inte fem för att
-  16 px är den storlek som avgör — vid åtta gångers nedskalning blir smalare
-  staplar gröt, och toolbar-ikonen är den användaren faktiskt ser.
+  The mark is three bars where the middle one is short: the volume that dips and comes
+  back, which is precisely what the product does. Three bars and not five because 16 px
+  is the size that decides — at eight times' reduction, narrower bars turn to mush, and
+  the toolbar icon is the one the user actually sees.
 
-  Vit form på fylld platta, inte en fristående form. En toolbar kan vara ljus
-  eller mörk och ikonen måste hålla i båda; plattan garanterar kontrasten i
-  stället för att hoppas på den.
+  A white shape on a filled plate, not a free-standing shape. A toolbar can be light or
+  dark and the icon has to hold in both; the plate guarantees the contrast instead of
+  hoping for it.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <rect width="128" height="128" rx="28" fill="#4F46E5"/>

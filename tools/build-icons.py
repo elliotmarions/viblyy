@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
 """
-Flow — genererar tilläggets PNG-ikoner ur extension/icons/flow.svg.
+Flow — generates the extension's PNG icons from extension/icons/flow.svg.
 
-Chrome Web Store kräver PNG och manifestet kan inte peka på en SVG. Källan är ändå
-vektor: PNG:erna är byggartefakter som råkar vara spårade — de måste ligga i repot
-eftersom tillägget läses in okompakterat, men de ska aldrig redigeras för hand.
-Ändra flow.svg och kör om det här.
+The Chrome Web Store requires PNG and the manifest cannot point at an SVG. The source
+is still vector: the PNGs are build artefacts that happen to be tracked — they have to
+sit in the repo because the extension is loaded unpacked, but they must never be edited
+by hand. Change flow.svg and re-run this.
 
-Geometrin läses ur SVG:n i stället för att upprepas här. Två uppsättningar
-koordinater som ska hållas i synk är ett ställe att glömma, och ikonen skulle glida
-isär mellan källan och det som faktiskt visas.
+The geometry is read from the SVG rather than repeated here. Two sets of coordinates
+to keep in sync is one place to forget, and the icon would drift apart between the
+source and what is actually shown.
 
-Ingen bildkedja krävs, och avsiktligt inte heller en webbläsare: Chromium finns i
-miljön men renderar ingenting under headless här — även en helröd div gav en tom
-skärmdump, vilket är ett fel som ser ut som en fungerande build. Rasteriseringen
-nedan är i stället deterministisk och beroendefri.
+No image toolchain is required, and deliberately no browser either: Chromium exists in
+the environment but renders nothing under headless here — even an all-red div gave a
+blank screenshot, which is a failure that looks like a working build. The rasterisation
+below is deterministic and dependency-free instead.
 
-Varje storlek rastreras ur vektorn med övertäckning, inte genom att skala ned 128:an.
-Nedskalning av en färdig raster mjukar upp kanterna, och 16 px är den storlek som
-avgör — det är den användaren ser i verktygsfältet.
+Every size is rasterised from the vector with coverage, not by scaling down the 128.
+Scaling down a finished raster softens the edges, and 16 px is the size that decides —
+it is the one the user sees in the toolbar.
 
-Kör:  python3 tools/build-icons.py
+Run:  python3 tools/build-icons.py
 """
 
 import re
@@ -30,7 +30,7 @@ import zlib
 from pathlib import Path
 
 SIZES = (16, 32, 48, 128)
-SAMPLES = 8  # per axel, alltså 64 punkter per pixel
+SAMPLES = 8  # per axis, i.e. 64 points per pixel
 
 ROOT = Path(__file__).resolve().parent.parent
 SVG = ROOT / "extension" / "icons" / "flow.svg"
@@ -38,13 +38,13 @@ OUT = ROOT / "extension" / "icons"
 
 
 def parse_svg(text):
-    """Plockar ut viewBox och rektanglarna. SVG:n är vår egen och avsiktligt enkel."""
+    """Extracts the viewBox and the rectangles. The SVG is ours and deliberately simple."""
     box = re.search(r'viewBox="0 0 (\d+) (\d+)"', text)
     if not box:
-        sys.exit("flow.svg saknar en viewBox som börjar på 0 0")
+        sys.exit("flow.svg has no viewBox starting at 0 0")
     side = int(box.group(1))
     if side != int(box.group(2)):
-        sys.exit("ikonen förutsätts vara kvadratisk")
+        sys.exit("the icon is assumed to be square")
 
     rects = []
     fill = None
@@ -63,7 +63,7 @@ def parse_svg(text):
             own = re.search(r'fill="([^"]+)"', tag)
             colour = own.group(1) if own else fill
             if colour is None:
-                sys.exit(f"rect utan fill: {tag}")
+                sys.exit(f"rect without fill: {tag}")
             rects.append({
                 "x": num("x"), "y": num("y"),
                 "w": num("width"), "h": num("height"),
@@ -71,7 +71,7 @@ def parse_svg(text):
             })
 
     if not rects:
-        sys.exit("hittade inga rektanglar i flow.svg")
+        sys.exit("found no rectangles in flow.svg")
     return side, rects
 
 
@@ -80,12 +80,12 @@ def parse_colour(text):
     if len(text) == 3:
         text = "".join(c * 2 for c in text)
     if len(text) != 6:
-        sys.exit(f"kan bara läsa hexfärger, inte {text!r}")
+        sys.exit(f"can only read hex colours, not {text!r}")
     return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
 
 
 def inside(px, py, r):
-    """Rundad rektangel: krymp lådan med radien och mät avståndet till hörnkärnan."""
+    """Rounded rectangle: shrink the box by the radius and measure the distance to the corner core."""
     dx = abs(px - (r["x"] + r["w"] / 2)) - (r["w"] / 2 - r["r"])
     dy = abs(py - (r["y"] + r["h"] / 2)) - (r["h"] / 2 - r["r"])
     if dx <= 0 and dy <= 0:
@@ -104,7 +104,7 @@ def render(size, side, rects):
     for py in range(size):
         row = bytearray()
         for px in range(size):
-            # Övertäckning per rektangel: hur stor del av pixeln den fyller.
+            # Coverage per rectangle: how much of the pixel it fills.
             cover = [0] * len(rects)
             for sy in range(SAMPLES):
                 v = (py + (sy + 0.5) * step) * scale
@@ -114,7 +114,7 @@ def render(size, side, rects):
                         if inside(u, v, r):
                             cover[i] += 1
 
-            # Måla i dokumentordning: senare rektanglar ligger över tidigare.
+            # Paint in document order: later rectangles sit on top of earlier ones.
             acc_r = acc_g = acc_b = 0.0
             alpha = 0.0
             for i, r in enumerate(rects):
@@ -157,14 +157,14 @@ def main():
         path = OUT / f"icon{size}.png"
         write_png(path, size, rows)
 
-        # En tom fil är det fel den här sortens skript oftast producerar, och den
-        # ser ut som en lyckad build. Räkna pixlarna i stället för att hoppas.
+        # An empty file is the failure this kind of script most often produces, and it
+        # looks like a successful build. Count the pixels instead of hoping.
         opaque = sum(1 for row in rows for x in range(size) if row[x * 4 + 3] > 10)
         if opaque == 0:
-            sys.exit(f"{path.name} blev helt genomskinlig — bygget är trasigt")
-        print(f"{path.name:14} {size:>3}×{size:<3} {opaque * 100 // (size * size):>3}% täckt")
+            sys.exit(f"{path.name} came out fully transparent — the build is broken")
+        print(f"{path.name:14} {size:>3}×{size:<3} {opaque * 100 // (size * size):>3}% covered")
 
-    print(f"klart — {OUT}")
+    print(f"done — {OUT}")
 
 
 if __name__ == "__main__":

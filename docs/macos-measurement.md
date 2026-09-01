@@ -52,7 +52,7 @@ repot, och peka verifieringen dit:
 npm ci && npx playwright install chromium
 
 FLOW_CHROME="$PWD/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" \
-  npm run verify:extension
+  npm run probe:extension
 ```
 
 Samma verktyg som CI kör, men mot den webbläsare användarna faktiskt har. Det prövar

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Flow",
   "version": "0.1.0",
-  "description": "Dämpar musiken när AI:n svarat färdigt och tar tillbaka den när du skickar nästa meddelande.",
+  "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
   "minimum_chrome_version": "116",
 
@@ -60,7 +60,7 @@
   "commands": {
     "toggle-enabled": {
       "suggested_key": { "default": "Alt+Shift+F" },
-      "description": "Slå av/på Flow"
+      "description": "Turn Flow on/off"
     }
   }
 }

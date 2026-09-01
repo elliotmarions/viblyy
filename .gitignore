@@ -24,3 +24,7 @@ captures/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Python cache from one-off scripts
+__pycache__/
+*.pyc

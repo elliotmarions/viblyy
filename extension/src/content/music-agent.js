@@ -1,11 +1,11 @@
 /**
- * Flow — music-agent (isolerad värld)
+ * Flow — music-agent (isolated world)
  *
- * Budbärare, inget annat. All faktisk mediakontroll bor i media-tap.js som körs i
- * sidans egen värld — det är enda stället man kommer åt element som aldrig når
- * DOM:en, vilket är precis vad Spotify Web använder.
+ * A messenger, nothing more. All the actual media control lives in media-tap.js,
+ * which runs in the page's own world — the only place you can reach elements that
+ * never make it into the DOM, which is exactly what Spotify Web uses.
  *
- * Den här filen finns bara för att MAIN world saknar tillgång till chrome.runtime.
+ * This file exists only because MAIN world has no access to chrome.runtime.
  */
 (() => {
   'use strict';
@@ -26,23 +26,23 @@
     entry.resolve(data.payload);
   });
 
-  // Diagnostik och användarhandlingar går vidare till service workern.
+  // Diagnostics and user actions are passed on to the service worker.
   document.addEventListener('flow:event', ev => {
     let data;
     try { data = JSON.parse(ev.detail); } catch { return; }
     try {
       chrome.runtime.sendMessage({ channel: 'flow/music-event', origin: location.origin, ...data });
-    } catch { /* workern sover eller kontexten är ogiltig — tyst enligt regel 4 */ }
+    } catch { /* the worker is asleep or the context is invalid — silent, rule 4 */ }
   });
 
   function ask(payload) {
     return new Promise(resolve => {
       const id = `c${++seq}`;
-      // Svarar tappen inte alls är den inte injicerad. Hellre ett tydligt svar
-      // än ett löfte som aldrig löses ut och låser service workern.
+      // If the tap doesn't answer at all it isn't injected. Better a clear answer
+      // than a promise that never settles and blocks the service worker.
       const timer = setTimeout(() => {
         PENDING.delete(id);
-        resolve({ ok: false, error: 'media-tap svarade inte' });
+        resolve({ ok: false, error: 'media-tap did not answer' });
       }, TIMEOUT_MS);
 
       PENDING.set(id, { resolve, timer });
@@ -59,6 +59,6 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg || msg.channel !== 'flow/music-cmd') return;
     ask(msg).then(sendResponse);
-    return true;   // svaret kommer asynkront
+    return true;   // the answer arrives asynchronously
   });
 })();

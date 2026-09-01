@@ -1,71 +1,71 @@
 # Provider: Spotify Web (open.spotify.com)
 
-Verifierat 2026-07-30 i Chrome 150, både i vanlig flik och som installerad
-webbapp (PWA-fönster).
+Verified 2026-07-30 in Chrome 150, both in an ordinary tab and as an installed web app
+(PWA window).
 
-## Fyndet som formade hela musiklagret
+## The finding that shaped the whole music layer
 
-Under pågående uppspelning:
+During playback:
 
 ```js
 document.querySelectorAll('audio,video').length   // → 0
 ```
 
-Noll element. Spotify håller sitt ljudelement **helt utanför DOM:en** — det finns
-bara som JavaScript-objekt. Ingen DOM-genomsökning i världen hittar det, oavsett
-hur djupt man går i shadow roots.
+Zero elements. Spotify keeps its audio element **entirely outside the DOM** — it exists
+only as a JavaScript object. No DOM scan in the world finds it, however deep you go into
+shadow roots.
 
-Elementet är dessutom ett **`<video>`**, inte `<audio>`, trots att innehållet är
-rent ljud. Widevine/EME kräver ett video-element.
+The element is also a **`<video>`**, not `<audio>`, even though the content is pure audio.
+Widevine/EME requires a video element.
 
 ```
 tag: "video", playing: true, volume: 1, readyState: 4, detached: true
 tag: "audio", playing: false, muted: true, readyState: 0, detached: true
 ```
 
-Det andra elementet är muteat och tomt — troligen en väckare för
-autoplay-policyn. Det ska inte styras.
+The second element is muted and empty — probably a waker for the autoplay policy. It must
+not be controlled.
 
-## Konsekvens: kontrollen måste ligga i MAIN world
+## Consequence: the control has to sit in MAIN world
 
-Ett content script i isolerad värld kan inte nå elementet. Den världen har egna
-kopior av DOM-prototyperna, så den ser varken sidans objekt eller fångar sidans
-anrop. Därför:
+A content script in an isolated world cannot reach the element. That world has its own
+copies of the DOM prototypes, so it sees neither the page's objects nor catches the page's
+calls. Therefore:
 
-- `media-tap.js` kör i `world: "MAIN"` och äger registret, volymen, rampen och
-  attributionen
-- `music-agent.js` är bara en brygga mot `chrome.runtime`, som MAIN world saknar
+- `media-tap.js` runs in `world: "MAIN"` and owns the registry, the volume, the ramp and
+  the attribution
+- `music-agent.js` is only a bridge to `chrome.runtime`, which MAIN world lacks
 
-Registret fylls från DOM-genomsökning **plus** patchning av
-`HTMLMediaElement.prototype.play/pause/load`, volym-settern, `Audio`-konstruktorn
-och `document.createElement`. Volym-settern är den som fångar element som redan
-spelade när vi injicerades.
+The registry is filled from a DOM scan **plus** patching of
+`HTMLMediaElement.prototype.play/pause/load`, the volume setter, the `Audio` constructor
+and `document.createElement`. The volume setter is the one that catches elements already
+playing when we were injected.
 
-Tappen måste registreras vid `document_start`. Injicerar man i efterhand fångas
-elementet först när sidan råkar röra det igen.
+The tap has to be registered at `document_start`. Inject after the fact and the element is
+only caught when the page happens to touch it again.
 
-## Beteende
+## Behaviour
 
-| | Resultat |
+| | Result |
 |---|---|
-| Svarar på `element.volume` | ja |
-| Återställer volymen själv | **nej** — inga `player-restored-volume` observerade |
-| Behöver adapter | nej, generiska lagret räcker |
-| Fungerar i PWA-fönster | ja, PWA-fönster är tabbar för `chrome.tabs.query` |
+| Responds to `element.volume` | yes |
+| Restores the volume itself | **no** — no `player-restored-volume` observed |
+| Needs an adapter | no, the generic layer suffices |
+| Works in a PWA window | yes, PWA windows are tabs to `chrome.tabs.query` |
 
-Att Spotify inte skriver tillbaka sitt eget volymvärde var den stora osäkerheten
-i musikdesignen. Den är avförd.
+That Spotify does not write its own volume value back was the big uncertainty in the music
+design. It is settled.
 
 ## Fade
 
-Volym interpoleras i **dB**, inte i amplitud. `element.volume` är amplitud medan
-örat hör logaritmiskt — en rak ramp lägger nästan hela den upplevda förändringen
-i första ögonblicket och kryper sedan sista biten. Uppfattas som brådstörtad och
-ojämn.
+The volume is interpolated in **dB**, not in amplitude. `element.volume` is amplitude
+while the ear hears logarithmically — a linear ramp puts almost all of the perceived
+change into the first instant and then creeps through the last stretch. Perceived as
+abrupt and uneven.
 
-Nuvarande värden: 900 ms ner, 450 ms upp, smoothstep på tidsparametern för mjuk
-start och stopp. Asymmetrin är avsiktlig — se [`../architecture.md`](../architecture.md).
+Current values: 900 ms down, 450 ms up, smoothstep on the time parameter for a soft start
+and stop. The asymmetry is deliberate — see [`../architecture.md`](../architecture.md).
 
-Rampen drivs av `MessageChannel`, inte `setTimeout`. Chrome strypar timers till
-~1 Hz i dolda flikar, och musikfliken är nästan alltid dold. **Verifierat att
-det håller**: fade fungerar i bakgrundsflik.
+The ramp is driven by `MessageChannel`, not `setTimeout`. Chrome throttles timers to ~1 Hz
+in hidden tabs, and the music tab is almost always hidden. **Verified to hold**: the fade
+works in a background tab.

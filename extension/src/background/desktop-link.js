@@ -1,25 +1,27 @@
 /**
- * Flow — bryggan till desktop-appen (steg 4).
+ * Flow — the bridge to the desktop app (step 4).
  *
- * Musik som spelas i ett *program* — Spotifys skrivbordsapp, foobar, VLC — kan bara
- * nås av Windows-appen. Den här modulen är sensorns ände av den transporten.
+ * Music played in an *application* — the Spotify desktop app, foobar, VLC — can only
+ * be reached by the Windows app. This module is the sensor's end of that transport.
  *
- * Workern somnar efter 30 sekunder utan aktivitet, men trafik på en WebSocket räknas
- * som aktivitet sedan Chrome 116, och manifestet kräver just 116. Pingen var tjugonde
- * sekund håller därför både anslutningen och workern vid liv. Somnar workern ändå —
- * vilket den gör så fort appen inte är igång och det inte finns någon anslutning —
- * tar larmet upp tråden igen.
+ * The worker falls asleep after 30 seconds without activity, but traffic on a
+ * WebSocket has counted as activity since Chrome 116, and the manifest requires
+ * exactly 116. The ping every twenty seconds therefore keeps both the connection and
+ * the worker alive. If the worker sleeps anyway — which it does as soon as the app
+ * isn't running and there is no connection — the alarm picks the thread back up.
  */
+
+import { desktopAvailable } from './registry.js';
 
 const KEY = 'flow/desktop';
 
-/** Samma intervall, samma ordning, som `LinkServer.Ports` i appen. */
+/** The same range, in the same order, as `LinkServer.Ports` in the app. */
 const PORTS = [8393, 8394, 8395, 8396, 8397];
 
 /**
- * Täcks av jokertecknet i `optional_host_permissions` och begärs först när användaren
- * kopplar på desktop-appen. Att lägga den i manifestet hade gett en
- * installationsvarning för en funktion de flesta aldrig slår på.
+ * Covered by the wildcard in `optional_host_permissions` and requested only when the
+ * user connects the desktop app. Putting it in the manifest would have produced an
+ * install warning for a feature most people never turn on.
  */
 export const LOOPBACK_ORIGIN = 'http://127.0.0.1/*';
 
@@ -28,12 +30,12 @@ const REPLY_TIMEOUT_MS = 5_000;
 const RETRY_ALARM = 'flow/desktop-retry';
 const BACKOFF_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 
-/** Hur ofta ett återförsök får svepa hela intervallet i stället för bara den ihågkomna porten. */
+/** How often a retry may sweep the whole range instead of just the remembered port. */
 const SWEEP_EVERY = 5;
 
-// Modulvariabler, alltså borta när workern somnar — och det är rätt här. En död
-// worker har ingen socket, så det finns inget tillstånd värt att spara: allt som
-// behövs för att komma tillbaka ligger i storage.
+// Module variables, so gone when the worker sleeps — and that is right here. A dead
+// worker has no socket, so there is no state worth saving: everything needed to come
+// back lives in storage.
 let socket = null;
 let activePort = null;
 let connecting = false;
@@ -44,7 +46,7 @@ let pingTimer = null;
 let retryTimer = null;
 const pending = new Map();
 
-// ------------------------------------------------------------ inställningar
+// ------------------------------------------------------------ settings
 
 async function config() {
   const stored = await chrome.storage.local.get(KEY);
@@ -57,31 +59,31 @@ async function saveConfig(patch) {
   return next;
 }
 
-// ------------------------------------------------------------ anslutning
+// ------------------------------------------------------------ connection
 
 /**
- * Vilka portar ett återförsök får prova, och i vilken ordning.
+ * Which ports a retry may try, and in what order.
  *
- * Senast fungerande port först. Chrome loggar varje misslyckad WebSocket som ett
- * rött fel i konsolen, oavsett att vi hanterar det, så en blind svep genom hela
- * intervallet kostar fem rader brus varje gång appen är nere.
+ * Last working port first. Chrome logs every failed WebSocket as a red error in the
+ * console, regardless of us handling it, so a blind sweep through the whole range
+ * costs five lines of noise every time the app is down.
  *
- * Att komma ihåg porten räckte inte: den hjälper bara när appen svarar. Är den nere
- * sveptes intervallet ändå, varje återförsök, för alltid — fem röda rader i minuten
- * när backoffen nått taket, i ett läge koden själv kallar ett normaltillstånd.
- * Riktiga fel drunknar i det. Därför bara den ihågkomna porten mellan svepen: appen
- * tar lägsta lediga port, så den ligger kvar mellan körningar om inget annat hunnit
- * lägga beslag på den.
+ * Remembering the port wasn't enough: it only helps when the app answers. If it is
+ * down the range was swept anyway, on every retry, forever — five red lines a minute
+ * once the backoff hit its ceiling, in a situation the code itself calls normal. Real
+ * errors drown in that. Hence only the remembered port between sweeps: the app takes
+ * the lowest free port, so it stays put between runs unless something else claimed it.
  *
- * Priset är att en port som *har* flyttat inte hittas förrän nästa svep, vilket med
- * backoffen på taket är omkring fem minuter. Det gäller bara flytten — startar appen
- * på sin vanliga port ansluter vi inom en minut som förut.
+ * The price is that a port that *has* moved isn't found until the next sweep, which
+ * with the backoff at its ceiling is about five minutes. That applies only to the
+ * move — if the app starts on its usual port we connect within a minute as before.
  *
- * Utan ihågkommen port sveper varje runda. Det är avsiktligt: har vi inget att gissa
- * på finns inget brus att spara in, och en ny installation ska hitta appen direkt.
+ * Without a remembered port every round sweeps. That is deliberate: with nothing to
+ * guess at there is no noise to save, and a fresh installation should find the app
+ * straight away.
  *
- * Exporterad för att kadensen ska gå att pröva mot den här koden i stället för mot en
- * kopia av den — se `tools/verify-sweep-cadence.mjs`.
+ * Exported so the cadence can be tested against this code rather than against a copy
+ * of it — see `tools/verify-sweep-cadence.mjs`.
  */
 export function portOrder(attempts, remembered) {
   if (!remembered) return PORTS;
@@ -90,24 +92,35 @@ export function portOrder(attempts, remembered) {
 }
 
 /**
- * Provar portarna i tur och ordning. Servern tar första lediga porten i samma
- * intervall, så en träff kommer normalt på första försöket — men bara normalt.
+ * Tries the ports in turn. The server takes the first free port in the same range, so
+ * a hit normally comes on the first attempt — but only normally.
  */
 async function connect() {
   if (connecting || socket) return;
 
-  // Vakten måste sättas i samma tick som den lästes. Låg den efter await:en nedan
-  // hann två anrop passera den båda två — workerstarten och det förfallna
-  // återförsökslarmet fyrar i samma ögonblick — och öppnade var sin socket.
+  // The guard must be set in the same tick it was read. Placed after the await below,
+  // two calls both got past it — the worker start and the overdue retry alarm fire in
+  // the same moment — and each opened its own socket.
   connecting = true;
 
   try {
+    // The registry turns off the whole transport, not just the interface. Hiding the
+    // pairing box but letting connect() run on would be the worst of both worlds:
+    // anyone already paired gets the port sweep and five red ERR_CONNECTION_REFUSED
+    // per attempt, with no button to turn them off. No scheduleRetry() here — there
+    // is nothing to come back to until the field changes, and the next registry fetch
+    // wakes the worker anyway.
+    if (!await desktopAvailable()) {
+      lastError = 'disabled-in-registry';
+      return;
+    }
+
     const cfg = await config();
     if (!cfg.enabled) return;
-    if (!cfg.token) { lastError = 'ingen token'; return; }
+    if (!cfg.token) { lastError = 'no-token'; return; }
 
     if (!await chrome.permissions.contains({ origins: [LOOPBACK_ORIGIN] })) {
-      lastError = 'åtkomst till 127.0.0.1 saknas';
+      lastError = 'no-loopback-permission';
       return;
     }
 
@@ -119,14 +132,14 @@ async function connect() {
       if (await tryPort(port, cfg.token)) {
         attempts = 0;
         if (port !== remembered) await saveConfig({ port });
-        log(`ansluten till appen på port ${port}`);
+        log(`connected to the app on port ${port}`);
         return;
       }
-      // Fel token är ett svar, inte tystnad: appen finns och säger nej. Att fortsätta
-      // prova portar hade bara gett samma nej fem gånger.
-      if (lastError === 'appen avvisade token') break;
+      // A bad token is an answer, not silence: the app is there and says no. Carrying
+      // on through the ports would only have produced the same no five times.
+      if (lastError === 'bad-token') break;
     }
-    lastError ??= 'appen svarar inte';
+    lastError ??= 'no-answer';
     scheduleRetry();
   } finally {
     connecting = false;
@@ -174,26 +187,26 @@ function tryPort(port, token) {
         adopt(ws, port);
         finish(true);
       } else if (msg.type === 'error') {
-        lastError = msg.code === 'bad-token' ? 'appen avvisade token' : (msg.code ?? 'okänt fel');
+        lastError = msg.code ?? 'unknown-error';
         finish(false);
       }
     });
 
-    // En stängd port ger 'error' direkt. Det är väntat under portsökningen och
-    // ska inte låta som ett fel i loggen.
+    // A closed port gives 'error' immediately. That is expected during the port scan
+    // and must not sound like a failure in the log.
     ws.addEventListener('error', () => finish(false));
 
     ws.addEventListener('close', () => {
-      if (socket === ws) drop('anslutningen stängdes');
+      if (socket === ws) drop('connection-closed');
       finish(false);
     });
   });
 }
 
 function adopt(ws, port) {
-  // Bältet till vaktens hängslen. Skulle en andra socket ändå ta sig hit får den
-  // gamla inte bli kvar öppen hos appen — den räknas som en ansluten sensor och
-  // syns i `clients` för alltid.
+  // Belt to the guard's braces. If a second socket does get here, the old one must
+  // not stay open at the app — it counts as a connected sensor and shows up in
+  // `clients` forever.
   if (socket && socket !== ws) close(socket);
 
   socket = ws;
@@ -216,36 +229,37 @@ function drop(reason) {
   for (const resolve of pending.values()) resolve(null);
   pending.clear();
 
-  log(`frånkopplad: ${reason}`);
+  log(`disconnected: ${reason}`);
   scheduleRetry();
 }
 
-/** Fördröjningen före återförsök nummer `attempts`, i millisekunder. */
+/** The delay before retry number `attempts`, in milliseconds. */
 export function retryDelayMs(attempts) {
   return BACKOFF_MS[Math.min(attempts, BACKOFF_MS.length - 1)];
 }
 
 /**
- * Två klockor med olika uppgift. Timern tar snabba fall — appen startade om, porten
- * flyttade — så länge workern lever. Larmet är backstoppen: minsta intervall är en
- * minut, men det är det enda som överlever att workern somnar.
+ * Two clocks with different jobs. The timer handles fast cases — the app restarted,
+ * the port moved — for as long as the worker lives. The alarm is the backstop: its
+ * minimum interval is one minute, but it is the only one that survives the worker
+ * falling asleep.
  */
 function scheduleRetry() {
-  // Post-increment med flit: fördröjningen räknas på det gamla värdet, larmet nedan
-  // på det nya. Att slå ihop dem hade flyttat backoffen ett steg.
+  // Post-increment on purpose: the delay is computed from the old value, the alarm
+  // below from the new one. Merging them would have shifted the backoff by one step.
   const delay = retryDelayMs(attempts++);
 
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => { connect().catch(e => log('återanslutning misslyckades', e)); }, delay);
+  retryTimer = setTimeout(() => { connect().catch(e => log('reconnect failed', e)); }, delay);
 
-  // Larmets intervall växer med antalet misslyckanden, precis som timerns. Påslagen
-  // koppling medan appen är avstängd är ett normaltillstånd — den får inte väcka
-  // workern varje minut i timmar. En minut är golvet; kortare går inte att be om.
+  // The alarm's interval grows with the number of failures, just like the timer's. An
+  // enabled connection while the app is off is a normal state — it must not wake the
+  // worker every minute for hours. One minute is the floor; you cannot ask for less.
   chrome.alarms.create(RETRY_ALARM, { delayInMinutes: Math.min(5, Math.max(1, attempts - 3)) });
 }
 
 function close(ws) {
-  try { ws.close(); } catch { /* redan stängd */ }
+  try { ws.close(); } catch { /* already closed */ }
 }
 
 function send(ws, payload) {
@@ -271,16 +285,16 @@ function handle(msg) {
 }
 
 /**
- * Skickar och väntar på svaret som bär samma id. Uteblir svaret resolvar vi null
- * i stället för att kasta: en desktop-app som inte svarar får aldrig hindra att
- * musiken i webbläsaren dämpas.
+ * Sends and waits for the reply carrying the same id. If no reply arrives we resolve
+ * null instead of throwing: a desktop app that doesn't answer must never stop the
+ * music in the browser from being turned down.
  */
 function request(payload) {
   if (!socket) return Promise.resolve(null);
 
   const id = nextId++;
   if (!send(socket, { ...payload, id })) {
-    drop('kunde inte skicka');
+    drop('send-failed');
     return Promise.resolve(null);
   }
 
@@ -290,22 +304,22 @@ function request(payload) {
   });
 }
 
-// ------------------------------------------------------------ publikt
+// ------------------------------------------------------------ public
 
 export function initDesktopLink() {
   chrome.alarms.onAlarm.addListener(alarm => {
-    if (alarm.name === RETRY_ALARM) connect().catch(e => log('återanslutning misslyckades', e));
+    if (alarm.name === RETRY_ALARM) connect().catch(e => log('reconnect failed', e));
   });
 
-  // Tas åtkomsten till loopback bort är anslutningen inte längre tillåten att ha.
+  // If loopback access is removed, we are no longer allowed to hold the connection.
   chrome.permissions.onRemoved.addListener(({ origins }) => {
     if (origins?.includes(LOOPBACK_ORIGIN) && socket) close(socket);
   });
 
-  connect().catch(e => log('kunde inte ansluta', e));
+  connect().catch(e => log('could not connect', e));
 }
 
-/** Billig och synkron — för loggtexter som annars ljuger om vad Flow just gjorde. */
+/** Cheap and synchronous — for log lines that would otherwise lie about what Flow just did. */
 export function desktopConnected() {
   return Boolean(socket);
 }
@@ -319,9 +333,9 @@ export function desktopRestore({ fadeMs }) {
 }
 
 /**
- * Pausläget på desktop. Ingen fade — en paus är en paus, och SMTC har ingen volym
- * att glida med. Appen pausar bara det som spelade när kommandot kom, och `resume`
- * rör bara det appen själv pausade.
+ * Pause mode on the desktop. No fade — a pause is a pause, and SMTC has no volume to
+ * glide with. The app pauses only what was playing when the command arrived, and
+ * `resume` only touches what the app paused itself.
  */
 export function desktopPause() {
   return request({ type: 'pause' });
@@ -332,6 +346,14 @@ export function desktopResume() {
 }
 
 export async function enableDesktop(token) {
+  // The interface is hidden when the field is false, so this is the belt to those
+  // braces: the command travels over runtime messages and must not be reachable
+  // around the UI.
+  if (!await desktopAvailable()) {
+    lastError = 'disabled-in-registry';
+    return desktopInfo();
+  }
+
   await saveConfig({ enabled: true, token: token.trim() });
   attempts = 0;
   if (socket) close(socket);
@@ -355,13 +377,18 @@ export async function desktopInfo() {
   const status = socket ? await request({ type: 'status' }) : null;
 
   return {
+    // The interface reads the same truth the transport does, through a call it was
+    // making anyway. Letting the settings page look up the registry on its own would
+    // have given two routes to the same field, and they can drift apart.
+    available: await desktopAvailable(),
     enabled: cfg.enabled,
     hasToken: Boolean(cfg.token),
     connected: Boolean(socket),
     port: activePort,
     error: socket ? null : lastError,
-    // Bara det som faktiskt låter, och aldrig webbläsare — dem styr vi inifrån
-    // sidan, och att lista dem här hade sett ut som att appen tänker röra dem.
+    // Only what is actually audible, and never browsers — those we control from
+    // inside the page, and listing them here would look like the app intends to
+    // touch them.
     sources: (status?.sources ?? []).filter(s => s.playing && !s.browser),
   };
 }

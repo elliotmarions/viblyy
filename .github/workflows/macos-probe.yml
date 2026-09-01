@@ -1,12 +1,12 @@
 name: macos-probe
 
-# Steg 0 för macOS. Projektet har ingen Mac, så CI är enda stället koden
-# kompileras — samma skäl som för desktop.yml, och samma upplägg: artefakten
-# här är den som körs för hand när hårdvara finns.
+# Step 0 for macOS. The project has no Mac, so CI is the only place the code is
+# compiled — the same reason as for desktop.yml, and the same arrangement: the
+# artifact here is the one run by hand once there is hardware.
 #
-# Jobbet är grönt så länge proben bygger. Svaret den ger står i loggen och ska
-# läsas, inte förutsättas: en tap som nekas är ett giltigt mätresultat, inte ett
-# trasigt bygge. Bakgrunden finns i docs/architecture.md#plattform.
+# The job is green for as long as the probe builds. The answer it gives is in the log
+# and must be read, not assumed: a tap that is denied is a valid measurement, not a
+# broken build. The background is in docs/architecture.md#platform.
 
 on:
   push:
@@ -24,57 +24,67 @@ jobs:
     runs-on: macos-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # Node 24 majors, same reason as in desktop.yml.
+      - uses: actions/checkout@v7
 
-      - name: Runnerns version
-        # Process taps kräver macOS 14.4 och SDK:n därefter. Går bygget nedan
-        # inte igenom är det första stället att titta.
+      - name: Runner version
+        # Process taps need macOS 14.4 and the SDK from then on. If the build below
+        # does not go through, that is the first place to look.
         run: |
           sw_vers
           xcodebuild -version
           echo "SDK: $(xcrun --show-sdk-version)"
 
-      - name: Bygg
+      - name: Build
         run: |
           swiftc -O tools/macos-probe/main.swift \
             -o flow-audio-probe \
             -framework CoreAudio
 
-      - name: Bygg live-proben
-        # Den här körs för hand på hårdvara, inte här. CI:s enda jobb är att den
-        # kompilerar och länkar — annars upptäcks ett skrivfel först i den korta
-        # session där någon faktiskt har en Mac framme, och då är sessionen borta.
+      - name: Build the live probe
+        # This one is run by hand on hardware, not here. CI's only job is that it
+        # compiles and links — otherwise a typo is found first in the short session
+        # where somebody actually has a Mac in front of them, and then the session
+        # is gone.
         run: |
           swiftc -O tools/macos-probe/live.swift \
             -o flow-audio-live \
             -framework CoreAudio \
             -framework AVFoundation
 
-      - name: Kör
-        # Proben avslutar alltid med 0 — den mäter, den underkänner inte. Utan
-        # continue-on-error skulle en krasch ändå dölja stegen som hann skriva ut
-        # något, och det är just de raderna som är resultatet.
+      - name: Run
+        # The probe always exits 0 — it measures, it does not fail things. Without
+        # continue-on-error a crash would still hide the steps that managed to print
+        # something, and those lines are precisely the result.
         continue-on-error: true
         run: ./flow-audio-probe
 
-      - name: Kör live-proben kort
-        # `rig` och inte `flow`, och det är ett mätresultat som avgjorde det:
-        # AudioDeviceStart mot ett aggregat byggt på Apple Virtual Sound Device
-        # returnerar aldrig (2026-08-09, hela steget dog på timeout). En runner
-        # har ingen annan utgång, så IO-vägen går inte att pröva här.
+      - name: Run the live probe briefly
+        # `rig` and not `flow`, and a measurement settled that: AudioDeviceStart
+        # against an aggregate built on Apple Virtual Sound Device never returns
+        # (2026-08-09, the whole step died on timeout). A runner has no other output,
+        # so the IO path cannot be tried here.
         #
-        # Kvar att pröva blir tap, aggregat, formatläsning och rivning. Det som
-        # står utanför — IO-proc, sampelläsning, rapport — verifieras först på
-        # hårdvara, och det är värt att veta när något går sönder där.
+        # What is left to try is the tap, the aggregate, the format read and the
+        # teardown. What stands outside — IO proc, sample reading, report — is
+        # verified first on hardware, and that is worth knowing when something breaks
+        # there.
         timeout-minutes: 2
         run: |
           ./flow-audio-live list
           ./flow-audio-live rig --global
 
-      - uses: actions/upload-artifact@v4
+      # Seven days, for the same reason as desktop.yml: a probe binary is fetched the
+      # day it is built, and the shared storage quota is what pays for keeping it past
+      # that. See the longer note there — it is the workflow that filled the quota.
+      #
+      # Both binaries, because the live probe is the one somebody downloads to run on
+      # a Mac; building it here and not shipping it would be the whole point missed.
+      - uses: actions/upload-artifact@v7
         with:
           name: flow-audio-probe
           path: |
             flow-audio-probe
             flow-audio-live
+          retention-days: 7
           if-no-files-found: error

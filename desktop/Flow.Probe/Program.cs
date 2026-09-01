@@ -1,7 +1,7 @@
 using Flow.Probe;
 
-// Testharness för steg 2. Inget UI, ingen WebSocket, ingen AI-detektion — bara
-// WASAPI-lagret, så att musikstyrningen på desktop går att verifiera för sig.
+// Test harness for step 2. No UI, no WebSocket, no AI detection — just the WASAPI
+// layer, so that desktop music control can be verified on its own.
 
 using var controller = new AudioSessionController();
 var media = new MediaControls();
@@ -26,9 +26,11 @@ switch (command)
             if (!TryPid(out var pid)) return 1;
             var volume = ArgFloat(2, 0.15f);
             var fade = ArgInt(3, 400);
-            Console.WriteLine($"Dämpar pid {pid} till {volume:P0} över {fade} ms...");
+            // The number is a PROPORTION of the process's current volume, not a level to
+            // lower to. With the player at 40 %, 0.15 therefore gives 6 %, not 15 %.
+            Console.WriteLine($"Ducking pid {pid} to {volume:P0} of its current volume over {fade} ms...");
             await controller.DuckAsync(pid, volume, fade);
-            Console.WriteLine($"Klart. Volym nu: {controller.GetVolume(pid):P0}");
+            Console.WriteLine($"Done. Volume now: {controller.GetVolume(pid):P0}");
             break;
         }
 
@@ -37,7 +39,7 @@ switch (command)
             if (!TryPid(out var pid)) return 1;
             var fade = ArgInt(2, 400);
             await controller.RestoreAsync(pid, fade);
-            Console.WriteLine($"Återställd. Volym nu: {controller.GetVolume(pid):P0}");
+            Console.WriteLine($"Restored. Volume now: {controller.GetVolume(pid):P0}");
             break;
         }
 
@@ -65,17 +67,17 @@ switch (command)
 
     default:
         Console.WriteLine("""
-            Användning:
-              flow-probe list              Lista ljudkällor och vilka som faktiskt spelar
-              flow-probe watch             Uppdaterar listan varje sekund tills du trycker en tangent
-              flow-probe raw               Ofiltrerad dump av varje session — för felsökning
+            Usage:
+              flow-probe list              List audio sources and which are actually playing
+              flow-probe watch             Refreshes the list every second until you press a key
+              flow-probe raw               Unfiltered dump of every session - for debugging
               flow-probe duck <pid> [vol] [fadeMs]
               flow-probe restore <pid> [fadeMs]
-              flow-probe demo              Dämpa allt som spelar, vänta 5 s, återställ
-              flow-probe fight <pid> [sek] Härma en spelare som skriver tillbaka sin volym
-              flow-probe smtc              Lista Windows mediasessioner och hur de matchar WASAPI
-              flow-probe serve             Ta emot kommandon från tillägget
-              flow-probe pair              Visa token att klistra in i tilläggets inställningar
+              flow-probe demo              Duck everything playing, wait 5 s, restore
+              flow-probe fight <pid> [sec] Imitate a player that writes its volume back
+              flow-probe smtc              List Windows media sessions and how they match WASAPI
+              flow-probe serve             Take commands from the extension
+              flow-probe pair              Show the token to paste into the extension settings
             """);
         return 1;
 }
@@ -92,49 +94,49 @@ void Print(IReadOnlyList<AudioSource> sources)
 {
     if (sources.Count == 0)
     {
-        Console.WriteLine("Inga ljudsessioner hittades.");
+        Console.WriteLine("No audio sessions found.");
         return;
     }
 
-    Console.WriteLine($"{"PID",-7} {"Process",-22} {"Vol",-6} {"Peak",-7} {"Spelar",-7} Enhet");
+    Console.WriteLine($"{"PID",-7} {"Process",-22} {"Vol",-6} {"Peak",-7} {"Playing",-7} Device");
     Console.WriteLine(new string('-', 78));
     foreach (var s in sources.OrderByDescending(s => s.IsPlaying).ThenBy(s => s.ProcessName))
     {
-        var note = s.IsBrowser ? "  (webbläsare — styrs av extensionen)" : "";
+        var note = s.IsBrowser ? "  (browser — controlled by the extension)" : "";
         Console.WriteLine(
             $"{s.ProcessId,-7} {Trim(s.ProcessName, 22),-22} {s.Volume,-6:P0} " +
-            $"{s.Peak,-7:F4} {(s.IsPlaying ? "ja" : "nej"),-7} {Trim(s.DeviceName, 20)}{note}");
+            $"{s.Peak,-7:F4} {(s.IsPlaying ? "yes" : "no"),-7} {Trim(s.DeviceName, 20)}{note}");
     }
 }
 
-// Filtrerar ingenting: alla enheter oavsett tillstånd, alla sessioner oavsett om vi
-// kunde slå upp processnamnet. Finns källan överhuvudtaget på maskinen syns den här.
+// Filters nothing: every device whatever its state, every session whether or not we
+// could look up the process name. If the source exists on the machine at all, it shows here.
 void RawDump()
 {
     var sources = controller.List(NAudio.CoreAudioApi.DeviceState.All);
-    Console.WriteLine($"{sources.Count} session(er), ofiltrerat\n");
+    Console.WriteLine($"{sources.Count} session(s), unfiltered\n");
 
     foreach (var s in sources)
     {
         Console.WriteLine($"PID {s.ProcessId}  {s.ProcessName}");
-        Console.WriteLine($"  namn upplöst : {(s.NameResolved ? "ja (processuppslag)" : "NEJ — härlett ur identifieraren")}");
-        Console.WriteLine($"  enhet        : {s.DeviceName}");
-        Console.WriteLine($"  tillstånd    : {s.State}   volym: {s.Volume:P0}   mute: {s.Muted}   peak: {s.Peak:F4}");
-        Console.WriteLine($"  systemljud   : {s.IsSystemSounds}   webbläsare: {s.IsBrowser}");
-        Console.WriteLine($"  displayName  : {(string.IsNullOrWhiteSpace(s.DisplayName) ? "(tomt)" : s.DisplayName)}");
-        Console.WriteLine($"  identifierare: {s.SessionIdentifier}");
+        Console.WriteLine($"  name resolved: {(s.NameResolved ? "yes (process lookup)" : "NO - derived from the identifier")}");
+        Console.WriteLine($"  device       : {s.DeviceName}");
+        Console.WriteLine($"  state        : {s.State}   volume: {s.Volume:P0}   mute: {s.Muted}   peak: {s.Peak:F4}");
+        Console.WriteLine($"  system sounds: {s.IsSystemSounds}   browser: {s.IsBrowser}");
+        Console.WriteLine($"  displayName  : {(string.IsNullOrWhiteSpace(s.DisplayName) ? "(empty)" : s.DisplayName)}");
+        Console.WriteLine($"  identifier   : {s.SessionIdentifier}");
         Console.WriteLine();
     }
 }
 
 async Task WatchAsync()
 {
-    Console.WriteLine("Uppdaterar varje sekund. Tryck en tangent för att sluta.\n");
+    Console.WriteLine("Refreshes every second. Press a key to stop.\n");
     while (!Console.KeyAvailable)
     {
         var sources = await controller.ListWithPeakAsync();
         Console.Clear();
-        Console.WriteLine($"Flow — ljudkällor  {DateTime.Now:HH:mm:ss}\n");
+        Console.WriteLine($"Flow - audio sources  {DateTime.Now:HH:mm:ss}\n");
         Print(sources);
         await Task.Delay(700);
     }
@@ -144,116 +146,122 @@ async Task DemoAsync()
 {
     var sources = await controller.ListWithPeakAsync();
 
-    // Webbläsare hoppas över: deras fliksljud mixas i en gemensam session, så att
-    // dämpa dem här hade träffat allt annat i webbläsaren också.
+    // Browsers are skipped: their tab audio is mixed into a shared session, so ducking
+    // them here would have hit everything else in the browser too.
     var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
 
     if (targets.Count == 0)
     {
-        Console.WriteLine("Inget spelar just nu (utanför webbläsaren). Starta musik och kör igen.");
+        Console.WriteLine("Nothing is playing right now (outside the browser). Start music and run again.");
         var browsers = sources.Where(s => s.IsPlaying && s.IsBrowser).ToList();
         if (browsers.Count > 0)
-            Console.WriteLine($"Hittade dock ljud i {string.Join(", ", browsers.Select(b => b.ProcessName))} " +
-                              "— det styrs av extensionen, inte här.");
+            Console.WriteLine($"Did find audio in {string.Join(", ", browsers.Select(b => b.ProcessName))} " +
+                              "- that is controlled by the extension, not here.");
         return;
     }
 
-    Console.WriteLine($"Dämpar {targets.Count} källa/källor: {string.Join(", ", targets.Select(t => t.ProcessName))}");
+    Console.WriteLine($"Ducking {targets.Count} source(s): {string.Join(", ", targets.Select(t => t.ProcessName))}");
     await Task.WhenAll(targets.Select(t => controller.DuckAsync(t.ProcessId, 0.15f, 400)));
 
-    Console.WriteLine("Dämpat. Lyssna — det ska ha glidit ner, inte hoppat. Återställer om 5 s...");
+    Console.WriteLine("Ducked. Listen - it should have glided down, not jumped. Restoring in 5 s...");
     await Task.Delay(5000);
 
     await Task.WhenAll(targets.Select(t => controller.RestoreAsync(t.ProcessId, 400)));
-    Console.WriteLine("Återställt.");
+    Console.WriteLine("Restored.");
 }
 
-/// Motparten till fallbacken. Startar du den mot en spelare och låter Flow dämpa
-/// under tiden ska serverloggen visa tre försök att hålla kvar volymen och sedan en
-/// paus i stället — hela kedjan, utan att vänta på att rätt spelare ska dyka upp.
+/// The counterpart to the fallback. Start it against a player and let Flow duck while
+/// it runs, and the server log should show three attempts to hold the volume and then a
+/// pause instead - the whole chain, without waiting for the right player to turn up.
 async Task FightAsync(uint pid, int seconds)
 {
     var volume = controller.GetVolume(pid);
     if (volume is null)
     {
-        Console.Error.WriteLine($"Ingen ljudsession för pid {pid}. Kör 'flow-probe list' först.");
+        Console.Error.WriteLine($"No audio session for pid {pid}. Run 'flow-probe list' first.");
         return;
     }
 
-    Console.WriteLine($"Håller pid {pid} på {volume.Value:P0} i {seconds} s.");
-    Console.WriteLine("Låt ett AI-svar bli klart under tiden, så dämpar Flow mitt i det här.\n");
+    Console.WriteLine($"Holding pid {pid} at {volume.Value:P0} for {seconds} s.");
+    Console.WriteLine("Let an AI answer finish while it runs, and Flow will duck in the middle of this.\n");
 
     var writes = await controller.HoldVolumeAsync(pid, volume.Value, seconds);
 
-    Console.WriteLine($"Klart. Skrev tillbaka volymen {writes} gång(er).");
+    Console.WriteLine($"Done. Wrote the volume back {writes} time(s).");
     Console.WriteLine(writes == 0
-        ? "Noll betyder att ingen rörde volymen — dämpade Flow verkligen den här processen?"
-        : "Se serverloggen: tre försök att hålla kvar dämpningen, sedan paus i stället.");
+        ? "Zero means nobody touched the volume - did Flow really duck this process?"
+        : "See the server log: three attempts to hold the duck, then a pause instead.");
 }
 
-// ------------------------------------------------------------ steg 3: SMTC
+// ------------------------------------------------------------ step 3: SMTC
 
-/// Mätning, inte funktion. SMTC och WASAPI delar ingen identitet, och innan vi bygger
-/// en fallback på play/pause behöver vi se hur de två listorna faktiskt går att para
-/// ihop på en riktig maskin. Namnmatchningen nedan är den naivaste tänkbara — syftet
-/// är att få veta om den räcker eller inte.
+/// Measurement, not function. SMTC and WASAPI share no identity, and before building a
+/// fallback on play/pause we need to see how the two lists can actually be paired up on
+/// a real machine. The name matching below is the most naive imaginable - the point is
+/// to find out whether it suffices or not.
 async Task SmtcAsync()
 {
     var sessions = await media.ListAsync();
     if (sessions.Count == 0)
     {
-        Console.WriteLine("Inga mediasessioner. Starta en spelare och kör igen.");
+        Console.WriteLine("No media sessions. Start a player and run again.");
         return;
     }
 
     var audio = controller.List();
 
-    Console.WriteLine($"{"App-ID",-32} {"Status",-8} {"Paus",-5} {"Spela",-6} {"WASAPI",-14} Nu spelas");
-    Console.WriteLine(new string('-', 110));
+    // The AppId is not shortened. The column was 32 characters until 2026-08-15, and that
+    // hid precisely what was worth knowing: the installed Chrome app's
+    // `Chrome._crx_pjibgdaldikeohf.UserData.Profile1` is 45 characters, so the profile
+    // part fell off and the shape stood truncated in the code for two weeks. A measurement
+    // that truncates its own measured value is no measurement. A long line breaks the
+    // layout instead - that is the right price here.
+    Console.WriteLine($"{"App ID",-46} {"Status",-8} {"Pause",-5} {"Play",-6} {"WASAPI",-14} Now playing");
+    Console.WriteLine(new string('-', 124));
 
     foreach (var s in sessions)
     {
         var match = audio.FirstOrDefault(s.MatchesSource);
 
-        var wasapi = s.IsBrowserHosted ? "webbläsare"
-            : match is null ? "INGEN TRÄFF"
+        var wasapi = s.IsBrowserHosted ? "browser"
+            : match is null ? "NO MATCH"
             : $"pid {match.ProcessId}";
         var now = string.IsNullOrWhiteSpace(s.Title) ? "" : $"{s.Artist} — {s.Title}".Trim(' ', '—');
 
         Console.WriteLine(
-            $"{Trim(s.AppId, 32),-32} {s.Status,-8} {(s.CanPause ? "ja" : "nej"),-5} " +
-            $"{(s.CanPlay ? "ja" : "nej"),-6} {wasapi,-14} {Trim(now, 34)}{(s.IsCurrent ? "   <- aktuell" : "")}");
+            $"{s.AppId,-46} {s.Status,-8} {(s.CanPause ? "yes" : "no"),-5} " +
+            $"{(s.CanPlay ? "yes" : "no"),-6} {wasapi,-14} {Trim(now, 34)}{(s.IsCurrent ? "   <- current" : "")}");
     }
 
     Console.WriteLine();
-    Console.WriteLine("Kopplingen: AppId utan .exe mot processnamnet, eller paketfamiljen för Store-appar.");
-    Console.WriteLine("\"webbläsare\" rörs aldrig härifrån — de styrs inifrån sidan av tillägget.");
-    Console.WriteLine("Står det INGEN TRÄFF räcker inte namnet, och kopplingen behöver byggas annorlunda.");
+    Console.WriteLine("The link: AppId without .exe against the process name, or the package family for Store apps.");
+    Console.WriteLine("\"browser\" is never touched from here - those are controlled from inside the page by the extension.");
+    Console.WriteLine("If it says NO MATCH the name does not suffice, and the link needs to be built differently.");
 }
 
-// ------------------------------------------------------------ steg 4: transporten
+// ------------------------------------------------------------ step 4: the transport
 
 async Task<int> ServeAsync()
 {
-    // Token genereras här om den saknas, men skrivs aldrig ut här. Att visa den i
-    // fönstret som måste förbli öppet bjuder in till att man markerar och trycker
-    // Ctrl+C — vilket utan markering är avbryt, inte kopiera, och dödar servern.
+    // The token is generated here if missing, but never printed here. Showing it in the
+    // window that has to stay open invites selecting it and pressing Ctrl+C - which
+    // without a selection is interrupt, not copy, and kills the server.
     var token = LinkStore.EnsureToken();
     using var server = new LinkServer(controller, media, token);
 
     if (!server.Start())
     {
         Console.Error.WriteLine(
-            $"Ingen ledig port bland {string.Join(", ", LinkServer.Ports)}. Stäng det som håller dem och försök igen.");
+            $"No free port among {string.Join(", ", LinkServer.Ports)}. Close whatever is holding them and try again.");
         return 1;
     }
 
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
-    Console.WriteLine($"Lyssnar på ws://127.0.0.1:{server.Port}/flow — bara loopback.");
-    Console.WriteLine("Kör \"flow-probe pair\" i ett ANNAT fönster för att hämta din token.");
-    Console.WriteLine("Ctrl+C avslutar — låt annars det här fönstret stå.\n");
+    Console.WriteLine($"Listening on ws://127.0.0.1:{server.Port}/flow - loopback only.");
+    Console.WriteLine("Run \"flow-probe pair\" in ANOTHER window to fetch your token.");
+    Console.WriteLine("Ctrl+C quits - otherwise leave this window standing.\n");
 
     try
     {
@@ -261,10 +269,10 @@ async Task<int> ServeAsync()
     }
     catch (OperationCanceledException)
     {
-        // Ctrl+C. Ett normalt sätt att sluta, inte ett fel.
+        // Ctrl+C. A normal way to stop, not an error.
     }
 
-    Console.WriteLine("Avslutat.");
+    Console.WriteLine("Stopped.");
     return 0;
 }
 
@@ -274,18 +282,18 @@ void Pair()
     var port = LinkStore.Read()?.Port ?? 0;
 
     Console.WriteLine($"Token : {token}");
-    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "okänd — kör 'flow-probe serve' först")}");
-    Console.WriteLine($"Fil   : {LinkStore.Path}");
+    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "unknown - run 'flow-probe serve' first")}");
+    Console.WriteLine($"File  : {LinkStore.Path}");
     Console.WriteLine();
-    Console.WriteLine("Öppna tilläggets inställningar, klistra in token under \"Flow Desktop\"");
-    Console.WriteLine("och tryck Anslut. Token ligger kvar mellan omstarter.");
+    Console.WriteLine("Open the extension settings, paste the token under \"Flow Desktop\"");
+    Console.WriteLine("and press Connect. The token stays between restarts.");
 }
 
 bool TryPid(out uint pid)
 {
     pid = 0;
     if (args.Length > 1 && uint.TryParse(args[1], out pid)) return true;
-    Console.Error.WriteLine("Ange ett process-ID. Kör 'flow-probe list' för att se dem.");
+    Console.Error.WriteLine("Give a process ID. Run 'flow-probe list' to see them.");
     return false;
 }
 

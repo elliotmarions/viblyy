@@ -1,0 +1,504 @@
+/**
+ * Runs the real options.js against a DOM built from the real options.html.
+ *
+ * The seam this covers has broken twice, and both times silently. options.js reaches
+ * for about twenty elements by id; the markup declares them. Nothing checks that the
+ * two lists still agree, so a renamed id gives `null.textContent` — one throw, in one
+ * handler, in a page nobody had a test for. During the 2026-08-24 redesign
+ * `theme-help` was deleted from the markup while `applyTheme` was still writing to
+ * it, and only reading the diff caught it.
+ *
+ * So the elements here are taken from options.html rather than listed, and a lookup
+ * that misses is recorded rather than thrown — one run then reports every miss
+ * instead of the first.
+ *
+ * The second half is the support report, and it is here rather than in its own file
+ * because it is built in options.js: `buildReport` lays out what the worker allowed to
+ * leave, and the worker's half is measured in verify-support-info.mjs.
+ *
+ * What is measured is the promise printed next to the button — plain text, domains, no
+ * titles, no addresses. The payload the stub answers with therefore carries poison: a
+ * tab title, a full URL with a path and a query. Neither may appear in what lands in
+ * the clipboard. That is a claim the page can break on its own, by reading a field it
+ * was not meant to read, and it would break silently — the blob still looks fine to
+ * whoever pastes it.
+ *
+ *   node tools/verify-options-page.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { LOOPBACK_ORIGIN } from '../extension/src/background/desktop-link.js';
+
+const url = p => new URL(p, import.meta.url);
+const HTML = readFileSync(url('../extension/src/ui/options.html'), 'utf8');
+const JS = readFileSync(url('../extension/src/ui/options.js'), 'utf8');
+const WORKER = readFileSync(url('../extension/src/background/index.js'), 'utf8')
+  + readFileSync(url('../extension/src/background/ai-detector.js'), 'utf8');
+
+const problems = [];
+
+// ------------------------------------------------------------ the module boundary
+
+/*
+  options.js is an ES module and the scenarios below need it run more than once, which
+  an import cannot do — a module is instantiated once per process. It is therefore run
+  through `vm`, with the one import replaced by the value the real module exports.
+
+  The replacement is the risk, so it is checked rather than assumed: if the import line
+  changes shape, this fails instead of injecting something that no longer matches.
+*/
+const IMPORT = "import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';";
+if (!JS.includes(IMPORT)) {
+  problems.push('the import line in options.js has changed — this test injects the wrong thing');
+}
+const SOURCE = JS.replace(IMPORT, `const LOOPBACK_ORIGIN = ${JSON.stringify(LOOPBACK_ORIGIN)};`);
+
+/*
+  The status payload below is a stub, and a stub can drift from what the worker really
+  answers without anyone noticing. These two keys carry the whole drawer rule, so their
+  presence in the worker is checked here — cheaply, but at least once.
+*/
+for (const key of ['hasWebRequest', 'diagnostics']) {
+  if (!WORKER.includes(key)) {
+    problems.push(`neither index.js nor ai-detector.js mentions ${key} — the stub below is out of date`);
+  }
+}
+
+// ------------------------------------------------------------ the page's DOM
+
+const declaredIds = new Set([...HTML.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+
+/* The three theme buttons are read out of the markup for the same reason as the ids. */
+const themeBlock = HTML.match(/id="theme"[\s\S]*?<\/div>/)?.[0] ?? '';
+const themeValues = [...themeBlock.matchAll(/data-value="([^"]+)"/g)].map(m => m[1]);
+if (themeValues.length < 2) problems.push('found no theme buttons in options.html');
+
+class El {
+  constructor(tag = 'div') {
+    this.tagName = tag.toUpperCase();
+    this.children = [];
+    this.dataset = {};
+    this._attrs = {};
+    this._on = {};
+    this._classes = new Set();
+    this.hidden = false;
+    this.open = false;
+    this.textContent = '';
+    this.value = '';
+    this.checked = false;
+    this.classList = {
+      add: c => this._classes.add(c),
+      remove: c => this._classes.delete(c),
+      contains: c => this._classes.has(c),
+      toggle: (c, on) => (on ?? !this._classes.has(c)) ? this._classes.add(c) : this._classes.delete(c),
+    };
+  }
+  get className() { return [...this._classes].join(' '); }
+  set className(v) { this._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  append(...nodes) { this.children.push(...nodes); }
+  replaceChildren(...nodes) { this.children = nodes; }
+  setAttribute(k, v) { this._attrs[k] = String(v); }
+  getAttribute(k) { return this._attrs[k] ?? null; }
+  // Captured rather than dropped: the copy button is only measurable by pressing it.
+  addEventListener(type, fn) { (this._on[type] ??= []).push(fn); }
+  click(ev = {}) {
+    for (const fn of this._on.click ?? []) fn({ currentTarget: this, target: this, ...ev });
+  }
+  closest() { return null; }
+  querySelectorAll() { return []; }
+}
+
+/**
+ * One scenario: a fresh DOM, a stubbed chrome.*, and the real options.js run against
+ * both. Returns the elements so the assertions can read what was drawn.
+ */
+function run({
+  diagnostics = [],
+  hasWebRequest = true,
+  granted = [],
+  // What ships in the manifest. Defaults to everything granted, but the two are not
+  // the same thing — a permission the person granted from this page can be taken
+  // back, and one in the manifest cannot. The page draws them differently, so the
+  // test has to be able to tell them apart.
+  manifest = granted,
+  desktop = { available: false },
+  // Overrides merged into the support payload, for the scenarios that turn on one field.
+  support: overrides = {},
+}) {
+  const byId = new Map([...declaredIds].map(id => [id, new El()]));
+  const missing = [];
+  const themeButtons = themeValues.map(v => Object.assign(new El('button'), { dataset: { value: v } }));
+
+  const document = {
+    // A miss is recorded and then answered with a throwaway element. Returning null
+    // here would stop the run at the first one, and the point is to see them all.
+    getElementById(id) {
+      if (byId.has(id)) return byId.get(id);
+      missing.push(id);
+      return new El();
+    },
+    querySelectorAll(selector) {
+      const id = selector.match(/^#([\w-]+)/)?.[1];
+      if (id && !declaredIds.has(id)) missing.push(`${id} (via "${selector}")`);
+      return selector === '#theme button' ? themeButtons : [];
+    },
+    documentElement: Object.assign(new El('html'), { dataset: {} }),
+    activeElement: null,
+    createElement: tag => new El(tag),
+    createElementNS: (_ns, tag) => new El(tag),
+    addEventListener() {},
+    visibilityState: 'visible',
+  };
+
+  /*
+    The poison is in here on purpose. `title` and `url` are fields the worker's
+    `supportInfo()` does not send — but a page that reached for them would be reading
+    something it should never have, and the only way to notice is to offer them and
+    check that nothing comes out the other end.
+  */
+  const support = {
+    version: '0.1.0',
+    registry: { active: 17, bundled: 15, lastCheckedAt: Date.now() - 3 * 3600000 },
+    enabled: true,
+    music: [{ label: 'Spotify', host: 'open.spotify.com', controllable: true,
+              title: 'SECRET PLAYLIST NAME', url: 'https://open.spotify.com/playlist/abc?si=42' }],
+    aiTabs: ['Claude'],
+    ducks: { today: 2, total: 41, lastAt: Date.now() - 8 * 60000 },
+    detection: [
+      { host: 'claude.ai', label: 'Claude', lastSeen: Date.now() - 60000 },
+      { host: 'chatgpt.com', label: 'ChatGPT', lastSeen: null },
+    ],
+    granted: ['claude.ai', 'open.spotify.com'],
+    events: [
+      { t: Date.now() - 900000, code: 'music-tab-lost', detail: 'tab closed' },
+      { t: Date.now() - 60000, code: 'duck', detail: 'claude.ai' },
+    ],
+    title: 'SECRET TAB TITLE',
+    url: 'https://claude.ai/chat/9f3?ref=SECRET',
+    ...overrides,
+  };
+
+  const status = {
+    settings: { theme: 'system', resumeMode: 'respect-manual' },
+    detection: {
+      hasWebRequest,
+      providers: [
+        { id: 'claude', label: 'Claude', signal: 'network' },
+        { id: 'chatgpt', label: 'ChatGPT', signal: 'network' },
+      ],
+    },
+    session: { diagnostics },
+  };
+
+  const chrome = {
+    runtime: {
+      getManifest: () => ({ host_permissions: manifest, version: '0.1.0' }),
+      sendMessage: async msg => {
+        if (msg.cmd === 'status') return status;
+        if (msg.cmd === 'registry-info') return { version: 14, source: 'bundled', url: '' };
+        if (msg.cmd === 'desktop-info') return desktop;
+        if (msg.cmd === 'support-info') return support;
+        return {};
+      },
+    },
+    permissions: {
+      getAll: async () => ({ origins: granted }),
+      contains: async () => hasWebRequest,
+      request: async () => true,
+      remove: async () => true,
+    },
+  };
+
+  const clipboard = [];
+  const navigator = {
+    userAgentData: { brands: [{ brand: 'Not.A/Brand', version: '99' }, { brand: 'Chromium', version: '141' }, { brand: 'Google Chrome', version: '141' }], platform: 'Windows' },
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0) Chrome/141.0.0.0',
+    clipboard: { writeText: async text => { clipboard.push(text); } },
+  };
+
+  const context = {
+    console: { log() {}, warn() {}, error() {} },
+    document, chrome, navigator, clipboard,
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval,
+    Promise, JSON, Math, Number, String, Object, Set, Map, Array, Date, URL, Error, RegExp, Boolean,
+  };
+  context.window = context;
+  vm.createContext(context);
+
+  let threw = null;
+  try {
+    vm.runInContext(SOURCE, context);
+  } catch (e) {
+    threw = e;
+  }
+
+  return { byId, missing, themeButtons, threw, document, clipboard };
+}
+
+const settle = () => new Promise(r => setTimeout(r, 150));
+
+/*
+  Reading an element the markup no longer declares must give the seam report above, not
+  a TypeError three lines later. The dummy keeps the run going so every check still
+  reports.
+*/
+function pick(scenario, id) {
+  const el = scenario.byId.get(id);
+  if (el) return el;
+  problems.push(`the test reads #${id}, and options.html no longer declares it`);
+  return new El();
+}
+
+// ------------------------------------------------- 1: the quiet page stays folded
+
+const CATALOG_GRANTED = ['*://open.spotify.com/*', '*://claude.ai/*', '*://chatgpt.com/*'];
+
+const quiet = run({
+  // A domain typed into the field, granted, and in no catalogue — the case the
+  // "Added by you" group exists for.
+  granted: [...CATALOG_GRANTED, '*://radio.example.com/*'],
+  manifest: CATALOG_GRANTED,
+});
+await settle();
+
+if (quiet.threw) problems.push(`options.js threw at load: ${quiet.threw.message}`);
+
+/*
+  The seam. Every id the page reaches for has to be in the markup — this is the check
+  that would have caught `theme-help` surviving in the code after it left the page.
+*/
+if (quiet.missing.length) {
+  problems.push(`options.js looks up elements options.html does not declare: ${[...new Set(quiet.missing)].join(', ')}`);
+}
+
+/*
+  The Advanced drawer holds one thing now — pairing with the Windows app — and that is
+  hidden until the registry says the app exists. So when it doesn't, the drawer is hidden
+  with it rather than left standing over an empty body, which reads as a section that
+  failed to load and invites the click that proves it.
+
+  The registry controls that used to live in there are gone from the markup entirely.
+  Asserted against the ids the page declares, because the failure mode is someone putting
+  a URL field back and the page quietly gaining a way to repoint the source of every
+  match pattern.
+*/
+const advanced = pick(quiet, 'advanced');
+if (!advanced.hidden) problems.push('the Advanced drawer was shown with nothing inside it to show');
+
+for (const id of ['registry-url', 'registry-refresh', 'registry-state']) {
+  if (declaredIds.has(id)) problems.push(`options.html still declares #${id}; the registry has no interface`);
+}
+
+/*
+  A closed drawer still has to report, and what it reports is what Flow knows about —
+  thirteen catalogue services plus anything added by hand. Not the number of granted
+  origins: those were the same thirteen, so the line looked right while measuring
+  something else, and it would have gone wrong the first time a service shipped
+  ungranted.
+*/
+const servicesState = pick(quiet, 'services-state');
+if (!servicesState.textContent.startsWith('14 ')) {
+  problems.push(`the Services summary says "${servicesState.textContent}" for 13 catalogue services and 1 added by hand`);
+}
+
+/*
+  The list is pills, and the three shapes have to stay apart.
+
+  A service Flow already reaches is a plain pill and nothing else: the manifest grants
+  all thirteen, so anything more on it would be thirteen repetitions of the same word —
+  which is what the row list before it was. A service that still needs permission is
+  the only pressable one, so it is a BUTTON. And a service the registry cannot detect
+  says so in words: allowing it would succeed and change nothing.
+*/
+const textOf = node =>
+  typeof node === 'string' ? node : node.textContent || node.children.map(textOf).join(' ');
+
+const isButton = node => node.tagName === 'BUTTON';
+const pillFor = (id, host) => pick(quiet, id).children.find(el => el._attrs?.title === host || el.title === host);
+
+const builtIn = pillFor('ai', 'claude.ai');
+// A music service is the honest optional case here: every AI service the registry does
+// not know is drawn as "not supported yet" instead, which is the third shape.
+const optional = pillFor('music', 'listen.tidal.com');
+const unknown = pillFor('ai', 'gemini.google.com');
+
+if (!builtIn) {
+  problems.push(`no pill for claude.ai among ${pick(quiet, 'ai').children.length} AI pills`);
+} else {
+  if (isButton(builtIn)) problems.push('a permission that is already given was drawn as a button');
+  if (builtIn.children.some(isButton)) {
+    problems.push('a manifest permission offers a cross that permissions.remove() cannot honour');
+  }
+  if (textOf(builtIn).trim() !== 'Claude') {
+    problems.push(`the built-in pill says more than the service's name: "${textOf(builtIn)}"`);
+  }
+}
+
+if (!optional) {
+  problems.push('no pill for listen.tidal.com');
+} else {
+  if (!isButton(optional)) problems.push(`an optional service was not pressable: "${textOf(optional)}"`);
+  // The plus is decorative — the button's own name carries the service and the host,
+  // or the pill is announced twice.
+  const glyph = optional.children.find(c => c.tagName === 'SVG');
+  if (glyph && glyph.getAttribute('aria-hidden') !== 'true') {
+    problems.push('the plus inside an offered service is not hidden from screen readers');
+  }
+  const label = optional.getAttribute('aria-label') ?? '';
+  if (!label.includes('Tidal') || !label.includes('listen.tidal.com')) {
+    problems.push(`an offered service is announced as "${label}", without its name and host`);
+  }
+}
+
+if (unknown && !textOf(unknown).toLowerCase().includes('not supported yet')) {
+  problems.push(`an undetectable service does not say so: "${textOf(unknown)}"`);
+}
+if (unknown && isButton(unknown)) {
+  problems.push('a service the registry cannot detect offers an enable that would do nothing');
+}
+
+/*
+  And what was typed in by hand is shown, with the cross the manifest's services cannot
+  have — otherwise a domain someone added looks as though it vanished, and there is no
+  way back out of it from the only page that can grant it.
+*/
+const customGroup = pick(quiet, 'custom-group');
+const customPills = pick(quiet, 'granted').children;
+if (customGroup.hidden) problems.push('the group for hand-added domains stayed hidden with one in it');
+if (customPills.length !== 1) {
+  problems.push(`expected 1 hand-added domain, drew ${customPills.length}`);
+} else {
+  if (!textOf(customPills[0]).includes('radio.example.com')) {
+    problems.push(`the hand-added pill reads "${textOf(customPills[0])}"`);
+  }
+  if (!customPills[0].children.some(isButton)) {
+    problems.push('a permission granted from this page cannot be removed from it');
+  }
+}
+
+// Nothing added by hand, nothing to show: an empty heading reads as something lost.
+const bare = run({ granted: CATALOG_GRANTED });
+await settle();
+if (!pick(bare, 'custom-group').hidden) {
+  problems.push('the group for hand-added domains was shown with nothing in it');
+}
+if (bare.threw) problems.push(`options.js threw with no hand-added domains: ${bare.threw.message}`);
+
+// The theme buttons are pressed from the setting, not from a click.
+const pressed = quiet.themeButtons.filter(b => b.getAttribute('aria-pressed') === 'true');
+if (pressed.length !== 1 || pressed[0].dataset.value !== 'system') {
+  problems.push(`theme "system" left ${pressed.length} button(s) pressed: ${pressed.map(b => b.dataset.value).join(', ')}`);
+}
+
+// The stamp on <html> is what the CSS reads. "system" must stamp nothing at all.
+if ('theme' in quiet.document.documentElement.dataset) {
+  problems.push('theme "system" stamped data-theme on the page, which is what the system already owns');
+}
+
+// ------------------------------------------------- 2: the report says only what it may
+
+/*
+  The blob is built from the payload and nothing else. Both halves matter: the sections
+  the reader needs have to be there, and the poison in the stub has to be absent.
+*/
+const copy = pick(quiet, 'copy-diag');
+copy.click();
+await settle();
+
+if (quiet.clipboard.length !== 1) {
+  problems.push(`pressing "Copy diagnostic info" put ${quiet.clipboard.length} things in the clipboard`);
+} else {
+  const report = quiet.clipboard[0];
+
+  for (const heading of ['State', 'Detection (last observed, not capability)', 'Permissions granted', 'Recent events']) {
+    if (!report.includes(heading)) problems.push(`the report has no "${heading}" section`);
+  }
+  for (const fact of ['Flow 0.1.0', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
+    if (!report.includes(fact)) problems.push(`the report does not carry "${fact}"`);
+  }
+
+  // The three that are easy to get wrong, because each is a computed value rather than
+  // a field copied across.
+  if (!/Ducks:\s+2 today \/ 41 total/.test(report)) problems.push('the duck counters are not in the report');
+  if (!/claude\.ai\s+last seen \d\d:\d\d/.test(report)) problems.push('a service that has been seen does not say when');
+  if (!/chatgpt\.com\s+never seen/.test(report)) problems.push('a service that has never been seen does not say so');
+  if (!/min ago|just now/.test(report)) problems.push('the last duck is not given a relative time');
+
+  /*
+    The registry line is the only place the registry is visible at all, so the report is
+    the only thing standing between a stalled update and nobody noticing. All three
+    numbers have to be there and be distinguishable: bundled below active is a fetched
+    file in use, and a stale check is the one registry failure worth attention.
+  */
+  if (!/Registry:\s+bundled v15 · active v17 · last check \d{4}-\d\d-\d\d \d\d:\d\d/.test(report)) {
+    problems.push(`the registry line is missing or malformed: "${report.split('\n').find(l => l.includes('Registry')) ?? '—'}"`);
+  }
+
+  /*
+    THE PRIVACY CLAIM. The payload carried a tab title and two full URLs with a path and
+    a query on them; none of it may travel. Checked as substrings rather than by field
+    name, because the failure would be the page reading a field it should not have.
+  */
+  for (const secret of ['SECRET PLAYLIST NAME', 'SECRET TAB TITLE', 'playlist/abc', 'si=42', 'ref=SECRET', '/chat/9f3']) {
+    if (report.includes(secret)) problems.push(`the report leaked "${secret}" — it may carry domains only`);
+  }
+  if (/https?:\/\//.test(report)) {
+    problems.push('the report contains a full URL; the promise beside the button is domains only');
+  }
+
+  // And the label answers where the finger is.
+  if (!/copied/i.test(copy.textContent)) {
+    problems.push(`the copy button says "${copy.textContent}" after a successful copy`);
+  }
+}
+
+/*
+  And an installation that has never managed a check says so in words rather than
+  printing an empty column — "last check " with nothing after it reads as a bug in the
+  report, which is the last thing a bug report should contain.
+*/
+const fresh = run({ granted: CATALOG_GRANTED, support: { registry: { active: 15, bundled: 15, lastCheckedAt: null } } });
+await settle();
+pick(fresh, 'copy-diag').click();
+await settle();
+
+if (!/last check never/.test(fresh.clipboard[0] ?? '')) {
+  problems.push('a registry that has never been checked does not say "never"');
+}
+
+// ------------------------------------------------- 3: a broken permission says so, in the open
+
+/*
+  The one state that used to open the Advanced drawer by itself. Without webRequest
+  nothing works at all, so it may not be folded away — it is now a line above the
+  support row, and it has to carry the fix in words.
+*/
+const broken = run({ hasWebRequest: false, granted: CATALOG_GRANTED });
+await settle();
+
+if (broken.threw) problems.push(`options.js threw with the permission missing: ${broken.threw.message}`);
+
+const warning = pick(broken, 'support-warning');
+if (warning.hidden) problems.push('the missing webRequest permission was not reported anywhere on the page');
+if (!/reload/i.test(warning.textContent)) {
+  problems.push(`the warning does not say what to do: "${warning.textContent}"`);
+}
+
+// ...and stays quiet when there is nothing wrong, or it is furniture.
+if (!pick(quiet, 'support-warning').hidden) {
+  problems.push('the warning line was shown on a page with nothing wrong');
+}
+if (pick(quiet, 'advanced').open) {
+  problems.push('the Advanced drawer opened itself now that it has nothing to report');
+}
+
+// ------------------------------------------------------------ outcome
+
+if (problems.length) {
+  console.error(`FAIL (${problems.length}):`);
+  for (const p of problems) console.error(`  ${p}`);
+  process.exit(1);
+}
+
+console.log('OK — the page and its markup agree, and the report carries domains only');

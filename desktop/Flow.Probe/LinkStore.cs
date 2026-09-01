@@ -5,15 +5,15 @@ using System.Text.Json;
 
 namespace Flow.Probe;
 
-/// <summary>Det appen och sensorn måste vara överens om för att prata: token och port.</summary>
+/// <summary>What the app and the sensor must agree on in order to talk: token and port.</summary>
 public sealed record LinkRecord(string Token, int Port);
 
 /// <summary>
-/// Token genereras en gång, vid första start, och ligger kvar. Sensorn kan inte läsa
-/// filer — användaren kopierar värdet ur <c>flow-probe pair</c> och klistrar in det i
-/// tilläggets inställningar. Att den ändå ligger på disk är för att den ska överleva
-/// omstart: en token som roterar vid varje start hade tvingat fram ny parkoppling
-/// varje gång appen startar om.
+/// The token is generated once, at first start, and stays. The sensor cannot read
+/// files — the user copies the value out of <c>flow-probe pair</c> and pastes it into
+/// the extension's settings. That it lives on disk at all is so it survives a restart:
+/// a token that rotated at every start would have forced a new pairing every time the
+/// app restarts.
 /// </summary>
 public static class LinkStore
 {
@@ -32,20 +32,20 @@ public static class LinkStore
         }
         catch (Exception ex)
         {
-            // Regel 4: en trasig fil är ett giltigt tillstånd. Vi skriver en ny.
-            Log($"kunde inte läsa {Path}: {ex.Message}");
+            // Rule 4: a broken file is a valid state. We write a new one.
+            Log($"could not read {Path}: {ex.Message}");
             return null;
         }
     }
 
-    /// <summary>Läser befintlig token, eller skapar en ny om det är första gången.</summary>
+    /// <summary>Reads the existing token, or creates a new one if this is the first time.</summary>
     public static string EnsureToken()
     {
         var existing = Read();
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.Token)) return existing.Token;
 
-        // 32 byte ur en kryptografisk källa. Base64url så att den går att markera
-        // med dubbelklick och klistra in utan att tecken förvanskas på vägen.
+        // 32 bytes from a cryptographic source. Base64url so it can be selected with a
+        // double-click and pasted without characters being mangled on the way.
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .Replace('+', '-').Replace('/', '_').TrimEnd('=');
 
@@ -54,8 +54,8 @@ public static class LinkStore
     }
 
     /// <summary>
-    /// Skriver ned vilken port servern faktiskt band. Sensorn provar hela intervallet
-    /// ändå, men en tray-app och en människa som felsöker ska slippa gissa.
+    /// Writes down which port the server actually bound. The sensor tries the whole range
+    /// anyway, but a tray app and a human debugging should not have to guess.
     /// </summary>
     public static void RecordPort(int port)
     {
@@ -74,10 +74,10 @@ public static class LinkStore
     }
 
     /// <summary>
-    /// LocalApplicationData ligger redan i användarens profil, men de ärvda reglerna
-    /// därifrån ger även Administrators och SYSTEM läsrätt. Token är det enda som
-    /// skiljer sensorn från vilket annat program som helst på maskinen, så arvet bryts
-    /// och bara den inloggade användaren blir kvar.
+    /// LocalApplicationData already sits in the user's profile, but the rules inherited
+    /// from there also give Administrators and SYSTEM read access. The token is the only
+    /// thing that separates the sensor from any other program on the machine, so the
+    /// inheritance is broken and only the logged-in user remains.
     /// </summary>
     private static void RestrictToCurrentUser(string path)
     {
@@ -94,9 +94,9 @@ public static class LinkStore
         }
         catch (Exception ex)
         {
-            // Misslyckas det ligger filen kvar med profilens arv — sämre, men inte
-            // öppet för andra användare. Att krascha här vore värre.
-            Log($"kunde inte begränsa åtkomsten till {path}: {ex.Message}");
+            // If that fails the file stays with the profile's inheritance — worse, but not
+            // open to other users. Crashing here would be worse still.
+            Log($"could not restrict access to {path}: {ex.Message}");
         }
     }
 
