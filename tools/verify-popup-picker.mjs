@@ -257,10 +257,12 @@ if (section.hidden) {
   problems.push('the tab picker is hidden despite two open AI tabs');
 }
 
-// One row for the automatic option plus one per AI tab. The music tab must not be included.
-if (picker.children.length !== 3) {
-  problems.push(`the picker got ${picker.children.length} rows, expected 3 ` +
-                `(automatic + two AI tabs): ${picker.children.map(c => c.text).join(' | ')}`);
+// One row per AI tab and nothing else. The music tab must not be included, and neither
+// must an option that is not a tab: "Follow last used" stood first here until 2026-09-01
+// and was removed on report as confusing. It was a mode sitting in a list of things.
+if (picker.children.length !== 2) {
+  problems.push(`the picker got ${picker.children.length} rows, expected 2 ` +
+                `(one per AI tab): ${picker.children.map(c => c.text).join(' | ')}`);
 }
 
 const rows = picker.children.map(c => c.text);
@@ -274,20 +276,32 @@ if (rows.some(t => (t.match(/Claude Code/g) ?? []).length > 1)) {
 
 if (!help.textContent) problems.push('the help text under the picker is empty');
 
-// The automatic option should be preselected when nothing is locked.
-//
-// The picker has been a dropdown since 2026-08-22, not a vertical list of buttons.
-// The choice is therefore read from `select.value` instead of from `aria-pressed` per row.
-// The change was a height question: the list grew 39 px per open AI tab, and the popup
-// scrolled at three tabs. What the test means to measure is unchanged — that the
-// automatic option is preselected, that a choice locks, and that the lock shows afterwards.
-if (picker.value !== 'auto') {
-  problems.push(`"Follow last used" is not preselected when no tab is locked (value=${picker.value})`);
+/*
+  EVERY VALUE THE PICKER CAN HOLD IS A TAB IN THE LIST, and this is the assertion that
+  replaces "the automatic option is preselected". There is no longer a value that means
+  a rule instead of a tab, so the failure to guard against is a selection pointing at
+  nothing — an empty-looking dropdown on a screen with two tabs to choose from.
+
+  The picker has been a dropdown since 2026-08-22, not a vertical list of buttons, so the
+  choice is read from `select.value` rather than from `aria-pressed` per row.
+*/
+const values = picker.children.map(c => c.value);
+if (!values.includes(picker.value)) {
+  problems.push(`the picker's value "${picker.value}" is not one of its rows: ${values.join(' | ')}`);
+}
+
+// And it is the tab that actually controls the music, not merely any of them. The worker
+// settles that the moment a second tab appears — see `lockOnceThereIsAChoice` — so a
+// picker showing a different tab would be reporting a control that is somewhere else.
+const controlling = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
+if (picker.value !== String(controlling.pinnedTabId ?? controlling.controllingTabId)) {
+  problems.push(`the picker shows ${picker.value} but the controlling tab is ` +
+                `${controlling.pinnedTabId ?? controlling.controllingTabId}`);
 }
 
 // ------------------------------------------------------------ a choice locks
 
-const aiTabId = picker.children[1]?.value;
+const aiTabId = picker.children.find(c => c.value !== picker.value)?.value;
 picker.value = aiTabId;
 for (const fn of picker._on?.change ?? []) fn({ target: picker });
 await new Promise(r => setTimeout(r, 300));
@@ -296,20 +310,20 @@ const after = pick('aiTabs');
 if (after.value !== aiTabId) {
   problems.push(`a choice in the picker did not lock the tab (value=${after.value}, expected ${aiTabId})`);
 }
-if (after.value === 'auto') {
-  problems.push('"Follow last used" is still selected after a tab was locked');
+
+// The lock has to reach the worker, not just the dropdown. A picker that remembers its
+// own selection and changes nothing is the failure this whole section exists to catch.
+const locked = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
+if (String(locked.pinnedTabId) !== aiTabId) {
+  problems.push(`the choice did not reach the worker: pinnedTabId=${locked.pinnedTabId}, expected ${aiTabId}`);
 }
 
-// Choosing the automatic option again should release the lock. With button rows the row
-// was a toggle — clicking the locked row unlocked it. A dropdown has no toggle, and must
-// not pretend to have one: the way back is to choose the automatic option.
-picker.value = 'auto';
-for (const fn of picker._on?.change ?? []) fn({ target: picker });
-await new Promise(r => setTimeout(r, 300));
-
-if (pick('aiTabs').value !== 'auto') {
-  problems.push('choosing the automatic option again did not release the lock');
-}
+/*
+  THERE IS NO WAY BACK, and that is now deliberate rather than missing. Choosing the
+  automatic option used to release the lock, because the lock was one of two modes. With
+  the mode gone there is nothing to return to: the question "which tab" always has an
+  answer, and the only thing that can change it is another answer.
+*/
 
 // ------------------------------------------------------------ a single tab
 

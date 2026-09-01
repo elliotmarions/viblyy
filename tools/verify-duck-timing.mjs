@@ -428,6 +428,12 @@ await wait(1500);
   second as in fifty.
 */
 openTabs = [COWORK, MUSIC];
+// The lock is sticky since 2026-09-01: with a second AI tab open the worker settles the
+// controlling tab and keeps it. A scenario that swaps which tab is on screen therefore
+// has to re-pick, exactly as the person would — otherwise the turn below runs in a tab
+// rule 5 is holding at arm's length and every assertion reads as a timing failure.
+await control('pin-ai-tab', { tabId: COWORK.id });
+
 COWORK.active = true;
 AI.active = false;
 await control('settings', { patch: { duckAt: 'on-response-start' } });
@@ -510,6 +516,12 @@ if (timeline().filter(c => c.cmd === 'duck').length > 1) {
 */
 const CODE = { id: 13, url: 'https://claude.ai/code/x', active: true, audible: false };
 openTabs = [CODE, MUSIC];
+// The lock is sticky since 2026-09-01: with a second AI tab open the worker settles the
+// controlling tab and keeps it. A scenario that swaps which tab is on screen therefore
+// has to re-pick, exactly as the person would — otherwise the turn below runs in a tab
+// rule 5 is holding at arm's length and every assertion reads as a timing failure.
+await control('pin-ai-tab', { tabId: CODE.id });
+
 COWORK.active = false;
 
 reset();
@@ -668,6 +680,12 @@ if (timeline().some(c => c.cmd === 'duck')) {
   above the branch rather than inside it.
 */
 openTabs = [AI, MUSIC];
+// The lock is sticky since 2026-09-01: with a second AI tab open the worker settles the
+// controlling tab and keeps it. A scenario that swaps which tab is on screen therefore
+// has to re-pick, exactly as the person would — otherwise the turn below runs in a tab
+// rule 5 is holding at arm's length and every assertion reads as a timing failure.
+await control('pin-ai-tab', { tabId: AI.id });
+
 COWORK.active = false;
 AI.active = true;
 await control('settings', { patch: { duckAt: 'on-response-end' } });

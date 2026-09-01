@@ -11,6 +11,7 @@
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
   noteDomGenerating, noteDomWriting, noteDomWorking, noteDomIdle, listAiTabs, setPinnedAiTab,
+  aiTabsForPicker,
 } from './ai-detector.js';
 import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
@@ -1567,7 +1568,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'log': trace(`[popup] ${msg.text}`); sendResponse({ ok: true }); break;
       case 'preview': sendResponse(await preview(msg.volume)); break;
       case 'preview-end': sendResponse(await previewEnd()); break;
-      case 'ai-tabs': sendResponse(await listAiTabs()); break;
+      case 'ai-tabs': sendResponse(await aiTabsForPicker()); break;
       case 'pin-ai-tab': sendResponse(await setPinnedAiTab(msg.tabId ?? null)); break;
       /*
         The registry has no command of its own any more. It checked itself on an alarm

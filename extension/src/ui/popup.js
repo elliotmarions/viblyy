@@ -266,8 +266,7 @@ async function renderStatus() {
 // ------------------------------------------------------------ controlling tab
 
 const CONTROL_HELP = {
-  auto: 'Flow watches the AI tab you used last.',
-  pinned: 'Locked. Only this tab turns the music down and brings it back.',
+  pinned: 'Only this tab turns the music down and brings it back.',
   alone: 'Only one AI tab is open right now. Others appear here when you open them.',
   none: 'Nothing controls the music until one is open.',
 };
@@ -344,41 +343,43 @@ async function renderTabs(info) {
   pinnedTabId = pinned;
 
   /*
-    With one AI tab open there is nothing to choose, and the picker must not pretend
-    there is. "Follow last used" and the tab itself do exactly the same thing while
-    it is the only one, so offering both reads as two modes that differ — and asks a
-    question that cannot have a wrong answer.
+    EVERY ROW IS A TAB. "Follow last used" stood first in this list until 2026-09-01 and
+    was reported as confusing — correctly, and the reason is that it is a mode dressed as
+    a choice. It sat among the tabs so it read as one more tab; it named a rule instead of
+    a thing; and the rule was invisible, because a tab you had not touched could be
+    holding the music and the list said nothing about which one did.
 
-    The row names the tab instead of offering to lock it, because that is the honest
-    answer to the label above it: this is the AI tab Flow is watching. Nothing is
-    written to the worker either — a lock nobody asked for is a setting that only
-    shows itself later, the first time a second tab opens and control does not follow
-    it. The option comes back on its own as soon as there is a second tab.
+    It is gone, and with it the question of what is selected when nothing is: the worker
+    settles that the moment a second tab appears, in favour of the tab you used last. See
+    `lockOnceThereIsAChoice` in ai-detector.js. So `pinnedTabId` is only null here while
+    there is nothing to choose between, and `controllingTabId` covers that case.
+
+    The rows are named rather than phrased as an instruction. "Lock to X" earned its verb
+    while it stood against an option that did not lock; alone in a list where choosing is
+    the only thing that can happen, the verb is on every row and therefore on none.
   */
   const solo = info.tabs.length === 1;
 
   const options = info.tabs.map(tab => {
     const option = document.createElement('option');
     option.value = String(tab.id);
-    option.textContent = solo ? tabName(tab) : `Lock to ${tabName(tab)}`;
+    option.textContent = tabName(tab);
     // The full name in the tooltip — the dropdown truncates long titles.
     option.title = tabName(tab);
     return option;
   });
 
-  if (!solo) {
-    const auto = document.createElement('option');
-    auto.value = 'auto';
-    auto.textContent = 'Follow last used';
-    options.unshift(auto);
-  }
-
   select.replaceChildren(...options);
-  select.value = solo ? String(info.tabs[0].id) : pinned === null ? 'auto' : String(pinned);
+
+  // Never a value that is not a tab in the list. `pinnedTabId` is the answer whenever
+  // there was a question; `controllingTabId` answers the single-tab case, where the
+  // worker deliberately locks nothing.
+  const selected = pinned ?? info.controllingTabId ?? info.tabs[0].id;
+  select.value = String(info.tabs.some(t => t.id === selected) ? selected : info.tabs[0].id);
 
   // A lock is invisible while it is the only tab, so the line says what is true for
-  // both states instead: there is one, and more would show up here.
-  help.textContent = CONTROL_HELP[solo ? 'alone' : pinned !== null ? 'pinned' : 'auto'];
+  // that state instead: there is one, and more would show up here.
+  help.textContent = CONTROL_HELP[solo ? 'alone' : 'pinned'];
 }
 
 /**
@@ -387,8 +388,8 @@ async function renderTabs(info) {
  * different truths.
  */
 async function pick(value) {
-  const tabId = value === 'auto' ? null : Number(value);
-  const info = await send('pin-ai-tab', { tabId }).catch(() => null);
+  // No `auto` any more, so no null: every value in the list is a tab id.
+  const info = await send('pin-ai-tab', { tabId: Number(value) }).catch(() => null);
   await renderTabs(info);
   await renderStatus();
 }

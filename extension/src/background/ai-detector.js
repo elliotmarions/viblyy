@@ -123,8 +123,81 @@ async function adoptFocusedAiTab(state) {
  */
 async function claimControl(state, tabId) {
   if ((state.pinnedAiTabId ?? null) !== null) return;
-  if (await isTabActive(tabId)) { state.activeAiTabId = tabId; return; }
-  if (state.activeAiTabId == null) await adoptFocusedAiTab(state);
+  if (await isTabActive(tabId)) state.activeAiTabId = tabId;
+  else if (state.activeAiTabId == null) await adoptFocusedAiTab(state);
+  await lockOnceThereIsAChoice(state);
+}
+
+/**
+ * With a second AI tab open, the controlling tab stops being implicit.
+ *
+ * Until 2026-09-01 the popup offered "Follow last used" beside the tabs, and control
+ * followed focus until someone chose otherwise. Reported as confusing, and the report is
+ * right about why: it is a mode dressed as a choice. It sits in the same list as the
+ * tabs, so it reads as a fourth tab; it describes a rule rather than naming a thing; and
+ * the rule it describes is invisible — a tab you have not touched can hold the music, and
+ * the list says nothing about which one does.
+ *
+ * So the ambiguity is settled the moment it arises, in favour of the tab you just used,
+ * and it stays settled until you say otherwise. Every state the picker can be in then
+ * names a real tab.
+ *
+ * DELIBERATELY NOT WITH ONE TAB OPEN. A lock nobody asked for is a setting that only
+ * shows itself later — the first time a second tab opens and control does not follow it.
+ * With one tab there is no question to answer, and answering it early is how you get a
+ * setting the user cannot remember making.
+ *
+ * Written into the state the caller is already about to persist. The `tabs.query` behind
+ * `listAiTabs` costs a round trip, and it is spent once per turn on the path that has
+ * already decided something changed — never on the ones that only record.
+ */
+async function lockOnceThereIsAChoice(state) {
+  const controlling = controllingTab(state);
+  if (controlling == null) return;
+
+  try {
+    const { tabs } = await listAiTabs();
+    if (tabs.length < 2) return;
+
+    state.pinnedAiTabId = controlling;
+    log(`${tabs.length} AI tabs are open — locked to ${controlling}, the one used last`);
+  } catch { /* rule 4: the turn matters more than the lock */ }
+}
+
+/**
+ * The list for the picker, with the choice already settled.
+ *
+ * `lockOnceThereIsAChoice` above runs when a turn starts, which is the moment the answer
+ * is obvious: the tab you just used. It leaves one state unsettled — two AI tabs open and
+ * no turn ever run in either — and that is exactly the state someone can be looking at
+ * while the picker is on screen.
+ *
+ * Unsettled, the picker had to invent a selection to show, and the first turn in either
+ * tab would then settle it somewhere else. A dropdown that says one thing and means
+ * another for as long as nobody sends a message is worse than the option that was removed.
+ *
+ * So drawing the picker settles it too. Showing someone a choice and having no answer to
+ * it is the contradiction; making the answer real costs one write.
+ *
+ * The tab in focus wins over the first in the list, because with no history at all that is
+ * the only thing on screen that says anything about intent.
+ */
+export async function aiTabsForPicker() {
+  const info = await listAiTabs();
+  if (info.tabs.length < 2) return info;
+
+  const state = await readState();
+  if ((state.pinnedAiTabId ?? null) !== null) return info;
+
+  const chosen = info.tabs.find(t => t.id === controllingTab(state))
+    ?? info.tabs.find(t => t.active)
+    ?? info.tabs[0];
+
+  state.pinnedAiTabId = chosen.id;
+  await writeState(state);
+  log(`the picker was opened with ${info.tabs.length} AI tabs — locked to ${chosen.id}`);
+
+  return { ...info, pinnedTabId: chosen.id, controllingTabId: chosen.id };
 }
 
 /**
