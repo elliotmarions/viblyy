@@ -256,6 +256,19 @@
 
     .support .note { margin-top: 14px; max-width: 62ch; }
 
+    /*
+      The policy link, and the only plain anchor on the page — everything else that
+      navigates is a button. It is deliberately not one: a button says "something will
+      happen here", and what happens is that you leave to read a document. The weight
+      matches the note it follows rather than the controls above it.
+
+      The ink is the same as the drawer summaries, so the one thing on the page that
+      goes somewhere else looks like the other things that open something.
+    */
+    .privacy { margin-top: 10px; font-size: 0.78rem; color: var(--text-2); }
+    .privacy a { color: var(--brand-ink); }
+    .privacy a:hover { color: var(--brand-hi); }
+
     /* An anchor styled as a button. `inline-flex` and the line height together, or
        mailto sits a pixel higher than the button beside it. */
     a.btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -492,6 +505,26 @@
         down, and the last 20 things that happened. Domains only — no page addresses,
         no tab titles, nothing from your conversations. Paste it and read it before
         you send it.
+      </p>
+
+      <!--
+        The full policy, linked from the product and not only from the store listing.
+
+        It sits directly under the paragraph above because that paragraph is the same
+        promise in miniature — domains, no addresses, no titles, nothing from the
+        conversation — and someone who has just read it is exactly the person who might
+        want the long form. A link to it from a page nobody has open would be a link
+        nobody follows.
+
+        The address is the published copy on the registry site, which is the one that
+        stays reachable: the extension's own repository is private, and a policy behind
+        a login is not a policy. `docs/privacy.html` in that repository is the source,
+        and the two have to be updated together.
+      -->
+      <p class="privacy">
+        Everything above stays on this computer.
+        <a href="https://elliotmarions.github.io/flow-registry/privacy.html"
+           target="_blank" rel="noopener noreferrer">Read the privacy policy</a>
       </p>
     </div>
   </div>

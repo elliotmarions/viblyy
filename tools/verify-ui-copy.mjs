@@ -60,6 +60,23 @@ must(OPTIONS_JS, 'The drop tells you the answer is ready',
      'options.js, the on-response-end help text');
 
 /*
+  THE POLICY LINK IS A CONDITION OF BEING PUBLISHED, not a piece of copy someone chose.
+
+  The Chrome Web Store requires a reachable privacy policy for any extension that handles
+  user data, and it wants the disclosure in the product rather than only in the listing.
+  A link that is quietly lost in a redesign takes the extension out of compliance without
+  breaking anything a person would notice — which is exactly the kind of loss a test is
+  for. The address is asserted too: a link to the wrong place is the same failure with
+  more steps.
+
+  It points at the copy on the registry site rather than at the source in the extension's
+  repository, because that repository is private and a policy behind a login is not one.
+*/
+must(OPTIONS_HTML, 'https://elliotmarions.github.io/flow-registry/privacy.html',
+     'options.html, the privacy policy address');
+must(OPTIONS_HTML, 'Read the privacy policy', 'options.html, the privacy policy link');
+
+/*
   The popup's label had to move with the setting. It used to say "When the answer is
   done:", which stated as fact the thing that is now a choice — and it sits on a
   different surface from the control that makes that choice, so it has to read alone.
