@@ -200,3 +200,85 @@ mode changes the shape of the stream is unknown.
 
 **About the challenge.** What decides whether a send is met with hashcash or not is not
 established — two new conversations the same day gave different outcomes.
+
+## The answer container — the only tier 2 surface with one
+
+```
+answerText:     [data-testid="highlighted-chats"] [data-testid="ai-message-body"]
+answerMinChars: 168
+```
+
+Added 2026-09-01. With no network signal, `buttonIsTheAnswer` in `ai-detector.js` made the
+stop button the response signal — and the button says the **turn** began. Measured over
+four turns:
+
+| Turn | Stop button | First answer character | Early by |
+|---|---|---|---|
+| short | 330 ms | 1567 ms | 1237 ms |
+| long | 688 ms | 944 ms | 256 ms |
+| web search | 672 ms | 3640 ms | **2968 ms** |
+| web search, stopped | 867 ms | 3880 ms | **3013 ms** |
+
+### Copilot needs a threshold — the first since Cowork
+
+ChatGPT and Perplexity ship without an `answerMinChars` because nothing writes into their
+answer container before the answer. Here the **tool status row does**: it sits at
+`div.relative.isolate > div.overflow-hidden.pb-1`, inside the message body, and wrote 26,
+5, 54 and 45 characters ahead of the answer on the four turns. At a threshold of 1 the duck
+would fire at 1611 ms on the search turn — two seconds early, which is the fault in
+miniature.
+
+**168 = √(54 × 522)**, the geometric mean of the measured floor and the shortest complete
+answer captured. That leaves **3.1× either way** — the widest headroom of any threshold in
+the registry (Cowork has 1.4, Claude 1.3). Checked against all four turns, the duck lands
+96, 621, 771 and 515 ms after the first character.
+
+### Why the selector is scoped
+
+Copilot moves a finished turn from `[data-testid="highlighted-chats"]` into
+`[data-testid="backstage-chats"]` when the next one starts. A whole `ai-message` arrived
+there carrying **3436 characters 85 ms after the third send**, and 3779 more 163 ms after
+the fourth. An unscoped `[data-testid="ai-message-body"]` finds a container inside that
+arriving node.
+
+The newest-container rule in `ai-sensor.js` would *probably* catch it — and probably is the
+reason not to lean on it. That rule compares the arriving container to the last match in
+document order, so it holds only if backstage precedes highlighted in the DOM. The names
+suggest it; nothing in the capture reads it. Scoping makes the question moot, which is the
+same choice Perplexity made against its lazily-hydrating maths on the same day.
+
+## The flicker — mechanism captured
+
+The entry has warned since 2026-08-09 that the stop button can flicker at the start of a
+turn. This capture holds the whole sequence rather than just the symptom:
+
+| From send | Socket frame |
+|---|---|
+| 489 ms | `{"event":"challenge","method":"hashcash",…}` |
+| 593 ms | `{"event":"challengeResponse",…}` |
+| 594 ms | the same `send` frame, repeated |
+| **620 ms** | **stop button gone** |
+| **903 ms** | **stop button back** |
+
+**283 ms**, against 357 ms in the earlier measurement. `STOP_SETTLE_MS` is 800 and absorbs
+both — the tighter one with 443 ms to spare, this one with 517.
+
+Turns 2, 3 and 4 of the same conversation got no challenge and no flicker. That sharpens
+the old note: it is not sessions that flicker, it is **a conversation's first send**. Two
+of three first sends across two captures — still not every one, so it remains something
+that strikes intermittently.
+
+## The socket — measured rather than inferred
+
+`sockets` was empty on every other provider captured. Here it is not, and everything the
+entry had argued from inference now has a reading.
+
+One socket, opened 263 ms after the first send and living through all four turns: **502
+inbound frames, 15 outbound**. The sentinel `"event":"done"` appears exactly where the
+entry said, after `partCompleted` — and `titleUpdate` follows it on the first turn, which
+is the trap the entry warned about, now seen rather than predicted. Keepalive is
+`ping`/`pong`, and the longest idle gap was 5227 ms.
+
+**The stop goes over the socket** as `{"event":"stop"}`, sent 2 ms after the click, with no
+request accompanying it. That is why there is no `abort` field — now read rather than
+inferred. The button disappeared 164 ms after the click.

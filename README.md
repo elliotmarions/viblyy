@@ -401,7 +401,20 @@ fires on the response headers, which land before the first character — 260–6
 the turn runs no tools, and further out the more work it does. Closing that gap needs a
 measured answer container for the service — see
 [`docs/inspection.md`](docs/inspection.md). Claude, Claude Code, Cowork, ChatGPT and
-Perplexity do not have the gap; they duck on the text itself. Gemini and Copilot still do.
+Perplexity and Copilot do not have the gap; they duck on the text itself. Gemini is the
+last one that still does.
+
+**In "As it arrives" the music drops while Copilot is still searching.**
+Fixed 2026-09-01. Copilot has no network signal at all — the answer comes over a WebSocket
+that `chrome.webRequest` never sees — so the stop button was the response signal, and a
+button says the turn began. Measured over four turns: the button appeared 672 ms after the
+send and the first character of the answer at 3640 ms on a web search.
+
+Copilot is the first surface since Cowork to need a length threshold. Its tool status row
+sits *inside* the message body, so a signal firing on the first character would fire on
+"searching the web" instead. The selector is also scoped to the live turn: Copilot moves a
+finished answer into a `backstage` container when the next turn starts, and 3436 characters
+arrived there 85 ms after a send.
 
 **In "As it arrives" the music drops while Perplexity is still searching.**
 Fixed 2026-09-01, and it was the widest gap on any surface here: Perplexity searches

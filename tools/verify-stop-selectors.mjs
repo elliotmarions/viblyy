@@ -54,6 +54,28 @@ const FIXTURES = {
     // no structural anchor to hang a selector on, which is why the label is the handle.
     ancestors: 'button < div < div < div < div < div < div',
   },
+
+  /*
+    Read off the live element on 2026-09-01, and it settles what the entry had argued
+    from a single earlier sighting: the label is Swedish. `Avbrottsmeddelande` is both
+    localised and a poor description of the button, so `data-testid` is the only sane
+    handle — which is what the entry already said, now with the markup behind it.
+  */
+  copilot: {
+    at: '2026-09-01',
+    how: 'read off four live turns with tools/inspect-ai-provider.js, Swedish interface',
+    tag: 'button',
+    attrs: {
+      'type': 'button',
+      'data-testid': 'stop-button',
+      'aria-label': 'Avbrottsmeddelande',
+      'title': 'Avbrottsmeddelande',
+      'class': 'relative flex items-center text-accent-550 fill-accent-550 active:text-accent-450/80 active:fill-accent-450/80 dark:text-accent-850 dark:fill-accent-850 dark:ac',
+    },
+    // Truncated by the instrument at 160 characters, which is why the class string ends
+    // mid-token. It is recorded as read; no selector here leans on it.
+    ancestors: 'button < div.flex.items-center < div.relative.bottom-0',
+  },
 };
 
 // ------------------------------------------------------------ a small matcher
@@ -175,16 +197,35 @@ function classesOf(segment) {
   const parts = head.split('.');
   const classes = parts.slice(1).filter(Boolean);
   for (const m of segment.matchAll(/\[class~="([^"]+)"\]/g)) classes.push(m[1]);
-  return { tag: parts[0], classes, raw: segment };
+
+  /*
+    Every other attribute is kept as an attribute. Added 2026-09-01 with copilot, whose
+    answer container has no class worth naming — the handles on that surface are
+    data-testid, which is also what makes them language-independent. Until then every
+    answerText was class-based and this half of the comparison did not exist, so an
+    attribute selector matched nothing at all and looked like a broken selector.
+
+    `class~=` is excluded by the regex itself: it needs the `~`, and this one does not
+    allow it.
+  */
+  const attrs = {};
+  for (const m of segment.matchAll(/\[([a-zA-Z-]+)="([^"]*)"\]/g)) attrs[m[1]] = m[2];
+
+  return { tag: parts[0], classes, attrs, raw: segment };
 }
 
-/** Every class the compound asks for is present, and the tag agrees if one was given. */
+/**
+ * Every class and attribute the compound asks for is present, and the tag agrees if one
+ * was given.
+ */
 function compoundMatches(compound, segment) {
   const want = classesOf(compound);
   const have = classesOf(segment);
   if (want.tag && want.tag !== have.tag) return false;
-  if (!want.classes.length && !want.tag) return false;
-  return want.classes.every(c => have.classes.includes(c));
+  const wantsAttrs = Object.keys(want.attrs).length;
+  if (!want.classes.length && !want.tag && !wantsAttrs) return false;
+  if (!want.classes.every(c => have.classes.includes(c))) return false;
+  return Object.entries(want.attrs).every(([k, v]) => have.attrs[k] === v);
 }
 
 /**
@@ -375,6 +416,59 @@ const ANSWER_FIXTURES = {
     The re-mount guard does not help. It asks whether an arriving container is the newest
     on the page; this is growth inside a container that was already there.
   */
+  /*
+    Measured 2026-09-01 over four turns, and copilot is the only tier 2 surface with an
+    answer container. With no network to fall back on the stop button WAS the response
+    signal, and it appeared 330, 688, 672 and 867 ms after the send against answers at
+    1567, 944, 3640 and 3880 ms.
+
+    THE SELECTOR IS SCOPED TO `highlighted-chats`, and `working` below is why. Copilot
+    moves a finished turn into `backstage-chats` when the next one starts: a whole
+    `ai-message` arrived there carrying 3436 characters 85 ms after the third send. An
+    unscoped `[data-testid="ai-message-body"]` finds a container inside that arriving
+    node. The newest-container rule would probably catch it — probably, because it holds
+    only if backstage precedes highlighted in document order, and nothing in the capture
+    reads that. Scoping makes the question moot.
+
+    THE ANSWER PATHS ARE JOINED from four the instrument recorded separately, overlapping
+    on `div.pt-3.pb-6`, `ai-message` and `ai-message-body`. The real ancestry is six
+    levels and the instrument records three, so the chain is a reading of four
+    measurements rather than one path anybody saw whole.
+  */
+  copilot: {
+    measuredAt: '2026-09-01',
+    // Everything that grew from 1567, 944, 3640 and 3880 ms onwards.
+    answer: [
+      'div[data-testid="highlighted-chats"] > div.pt-3.pb-6 > div[data-testid="ai-message"] > div[data-testid="ai-message-body"] > div.space-y-3.mt-3 > div.group/ai-message-item.space-y-3',
+      'div[data-testid="highlighted-chats"] > div.pt-3.pb-6 > div[data-testid="ai-message"] > div[data-testid="ai-message-body"] > div.space-y-3.mt-3 > p',
+    ],
+    /*
+      The working phase, and the last entry is the trap. `backstage-chats` is where a
+      finished turn goes when the next one begins, and it arrives whole and huge — 3436
+      characters 85 ms after a send, 3779 more 163 ms after the next. It carries no
+      `highlighted-chats` ancestor, which is the whole reason the selector names one.
+
+      The tool status row is the reason for `answerMinChars`, not for a `workingText`:
+      it sits INSIDE the message body, so it counts toward the threshold rather than
+      resetting it.
+    */
+    working: [
+      'div.group/ai-message-item.space-y-3 > div.relative.isolate > div.overflow-hidden.pb-1',
+      'div.pt-3.pb-6 > div[data-testid="ai-message"] > div.mt-3',
+      'div.sr-only > div > div[aria-label="Genererar svar..."]',
+      'div[data-testid="backstage-chats"] > div.pt-16.mb-8 > div[data-testid="ai-message"]',
+      /*
+        The same arrival, one level deeper, and it is the entry that actually fails an
+        unscoped selector. Joined from the path above and
+        `div[data-testid="ai-message"] > div[data-testid="ai-message-body"] > div.pt-1`
+        recorded on the live side of the same capture: an `ai-message` contains an
+        `ai-message-body`, and backstage holds the same component the live turn does.
+        A reading of two measurements about one component, not a guess about a fourth level.
+      */
+      'div[data-testid="backstage-chats"] > div.pt-16.mb-8 > div[data-testid="ai-message"] > div[data-testid="ai-message-body"]',
+    ],
+  },
+
   perplexity: {
     measuredAt: '2026-09-01',
     // Everything that grew from 6148 ms (turn 1) and 30366 ms (turn 2) onwards.
