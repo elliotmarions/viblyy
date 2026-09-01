@@ -239,12 +239,25 @@ async function onRequestStart(details) {
  * `dom.answerText` now exists on a provider that also has a network pattern.
  *
  * So where the registry carries a MEASURED answer container, the text owns this signal
- * and the headers stay quiet. The turn is still booked — `responded`, `claimControl`
- * and the pending set are unchanged — because everything else in the file depends on
- * that bookkeeping being complete whichever signal ends up ducking.
+ * and the headers stay quiet. `responded` is then deliberately NOT booked here — see the
+ * comment at the return below, which is the whole of why the deferral works rather than
+ * half of it. The turn's own bookkeeping is untouched because it does not happen here:
+ * the pending set and `claimControl` are written when the REQUEST starts, and this
+ * function only ever decided whether the answer had begun.
  *
- * Providers without the field are untouched: chatgpt, gemini and perplexity duck on the
- * headers exactly as before, which is right for them until someone measures a container.
+ * THE EXCEPTION IS NOW EMPTY, and that is worth stating rather than leaving to be
+ * inferred. This paragraph said until 2026-09-01 that chatgpt, gemini and perplexity
+ * ducked on the headers exactly as before. All three were measured that morning, and
+ * with copilot in the afternoon every provider in the registry carries an answer
+ * container — v28. The early return is therefore the rule and this path below it is
+ * dead in practice.
+ *
+ * It stays anyway, and not out of caution: a provider added tomorrow arrives without a
+ * container, because measuring one takes a capture and a reading. The headers are what
+ * that provider ducks on in the meantime, which is worse than the text and much better
+ * than nothing. `tools/verify-answer-outranks-network.mjs` picks its control from the
+ * registry rather than by name and skips with a message when no such provider is left —
+ * so the day one appears, the rule is tested again without anyone remembering to.
  */
 async function onResponseBegan(details) {
   const provider = await providerFor(details.url);
