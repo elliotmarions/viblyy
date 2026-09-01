@@ -187,21 +187,49 @@ function compoundMatches(compound, segment) {
   return want.classes.every(c => have.classes.includes(c));
 }
 
+/**
+ * `A > B` is an adjacent pair; `A B` is a descendant at any depth within the path.
+ *
+ * The descendant form arrived with perplexity on 2026-09-01, and it is the selector
+ * doing real work rather than a convenience: `.prose` alone matches an older turn's
+ * lazily-hydrating maths, and `.prose p` does not. A matcher that could not express the
+ * difference could not hold the measurement that forced it.
+ *
+ * Both forms are still limited by what a path holds — three levels — so a chain reaching
+ * further up is neither confirmed nor refuted here. That is stated per fixture where it
+ * applies, exactly as claude-code's answer list already does.
+ */
+function parseChain(alternative) {
+  const raw = alternative.trim().split(/\s*(>)\s*|\s+/).filter(Boolean);
+  const chain = [{ compound: raw[0], child: false }];
+  for (let i = 1; i < raw.length; i++) {
+    if (raw[i] === '>') chain.push({ compound: raw[++i], child: true });
+    else chain.push({ compound: raw[i], child: false });
+  }
+  return chain;
+}
+
 function pathMatches(selector, path) {
   const segments = path.split('>').map(s => s.trim());
 
   for (const alternative of selector.split(',').map(s => s.trim()).filter(Boolean)) {
-    const compounds = alternative.split('>').map(s => s.trim());
+    const chain = parseChain(alternative);
 
-    if (compounds.length === 1) {
-      if (segments.some(seg => compoundMatches(compounds[0], seg))) return true;
-      continue;
-    }
-    // `A > B`: an adjacent pair, in order. Longer chains are not written today and
-    // would need more than three levels of path to verify anyway.
-    for (let i = 0; i + compounds.length <= segments.length; i++) {
-      if (compounds.every((c, k) => compoundMatches(c, segments[i + k]))) return true;
-    }
+    const step = (ci, si) => {
+      if (ci === chain.length) return true;
+      const { compound, child } = chain[ci];
+      if (child) {
+        return si < segments.length
+          && compoundMatches(compound, segments[si])
+          && step(ci + 1, si + 1);
+      }
+      for (let k = si; k < segments.length; k++) {
+        if (compoundMatches(compound, segments[k]) && step(ci + 1, k + 1)) return true;
+      }
+      return false;
+    };
+
+    if (step(0, 0)) return true;
   }
   return false;
 }
@@ -332,6 +360,68 @@ const ANSWER_FIXTURES = {
     subtree and the search result is a recharts widget that labels itself `not-prose`;
     nothing measured writes into the answer container before the answer does.
   */
+  /*
+    Measured 2026-09-01 over three turns. Perplexity searches before every answer, so
+    every turn has a working phase and the fault never hides: headers at 2366 ms against
+    an answer at 6148 ms on a plain question, and 2131 ms against 30366 ms on a
+    multi-step one.
+
+    THE SELECTOR IS `.prose p` AND NOT `.prose`, and `lateGrowth` below is what holds it. KaTeX hydrates lazily long after its own turn closed — `span.katex-display`
+    inside an EARLIER turn's `.prose` gained 96 characters at a time, seventeen times over
+    39 seconds, and one of those landed 101 ms after the next send. `.prose` would duck
+    there: earlier than the headers it replaces, on a turn whose answer was half a minute
+    away. The maths is not in a paragraph, so a paragraph-scoped selector cannot see it.
+
+    The re-mount guard does not help. It asks whether an arriving container is the newest
+    on the page; this is growth inside a container that was already there.
+  */
+  perplexity: {
+    measuredAt: '2026-09-01',
+    // Everything that grew from 6148 ms (turn 1) and 30366 ms (turn 2) onwards.
+    /*
+      Only the paths that carry both halves of `.prose p` within the three levels the
+      instrument records. The answer also grows in list items —
+      `ol.marker:text-secondary.list-decimal > li.py-0.my-0 > p.my-2.[&+p]:mt-4` and the
+      `ul` beside it — where `.prose` sits a level above what was captured. `closest`
+      finds it on the real page; this fixture cannot say so and must not pretend to.
+    */
+    answer: [
+      'div > div.prose.dark:prose-invert > p.my-2.[&+p]:mt-4',
+      'div.prose.dark:prose-invert > p.my-2.[&+p]:mt-4 > strong',
+      'div.prose.dark:prose-invert > p.my-2.[&+p]:mt-4 > span.citation.inline',
+    ],
+    /*
+      The search phase, plus the KaTeX trap. The last entry grew 101 ms after the third
+      send, with no answer for the rest of the capture — the turn was stopped. It is the
+      reason the selector names `p`.
+
+      The search step labels sit in `_sharedDuration_orhia_1._defaultShimmer_orhia_9`,
+      a CSS module hash, so that wrapper is not a handle for anything either.
+    */
+    working: [
+      'div._sharedDuration_orhia_1._defaultShimmer_orhia_9 > div.flex.min-w-0 > span.min-w-0.truncate',
+      'div.flex.h-5 > div._sharedDuration_orhia_1._defaultShimmer_orhia_9 > div.flex.min-w-0',
+      'div.flex.items-center > div.flex.min-w-0 > div.flex.h-5',
+      'div.flex.items-center > div.ml-auto.shrink-0 > div.flex-none.text-xs',
+      'div.flex.flex-col > div.flex.flex-col > div.contents',
+      'div.overflow-hidden.relative > div.relative.min-w-0 > div',
+      'div.overflow-x-auto > div > span.katex-display',
+    ],
+    /*
+      Growth INSIDE the answer container that is not an answer arriving, which no
+      `working` path can express: it belongs to a turn that already finished.
+
+      The path is joined from two the instrument recorded separately in the same capture
+      — `div > div.prose.dark:prose-invert > div.overflow-x-auto` at 58149 ms and
+      `div.overflow-x-auto > div > span.katex-display` at 59091 ms. They overlap on
+      `div.overflow-x-auto`, so the chain is a reading of two measurements rather than a
+      guess; the instrument records three levels and this ancestry is four.
+    */
+    lateGrowth: [
+      'div.prose.dark:prose-invert > div.overflow-x-auto > div > span.katex-display',
+    ],
+  },
+
   chatgpt: {
     measuredAt: '2026-09-01',
     // Everything that grew from 3227 ms onwards — the answer itself.
@@ -442,6 +532,18 @@ for (const provider of registry.ai ?? []) {
     problems.push(`${provider.id}: ${selector} matches none of the ${fixture.answer.length} ` +
                   `paths the answer grew in on ${fixture.measuredAt} — the music would never go down`);
   }
+  /*
+    Growth inside the container that is NOT the answer arriving. Perplexity is the first
+    provider to need this: a finished turn'''s maths keeps hydrating into its own container
+    for half a minute, and one such arrival landed 101 ms into the NEXT turn. A selector
+    matching it ducks before the turn it belongs to has written anything.
+  */
+  const late = (fixture.lateGrowth ?? []).filter(hits);
+  if (late.length) {
+    problems.push(`${provider.id}: ${selector} matches ${late[0]}, which grew after its own ` +
+                  'turn had ended — it would duck on an older answer re-rendering');
+  }
+
   const early = fixture.working.filter(hits);
   if (early.length) {
     problems.push(`${provider.id}: ${selector} also matches the working phase (${early[0]}) — ` +

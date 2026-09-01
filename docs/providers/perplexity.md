@@ -165,3 +165,74 @@ verified that it always does.
 **Sentinel for the MAIN-world tap.** `end_of_stream` is noted, but is shared with
 `recent_thread_updates` and does not tell an abort from a finished answer. The tap is
 switched off for every AI provider today.
+
+## The answer container — the widest gap measured here
+
+```
+answerText: .prose p
+```
+
+Added 2026-09-01. Perplexity searches before **every** answer, so unlike the other
+surfaces there is no turn without a working phase and the fault never hides. Measured
+over three turns with `tools/inspect-ai-provider.js`, Chrome 151:
+
+| Turn | SSE headers | First answer character | Early by |
+|---|---|---|---|
+| plain question | 2366 ms | 6148 ms | 3782 ms |
+| multi-step search | 2131 ms | 30366 ms | **28235 ms** |
+| stopped halfway | 6444 ms | — | — |
+
+Twenty-eight seconds on the second, where the search was 93 % of the turn.
+
+### Why not `.prose`
+
+The obvious container is `div.prose.dark:prose-invert`, and it would be a **regression**
+rather than a fix.
+
+KaTeX hydrates lazily and long after its own turn has closed. `span.katex-display` inside
+an **earlier** turn's `.prose` gained 96 characters at a time on seventeen occasions
+spread over 39 seconds — and one of those landed **101 ms after the next send**. Under
+`.prose` that is a duck 101 ms into a turn whose answer was half a minute away: earlier
+than the 2131 ms headers it was meant to replace.
+
+The re-mount guard in `ai-sensor.js` does not catch it. That rule covers a container
+*arriving whole* and asks whether it is the newest on the page. This is growth **inside**
+a container that was already there — a different branch — and the older turn is the newest
+`.prose` on the page anyway while the new turn has written nothing.
+
+`.prose p` works because the maths is not in a paragraph: it sits in
+`.prose > div.overflow-x-auto > div > span.katex-display`. Every character of both
+measured answers arrived in a `p` — directly, or inside `strong`, `span.citation.inline`
+and the `p` within `li`.
+
+**The cost** is a turn answered entirely in a table or a formula. It would never announce
+and would fall back to the end of the turn. Perplexity can afford that because it has a
+network completion signal, unlike the tier 2 surfaces. Not measured — no captured turn was
+shaped that way.
+
+**No `answerMinChars`.** Nothing grew inside `.prose p` before the answer on any of the
+three turns; the search steps write to `span.min-w-0.truncate` inside a hashed
+`_sharedDuration_orhia_1` wrapper, well outside the prose. Measured floor zero, the same
+reading as ChatGPT.
+
+`tools/verify-stop-selectors.mjs` holds the KaTeX path as `lateGrowth` and fails against
+`.prose`. It is the first fixture to need that third category: a path that is neither the
+answer nor the working phase, but an old answer re-rendering.
+
+## Perplexity does localise — correcting 2026-08-04
+
+The entry used to say the opposite. It read an English `"Stop response (Esc)"` on a Swedish
+machine and inferred that Perplexity does not localise.
+
+Measured 2026-09-01 on the same kind of machine, the button is
+`button[aria-label="Stoppa svar (Esc)"]` — **Swedish**. The inference was drawn from a
+single reading and it did not hold.
+
+`stopButton` therefore stays unset, but for a better reason than before: the only handle
+the element offers is a localised label, and the classes around it are shared Tailwind
+utilities. It costs nothing here — the field is read only when `completion` is `"dom"`,
+and Perplexity is tier 1.
+
+The abort is reconfirmed: the stop click at 14936 ms, `perplexity_terminate` out 15 ms
+later, the stream closing 390 ms after that. `#ask-input` is reconfirmed as the composer,
+and it is still an id.

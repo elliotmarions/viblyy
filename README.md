@@ -400,10 +400,20 @@ Known, and measured rather than guessed: on services without `dom.answerText` th
 fires on the response headers, which land before the first character — 260–699 ms when
 the turn runs no tools, and further out the more work it does. Closing that gap needs a
 measured answer container for the service — see
-[`docs/inspection.md`](docs/inspection.md). Claude, Claude Code, Cowork and ChatGPT do
-not have the gap; they duck on the text itself. Gemini, Perplexity and Copilot still do,
-and Perplexity is the one to expect it on: it searches before every answer, so no turn
-there is a turn without tools.
+[`docs/inspection.md`](docs/inspection.md). Claude, Claude Code, Cowork, ChatGPT and
+Perplexity do not have the gap; they duck on the text itself. Gemini and Copilot still do.
+
+**In "As it arrives" the music drops while Perplexity is still searching.**
+Fixed 2026-09-01, and it was the widest gap on any surface here: Perplexity searches
+before every answer, so no turn is a turn without tools. Measured over three turns — the
+SSE headers landed 2131 ms after Enter and the first character of the answer at 30366 ms
+on a multi-step search. Twenty-eight seconds, with the search taking 93 % of the turn.
+
+The container is `.prose p` and **not** `.prose`, which would have been a regression.
+KaTeX keeps hydrating into a finished turn's `.prose` for half a minute afterwards, and
+one such arrival landed 101 ms after the next send — earlier than the headers it was
+meant to replace. The maths is not in a paragraph, so a paragraph-scoped selector cannot
+see it.
 
 **In "As it arrives" the music drops while ChatGPT is still searching.**
 Fixed 2026-09-01, and it is the same fault claude had two days earlier — the headers say
