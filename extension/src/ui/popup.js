@@ -241,12 +241,17 @@ async function renderStatus() {
     sub: {
       idle: `Waiting for ${driving.label}.`,
       working: `${driving.label} is working. The music stays up${atStart ? ' until the answer starts' : ''}.`,
-      answering: atStart
-        // Reachable when the answer is announced but the duck found nothing to hold —
-        // the music started after the turn did, say. Naming it beats claiming quiet
-        // that isn't there.
-        ? `${driving.label} is writing.`
-        : `${driving.label} is writing. The music comes down when the answer is done.`,
+      // No promise attached, in either mode. The other two lines carry one because
+      // "waiting" and "working" are states a reader can mistake for a fault, and the
+      // promise is what says they are not. "Is writing" cannot be mistaken for
+      // anything — it is the state everyone opened the popup expecting to see, and the
+      // clause after it explained a mechanism nobody was asking about.
+      //
+      // Under `on-response-end` this is the ordinary middle of a turn. Under
+      // `on-response-start` it is reachable when the answer was announced but the duck
+      // found nothing to hold, and naming the phase still beats claiming quiet that
+      // isn't there.
+      answering: `${driving.label} is writing.`,
     }[phase],
     chips,
   });
