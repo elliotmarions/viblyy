@@ -90,7 +90,10 @@ else. The popup and the settings page never invent their own values — they may
 (`#1a7f37`) while the brand mark in `icons/flow.svg` is indigo, and two colours that are not
 related read as two products.
 
-The accent is therefore the brand's `#4F46E5`, not the green. White text on it gives 6.2:1;
+The accent is therefore indigo `#4F46E5`, not the green. The mark's plate is `#2E2A5D` —
+the same hue (243° against 245°) far darker, because a plate has to hold a light stroke
+inside it and a control has to be seen against a panel. Related, which is what the rule
+asks; move one and the other has to move too. White text on the accent gives 6.2:1;
 `--brand-hi` (`#6366F1`) is lighter and used for hover and focus rings, where the contrast
 requirement is lower.
 

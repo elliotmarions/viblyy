@@ -3,7 +3,15 @@
 
   Shared by the popup and the settings page. Neither may invent colours of its own:
   a button that is green in one place and indigo in another reads as two different
-  products. The accent is the brand's indigo (#4F46E5 in `icons/flow.svg`).
+  products. The accent is indigo, #4F46E5.
+
+  The mark in `icons/flow.svg` is no longer that exact value — its plate is #2E2A5D,
+  which is the same hue two degrees over (243 against 245) at a fraction of the
+  lightness. That is a deliberate pair and not a drift: a plate has to hold a light
+  stroke inside it, and #4F46E5 is too bright to do that, while a control has to be
+  seen against a panel, which #2E2A5D is too dark to do. Same colour, two jobs. What
+  the rule above forbids is an *unrelated* colour, so if either value is ever changed
+  the other has to move with it.
 
   BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
   the grounds that Chrome's own parts are otherwise drawn light in the middle of a

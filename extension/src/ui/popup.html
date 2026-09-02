@@ -172,13 +172,17 @@
 
   <header class="top">
     <div class="brand">
+      <!--
+        The same shapes as extension/icons/flow.svg, inline so the header costs no
+        request and stays crisp at any zoom. Copied geometry is a thing that drifts, so
+        verify-icons.mjs holds this markup against the source file rather than trusting
+        that whoever redraws the icon remembers there are copies of it in two pages.
+      -->
       <svg class="brand-mark" width="24" height="24" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
-        <rect width="128" height="128" rx="28" fill="#4F46E5"/>
-        <g fill="#fff">
-          <rect x="12" y="34" width="24" height="60" rx="12"/>
-          <rect x="52" y="51" width="24" height="26" rx="12"/>
-          <rect x="92" y="34" width="24" height="60" rx="12"/>
-        </g>
+        <rect width="128" height="128" rx="28" fill="#2E2A5D"/>
+        <path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64"
+              fill="none" stroke="#F5F4EF" stroke-width="10"
+              stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <h1 class="brand-name">Flow</h1>
     </div>

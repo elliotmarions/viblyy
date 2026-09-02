@@ -1,0 +1,355 @@
+#!/usr/bin/env node
+/**
+ * Flow — generates the extension's PNG icons from extension/icons/flow.svg.
+ *
+ * The Chrome Web Store requires PNG and the manifest cannot point at an SVG. The source
+ * is still vector: the PNGs are build artefacts that happen to be tracked — they have to
+ * sit in the repo because the extension is loaded unpacked, but they must never be edited
+ * by hand. Change flow.svg and re-run this.
+ *
+ * The geometry is read from the SVG rather than repeated here. Two sets of coordinates
+ * to keep in sync is one place to forget, and the icon would drift apart between the
+ * source and what is actually shown.
+ *
+ * Node rather than Python, which is what this was until the mark became a stroked path.
+ * Two reasons, and the second decided it: the old rasteriser understood <rect> and
+ * nothing else, so it had to be rewritten either way — and every other tool in tools/ is
+ * already .mjs on the Node the workflow installs, while Python is not installed on the
+ * machine the icons actually get rebuilt on. A build step you cannot run is one that rots.
+ *
+ * No image toolchain is required, and deliberately no browser either: Chromium exists in
+ * the environment but renders nothing under headless here — even an all-red div gave a
+ * blank screenshot, which is a failure that looks like a working build. The rasterisation
+ * below is deterministic and dependency-free instead.
+ *
+ * Every size is rasterised from the vector with coverage, not by scaling down the 128.
+ * Scaling down a finished raster softens the edges, and 16 px is the size that decides —
+ * it is the one the user sees in the toolbar.
+ *
+ * A stroke is drawn as distance, not as an outline: a point is painted when it lies
+ * within half the stroke width of the path. Round caps and round joins are what that
+ * definition gives for free, which is also exactly what the mark asks for — an outline
+ * solver would be more code and would have to special-case both.
+ *
+ * Run:  node tools/build-icons.mjs
+ */
+
+import { deflateSync } from "node:zlib";
+import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join, basename, resolve } from "node:path";
+
+const SIZES = [16, 32, 48, 128];
+const SAMPLES = 8; // per axis, i.e. 64 points per pixel
+const FLATTEN = 24; // line segments per cubic
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+const SVG = join(ROOT, "extension", "icons", "flow.svg");
+const OUT = join(ROOT, "extension", "icons");
+
+function die(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function parseColour(text) {
+  let hex = text.trim().replace(/^#/, "");
+  if (hex.length === 3) hex = [...hex].map((c) => c + c).join("");
+  if (hex.length !== 6) die(`can only read hex colours, not ${JSON.stringify(text)}`);
+  return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+}
+
+function attr(tag, name) {
+  const m = tag.match(new RegExp(`\\b${name}="([^"]*)"`));
+  return m ? m[1] : null;
+}
+
+function num(tag, name, fallback = 0) {
+  const value = attr(tag, name);
+  return value === null ? fallback : parseFloat(value);
+}
+
+/** Cubic bezier flattened to points. Uniform steps: our curves are short and gentle. */
+function flattenCubic(p0, c0, c1, p1, out) {
+  for (let i = 1; i <= FLATTEN; i++) {
+    const t = i / FLATTEN;
+    const u = 1 - t;
+    const a = u * u * u;
+    const b = 3 * u * u * t;
+    const c = 3 * u * t * t;
+    const d = t * t * t;
+    out.push([
+      a * p0[0] + b * c0[0] + c * c1[0] + d * p1[0],
+      a * p0[1] + b * c0[1] + c * c1[1] + d * p1[1],
+    ]);
+  }
+}
+
+/** Absolute M/L/C only — the SVG is ours and deliberately simple. */
+function parsePath(d) {
+  const tokens = d.trim().match(/[MLC]|-?[\d.]+/g) || [];
+  const points = [];
+  let index = 0;
+  let command = null;
+  let cursor = null;
+
+  const take = () => {
+    const value = parseFloat(tokens[index++]);
+    if (Number.isNaN(value)) die(`could not read a number in the path data near token ${index}`);
+    return value;
+  };
+
+  while (index < tokens.length) {
+    if (/^[MLC]$/.test(tokens[index])) {
+      command = tokens[index++];
+      continue;
+    }
+    if (command === "M" || command === "L") {
+      cursor = [take(), take()];
+      points.push(cursor);
+    } else if (command === "C") {
+      if (!cursor) die("the path starts with C before any M");
+      const c0 = [take(), take()];
+      const c1 = [take(), take()];
+      const p1 = [take(), take()];
+      flattenCubic(cursor, c0, c1, p1, points);
+      cursor = p1;
+    } else {
+      die("only the M, L and C path commands are handled");
+    }
+  }
+  if (points.length < 2) die("the path has fewer than two points");
+
+  const segments = [];
+  for (let i = 0; i + 1 < points.length; i++) segments.push([points[i], points[i + 1]]);
+  return segments;
+}
+
+function parseSvg(text) {
+  const box = text.match(/viewBox="0 0 (\d+) (\d+)"/);
+  if (!box) die("flow.svg has no viewBox starting at 0 0");
+  const side = parseInt(box[1], 10);
+  if (side !== parseInt(box[2], 10)) die("the icon is assumed to be square");
+
+  const shapes = [];
+  let groupFill = null;
+
+  for (const match of text.matchAll(/<g\b[^>]*>|<\/g>|<rect\b[^>]*?\/?>|<path\b[^>]*?\/?>/gs)) {
+    const tag = match[0];
+
+    if (tag.startsWith("</g")) {
+      groupFill = null;
+      continue;
+    }
+    if (tag.startsWith("<g")) {
+      groupFill = attr(tag, "fill");
+      continue;
+    }
+
+    if (tag.startsWith("<rect")) {
+      const colour = attr(tag, "fill") ?? groupFill;
+      if (colour === null || colour === "none") die(`rect without a usable fill: ${tag}`);
+      shapes.push({
+        kind: "rect",
+        x: num(tag, "x"),
+        y: num(tag, "y"),
+        w: num(tag, "width"),
+        h: num(tag, "height"),
+        r: num(tag, "rx"),
+        fill: parseColour(colour),
+      });
+      continue;
+    }
+
+    const stroke = attr(tag, "stroke");
+    if (!stroke || stroke === "none") die("a path has no stroke, and only stroked paths are drawn");
+    const width = num(tag, "stroke-width", 0);
+    if (!(width > 0)) die("a path has no positive stroke-width");
+    const cap = attr(tag, "stroke-linecap");
+    if (cap !== "round") die(`only round caps are implemented, not ${JSON.stringify(cap)}`);
+    const d = attr(tag, "d");
+    if (!d) die("a path has no d attribute");
+    shapes.push({
+      kind: "stroke",
+      segments: parsePath(d),
+      half: width / 2,
+      fill: parseColour(stroke),
+    });
+  }
+
+  if (!shapes.length) die("found no shapes in flow.svg");
+  return { side, shapes };
+}
+
+/** Rounded rectangle: shrink the box by the radius and measure the distance to the corner core. */
+function inRect(px, py, s) {
+  let dx = Math.abs(px - (s.x + s.w / 2)) - (s.w / 2 - s.r);
+  let dy = Math.abs(py - (s.y + s.h / 2)) - (s.h / 2 - s.r);
+  if (dx <= 0 && dy <= 0) return true;
+  dx = dx > 0 ? dx : 0;
+  dy = dy > 0 ? dy : 0;
+  return dx * dx + dy * dy <= s.r * s.r;
+}
+
+/** Within half the stroke width of any segment — this is what makes caps and joins round. */
+function inStroke(px, py, s) {
+  const limit = s.half * s.half;
+  for (const segment of s.segments) {
+    const ax = segment[0][0];
+    const ay = segment[0][1];
+    const bx = segment[1][0];
+    const by = segment[1][1];
+    if (px < Math.min(ax, bx) - s.half || px > Math.max(ax, bx) + s.half) continue;
+    if (py < Math.min(ay, by) - s.half || py > Math.max(ay, by) + s.half) continue;
+    const vx = bx - ax;
+    const vy = by - ay;
+    const length = vx * vx + vy * vy;
+    let t = length === 0 ? 0 : ((px - ax) * vx + (py - ay) * vy) / length;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const dx = px - (ax + t * vx);
+    const dy = py - (ay + t * vy);
+    if (dx * dx + dy * dy <= limit) return true;
+  }
+  return false;
+}
+
+function covers(px, py, s) {
+  return s.kind === "rect" ? inRect(px, py, s) : inStroke(px, py, s);
+}
+
+function render(size, side, shapes) {
+  const scale = side / size;
+  const step = 1 / SAMPLES;
+  const total = SAMPLES * SAMPLES;
+  const rows = [];
+
+  for (let py = 0; py < size; py++) {
+    const row = Buffer.alloc(size * 4);
+    for (let px = 0; px < size; px++) {
+      // Coverage per shape: how much of the pixel it fills.
+      const cover = new Array(shapes.length).fill(0);
+      for (let sy = 0; sy < SAMPLES; sy++) {
+        const v = (py + (sy + 0.5) * step) * scale;
+        for (let sx = 0; sx < SAMPLES; sx++) {
+          const u = (px + (sx + 0.5) * step) * scale;
+          for (let i = 0; i < shapes.length; i++) {
+            if (covers(u, v, shapes[i])) cover[i]++;
+          }
+        }
+      }
+
+      // Paint in document order: later shapes sit on top of earlier ones.
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let alpha = 0;
+      for (let i = 0; i < shapes.length; i++) {
+        const a = cover[i] / total;
+        if (a === 0) continue;
+        const fill = shapes[i].fill;
+        r = fill[0] * a + r * (1 - a);
+        g = fill[1] * a + g * (1 - a);
+        b = fill[2] * a + b * (1 - a);
+        alpha = a + alpha * (1 - a);
+      }
+
+      row[px * 4] = Math.round(r);
+      row[px * 4 + 1] = Math.round(g);
+      row[px * 4 + 2] = Math.round(b);
+      row[px * 4 + 3] = Math.round(alpha * 255);
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+// Written out rather than taken from zlib so the script does not depend on which Node
+// minor first exported zlib.crc32.
+const CRC_TABLE = (() => {
+  const table = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c;
+  }
+  return table;
+})();
+
+function crc32(buffer) {
+  let c = 0xffffffff;
+  for (const byte of buffer) c = CRC_TABLE[(c ^ byte) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function encodePng(size, rows) {
+  const raw = Buffer.concat(rows.map((row) => Buffer.concat([Buffer.from([0]), row])));
+
+  const chunk = (kind, data) => {
+    const body = Buffer.concat([Buffer.from(kind, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // colour type: RGBA
+  // compression, filter and interlace all stay 0
+
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw, { level: 9 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// Exported so verify-icons.mjs can render the SVG in memory and compare the result with
+// the tracked PNGs. That test is the reason encodePng returns a buffer rather than
+// writing one: a check that had to write first could only ever confirm what it had just
+// overwritten, which is not a check.
+export { parseSvg, render, encodePng, SIZES, SVG, OUT };
+
+function main() {
+  if (!existsSync(SVG)) die(`missing ${SVG}`);
+  const { side, shapes } = parseSvg(readFileSync(SVG, "utf8"));
+
+  for (const size of SIZES) {
+    const rows = render(size, side, shapes);
+    const path = join(OUT, `icon${size}.png`);
+    writeFileSync(path, encodePng(size, rows));
+
+    // An empty file is the failure this kind of script most often produces, and it
+    // looks like a successful build. Count the pixels instead of hoping.
+    let opaque = 0;
+    for (const row of rows) {
+      for (let x = 0; x < size; x++) if (row[x * 4 + 3] > 10) opaque++;
+    }
+    if (opaque === 0) die(`${basename(path)} came out fully transparent — the build is broken`);
+
+    // The mark is the light stroke, not the plate. A plate that renders on its own is the
+    // other blank build: the file is full, the icon says nothing. Count it separately.
+    let mark = 0;
+    for (const row of rows) {
+      for (let x = 0; x < size; x++) {
+        const light = row[x * 4] > 160 && row[x * 4 + 1] > 160 && row[x * 4 + 2] > 160;
+        if (row[x * 4 + 3] > 10 && light) mark++;
+      }
+    }
+    if (mark === 0) die(`${basename(path)} has a plate but no stroke — the build is broken`);
+
+    const pct = (n) => String(Math.floor((n * 100) / (size * size))).padStart(3);
+    const name = `icon${size}.png`.padEnd(14);
+    console.log(`${name} ${String(size).padStart(3)}x${String(size).padEnd(3)} ${pct(opaque)}% covered, ${pct(mark)}% stroke`);
+  }
+
+  console.log(`done — ${OUT}`);
+}
+
+// Only when run, not when imported: verify-icons.mjs imports this file, and a build that
+// fired on import would rewrite the very files that test exists to check.
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) main();

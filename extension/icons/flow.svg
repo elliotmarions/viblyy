@@ -1,21 +1,27 @@
 <!--
   Flow — the icon's source. The PNGs beside it are generated from this file with
-  tools/build-icons.py; never edit a PNG by hand.
+  tools/build-icons.mjs; never edit a PNG by hand.
 
-  The mark is three bars where the middle one is short: the volume that dips and comes
-  back, which is precisely what the product does. Three bars and not five because 16 px
-  is the size that decides — at eight times' reduction, narrower bars turn to mush, and
-  the toolbar icon is the one the user actually sees.
+  The mark is the volume curve itself: a flat line that rises, dips below where it
+  started, and returns to level. That is the whole product in one stroke — music
+  steady, an answer lands, music back. The earlier three-bar mark showed a dip too,
+  but as three separate objects the eye had to assemble; a single continuous line
+  reads as one motion, which is what actually happens.
 
-  A white shape on a filled plate, not a free-standing shape. A toolbar can be light or
-  dark and the icon has to hold in both; the plate guarantees the contrast instead of
-  hoping for it.
+  The stroke is one path, not several, so the curve cannot come apart at a join.
+  Round caps and joins throughout: at 16 px a mitred corner is a stray pixel.
+
+  A light shape on a filled plate, not a free-standing shape. A toolbar can be light
+  or dark and the icon has to hold in both; the plate guarantees the contrast instead
+  of hoping for it.
+
+  Geometry is centred optically, not arithmetically: the stroke's painted extent runs
+  8..120 across and 38..90 down, both centred on 64, so the cap radius is counted in
+  rather than left to overhang on one side.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <rect width="128" height="128" rx="28" fill="#4F46E5"/>
-  <g fill="#ffffff">
-    <rect x="12" y="34" width="24" height="60" rx="12"/>
-    <rect x="52" y="51" width="24" height="26" rx="12"/>
-    <rect x="92" y="34" width="24" height="60" rx="12"/>
-  </g>
+  <rect width="128" height="128" rx="28" fill="#2E2A5D"/>
+  <path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64"
+        fill="none" stroke="#F5F4EF" stroke-width="10"
+        stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
