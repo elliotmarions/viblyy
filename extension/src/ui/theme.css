@@ -296,6 +296,29 @@ body {
   margin: 0;
 }
 
+/*
+  A note under a control row needs its own space; a note under a label does not.
+
+  `.note` sits flush by default, which is right after a `.glabel`: label and sentence
+  are both text, and the line's own leading is the whole gap the eye needs. A control
+  row is a different neighbour. Its plate has a painted edge, and the row box ends
+  exactly where the plate ends whenever the control is the tallest thing in it — which
+  is the case for `.seg.mini`, so the sentence under "Quiet the music" began 3 px below
+  the buttons, the half-leading and nothing else. Measured on the settings page
+  2026-09-03: 0 px between the segment's bottom edge and the note's box.
+
+  The switch in `.toggle-row` is shorter than its own row and so happened to clear by
+  6 px — the same bug, hidden by the control's height rather than fixed. Both are
+  spaced from the row here, for the same reason.
+
+  10 px and not 14: the note explains the control above it and has to stay grouped with
+  it. The divider below carries 14, so the sentence sits nearer what it describes than
+  what separates it from the next setting. At 14 both gaps match and the note floats
+  between two settings, belonging to neither.
+*/
+.inline + .note,
+.toggle-row + .note { margin-top: 10px; }
+
 .note code, code {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: .92em;
