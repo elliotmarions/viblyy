@@ -492,12 +492,24 @@ body {
 .selwrap select:hover { background: var(--surface-2); border-color: var(--brand); }
 
 /*
-  Disabled is the empty state: no AI tab is open, so the list has nothing in it to show.
-  It has to read as unavailable rather than merely quiet — and the hover highlight has to
-  go with it, since it promises a menu that will not come.
+  Disabled means there is nothing in the list to choose between: no AI tab open, or a
+  single one, which is one row and therefore no choice. It has to read as unavailable
+  rather than merely quiet — and the hover highlight has to go with it, since it promises
+  a menu that will not come.
+
+  THE CHEVRON GOES WITH IT, for the same reason and more plainly than either. Paleness is
+  a hint and can be read as a quiet style; a downward arrow is a statement that pressing
+  this opens something. Left on a control that opens nothing it outranks the hint, and the
+  reader believes the arrow — clicks, gets no menu, and has learnt that the popup is
+  broken. Both disabled states lose it, because both are the same nothing.
+
+  The 32 px of right padding stays. It is the arrow's room, held empty so the box keeps
+  its width and the name keeps its place when a second tab arrives and the arrow returns.
+  Reclaiming it would buy nothing and cost a jump under the reader's eye.
 */
 .selwrap select:disabled { color: var(--text-3); cursor: default; }
 .selwrap select:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
+.selwrap select:disabled + .chev { display: none; }
 .selwrap .chev {
   position: absolute;
   right: 11px;

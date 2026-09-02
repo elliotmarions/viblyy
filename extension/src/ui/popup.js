@@ -337,14 +337,29 @@ async function renderTabs(info) {
   }
 
   /*
-    Written back on every draw and not only where it is raised. No test can fell this
-    line as the code stands — the empty state is terminal for a popup session, since
-    the only thing that redraws the picker is a choice made in it, and there is nothing
-    to choose. It is here for the first thing that does redraw out of that state: a
-    flag that is never cleared would hand it a dead control, and a dropdown that
-    answers a click with silence is the failure this whole section exists to avoid.
+    ONE TAB IS NOT A CHOICE, so the dropdown does not open on one.
+
+    The empty state has always been disabled because a menu with nothing in it answers a
+    click with silence. A single tab is the same control with the same nothing behind it:
+    the menu opens onto one row, and that row is the line already showing on the closed
+    select. The reader pays a click and a repaint to be told what they were being told.
+
+    Disabled and not hidden, and the row keeps naming the tab. The label above asks which
+    tab Flow is watching and with one open there is a real answer; what goes is the
+    invitation to change it, because there is nothing to change it to. `--text-3` on a
+    disabled select is 5,2:1 light and 6,0:1 dark, so the name is still read — it reads as
+    a statement rather than a control, which is what it is.
+
+    The threshold is 2 and it is the same number as `lockOnceThereIsAChoice` in
+    ai-detector.js. That is not a coincidence to be kept in step by hand: the worker locks
+    nothing until a second tab exists, so below two there is no lock for this control to
+    move. It is the same fact said on the two surfaces that have to agree about it.
+
+    Written as a value on every draw, not raised in one branch and cleared in another. The
+    single-tab state is not terminal the way the empty one is — a second tab can appear
+    while the popup is open — and a flag left true would hand that redraw a dead control.
   */
-  select.disabled = false;
+  select.disabled = info.tabs.length < 2;
 
   const pinned = info.pinnedTabId;
   pinnedTabId = pinned;

@@ -371,6 +371,23 @@ if (!(solo.children[0]?.text ?? '').includes('Flow-arkitektur')) {
 if (pick('control-section').hidden) {
   problems.push('the picker is hidden with one AI tab open');
 }
+/*
+  AND IT DOES NOT OPEN. One tab is one row, so every click on the dropdown costs the
+  reader a menu that offers back the thing already showing. That is the same failure the
+  empty state is disabled for — a control that answers a click with nothing — and the
+  only difference here is that the nothing wears a tab name.
+
+  Disabled and not hidden, and the row still names the tab: the label above asks which
+  tab Flow is watching, and with one open there is an answer worth reading. What goes is
+  the invitation to change it, because there is nothing to change it to. `--text-3` on a
+  disabled select is 5,2:1 light and 6,0:1 dark, so the name stays legible while the
+  control reads as inert.
+
+  Reported 2026-09-03.
+*/
+if (!solo.disabled) {
+  problems.push('the picker can be opened with one AI tab, onto a menu holding that same tab');
+}
 
 // ------------------------------------------------------------ no AI tab at all
 
