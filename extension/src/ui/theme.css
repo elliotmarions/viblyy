@@ -22,6 +22,14 @@
   handle. Anything drawn on top of `--brand` takes it. Four places used to hard-code
   #fff for that, which was invisible the moment the fill turned light.
 
+  THERE IS NO INDIGO LEFT. `--brand-ink` and `--brand-soft` held #4338CA and #818CF8
+  until 2026-09-02 — leftovers from the accent the navy replaced — and a periwinkle at
+  that saturation next to a violet fill on a blue-tinted panel is what made dark mode
+  read as muddy. Both are derived from the navy now: it is its own text colour in light
+  (13,1:1 on white, where the indigo had to be darkened to reach 7,9), and in dark it is
+  a light tone at the navy's own hue, 245°, rather than the periwinkle's 234° and at a
+  third of its saturation. verify-contrast.mjs fails if any of those hexes come back.
+
   BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
   the grounds that Chrome's own parts are otherwise drawn light in the middle of a
   dark panel. That reasoning was right but solved the wrong problem: a popup opens on
@@ -35,7 +43,7 @@
     --text        17,7:1                16,5:1
     --text-2       7,1:1                 8,5:1
     --text-3       5,2:1                 6,0:1
-    --brand-ink    7,9:1                 6,4:1
+    --brand-ink   13,1:1                 6,7:1
     --ok           5,5:1                10,0:1
     --warn         5,0:1                11,5:1
     --danger       6,5:1                 6,9:1
@@ -84,8 +92,8 @@
   --brand: #2e2a5d;
   --brand-hi: #23204a;
   --on-brand: #ffffff;
-  --brand-ink: #4338ca;
-  --brand-soft: rgb(79 70 229 / 10%);
+  --brand-ink: #2e2a5d;
+  --brand-soft: rgb(46 42 93 / 10%);
 
   /* states — always together with text, never the colour alone */
   --ok: #047857;
@@ -147,13 +155,13 @@
 
     /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
        the control in dark, against a light fill. --brand-ink still moves on its own,
-       because a link in #4338CA disappears against
+       because a link in the navy itself disappears against
        a dark ground. */
     --brand: #dce2ee;
     --brand-hi: #ffffff;
     --on-brand: #2e2a5d;
-    --brand-ink: #818cf8;
-    --brand-soft: rgb(99 102 241 / 18%);
+    --brand-ink: #9895bb;
+    --brand-soft: rgb(152 149 187 / 18%);
 
     --ok: #34d399;
     --ok-soft: rgb(52 211 153 / 15%);
@@ -185,13 +193,13 @@
 
   /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
      the control in dark, against a light fill. --brand-ink still moves on its own,
-       because a link in #4338CA disappears against
+       because a link in the navy itself disappears against
      a dark ground. */
   --brand: #dce2ee;
   --brand-hi: #ffffff;
   --on-brand: #2e2a5d;
-  --brand-ink: #818cf8;
-  --brand-soft: rgb(99 102 241 / 18%);
+  --brand-ink: #9895bb;
+  --brand-soft: rgb(152 149 187 / 18%);
 
   --ok: #34d399;
   --ok-soft: rgb(52 211 153 / 15%);

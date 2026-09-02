@@ -13,11 +13,15 @@
  * That is arithmetic, which is the kind of claim a file should not be trusted to keep on
  * its own.
  *
- * Four claims:
+ * Five claims:
  *
  * 1. Every contrast the header table states is recomputed here from the declarations in
  *    theme.css and held against its floor. The numbers are read out of the stylesheet,
  *    not copied from it, so editing a token either keeps the floors or turns this red.
+ *
+ * 1b. `--brand-ink`, the brand as text rather than as a fill, clears 4.5:1 on both the
+ *    ground and the panel in each mode — and the six indigo values the navy replaced are
+ *    banned by hex, because a palette grows an exception back one literal at a time.
  *
  * 2. The two dark blocks agree. theme.css writes the dark palette twice — once behind
  *    `@media (prefers-color-scheme: dark)` for the system setting, once behind
@@ -133,6 +137,43 @@ for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
   }
 }
 
+// ============================================ 1b: the text variant, and no indigo left
+
+/*
+  `--brand-ink` is the brand as *text* — links, the settings page's summaries, the
+  ducking meter's bars. It is never on a fill, so it is measured against the grounds it
+  actually sits on, and against the tighter of the two: --surface, not --bg.
+*/
+for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
+  for (const ground of ['--bg', '--surface']) {
+    const ratio = contrast(set['--brand-ink'], set[ground]);
+    if (ratio === null) {
+      problems.push(`${mode}: cannot read --brand-ink against ${ground}`);
+    } else if (ratio < 4.5) {
+      problems.push(`${mode}: --brand-ink is ${ratio.toFixed(2)}:1 on ${ground} (${set['--brand-ink']} on ${set[ground]}), below the 4.5:1 floor`);
+    }
+  }
+}
+
+/*
+  The accent used to be indigo, and these six values are what it left behind in the
+  tokens that were not the fill. They survived the fill changing earlier the same day, and
+  were the reason dark mode read as muddy: a periwinkle link beside a violet label on a blue panel is
+  three chromatic families in one small window.
+
+  THE PROOF HERE IS AN ABSENCE. A palette grows an exception back one literal at a time,
+  and each one looks reasonable on its own — so the hexes themselves are banned rather
+  than any one place they might reappear.
+*/
+const RETIRED = ['#4f46e5', '#4338ca', '#6366f1', '#818cf8', '79 70 229', '99 102 241'];
+for (const dead of RETIRED) {
+  // The prose above talks about them on purpose; only declarations count.
+  const live = CSS.split('\n').filter((l) => l.toLowerCase().includes(dead) && /^\s*--/.test(l));
+  if (live.length) {
+    problems.push(`the retired indigo ${dead} is declared again: ${live.map((l) => l.trim()).join(' | ')}`);
+  }
+}
+
 // ============================================ 2: the two dark blocks say the same thing
 
 if (!Object.keys(DARK_MEDIA).length) problems.push('no dark block behind @media (prefers-color-scheme: dark)');
@@ -200,5 +241,5 @@ const say = (mode, set) => CHECKS.slice(0, 3)
   .map(([, pick]) => contrast(...pick(set)).toFixed(1))
   .join(' / ');
 
-console.log(`OK — filled controls hold label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark, the two dark blocks agree, and nothing on a fill is hard-coded`);
+console.log(`OK — filled controls hold label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark, the two dark blocks agree, no indigo is left, and nothing on a fill is hard-coded`);
 process.exit(0);

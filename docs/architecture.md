@@ -87,7 +87,7 @@ thing anyone sees of it, and then it is not enough that it works.
 Colours, radii, motion timing and typefaces live in `extension/src/ui/theme.css` and nowhere
 else. The popup and the settings page never invent their own values — they may only add
 *layout*. The rule exists because the opposite already happened: the buttons were green
-(`#1a7f37`) while the brand mark in `icons/flow.svg` is indigo, and two colours that are not
+(`#1a7f37`) while the brand mark in `icons/flow.svg` is navy, and two colours that are not
 related read as two products.
 
 The accent is therefore the mark's own navy `#2E2A5D`, taken straight from
@@ -109,8 +109,17 @@ used to hard-code `#fff` for that, which is invisible the moment the fill turns 
 
 `tools/verify-contrast.mjs` recomputes every one of those ratios out of `theme.css` and
 fails under the floor, so the numbers in that file's header are checked rather than
-remembered. `--brand-ink` stays indigo and is a separate thing: it is link and label text
-on the *page*, never on a fill.
+remembered.
+
+`--brand-ink` is a separate thing: the brand as *text* — links, the settings page’s
+summaries, the ducking meter — never on a fill, so it is measured against the grounds it
+sits on instead. It kept the old indigo `#4338CA`/`#818CF8` through the accent change
+earlier the same day, and that leftover is what made dark mode read as muddy: a periwinkle link beside
+a violet label on a blue-tinted panel is three chromatic families in one small window. It
+is now the navy itself in light (13,1:1 on white) and a light tone at the navy’s own hue
+in dark, `#9895BB` — 245° rather than the periwinkle’s 234°, at a third of its saturation.
+The retired hexes are banned by value in `verify-contrast.mjs`, because a palette grows an
+exception back one literal at a time.
 
 Both appearances since 2026-08-22 — see
 [The appearance is choosable](#the-appearance-is-choosable-and-that-requires-three-modes--not-two).
@@ -948,8 +957,9 @@ missing". `verify-theme-modes.mjs` therefore compares the blocks token by token.
 inside the media query (`.switch .track::after { background: #94a0b8 }`). As long as the modes
 merely followed the system it worked. The moment a manual choice existed, the knob would have
 been white on white at "light chosen on a dark system". It is a token now, and the test
-rejects every colour that sits outside the token layer — the exceptions are `#fff` on filled
-indigo (6.3:1 in both modes) and black with alpha, which is a shadow and not a colour.
+rejects every colour that sits outside the token layer — the exception is black with alpha,
+which is a shadow and not a colour. The `#fff` that used to be allowed on a filled control
+is gone: it is `--on-brand` now, because the fill is no longer dark in both modes.
 
 **Measured in a browser**, all four combinations: system dark/light × chosen light/dark. Each
 gives the right palette, the right `color-scheme` and the right `--switch-knob`.
