@@ -1,0 +1,204 @@
+/**
+ * That a filled control can be seen, and that its label can be read, in both appearances.
+ *
+ * The accent stopped being one colour on 2026-09-02. It had to: a filled control is read
+ * against the panel behind it AND, for the slider, against the unfilled part of its own
+ * track — and that track is light in one mode and dark in the other. Light wants a fill
+ * darker than #CBD2E1, dark wants one lighter than #33405B, and 0.181 < 0.254, so the set
+ * of single values clearing 3:1 on both is empty. The indigo that shipped for months sat
+ * at 1.65:1 there and nothing ever said so.
+ *
+ * So the fill and the thing that sits on it are now a pair that trades places, and the
+ * whole scheme rests on those two tokens holding a ratio against four different grounds.
+ * That is arithmetic, which is the kind of claim a file should not be trusted to keep on
+ * its own.
+ *
+ * Four claims:
+ *
+ * 1. Every contrast the header table states is recomputed here from the declarations in
+ *    theme.css and held against its floor. The numbers are read out of the stylesheet,
+ *    not copied from it, so editing a token either keeps the floors or turns this red.
+ *
+ * 2. The two dark blocks agree. theme.css writes the dark palette twice — once behind
+ *    `@media (prefers-color-scheme: dark)` for the system setting, once behind
+ *    `:root[data-theme="dark"]` for the explicit toggle. Two copies of one palette is
+ *    two places to edit and one to forget, and the failure is invisible to whoever edited
+ *    the copy they were looking at: it only shows for users in the *other* of the two
+ *    states.
+ *
+ * 3. Nothing that sits on a filled control hard-codes a colour. Four rules used to say
+ *    `#fff` — the pressed segment's label, `.btn.on`, the switch knob and the slider's
+ *    handle — and every one of them was white on white the moment the fill turned light.
+ *    They must go through `--on-brand`.
+ *
+ * 4. `--on-brand` exists wherever `--brand` does. A mode that defines the fill and not
+ *    what sits on it inherits the other mode's label colour, which is the exact bug
+ *    claim 3 is about, arrived at from the other direction.
+ *
+ * What is deliberately NOT tested is the slider handle's face against the bare track:
+ *   it is 1.5:1 and 1.3:1 and cannot be otherwise, because the handle straddles the
+ *   boundary and has two neighbours. Its 1px `--brand` edge is what carries it, and that
+ *   edge IS checked — it is the same ratio as row three.
+ *
+ *   node tools/verify-contrast.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+
+const CSS = readFileSync(new URL('../extension/src/ui/theme.css', import.meta.url), 'utf8');
+
+const problems = [];
+
+// ============================================================ reading the declarations
+
+/** The block behind a selector, or behind the media query when `media` is set. */
+function block(selector, { media = false } = {}) {
+  const source = media
+    ? CSS.slice(CSS.indexOf('@media (prefers-color-scheme: dark)'))
+    : CSS;
+  const at = source.indexOf(selector);
+  if (at === -1) return null;
+  const open = source.indexOf('{', at);
+  const close = source.indexOf('}', open);
+  return source.slice(open + 1, close);
+}
+
+function tokens(text) {
+  const found = {};
+  for (const m of text.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) found[m[1]] = m[2].trim();
+  return found;
+}
+
+const LIGHT = tokens(block(':root {') ?? '');
+const DARK_MEDIA = tokens(block(':root:not([data-theme="light"])', { media: true }) ?? '');
+const DARK_STAMP = tokens(block(':root[data-theme="dark"]') ?? '');
+
+// The dark blocks only override; everything else falls through from :root.
+const DARK = { ...LIGHT, ...DARK_STAMP };
+
+// ============================================================ colour maths
+
+const hex = (v) => {
+  const m = String(v).trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return null;
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1];
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+};
+
+function luminance(value) {
+  const rgb = hex(value);
+  if (!rgb) return null;
+  const [r, g, b] = rgb
+    .map((v) => v / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const [la, lb] = [luminance(a), luminance(b)];
+  if (la === null || lb === null) return null;
+  const [hi, lo] = la > lb ? [la, lb] : [lb, la];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+// ============================================ 1: the filled controls hold their ratios
+
+/*
+  Where each one is actually read. The panel is --surface, which is what the status box
+  and the segmented control sit on; the slider's fill is read against --line-strong,
+  which is the unfilled remainder of its own track and the tighter of the two.
+*/
+const CHECKS = [
+  ['the label on a filled control', (t) => [t['--on-brand'], t['--brand']], 4.5],
+  ['a filled control on the panel', (t) => [t['--brand'], t['--surface']], 3.0],
+  ['the slider fill on its own track', (t) => [t['--brand'], t['--line-strong']], 3.0],
+  ['the slider handle edge on the track', (t) => [t['--brand'], t['--line-strong']], 3.0],
+];
+
+for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
+  for (const [what, pick, floor] of CHECKS) {
+    const [a, b] = pick(set);
+    if (a === undefined || b === undefined) {
+      problems.push(`${mode}: ${what} — a token in this pair is not declared at all`);
+      continue;
+    }
+    const ratio = contrast(a, b);
+    if (ratio === null) {
+      problems.push(`${mode}: ${what} — cannot read ${a} against ${b} as hex colours`);
+      continue;
+    }
+    if (ratio < floor) {
+      problems.push(`${mode}: ${what} is ${ratio.toFixed(2)}:1 (${a} on ${b}), below the ${floor}:1 floor`);
+    }
+  }
+}
+
+// ============================================ 2: the two dark blocks say the same thing
+
+if (!Object.keys(DARK_MEDIA).length) problems.push('no dark block behind @media (prefers-color-scheme: dark)');
+if (!Object.keys(DARK_STAMP).length) problems.push('no dark block behind :root[data-theme="dark"]');
+
+for (const key of new Set([...Object.keys(DARK_MEDIA), ...Object.keys(DARK_STAMP)])) {
+  const a = DARK_MEDIA[key];
+  const b = DARK_STAMP[key];
+  if (a === undefined) problems.push(`${key} is set for the toggle but not for the system setting`);
+  else if (b === undefined) problems.push(`${key} is set for the system setting but not for the toggle`);
+  else if (a !== b) problems.push(`${key} disagrees between the two dark blocks: '${a}' vs '${b}'`);
+}
+
+// ============================================ 3: nothing on a fill hard-codes a colour
+
+/*
+  Each of these draws on top of --brand. Matching the declaration rather than the whole
+  rule keeps this readable when the rules move around, which they do.
+
+  The `color` patterns are anchored: an unanchored /color:/ matches inside border-color,
+  and .btn.on sets border-color first — so the test read the border and called the label
+  broken. It found that on its first run against correct code.
+*/
+const ON_FILL = [
+  ['.seg button[aria-pressed="true"]', /\.seg button\[aria-pressed="true"\]\s*\{[^}]*\}/, /[;{]\s*color:\s*([^;]+);/],
+  ['.btn.on', /\.btn\.on\s*\{[^}]*\}/, /[;{]\s*color:\s*([^;]+);/],
+  ['the switch knob on a checked track', /\.switch input:checked \+ \.track::after\s*\{[^}]*\}/, /background:\s*([^;}]+)/],
+  ['the slider handle', /::-webkit-slider-thumb\s*\{[^}]*\}/, /background:\s*([^;]+);/],
+];
+
+for (const [name, rule, decl] of ON_FILL) {
+  const found = CSS.match(rule);
+  if (!found) {
+    problems.push(`${name}: the rule is gone, or was renamed — this test can no longer see it`);
+    continue;
+  }
+  const value = found[0].match(decl)?.[1]?.trim();
+  if (!value) {
+    problems.push(`${name}: no colour declaration found inside the rule`);
+  } else if (!value.includes('var(--on-brand)')) {
+    problems.push(`${name} draws '${value}' on the fill instead of var(--on-brand) — it will vanish in one of the two modes`);
+  }
+}
+
+// ============================================ 4: the pair is complete in both modes
+
+for (const [mode, set] of [['light', LIGHT], ['dark', DARK_STAMP], ['dark (media)', DARK_MEDIA]]) {
+  const hasBrand = set['--brand'] !== undefined;
+  const hasOn = set['--on-brand'] !== undefined;
+  if (mode !== 'light' && hasBrand !== hasOn) {
+    problems.push(`${mode}: --brand and --on-brand must be redefined together; only ${hasBrand ? '--brand' : '--on-brand'} is`);
+  }
+}
+if (LIGHT['--brand'] === undefined) problems.push('light: --brand is not declared');
+if (LIGHT['--on-brand'] === undefined) problems.push('light: --on-brand is not declared');
+
+// ============================================================ outcome
+
+if (problems.length) {
+  for (const p of problems) console.error(`FAIL: ${p}`);
+  process.exit(1);
+}
+
+const say = (mode, set) => CHECKS.slice(0, 3)
+  .map(([, pick]) => contrast(...pick(set)).toFixed(1))
+  .join(' / ');
+
+console.log(`OK — filled controls hold label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark, the two dark blocks agree, and nothing on a fill is hard-coded`);
+process.exit(0);

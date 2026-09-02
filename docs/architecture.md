@@ -90,12 +90,27 @@ else. The popup and the settings page never invent their own values — they may
 (`#1a7f37`) while the brand mark in `icons/flow.svg` is indigo, and two colours that are not
 related read as two products.
 
-The accent is therefore indigo `#4F46E5`, not the green. The mark's plate is `#2E2A5D` —
-the same hue (243° against 245°) far darker, because a plate has to hold a light stroke
-inside it and a control has to be seen against a panel. Related, which is what the rule
-asks; move one and the other has to move too. White text on the accent gives 6.2:1;
-`--brand-hi` (`#6366F1`) is lighter and used for hover and focus rings, where the contrast
-requirement is lower.
+The accent is therefore the mark's own navy `#2E2A5D`, taken straight from
+`icons/flow.svg` — one value for the brand rather than two related ones to keep in step.
+
+**The fill is not one colour across the modes, and cannot be.** A filled control is read
+against the panel behind it and — for the slider — against the unfilled part of its own
+track, and that track is `#CBD2E1` in light and `#33405B` in dark. Light needs a fill
+darker than the first, dark needs one lighter than the second, and no single value is
+both: the set of accents clearing the 3:1 that WCAG 1.4.11 asks for a control boundary is
+empty. The indigo that shipped until 2026-09-02 sat at 1.65:1 on that row for as long as
+it existed, and nothing said so.
+
+So `--brand` and `--on-brand` are a pair that trades places. Navy fills the control with
+white on it in light; a near-white (`#DCE2EE`) fills it with the same navy on it in dark.
+The brand colour never leaves the screen — it changes role rather than sides. `--on-brand`
+is what goes on top of a fill: a label, the switch knob, the slider's handle. Four rules
+used to hard-code `#fff` for that, which is invisible the moment the fill turns light.
+
+`tools/verify-contrast.mjs` recomputes every one of those ratios out of `theme.css` and
+fails under the floor, so the numbers in that file's header are checked rather than
+remembered. `--brand-ink` stays indigo and is a separate thing: it is link and label text
+on the *page*, never on a fill.
 
 Both appearances since 2026-08-22 — see
 [The appearance is choosable](#the-appearance-is-choosable-and-that-requires-three-modes--not-two).

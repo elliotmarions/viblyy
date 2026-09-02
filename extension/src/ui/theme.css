@@ -3,15 +3,24 @@
 
   Shared by the popup and the settings page. Neither may invent colours of its own:
   a button that is green in one place and indigo in another reads as two different
-  products. The accent is indigo, #4F46E5.
+  products. The accent is the mark's own navy, #2E2A5D, straight out of
+  `icons/flow.svg` — one value for the brand rather than a matched pair to keep in step.
 
-  The mark in `icons/flow.svg` is no longer that exact value — its plate is #2E2A5D,
-  which is the same hue two degrees over (243 against 245) at a fraction of the
-  lightness. That is a deliberate pair and not a drift: a plate has to hold a light
-  stroke inside it, and #4F46E5 is too bright to do that, while a control has to be
-  seen against a panel, which #2E2A5D is too dark to do. Same colour, two jobs. What
-  the rule above forbids is an *unrelated* colour, so if either value is ever changed
-  the other has to move with it.
+  THE FILL IS NOT ONE COLOUR ACROSS THE MODES, and it cannot be. A filled control is
+  read against two things: the panel behind it, and — for the slider — the unfilled
+  part of its own track, which is #CBD2E1 in light and #33405B in dark. Light wants a
+  fill darker than the first; dark wants one lighter than the second. No single value
+  satisfies both, so the set of accents clearing 3:1 on that row is empty. The old
+  indigo sat at 1.65:1 there for as long as it existed, unnoticed.
+
+  So `--brand` and `--on-brand` are a pair that trades places. Navy fills the control
+  and white sits on it in light; a near-white fills it and the same navy sits on it in
+  dark. The brand colour never leaves the screen — it changes role rather than sides,
+  which is why the interface still looks like the icon in both modes.
+
+  `--on-brand` is what goes ON a filled control: a label, the switch knob, the slider's
+  handle. Anything drawn on top of `--brand` takes it. Four places used to hard-code
+  #fff for that, which was invisible the moment the fill turned light.
 
   BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
   the grounds that Chrome's own parts are otherwise drawn light in the middle of a
@@ -31,8 +40,24 @@
     --warn         5,0:1                11,5:1
     --danger       6,5:1                 6,9:1
 
-  White on `--brand` gives 6.3:1 in both modes — hence filled buttons are the same
-  indigo whatever the mode. Below `--text-3` there is nothing that carries meaning.
+  Below `--text-3` there is nothing that carries meaning.
+
+  The filled controls, measured where they are actually read (WCAG 1.4.11 asks 3:1 for
+  the boundary of a control, 4.5:1 for the label on it). verify-contrast.mjs computes
+  every one of these from the values below and fails if one drops under its floor, so
+  this table is checked rather than remembered:
+
+                                        light      dark     floor
+    --on-brand on --brand              13,1:1    10,1:1      4,5
+    --brand on the panel               12,3:1    13,2:1      3,0
+    --brand on the slider's own track   8,6:1     8,0:1      3,0
+
+  The slider's handle is the one thing that stays under: it sits ON the boundary, so it
+  has the fill on one side and the bare track on the other and can only match one. Its
+  face is `--on-brand` (1,5:1 and 1,3:1 against the bare track) and its edge is a 1px
+  `--brand` border, which lands at 8,6:1 and 8,0:1. The eye finds it by the edge. That
+  is a shape carrying it rather than a ratio, and it is no worse than the #fff handle
+  that shipped before — that one was 1,5:1 against the light track too.
 */
 
 :root {
@@ -50,9 +75,15 @@
   --text-2: #4d5875;
   --text-3: #626c86;
 
-  /* the brand */
-  --brand: #4f46e5;
-  --brand-hi: #4338ca;
+  /*
+    The brand, as a pair. `--brand` fills a control and `--on-brand` is what sits on top
+    of it — a label, the switch knob, the slider's handle. They swap places between the
+    modes: navy on white here, white on navy in the dark blocks below. See the note at
+    the top of the file for why the fill could not stay one value.
+  */
+  --brand: #2e2a5d;
+  --brand-hi: #23204a;
+  --on-brand: #ffffff;
   --brand-ink: #4338ca;
   --brand-soft: rgb(79 70 229 / 10%);
 
@@ -114,10 +145,13 @@
     --text-2: #a2adc2;
     --text-3: #8590a6;
 
-    /* The fill is the same indigo — white on it gives 6.3:1 in both modes. Only the
-       hover and the text variant move, because a link in #4338CA disappears against
+    /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
+       the control in dark, against a light fill. --brand-ink still moves on its own,
+       because a link in #4338CA disappears against
        a dark ground. */
-    --brand-hi: #6366f1;
+    --brand: #dce2ee;
+    --brand-hi: #ffffff;
+    --on-brand: #2e2a5d;
     --brand-ink: #818cf8;
     --brand-soft: rgb(99 102 241 / 18%);
 
@@ -149,10 +183,13 @@
   --text-2: #a2adc2;
   --text-3: #8590a6;
 
-  /* The fill is the same indigo — white on it gives 6.3:1 in both modes. Only the
-     hover and the text variant move, because a link in #4338CA disappears against
+  /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
+     the control in dark, against a light fill. --brand-ink still moves on its own,
+       because a link in #4338CA disappears against
      a dark ground. */
-  --brand-hi: #6366f1;
+  --brand: #dce2ee;
+  --brand-hi: #ffffff;
+  --on-brand: #2e2a5d;
   --brand-ink: #818cf8;
   --brand-soft: rgb(99 102 241 / 18%);
 
@@ -281,7 +318,7 @@ body {
 .btn.on {
   background: var(--brand);
   border-color: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
 }
 .btn.on:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
 
@@ -315,7 +352,7 @@ body {
   transition: transform var(--t);
 }
 .switch input:checked + .track { background: var(--brand); border-color: var(--brand); }
-.switch input:checked + .track::after { transform: translateX(18px); background: #fff; }
+.switch input:checked + .track::after { transform: translateX(18px); background: var(--on-brand); }
 
 /* A statement on the left, a switch on the right. No explanation underneath. */
 .toggle-row {
@@ -359,7 +396,7 @@ body {
 .seg button:hover { color: var(--text); }
 .seg button[aria-pressed="true"] {
   background: var(--brand);
-  color: #fff;
+  color: var(--on-brand);
   box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
 }
 .seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
@@ -578,8 +615,8 @@ body {
   height: 20px;
   margin-top: -7px;
   border-radius: 50%;
-  background: #fff;
-  border: 1px solid rgb(0 0 0 / 12%);
+  background: var(--on-brand);
+  border: 1px solid var(--brand);
   box-shadow: 0 1px 4px rgb(0 0 0 / 32%);
   transition: box-shadow var(--t), transform var(--t);
 }
