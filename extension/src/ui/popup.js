@@ -265,11 +265,20 @@ async function renderStatus() {
 
 // ------------------------------------------------------------ controlling tab
 
-const CONTROL_HELP = {
-  pinned: 'Only this tab turns the music down and brings it back.',
-  alone: 'Only one AI tab is open right now. Others appear here when you open them.',
-  none: 'Nothing controls the music until one is open.',
-};
+/*
+  NOTHING IS WRITTEN UNDER THE PICKER.
+
+  A line used to sit below the dropdown with a sentence per state: one for a locked tab,
+  one for a single tab, one for none. All three described a control that was already
+  describing itself. The dropdown names the tab it is watching, so "only this tab turns
+  the music down" repeats the row above it in words; and the empty state says "Waiting
+  for an AI tab" from inside the control, where it cannot be read as being about
+  something else. What was left was a paragraph that changed under the reader without
+  ever telling them anything the picker had not.
+
+  Removed on report 2026-09-02. `tools/verify-ui-copy.mjs` holds the absence, because a
+  help line grows back one state at a time.
+*/
 
 /**
  * The name of a tab. The page title first — it is the only thing that tells two
@@ -296,7 +305,6 @@ let pinnedTabId = null;
 async function renderTabs(info) {
   const section = document.getElementById('control-section');
   const select = document.getElementById('aiTabs');
-  const help = document.getElementById('controlHelp');
   info ??= await send('ai-tabs').catch(() => null);
 
   // No answer from the worker is not the same as no tabs open, and the picker must
@@ -325,7 +333,6 @@ async function renderTabs(info) {
     waiting.textContent = 'Waiting for an AI tab';
     select.replaceChildren(waiting);
     select.disabled = true;
-    help.textContent = CONTROL_HELP.none;
     return;
   }
 
@@ -358,8 +365,6 @@ async function renderTabs(info) {
     while it stood against an option that did not lock; alone in a list where choosing is
     the only thing that can happen, the verb is on every row and therefore on none.
   */
-  const solo = info.tabs.length === 1;
-
   const options = info.tabs.map(tab => {
     const option = document.createElement('option');
     option.value = String(tab.id);
@@ -376,10 +381,6 @@ async function renderTabs(info) {
   // worker deliberately locks nothing.
   const selected = pinned ?? info.controllingTabId ?? info.tabs[0].id;
   select.value = String(info.tabs.some(t => t.id === selected) ? selected : info.tabs[0].id);
-
-  // A lock is invisible while it is the only tab, so the line says what is true for
-  // that state instead: there is one, and more would show up here.
-  help.textContent = CONTROL_HELP[solo ? 'alone' : 'pinned'];
 }
 
 /**

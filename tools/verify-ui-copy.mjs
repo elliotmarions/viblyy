@@ -48,8 +48,30 @@ must(OPTIONS_JS, 'Off: if you pause the music yourself, Flow leaves it alone.',
      'options.js, the resume help text');
 
 must(POPUP_HTML, 'Watch this AI tab:', 'popup.html, the picker label');
-must(POPUP_JS, 'Only one AI tab is open right now. Others appear here when you open them.',
-     'popup.js, the single-tab help text');
+
+/*
+  THE PICKER SAYS NOTHING UNDER ITSELF.
+
+  Three lines used to sit below the dropdown — one for a locked tab, one for a single
+  tab, one for none — and each explained a control that was already showing its own
+  state. The dropdown names the tab being watched, and its own "Waiting for an AI tab"
+  covers the empty case from inside the control. Removed on report 2026-09-02.
+
+  Asserted as an absence, because a help line is the kind of thing that grows back one
+  state at a time: the file it lived in had a lookup with a key per state, so restoring
+  any one of them restores the row. The element is checked as well as the strings, since
+  an empty <p> is a gap under the picker that nobody reads in the source.
+*/
+if (/id="controlHelp"/.test(POPUP_HTML)) {
+  problems.push('popup.html: the picker has a help paragraph under it again');
+}
+for (const gone of ['Only one AI tab is open right now',
+                    'Only this tab turns the music down',
+                    'Nothing controls the music until one is open']) {
+  if (flat(POPUP_JS).includes(gone)) {
+    problems.push(`popup.js: a help line under the picker is back — "${gone}"`);
+  }
+}
 
 must(OPTIONS_HTML, 'Quiet the music:', 'options.html, the duckAt label');
 must(OPTIONS_HTML, 'As it arrives', 'options.html, the duckAt start option');

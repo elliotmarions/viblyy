@@ -251,7 +251,6 @@ if (missingIds.length) {
 
 const section = pick('control-section');
 const picker = pick('aiTabs');
-const help = pick('controlHelp');
 
 if (section.hidden) {
   problems.push('the tab picker is hidden despite two open AI tabs');
@@ -273,8 +272,6 @@ if (!rows.some(t => t.includes('Flow-arkitektur'))) {
 if (rows.some(t => (t.match(/Claude Code/g) ?? []).length > 1)) {
   problems.push(`the service name appears twice: ${rows.join(' | ')}`);
 }
-
-if (!help.textContent) problems.push('the help text under the picker is empty');
 
 /*
   EVERY VALUE THE PICKER CAN HOLD IS A TAB IN THE LIST, and this is the assertion that
@@ -351,7 +348,6 @@ if (soloThrew) problems.push(`popup.js threw with one AI tab: ${soloThrew.messag
 await new Promise(r => setTimeout(r, 400));
 
 const solo = pick('aiTabs');
-const soloHelp = pick('controlHelp').textContent;
 
 if (solo.children.length !== 1) {
   problems.push(`with one AI tab the picker offered ${solo.children.length} options: ` +
@@ -398,7 +394,6 @@ if (emptyThrew) problems.push(`popup.js threw with no AI tab: ${emptyThrew.messa
 await new Promise(r => setTimeout(r, 400));
 
 const empty = pick('aiTabs');
-const emptyHelp = pick('controlHelp').textContent;
 
 if (pick('control-section').hidden) {
   problems.push('the picker is hidden when no AI tab is open');
@@ -414,14 +409,13 @@ if ((empty.children[0]?.text ?? '') !== 'Waiting for an AI tab') {
 if (!empty.disabled) {
   problems.push('the empty picker can be opened, and there is nothing in it to choose');
 }
-if (!emptyHelp) {
-  problems.push('the help text is empty when no AI tab is open');
-}
-// Each state needs its own sentence. "Only one AI tab is open" is false with none, and
-// reusing it here would be the kind of near-miss that reads as right until it matters.
-if (emptyHelp === soloHelp) {
-  problems.push(`the empty state reuses the single-tab help text: "${emptyHelp}"`);
-}
+/*
+  The empty state used to be measured twice: once in the row inside the dropdown, and
+  once in a help line under it that had to differ from the single-tab line. The help line
+  went on 2026-09-02 — see "NOTHING IS WRITTEN UNDER THE PICKER" in popup.js — so the row
+  above carries the state on its own, and it is the only place the distinction now lives.
+  `tools/verify-ui-copy.mjs` holds the absence.
+*/
 
 // With tabs open again the picker has to be live. What this measures is the draw, not
 // a leftover flag: the popup is remounted, so the select is new. The lifting itself is
