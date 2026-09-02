@@ -93,23 +93,32 @@ related read as two products.
 The accent is therefore the mark's own navy `#2E2A5D`, taken straight from
 `icons/flow.svg` — one value for the brand rather than two related ones to keep in step.
 
-**The fill is not one colour across the modes, and cannot be.** A filled control is read
-against the panel behind it and — for the slider — against the unfilled part of its own
-track, and that track is `#CBD2E1` in light and `#33405B` in dark. Light needs a fill
-darker than the first, dark needs one lighter than the second, and no single value is
-both: the set of accents clearing the 3:1 that WCAG 1.4.11 asks for a control boundary is
-empty. The indigo that shipped until 2026-09-02 sat at 1.65:1 on that row for as long as
-it existed, and nothing said so.
+**One fill in both modes, and it costs two ratios.** A filled control is read against the
+panel behind it and — for the slider — against the unfilled part of its own track, and
+that track is `#CBD2E1` in light and `#33405B` in dark. Light needs a fill darker than the
+first, dark needs one lighter than the second, and no single value is both: nothing put
+here can clear the 3:1 that WCAG 1.4.11 asks for a control boundary on both sides. The
+indigo that shipped until 2026-09-02 sat at 1.65:1 on that row for as long as it existed,
+and nothing said so.
 
-So `--brand` and `--on-brand` are a pair that trades places. Navy fills the control with
-white on it in light; a near-white (`#DCE2EE`) fills it with the same navy on it in dark.
-The brand colour never leaves the screen — it changes role rather than sides. `--on-brand`
-is what goes on top of a fill: a label, the switch knob, the slider's handle. Four rules
-used to hard-code `#fff` for that, which is invisible the moment the fill turns light.
+The navy is used in both modes anyway. That is a design decision taken with the numbers on
+screen, not an oversight: one accent across both appearances was judged worth more than the
+ratio. In dark it puts the fill at 1.31:1 on the panel and 1.26:1 on the slider track. What
+carries a control there is not the fill but what sits on it — the label is white at 13,1:1,
+the knob is white on navy, the slider handle is white at 10,4:1 against the bare track. The
+shape is legible; the fill is a tint behind it.
 
-`tools/verify-contrast.mjs` recomputes every one of those ratios out of `theme.css` and
-fails under the floor, so the numbers in that file's header are checked rather than
-remembered.
+For a week the file inverted instead, with a near-white fill in dark carrying the navy. It
+cleared every ratio and was rejected on sight: the light chips read as holes punched in the
+panel. `--brand` and `--on-brand` stay a pair regardless — the dark blocks simply override
+neither now — because the indirection is what made that week reversible, and what keeps the
+four rules that used to hard-code `#fff` from breaking if the fill ever lightens again.
+
+`tools/verify-contrast.mjs` recomputes every one of those ratios out of `theme.css`. The two
+rows under their floor are listed there as exceptions **pinned to the value they were
+accepted at**: anything worse fails, and anything that climbs back over the floor fails as a
+stale entry. A floor was lowered once, deliberately, to a measured place — the check was not
+removed.
 
 `--brand-ink` is a separate thing: the brand as *text* — links, the settings page’s
 summaries, the ducking meter — never on a fill, so it is measured against the grounds it

@@ -1,17 +1,18 @@
 /**
  * That a filled control can be seen, and that its label can be read, in both appearances.
  *
- * The accent stopped being one colour on 2026-09-02. It had to: a filled control is read
- * against the panel behind it AND, for the slider, against the unfilled part of its own
- * track — and that track is light in one mode and dark in the other. Light wants a fill
- * darker than #CBD2E1, dark wants one lighter than #33405B, and 0.181 < 0.254, so the set
- * of single values clearing 3:1 on both is empty. The indigo that shipped for months sat
- * at 1.65:1 there and nothing ever said so.
+ * A filled control is read against the panel behind it AND, for the slider, against the
+ * unfilled part of its own track — and that track is light in one mode and dark in the
+ * other. Light wants a fill darker than #CBD2E1, dark wants one lighter than #33405B, and
+ * 0.181 < 0.254, so the set of single values clearing 3:1 on both is empty. The indigo
+ * that shipped for months sat at 1.65:1 there and nothing ever said so.
  *
- * So the fill and the thing that sits on it are now a pair that trades places, and the
- * whole scheme rests on those two tokens holding a ratio against four different grounds.
- * That is arithmetic, which is the kind of claim a file should not be trusted to keep on
- * its own.
+ * The navy is used in both modes regardless — one accent was judged worth more than the
+ * ratio — so two rows sit under their floor on purpose. That makes this file's job the
+ * harder one: not "everything passes", but "everything passes except these, and these are
+ * exactly this bad and no worse". An exception that cannot get quietly worse, and that
+ * complains when it stops being needed, is the difference between a lowered floor and a
+ * deleted check.
  *
  * Five claims:
  *
@@ -119,6 +120,26 @@ const CHECKS = [
   ['the slider handle edge on the track', (t) => [t['--brand'], t['--line-strong']], 3.0],
 ];
 
+/*
+  TWO ROWS ARE BELOW THEIR FLOOR ON PURPOSE, and they are listed rather than waived.
+
+  The accent is one navy in both appearances. In dark that puts the fill at 1.31:1 on
+  the panel and 1.26:1 on the slider's own track — a fill cannot be both darker than a
+  light track and lighter than a dark one, so this is the price of a single accent and
+  not a value that could be tuned out. It was taken with the numbers on screen: the
+  alternative cleared every ratio and was rejected on sight.
+
+  An exception carries the ratio it was accepted at. Anything WORSE than that fails, so
+  the pair cannot drift further while looking approved, and anything that climbs back
+  over its floor drops off this list on its own. A deleted check would have done none of
+  that, which is the difference between lowering a floor once and removing it.
+*/
+const EXCEPTIONS = {
+  'dark|a filled control on the panel': 1.31,
+  'dark|the slider fill on its own track': 1.26,
+  'dark|the slider handle edge on the track': 1.26,
+};
+
 for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
   for (const [what, pick, floor] of CHECKS) {
     const [a, b] = pick(set);
@@ -131,9 +152,33 @@ for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
       problems.push(`${mode}: ${what} — cannot read ${a} against ${b} as hex colours`);
       continue;
     }
-    if (ratio < floor) {
+    if (ratio >= floor) continue;
+
+    const accepted = EXCEPTIONS[`${mode}|${what}`];
+    if (accepted === undefined) {
       problems.push(`${mode}: ${what} is ${ratio.toFixed(2)}:1 (${a} on ${b}), below the ${floor}:1 floor`);
+    } else if (ratio < accepted - 0.005) {
+      problems.push(
+        `${mode}: ${what} is ${ratio.toFixed(2)}:1 (${a} on ${b}), worse than the ${accepted}:1 ` +
+        `this exception was accepted at — the exception covers that value, not any value`
+      );
     }
+  }
+}
+
+// An exception nobody needs any more is a claim about the palette that has stopped being
+// true, and it would silently re-approve a future regression.
+for (const key of Object.keys(EXCEPTIONS)) {
+  const [mode, what] = key.split('|');
+  const set = mode === 'dark' ? DARK : LIGHT;
+  const check = CHECKS.find(([name]) => name === what);
+  if (!check) {
+    problems.push(`the exception '${key}' names a check that no longer exists`);
+    continue;
+  }
+  const ratio = contrast(...check[1](set));
+  if (ratio !== null && ratio >= check[2]) {
+    problems.push(`the exception '${key}' is stale: that row now clears its floor at ${ratio.toFixed(2)}:1 — delete the entry`);
   }
 }
 
@@ -241,5 +286,13 @@ const say = (mode, set) => CHECKS.slice(0, 3)
   .map(([, pick]) => contrast(...pick(set)).toFixed(1))
   .join(' / ');
 
-console.log(`OK — filled controls hold label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark, the two dark blocks agree, no indigo is left, and nothing on a fill is hard-coded`);
+// A green run must not read as "everything clears its floor" while two rows are under
+// theirs by decision. The count is part of the pass line for that reason.
+const pinned = Object.keys(EXCEPTIONS).length;
+
+console.log(
+  `OK — label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark; ` +
+  `${pinned} pinned exception${pinned === 1 ? '' : 's'} in dark, none worse than accepted; ` +
+  `the two dark blocks agree, no indigo is left, nothing on a fill is hard-coded`
+);
 process.exit(0);

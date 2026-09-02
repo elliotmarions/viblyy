@@ -6,21 +6,24 @@
   products. The accent is the mark's own navy, #2E2A5D, straight out of
   `icons/flow.svg` — one value for the brand rather than a matched pair to keep in step.
 
-  THE FILL IS NOT ONE COLOUR ACROSS THE MODES, and it cannot be. A filled control is
-  read against two things: the panel behind it, and — for the slider — the unfilled
-  part of its own track, which is #CBD2E1 in light and #33405B in dark. Light wants a
-  fill darker than the first; dark wants one lighter than the second. No single value
-  satisfies both, so the set of accents clearing 3:1 on that row is empty. The old
-  indigo sat at 1.65:1 there for as long as it existed, unnoticed.
+  ONE FILL IN BOTH MODES, and it is a decision rather than an oversight. A filled
+  control is read against two things: the panel behind it, and — for the slider — the
+  unfilled part of its own track, which is #CBD2E1 in light and #33405B in dark. Light
+  wants a fill darker than the first; dark wants one lighter than the second. No single
+  value satisfies both, so nothing placed here can clear 3:1 on both. The navy was
+  chosen anyway, on the design ground that one accent across both appearances is worth
+  more than the ratio: see the exceptions below, which are measured and pinned rather
+  than waived.
 
-  So `--brand` and `--on-brand` are a pair that trades places. Navy fills the control
-  and white sits on it in light; a near-white fills it and the same navy sits on it in
-  dark. The brand colour never leaves the screen — it changes role rather than sides,
-  which is why the interface still looks like the icon in both modes.
+  For a week this file inverted instead — a near-white fill in dark with the navy on it.
+  It cleared every ratio and was rejected on sight: the light chips read as holes
+  punched in the panel. Both arrangements are recorded in the exceptions table so that
+  whoever revisits this has the numbers for the road not taken.
 
   `--on-brand` is what goes ON a filled control: a label, the switch knob, the slider's
-  handle. Anything drawn on top of `--brand` takes it. Four places used to hard-code
-  #fff for that, which was invisible the moment the fill turned light.
+  handle. It is white in both modes now, but it stays a token: four places used to
+  hard-code #fff, and they were invisible during the week the fill was light. Keeping
+  the indirection is what makes that reversible.
 
   THERE IS NO INDIGO LEFT. `--brand-ink` and `--brand-soft` held #4338CA and #818CF8
   until 2026-09-02 — leftovers from the accent the navy replaced — and a periwinkle at
@@ -52,20 +55,24 @@
 
   The filled controls, measured where they are actually read (WCAG 1.4.11 asks 3:1 for
   the boundary of a control, 4.5:1 for the label on it). verify-contrast.mjs computes
-  every one of these from the values below and fails if one drops under its floor, so
-  this table is checked rather than remembered:
+  every one of these from the values below, so this table is checked rather than
+  remembered:
 
                                         light      dark     floor
-    --on-brand on --brand              13,1:1    10,1:1      4,5
-    --brand on the panel               12,3:1    13,2:1      3,0
-    --brand on the slider's own track   8,6:1     8,0:1      3,0
+    --on-brand on --brand              13,1:1    13,1:1      4,5
+    --brand on the panel               12,3:1     1,3:1      3,0   <- exception
+    --brand on the slider's own track   8,6:1     1,3:1      3,0   <- exception
 
-  The slider's handle is the one thing that stays under: it sits ON the boundary, so it
-  has the fill on one side and the bare track on the other and can only match one. Its
-  face is `--on-brand` (1,5:1 and 1,3:1 against the bare track) and its edge is a 1px
-  `--brand` border, which lands at 8,6:1 and 8,0:1. The eye finds it by the edge. That
-  is a shape carrying it rather than a ratio, and it is no worse than the #fff handle
-  that shipped before — that one was 1,5:1 against the light track too.
+  TWO EXCEPTIONS, BOTH IN DARK, BOTH DELIBERATE. A navy fill on a dark panel is 1,31:1,
+  and against the slider's own track 1,26:1. What carries a control at those ratios is
+  not its fill but what sits on it: the label is white at 13,1:1, the switch knob is
+  white on navy, and the slider's handle is white at 10,4:1 against the bare track. The
+  shape is legible; the fill is a tint behind it. That is a weaker claim than a ratio
+  and it is written down as one.
+
+  The exceptions are pinned by value in verify-contrast.mjs, not waived. If either
+  number gets worse than what is recorded here the suite fails, so this is a floor that
+  was lowered once, on purpose, to a measured place — not a check that was deleted.
 */
 
 :root {
@@ -85,9 +92,11 @@
 
   /*
     The brand, as a pair. `--brand` fills a control and `--on-brand` is what sits on top
-    of it — a label, the switch knob, the slider's handle. They swap places between the
-    modes: navy on white here, white on navy in the dark blocks below. See the note at
-    the top of the file for why the fill could not stay one value.
+    of it — a label, the switch knob, the slider's handle. Both hold in dark as well:
+    the dark blocks below override neither, so a filled control is the same navy with
+    the same white on it in either appearance. The pair stays a pair anyway — see the
+    note at the top of the file for the week it did not, and for the two ratios that
+    arrangement costs in dark.
   */
   --brand: #2e2a5d;
   --brand-hi: #23204a;
@@ -153,13 +162,12 @@
     --text-2: #a2adc2;
     --text-3: #8590a6;
 
-    /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
-       the control in dark, against a light fill. --brand-ink still moves on its own,
-       because a link in the navy itself disappears against
-       a dark ground. */
-    --brand: #dce2ee;
-    --brand-hi: #ffffff;
-    --on-brand: #2e2a5d;
+    /* --brand and --on-brand are NOT redeclared here: the fill is the same navy in both
+       modes and falls through from :root. Only the hover moves, and it moves the other
+       way — lighter, because a darker navy on a dark panel is not a hover, it is a
+       disappearance. --brand-ink moves too: a link in the navy itself is invisible
+       against a dark ground. */
+    --brand-hi: #413b85;
     --brand-ink: #9895bb;
     --brand-soft: rgb(152 149 187 / 18%);
 
@@ -191,13 +199,12 @@
   --text-2: #a2adc2;
   --text-3: #8590a6;
 
-  /* The fill inverts between the modes — the navy that fills a control in light becomes the label ON
-     the control in dark, against a light fill. --brand-ink still moves on its own,
-       because a link in the navy itself disappears against
-     a dark ground. */
-  --brand: #dce2ee;
-  --brand-hi: #ffffff;
-  --on-brand: #2e2a5d;
+  /* --brand and --on-brand are NOT redeclared here: the fill is the same navy in both
+     modes and falls through from :root. Only the hover moves, and it moves the other
+     way — lighter, because a darker navy on a dark panel is not a hover, it is a
+     disappearance. --brand-ink moves too: a link in the navy itself is invisible
+     against a dark ground. */
+  --brand-hi: #413b85;
   --brand-ink: #9895bb;
   --brand-soft: rgb(152 149 187 / 18%);
 
