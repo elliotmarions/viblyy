@@ -49,35 +49,25 @@ launch that presupposes the app presupposes the most uncertain thing we have.
 **The table's `Owns` row was already wrong in the other direction.** The registry lives in
 `extension/src/registry/providers.json` and is fetched by `registry.js`; the settings in
 `chrome.storage.local`; the interface in the popup and settings page; the turn state in
-`chrome.storage.session`. The app is a CLI plus a WebSocket server that owns the token and the
-port — see `LinkStore.cs` — and beyond that the per-process volume. The code had therefore
+`chrome.storage.session`. The app owned a token and a port on top of the per-process
+volume, and owns only the volume now that the socket is gone. The code had therefore
 already chosen, and the document described an intention that never happened.
 
 The price is that we launch without the moat. Ducking a `<video>` element is something anyone
 can do; the hard part is WASAPI per process. The extension first means the product page has to
 carry the story about the ceiling until the app is available.
 
-The consequence for the extension is that it must never presuppose the app. It doesn't today —
-`enabled` is `false` by default in `desktop-link.js`, and `connect()` returns straight away —
-but the pairing must not be *offered* in a store build either, until the app can be
-downloaded. An interface offering a connection to something that doesn't exist only produces
-the failure state "the app is not responding".
+The consequence for the extension was that it must never presuppose the app, and the
+attempts to satisfy that are the whole reason the link is gone. First `enabled` defaulted
+to `false`; then the pairing had to be hidden in a store build as well, because an
+interface offering a connection to something that doesn't exist produces one failure state
+and no successes; then the gate had to be a registry field rather than a constant, so it
+could be switched on without a submission; and then the gate had to control two things at
+once, because hiding the interface alone would have left anyone already paired with a port
+sweep running and no button to stop it.
 
-The gate is `desktop.available` in the registry, not a constant in the code. It controls two
-things: whether the section is shown on the settings page, and whether `connect()` even tries.
-Both are needed — merely hiding the interface would have left anyone already paired with the
-port sweep running and no button to turn it off.
-
-That it lives in the registry is the whole point of the choice: the day the product page is
-live, the registry version is raised and the field becomes true, and everyone has it within
-twelve hours without a new store submission. A boolean should not be hostage to a review
-queue. The price is one validation rule — the string `"false"` is truthy, so `validate()`
-rejects a remote file where the field is not a real boolean, for the same reason as for
-`reassertWhileDucked`.
-
-Existing pairings are untouched when the field is false. The token and `enabled` stay in
-`storage.local`, so anyone already paired is connected again the moment the field becomes true
-— without running `vibly-probe pair` again.
+Four mechanisms to keep half a product out of sight. On 2026-09-03 the half went instead —
+see [Two products, one boundary](#two-products-one-boundary).
 
 ### The interface has a token layer
 
@@ -145,14 +135,58 @@ freezes every `transition`, and then `getComputedStyle` reports the starting val
 as if the rule doesn't apply. `getComputedStyle` on `::-webkit-slider-runnable-track` also
 doesn't answer about the slider's fill; it has to be seen.
 
-## Music control — two generic layers
+## Two products, one boundary
 
-The goal is to avoid a catalogue of service-specific adapters. Two mechanisms cover almost
-everything:
+Decided 2026-09-03. **The extension is the browser and nothing outside it.** The AI it
+watches is in a tab, the music it turns down is in a tab, and there is no third thing it
+reaches. The Windows app is the other product, and its remit is the opposite one: reach
+everything, the browser included.
+
+They used to be one thing with a seam down the middle — the extension detected the turn
+and sent orders over loopback to an app that ducked what the browser could not. That is
+gone. `desktop-link.js`, the pairing box under Advanced, the `desktop.available` field in
+the registry, the loopback permission and the two tests that only measured the link were
+removed together, because a seam kept half-open is worse than either whole: it made every
+statement about the product conditional on which half you had installed.
+
+**What it costs.** Whoever plays music in the Spotify desktop app gets nothing from the
+extension. That is now a plain sentence rather than a pairing flow that can be in one of
+three failure states, and it was already the truth on macOS, where no app exists to pair
+with. See [Platform](#platform).
+
+**What was kept in `desktop/`, and on what test.** Everything that helps build the app;
+nothing that only served the browser. `AudioSessionController.cs` and `MediaControls.cs`
+are the capabilities and are untouched.
+
+`LinkServer.cs` looked like transport and was not. Its command handlers held the app's
+only orchestration — duck everything playing, defend the level against a player that
+writes its own value back, pause what refuses to stay down, and take all three back
+together. Nothing else had it: the CLI's `duck` lowers one process and is done. That is
+now `DuckOrchestrator.cs`, and `demo` runs it, so the chain is exercised rather than
+merely stored.
+
+What went with the server was the part that existed because a *browser* was the client:
+the `Origin: chrome-extension://<id>` check, the pairing token, `LinkStore.cs`, and the
+`serve` and `pair` commands. Keeping the socket without the token was not an option —
+any web page can open a WebSocket to `127.0.0.1`, and an unauthenticated server is worse
+than no server. Either both stay or both go, and with no client, both go.
+
+The app's own knowledge moved to [`desktop.md`](desktop.md): the SMTC fallback, the
+WASAPI/SMTC identity bridge, and the measurements behind them.
+
+## Music control — one generic layer
+
+The goal is to avoid a catalogue of service-specific adapters. One mechanism covers almost
+everything the extension can reach:
+
+```
+Web players  →  HTMLMediaElement.volume in a content script  (per tab)
+```
+
+The Windows app has its own, unconnected to this one:
 
 ```
 Desktop audio  →  WASAPI IAudioSessionControl2.SimpleAudioVolume  (per process)
-Web players    →  HTMLMediaElement.volume in a content script     (per tab)
 ```
 
 Fallback chain per source:
@@ -168,10 +202,10 @@ Web Audio is last on purpose: `createMediaElementSource` cannot be undone for th
 on a cross-origin source without CORS the output becomes *silent* rather than ducked. Better a
 blunt mute than a silent player.
 
-The step down the chain is taken automatically since 2026-08-01, in both layers and
-independently: the tap after `ducking-unsupported`, the app after three failed attempts to
-hold the volume. What is paused is recorded as ours, so the restore takes it back. The details
-in [`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite).
+The step down the chain is taken automatically since 2026-08-01: the tap steps down after
+`ducking-unsupported`. What is paused is recorded as ours, so the restore takes it back.
+The app implements the same rule on its own side, after three failed attempts to hold the
+volume — the same idea reached twice rather than one rule crossing a wire.
 
 Since 2026-08-03 there is a provider that does **not** take that step: a service marked
 `reassertWhileDucked` in the registry corrects the player instead of giving up, and therefore
@@ -811,25 +845,24 @@ The stop reaches Vibly as a click on the button, not as the button disappearing 
 later: `noteAborted` empties the pending set, so the `dom-stopbutton` idle that follows
 finds no turn to end and says nothing. One duck, from the faster of the two signals.
 
-## Transport — localhost WebSocket
+## Transport — removed, and what it would cost to bring back
 
-The sensor connects to the desktop app over `ws://127.0.0.1:<port>`.
+There was one, built in step 4 and deleted on 2026-09-03 with the rest of the seam: a
+WebSocket on `ws://127.0.0.1:<port>`, a token generated at first start, and an `Origin`
+check pinning the client to our extension ID.
 
-Not native messaging: there the browser owns the process's lifetime, which is wrong for a
-tray app meant to live on when Chrome closes. With a WebSocket several browsers can be
-connected at once, and a Firefox or Edge sensor becomes possible without changing the desktop
-app.
+The reasoning is worth keeping because a standalone Vibly Desktop will need *some* trigger,
+and this is the shape the last one had. Not native messaging: there the browser owns the
+process's lifetime, which is wrong for a tray app meant to live on when Chrome closes. A
+WebSocket lets several browsers connect at once, and makes a Firefox or Edge client possible
+without changing the app.
 
-**Security.** Any web page can open a WebSocket to `127.0.0.1`. Without protection the app
-becomes a remote control for your audio for anyone. Requirements:
-
-- a token is generated at installation, saved in a file only the user can read, and required
-  in the handshake
-- `Origin` must be `chrome-extension://<our ID>`
-- the server listens only on loopback, never on `0.0.0.0`
-
-Built in step 4. Messages, port selection and handshake in detail:
-[`protocol.md`](protocol.md).
+**The security bar is the reason it could not be kept half-way.** Any web page can open a
+WebSocket to `127.0.0.1`, so without protection the app is a remote control for anyone's
+audio. Three things were required together — a token in the handshake, an `Origin` of
+`chrome-extension://<our ID>`, and a listener bound to loopback and never `0.0.0.0` — and
+the first two only mean anything when there is a known client to check against. With none,
+the server was deleted rather than left open.
 
 ## State and rule 1 — manual control
 
@@ -1437,7 +1470,7 @@ level), the drag wins without the tab being paused, and Vibly lets go afterwards
 
 **The layers no longer agree, and the price rose on 2026-08-14.** The app's `ReassertAsync`
 still does the purely value-based test — see
-[`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
+[`desktop.md`](desktop.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
 behaves like YouTube would therefore be read as the user's hand there. No measurement says
 anyone does, and `vibly-probe fight` cannot show it because the counterpart holds the process
 at precisely its *old* volume. The assumption is thus known to be insufficient in one layer
@@ -1723,16 +1756,13 @@ pause   -> ack affected []              the log: paused 0 players
 With desktop Spotify open a non-browser session is added, and then it becomes
 `affected ["Spotify.exe"]` — so the zero is the exclusion and not a dead code path.
 
-The test was done without the extension, with `node tools/vibly-say.mjs pause` — the script
-speaks the protocol directly, with Origin and token like the sensor, and goes around nothing.
-The extension → app chain is switched off via `desktop.available: false`, and that question
-does not belong in this test. An attempt without the Origin header was rejected — `rejected
-connection with Origin (missing)` — which became an unintended negative test of the guard.
-
-`id` must be a **number**. The server reads the field only when `ValueKind` is `Number` and
-otherwise answers `id: null`, which at the sensor would have become five seconds of waiting
-for an answer that had already arrived. The extension sends `nextId++` and is therefore
-correct; it is worth a line here because the protocol table only says "carries an `id`".
+The test was done without the extension, with `node tools/vibly-say.mjs pause` — a script
+that spoke the socket directly, with Origin and token like the sensor. Both the script and
+the socket were removed on 2026-09-03; the measurement stands, but repeating it now means
+calling `DuckOrchestrator.PauseAsync` from the app rather than from outside it. An attempt
+without the Origin header was rejected at the time — `rejected connection with Origin
+(missing)` — which was an unintended negative test of a guard that no longer has anything
+to guard.
 
 That is what the test looked like for the tab, verified 2026-08-01: two turns in pause mode
 with the music in a Chrome tab, the music stopped when the answer finished and came back at
@@ -1805,8 +1835,8 @@ being the same site is the proof it sits in the right place.
 | 8 | Popup | done |
 | 7 | Remote update of the registry | done |
 | 2 | WASAPI: enumerate sessions, duck per process | **done, verified 2026-07-31** |
-| 4 | WebSocket server + token handshake | **done, the whole chain verified 2026-07-31** |
-| 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both layers** — desktop app via SMTC, tab via media-tap; now-playing readable via `vibly-probe smtc`, not over the protocol |
+| 4 | WebSocket server + token handshake | built and verified 2026-07-31, **removed 2026-09-03** with the seam — its orchestration survives as `DuckOrchestrator.cs` |
+| 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both products** — desktop app via SMTC, tab via media-tap; now-playing readable via `vibly-probe smtc` |
 | — | macOS: measure whether process taps suffice for per-application ducking | the tap can be created (measured 2026-08-04), but TCC and audio flow require hardware — see [Platform](#platform) |
 | 6 | Full state machine in the app | |
 | 9 | Broaden the registry | |

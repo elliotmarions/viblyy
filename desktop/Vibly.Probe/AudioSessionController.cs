@@ -113,7 +113,7 @@ public sealed class AudioSessionController : IDisposable
     // The volume before WE ducked, per source. The key does not survive a restart, and that
     // is deliberate - after a restart we must not believe we own somebody else's duck.
     //
-    // Concurrent since step 4: LinkServer serves several sensors, each on its own task, and
+    // Concurrent since step 4, when several clients each ran on their own task, and
     // they all touch this table.
     private readonly ConcurrentDictionary<uint, float> _volumeBeforeDuck = new();
 

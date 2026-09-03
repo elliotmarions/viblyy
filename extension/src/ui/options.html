@@ -18,12 +18,12 @@
       the experience feel less approachable and make a particular setting hard to
       find. The settings themselves could not be cut — access has to be granted from
       here, Chrome offers no other route — so what changed is how much of it asks
-      for attention at once. Two rows are open; the rest is behind two disclosures.
+      for attention at once. Two rows are open; the rest is behind one disclosure.
 
-      Hiding has one rule: it only applies to the quiet state. A missing permission
-      or a service that turned out not to work is a thing the person came here to
-      find, so the drawer says so on its own summary line and opens itself. See
-      `renderAdvancedState` in options.js.
+      Hiding has one rule: it only applies to the quiet state. A missing permission is
+      a thing the person came here to find, so it is not folded away at all — it is a
+      line above the support row, and it carries the fix in words. See
+      `renderSupportWarning` in options.js.
     */
     body { font-size: 0.875rem; }
 
@@ -289,7 +289,6 @@
     #msg:empty { display: none; }
     #msg.err { color: var(--danger); }
 
-    #desktop-state { color: var(--text); }
     .disc[hidden] { display: none; }
   </style>
 </head>
@@ -433,48 +432,6 @@
             </div>
           </div>
         </details>
-      </div>
-    </details>
-
-    <!--
-      One thing lives in here now, and it is hidden until it exists.
-
-      The drawer used to hold the diagnostics list, a registry URL and an "Update now"
-      button. The list became the copied report; the registry became a constant in the
-      source, because nothing behind that field was a failure a person could fix, and a
-      URL in a text box makes a finished product look half-configured.
-
-      What is left is pairing with the Windows app, which the registry decides is on
-      offer at all (`desktop.available`). When it isn't, this whole drawer is hidden by
-      `renderDesktop` rather than left standing as an empty room — a heading with
-      nothing under it reads as something that failed to load.
-    -->
-    <details class="disc" id="advanced" hidden>
-      <summary>
-        <svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-        <span>Advanced</span>
-        <span class="disc-state" id="advanced-state"></span>
-      </summary>
-      <div class="disc-body">
-        <!--
-          Hidden until the registry says the app is downloadable (desktop.available),
-          and hidden from the start rather than visible while we wait: a pairing box
-          that flashes past on every load offers something that doesn't exist.
-        -->
-        <div id="desktop-section" hidden>
-          <span class="glabel">Vibly Desktop</span>
-          <p class="note">
-            Music playing in an <em>application</em> — the Spotify desktop app, Tidal, VLC —
-            is out of the extension's reach. The Windows app can get there. Start it with
-            <code>vibly-probe serve</code>, then run <code>vibly-probe pair</code> for your
-            token. The connection only goes to your own machine.
-          </p>
-          <p class="note" id="desktop-state">Loading…</p>
-          <div class="row">
-            <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token from vibly-probe pair">
-            <button class="btn" id="desktop-toggle">Connect</button>
-          </div>
-        </div>
       </div>
     </details>
 

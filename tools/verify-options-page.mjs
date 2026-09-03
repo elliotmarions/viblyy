@@ -28,7 +28,6 @@
 
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { LOOPBACK_ORIGIN } from '../extension/src/background/desktop-link.js';
 
 const url = p => new URL(p, import.meta.url);
 const HTML = readFileSync(url('../extension/src/ui/options.html'), 'utf8');
@@ -41,18 +40,17 @@ const problems = [];
 // ------------------------------------------------------------ the module boundary
 
 /*
-  options.js is an ES module and the scenarios below need it run more than once, which
-  an import cannot do — a module is instantiated once per process. It is therefore run
-  through `vm`, with the one import replaced by the value the real module exports.
+  options.js is run more than once by the scenarios below, which an import cannot do —
+  a module is instantiated once per process. It is therefore run through `vm`.
 
-  The replacement is the risk, so it is checked rather than assumed: if the import line
-  changes shape, this fails instead of injecting something that no longer matches.
+  It has no imports of its own since the desktop link went, so the source goes in as it
+  stands. The check is what notices if one comes back: `vm` would throw on a bare
+  `import` in a plain script, and this says why instead of leaving a stack trace.
 */
-const IMPORT = "import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';";
-if (!JS.includes(IMPORT)) {
-  problems.push('the import line in options.js has changed — this test injects the wrong thing');
+if (/^s*imports/m.test(JS)) {
+  problems.push('options.js has gained an import — vm cannot run it as a plain script');
 }
-const SOURCE = JS.replace(IMPORT, `const LOOPBACK_ORIGIN = ${JSON.stringify(LOOPBACK_ORIGIN)};`);
+const SOURCE = JS;
 
 /*
   The status payload below is a stub, and a stub can drift from what the worker really
@@ -122,7 +120,6 @@ function run({
   // back, and one in the manifest cannot. The page draws them differently, so the
   // test has to be able to tell them apart.
   manifest = granted,
-  desktop = { available: false },
   // Overrides merged into the support payload, for the scenarios that turn on one field.
   support: overrides = {},
 }) {
@@ -197,7 +194,6 @@ function run({
       sendMessage: async msg => {
         if (msg.cmd === 'status') return status;
         if (msg.cmd === 'registry-info') return { version: 14, source: 'bundled', url: '' };
-        if (msg.cmd === 'desktop-info') return desktop;
         if (msg.cmd === 'support-info') return support;
         return {};
       },
@@ -273,20 +269,19 @@ if (quiet.missing.length) {
 }
 
 /*
-  The Advanced drawer holds one thing now — pairing with the Windows app — and that is
-  hidden until the registry says the app exists. So when it doesn't, the drawer is hidden
-  with it rather than left standing over an empty body, which reads as a section that
-  failed to load and invites the click that proves it.
+  The Advanced drawer is gone with the thing it held. It carried the diagnostics list,
+  then a registry URL, then pairing with the Windows app, and each of those left for its
+  own reason; a heading kept over the empty room reads as a section that failed to load.
 
-  The registry controls that used to live in there are gone from the markup entirely.
-  Asserted against the ids the page declares, because the failure mode is someone putting
-  a URL field back and the page quietly gaining a way to repoint the source of every
-  match pattern.
+  The controls that used to live in there stay gone, asserted against the ids the page
+  declares. The failure mode is someone putting a URL field back and the page quietly
+  gaining a way to repoint the source of every match pattern.
 */
-const advanced = pick(quiet, 'advanced');
-if (!advanced.hidden) problems.push('the Advanced drawer was shown with nothing inside it to show');
+if (declaredIds.has('advanced')) {
+  problems.push('options.html declares #advanced again — the drawer has nothing to hold');
+}
 
-for (const id of ['registry-url', 'registry-refresh', 'registry-state']) {
+for (const id of ['registry-url', 'registry-refresh', 'registry-state', 'desktop-section', 'desktop-token']) {
   if (declaredIds.has(id)) problems.push(`options.html still declares #${id}; the registry has no interface`);
 }
 
@@ -489,10 +484,6 @@ if (!/reload/i.test(warning.textContent)) {
 if (!pick(quiet, 'support-warning').hidden) {
   problems.push('the warning line was shown on a page with nothing wrong');
 }
-if (pick(quiet, 'advanced').open) {
-  problems.push('the Advanced drawer opened itself now that it has nothing to report');
-}
-
 // ------------------------------------------------------------ the field that adds a host
 
 /*

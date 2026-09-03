@@ -5,6 +5,7 @@ using Vibly.Probe;
 
 using var controller = new AudioSessionController();
 var media = new MediaControls();
+using var orchestrator = new DuckOrchestrator(controller, media);
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "list";
 
 switch (command)
@@ -58,13 +59,6 @@ switch (command)
         await SmtcAsync();
         break;
 
-    case "serve":
-        return await ServeAsync();
-
-    case "pair":
-        Pair();
-        break;
-
     default:
         Console.WriteLine("""
             Usage:
@@ -76,8 +70,6 @@ switch (command)
               vibly-probe demo              Duck everything playing, wait 5 s, restore
               vibly-probe fight <pid> [sec] Imitate a player that writes its volume back
               vibly-probe smtc              List Windows media sessions and how they match WASAPI
-              vibly-probe serve             Take commands from the extension
-              vibly-probe pair              Show the token to paste into the extension settings
             """);
         return 1;
 }
@@ -102,7 +94,7 @@ void Print(IReadOnlyList<AudioSource> sources)
     Console.WriteLine(new string('-', 78));
     foreach (var s in sources.OrderByDescending(s => s.IsPlaying).ThenBy(s => s.ProcessName))
     {
-        var note = s.IsBrowser ? "  (browser — controlled by the extension)" : "";
+        var note = s.IsBrowser ? "  (browser — out of this app's reach)" : "";
         Console.WriteLine(
             $"{s.ProcessId,-7} {Trim(s.ProcessName, 22),-22} {s.Volume,-6:P0} " +
             $"{s.Peak,-7:F4} {(s.IsPlaying ? "yes" : "no"),-7} {Trim(s.DeviceName, 20)}{note}");
@@ -142,36 +134,43 @@ async Task WatchAsync()
     }
 }
 
+// Runs the whole chain rather than a bare fade, which is what it used to do: it
+// duplicated a weaker duck of its own, with no reassert against a player that writes
+// its volume back and no pause for what refuses to stay down. It is now the one place
+// outside a future UI that exercises DuckOrchestrator end to end.
 async Task DemoAsync()
 {
-    var sources = await controller.ListWithPeakAsync();
+    var outcome = await orchestrator.DuckAsync(0.15f, 400);
 
-    // Browsers are skipped: their tab audio is mixed into a shared session, so ducking
-    // them here would have hit everything else in the browser too.
-    var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
-
-    if (targets.Count == 0)
+    if (outcome.Ducked.Count == 0 && outcome.PausedInstead.Count == 0)
     {
         Console.WriteLine("Nothing is playing right now (outside the browser). Start music and run again.");
-        var browsers = sources.Where(s => s.IsPlaying && s.IsBrowser).ToList();
+
+        // Browsers are skipped by DuckPlayingAsync: their tab audio is mixed into one
+        // shared session, so ducking it would hit every other tab too. Saying so is the
+        // difference between "found nothing" and "found something I may not touch".
+        var browsers = (await orchestrator.SnapshotAsync()).Where(s => s.IsPlaying && s.IsBrowser).ToList();
         if (browsers.Count > 0)
             Console.WriteLine($"Did find audio in {string.Join(", ", browsers.Select(b => b.ProcessName))} " +
-                              "- that is controlled by the extension, not here.");
+                              "- that plays in a browser tab, which this app does not reach.");
         return;
     }
 
-    Console.WriteLine($"Ducking {targets.Count} source(s): {string.Join(", ", targets.Select(t => t.ProcessName))}");
-    await Task.WhenAll(targets.Select(t => controller.DuckAsync(t.ProcessId, 0.15f, 400)));
+    Console.WriteLine($"Ducked {outcome.Ducked.Count} source(s): " +
+                      $"{string.Join(", ", outcome.Ducked.Select(t => t.ProcessName))}");
+    if (outcome.PausedInstead.Count > 0)
+        Console.WriteLine($"Paused instead (would not stay down): {string.Join(", ", outcome.PausedInstead)}");
 
-    Console.WriteLine("Ducked. Listen - it should have glided down, not jumped. Restoring in 5 s...");
+    Console.WriteLine("Listen - it should have glided down, not jumped. Restoring in 5 s...");
     await Task.Delay(5000);
 
-    await Task.WhenAll(targets.Select(t => controller.RestoreAsync(t.ProcessId, 400)));
-    Console.WriteLine("Restored.");
+    var back = await orchestrator.RestoreAsync(400);
+    Console.WriteLine($"Restored {back.Restored} source(s)" +
+                      (back.Resumed.Count > 0 ? $", resumed {back.Resumed.Count}." : "."));
 }
 
 /// The counterpart to the fallback. Start it against a player and let Vibly duck while
-/// it runs, and the server log should show three attempts to hold the volume and then a
+/// it runs, and the log should show three attempts to hold the volume and then a
 /// pause instead - the whole chain, without waiting for the right player to turn up.
 async Task FightAsync(uint pid, int seconds)
 {
@@ -190,7 +189,7 @@ async Task FightAsync(uint pid, int seconds)
     Console.WriteLine($"Done. Wrote the volume back {writes} time(s).");
     Console.WriteLine(writes == 0
         ? "Zero means nobody touched the volume - did Vibly really duck this process?"
-        : "See the server log: three attempts to hold the duck, then a pause instead.");
+        : "See the log above: three attempts to hold the duck, then a pause instead.");
 }
 
 // ------------------------------------------------------------ step 3: SMTC
@@ -235,58 +234,8 @@ async Task SmtcAsync()
 
     Console.WriteLine();
     Console.WriteLine("The link: AppId without .exe against the process name, or the package family for Store apps.");
-    Console.WriteLine("\"browser\" is never touched from here - those are controlled from inside the page by the extension.");
+    Console.WriteLine("\"browser\" is never touched from here - one shared session carries every tab, so lowering it would hit them all.");
     Console.WriteLine("If it says NO MATCH the name does not suffice, and the link needs to be built differently.");
-}
-
-// ------------------------------------------------------------ step 4: the transport
-
-async Task<int> ServeAsync()
-{
-    // The token is generated here if missing, but never printed here. Showing it in the
-    // window that has to stay open invites selecting it and pressing Ctrl+C - which
-    // without a selection is interrupt, not copy, and kills the server.
-    var token = LinkStore.EnsureToken();
-    using var server = new LinkServer(controller, media, token);
-
-    if (!server.Start())
-    {
-        Console.Error.WriteLine(
-            $"No free port among {string.Join(", ", LinkServer.Ports)}. Close whatever is holding them and try again.");
-        return 1;
-    }
-
-    using var cts = new CancellationTokenSource();
-    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
-
-    Console.WriteLine($"Listening on ws://127.0.0.1:{server.Port}/vibly - loopback only.");
-    Console.WriteLine("Run \"vibly-probe pair\" in ANOTHER window to fetch your token.");
-    Console.WriteLine("Ctrl+C quits - otherwise leave this window standing.\n");
-
-    try
-    {
-        await server.RunAsync(cts.Token);
-    }
-    catch (OperationCanceledException)
-    {
-        // Ctrl+C. A normal way to stop, not an error.
-    }
-
-    Console.WriteLine("Stopped.");
-    return 0;
-}
-
-void Pair()
-{
-    var token = LinkStore.EnsureToken();
-    var port = LinkStore.Read()?.Port ?? 0;
-
-    Console.WriteLine($"Token : {token}");
-    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "unknown - run 'vibly-probe serve' first")}");
-    Console.WriteLine($"File  : {LinkStore.Path}");
-    Console.WriteLine();
-    Console.WriteLine("Open the extension settings, paste the token under \"Vibly Desktop\"");
-    Console.WriteLine("and press Connect. The token stays between restarts.");
 }
 
 bool TryPid(out uint pid)

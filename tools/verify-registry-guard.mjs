@@ -213,7 +213,6 @@ const malformed = [
   ['a provider without an id', { ...good(99), ai: [{ match: ['*://claude.ai/*'] }] }],
   ['a provider without patterns', { ...good(99), ai: [{ id: 'claude', match: [] }] }],
   ['a pattern without a scheme', { ...good(99), ai: [{ id: 'claude', match: ['claude.ai/*'] }] }],
-  ['desktop.available as a string', { ...good(99), desktop: { available: 'true' } }],
 
   /*
     The label is the one field that leaves the registry and goes straight into the
