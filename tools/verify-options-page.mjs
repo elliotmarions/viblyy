@@ -493,6 +493,67 @@ if (pick(quiet, 'advanced').open) {
   problems.push('the Advanced drawer opened itself now that it has nothing to report');
 }
 
+// ------------------------------------------------------------ the field that adds a host
+
+/*
+  WHAT THE USER TYPES BECOMES A MATCH PATTERN, and one input turned into all of them.
+
+  The field is deliberately forgiving — people paste a whole address, and asking them to
+  strip it themselves is a worse page. `new URL()` does that job, but it answers a
+  different question than the one being asked: it says whether a string can be parsed as
+  a URL, not whether it names one site. `*` parses, and its hostname is `*` — which the
+  page then wraps into the match pattern for every site there is.
+
+  Chrome's own dialog stands in the way, so nothing is granted behind the user's back —
+  what this closes is the field OFFERING it. A settings page that answers "grant access
+  to all sites?" to someone who typed a stray character has misread them, and the answer
+  to a misreading should not be a permission prompt.
+
+  The function is extracted from the source rather than reimplemented, for the same
+  reason as `patternToRegex` in verify-provider-patterns.mjs: a copy would only prove
+  that the copy agrees with itself.
+*/
+const hostFn = JS.match(/function hostFromInput\(raw\) \{[\s\S]*?\n\}/);
+if (!hostFn) {
+  problems.push('options.js has no hostFromInput() — the field parses its input somewhere unmeasured');
+} else {
+  // eslint-disable-next-line no-eval
+  const hostFromInput = eval(`(${hostFn[0].replace('function hostFromInput', 'function')})`);
+
+  const refused = [
+    ['a bare wildcard', '*'],
+    ['a wildcard with a scheme', 'https://*'],
+    ['a wildcard TLD', '*.com'],
+    ['a wildcard for everything', '*.*'],
+    ['a host with a wildcard inside', 'op*n.spotify.com'],
+    ['no dot at all', 'localhost'],
+    ['empty', ''],
+    ['spaces', '   '],
+    ['not a url', 'this is not a domain'],
+  ];
+
+  for (const [what, raw] of refused) {
+    const got = hostFromInput(raw);
+    if (got !== null) problems.push(`the field accepted ${what} (${JSON.stringify(raw)}) as ${JSON.stringify(got)}`);
+  }
+
+  // And the forgiveness that is the reason the field parses at all.
+  const accepted = [
+    ['a bare domain', 'open.spotify.com', 'open.spotify.com'],
+    ['a whole address', 'https://open.spotify.com/album/4?x=1', 'open.spotify.com'],
+    ['an address without a scheme', 'open.spotify.com/album/4', 'open.spotify.com'],
+    ['surrounding spaces', '  open.spotify.com  ', 'open.spotify.com'],
+    ['upper case', 'Open.Spotify.COM', 'open.spotify.com'],
+    ['a subdomain wildcard', '*.example.com', '*.example.com'],
+    ['a long chain', 'a.b.c.example.co.uk', 'a.b.c.example.co.uk'],
+  ];
+
+  for (const [what, raw, want] of accepted) {
+    const got = hostFromInput(raw);
+    if (got !== want) problems.push(`the field turned ${what} (${JSON.stringify(raw)}) into ${JSON.stringify(got)}, not ${want}`);
+  }
+}
+
 // ------------------------------------------------------------ outcome
 
 if (problems.length) {

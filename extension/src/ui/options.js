@@ -241,17 +241,49 @@ function toggle(origin, isOn, label) {
   }).catch(e => say(String(e?.message ?? e), true));
 }
 
-document.getElementById('add').addEventListener('click', () => {
-  const input = document.getElementById('custom');
-  const raw = input.value.trim();
-  if (!raw) return;
+/**
+ * The domain in what someone typed, or null.
+ *
+ * Two jobs, and the second is the one that was missing. It tolerates a whole pasted
+ * address, because people paste addresses and a page that scolds them for it is a worse
+ * page. And it answers whether the result NAMES ONE SITE — which `new URL()` does not:
+ * it reports whether a string parses, and `*` parses. Its hostname is `*`, the field
+ * wrapped that into a pattern reaching every site there is, and the user's next sight
+ * was Chrome asking them to allow exactly that. Nothing was granted behind anyone's
+ * back; the field simply had no business making the offer.
+ *
+ * `*.example.com` is kept, because Chrome means something precise by it — that domain
+ * and its subdomains — and it is a reasonable thing to want. A wildcard anywhere else
+ * is not: `*` alone, `*.com`, or a `*` inside a label all widen the reach past the
+ * point where the person could say which sites they just allowed.
+ *
+ * A name with no dot is refused too. `localhost` is the only one anyone would type, and
+ * the loopback address has its own button further down the page with its own
+ * explanation — reaching it through this field would grant a different origin than the
+ * one that button asks for.
+ *
+ * Named, and not inlined in the handler, so it can be measured: tools/verify-options-page.mjs.
+ */
+function hostFromInput(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
 
-  // Tolerates pasting a whole address instead of just the domain.
   let host;
   try {
-    host = new URL(raw.includes('://') ? raw : `https://${raw}`).hostname;
+    host = new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname;
   } catch {
-    say("That doesn't look like a domain.", true);
+    return null;
+  }
+
+  // Two or more labels, letters/digits/hyphen only, with an optional `*.` in front.
+  return /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) ? host.toLowerCase() : null;
+}
+
+document.getElementById('add').addEventListener('click', () => {
+  const input = document.getElementById('custom');
+  const host = hostFromInput(input.value);
+  if (!host) {
+    if (input.value.trim()) say("That doesn't look like a domain.", true);
     return;
   }
 

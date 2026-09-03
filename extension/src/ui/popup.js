@@ -289,7 +289,17 @@ async function renderStatus() {
 function tabName(tab) {
   const title = (tab.title ?? '').trim();
   if (!title) return tab.label;
-  const trimmed = title.replace(new RegExp(`\\s*[-–—|]\\s*${tab.label}\\s*$`, 'i'), '').trim();
+
+  /*
+    The label is escaped because it is DATA, not pattern. It comes from the registry,
+    and the registry is fetched — so a label carrying `(` built an unterminated group
+    and `new RegExp` threw, in a function that runs while the picker is being drawn.
+    The picker would have gone blank on a file nobody here wrote. The remote file is
+    validated before it is applied and a label has to be a string, but "a string" is not
+    "a safe pattern", and this is the line where the difference matters.
+  */
+  const label = String(tab.label ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const trimmed = title.replace(new RegExp(`\\s*[-–—|]\\s*${label}\\s*$`, 'i'), '').trim();
   return trimmed || tab.label;
 }
 

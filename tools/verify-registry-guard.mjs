@@ -175,7 +175,7 @@ const good = (version, extra = {}) => ({
   published. That is the point: publishing is a deliberate act, so recording it is one
   too, and the alternative is a test that reaches the network and cannot run in CI.
 */
-const LAST_PUBLISHED = 18;
+const LAST_PUBLISHED = 28;
 
 if (BUNDLED.version < LAST_PUBLISHED) {
   problems.push(
@@ -214,6 +214,18 @@ const malformed = [
   ['a provider without patterns', { ...good(99), ai: [{ id: 'claude', match: [] }] }],
   ['a pattern without a scheme', { ...good(99), ai: [{ id: 'claude', match: ['claude.ai/*'] }] }],
   ['desktop.available as a string', { ...good(99), desktop: { available: 'true' } }],
+
+  /*
+    The label is the one field that leaves the registry and goes straight into the
+    interface: the picker prints it, and `tabName` in popup.js builds a RegExp out of it
+    to strip the service name off a tab title. A label that is not a string is a
+    `[object Object]` in a dropdown; that is only ugly. Requiring the type here is worth
+    doing anyway, because it is the field with the shortest path from the network to
+    something a person reads, and the check costs one line. The pattern that could be
+    built from it is escaped at the other end — both, because either alone leaves a
+    reader of one file believing the other one is safe.
+  */
+  ['a label that is not a string', { ...good(99), ai: [{ id: 'claude', label: 42, match: ['*://claude.ai/*'] }] }],
 ];
 
 for (const [what, file] of malformed) {

@@ -66,6 +66,14 @@ function validate(data) {
 
   for (const p of [...data.ai, ...data.music]) {
     if (typeof p?.id !== 'string' || !p.id) return 'a provider is missing an id';
+
+    // The label is the shortest path from this file to something a person reads: the
+    // picker prints it, and popup.js builds a RegExp from it to strip the service name
+    // off a tab title. That regex escapes what it is given, so this is the second wall
+    // and not the only one — but a label that is not a string is `[object Object]` in a
+    // dropdown, and there is no reason to let it get that far.
+    if (p.label != null && typeof p.label !== 'string') return `${p.id} has a label that is not a string`;
+
     if (!Array.isArray(p.match) || !p.match.length) return `${p.id} has no match patterns`;
     for (const pattern of [...(p.match ?? []), ...(p.network ?? []), ...(p.abort ?? [])]) {
       if (typeof pattern !== 'string') return `${p.id} has a pattern that is not a string`;
@@ -91,11 +99,32 @@ function validate(data) {
  * and two copies of the interpretation could drift apart without any test noticing.
  */
 function patternToRegex(pattern) {
-  const escaped = pattern
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '\\?');
-  return new RegExp(`^${escaped}$`);
+  /*
+    THE THREE PARTS ARE MATCHED SEPARATELY, because `*` does not mean the same thing in
+    each of them. Escaping the whole pattern and turning every `*` into `.*` read as if
+    it did, and the leading one — the SCHEME — then matched any amount of anything:
+    `*://claude.ai/*` matched `https://evil.example/r?next=https://claude.ai/chat`,
+    where the wildcard swallowed the real host and the pattern found its own text in the
+    query. The same held for a host wildcard, which could reach across a `/` into a path.
+
+    Chrome's grammar is the measure. `*` in the scheme is http or https and nothing
+    else; `*` in the host stands for whole labels and cannot contain a `/`; only in the
+    path is it the free wildcard it was being treated as everywhere.
+
+    An unparseable pattern matches nothing rather than everything. `validate()` already
+    refuses a remote file carrying one, so this is the second wall behind that — and if
+    the two ever disagree, refusing is the failure that can be noticed.
+  */
+  const parts = /^(\*|https?):\/\/([^/]+)(\/.*)$/.exec(pattern);
+  if (!parts) return /(?!)/;
+
+  const [, scheme, host, path] = parts;
+  const escape = s => s.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\?/g, '\\?');
+
+  return new RegExp(
+    `^${scheme === '*' ? 'https?' : scheme}://`
+    + `${escape(host).replace(/\*/g, '[^/]*')}`
+    + `${escape(path).replace(/\*/g, '.*')}$`);
 }
 
 const regexCache = new Map();

@@ -281,5 +281,57 @@ for (const p of ai) {
   }
 }
 
+/*
+  A URL THAT ONLY CONTAINS A PROVIDER'S ADDRESS IS NOT THAT PROVIDER.
+
+  `patternToRegex` turns `*` into `.*`, and the leading `*` of a match pattern is the
+  SCHEME — one word, not "anything at all". Left as `.*` it also matches everything
+  before a scheme that appears later in the string, so `*://claude.ai/*` matched
+  `https://evil.example/r?next=https://claude.ai/chat`: the wildcard ate the real host
+  and the pattern found its own text in the query.
+
+  What that is worth to someone depends on permissions, which is why it sat here
+  unnoticed: injection needs host permission for the page, and nobody grants that to a
+  redirector. What it decides regardless is IDENTITY — which provider a tab is held to
+  be, and therefore which domain a duck is recorded against in the support log. A tab
+  that is not claude.ai must not be able to describe itself as claude.ai.
+
+  Chrome's own grammar is the measure: `*` in the scheme means http or https and
+  nothing else, so the scheme is matched as a scheme and the wildcards that remain are
+  the ones in the host and the path.
+*/
+console.log(`\n${'='.repeat(78)}\nA provider's address inside another URL is not that provider\n${'='.repeat(78)}`);
+
+const impostors = [
+  ['in the query', '*://claude.ai/*', 'https://evil.example/r?next=https://claude.ai/chat'],
+  ['in the fragment', '*://claude.ai/*', 'https://evil.example/page#x://claude.ai/y'],
+  ['in the path', '*://open.spotify.com/*', 'https://evil.example/t/://open.spotify.com/album'],
+  ['as a subdomain suffix', '*://claude.ai/*', 'https://claude.ai.evil.example/chat'],
+  ['with a scheme of its own', '*://chatgpt.com/*', 'javascript://chatgpt.com/x'],
+];
+
+for (const [what, pattern, url] of impostors) {
+  const hit = matches(url, [pattern]);
+  if (hit) fail++;
+  console.log(`  ${hit ? '✗ FAIL' : '✓'}  ${what.padEnd(24)} ${pattern} must not match ${url}`);
+}
+
+// The other half: the real ones still match, on both schemes and with the paths the
+// registry actually carries. A matcher that refuses everything would pass the block
+// above and break every provider.
+const genuine = [
+  ['https', '*://claude.ai/*', 'https://claude.ai/chat'],
+  ['http', '*://claude.ai/*', 'http://claude.ai/chat'],
+  ['a path with a query', '*://claude.ai/code?*', 'https://claude.ai/code?session=1'],
+  ['a fixed scheme', 'https://music.example.com/*', 'https://music.example.com/track/1'],
+  ['a host wildcard', '*://*.example.com/*', 'https://music.example.com/track'],
+];
+
+for (const [what, pattern, url] of genuine) {
+  const hit = matches(url, [pattern]);
+  if (!hit) fail++;
+  console.log(`  ${hit ? '✓' : '✗ FAIL'}  ${what.padEnd(24)} ${pattern} must match ${url}`);
+}
+
 console.log(fail ? `\n${fail} FAILED` : `\nAll cases green (registry version ${registry.version}).`);
 process.exit(fail ? 1 : 0);
