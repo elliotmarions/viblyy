@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vibly",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
   "minimum_chrome_version": "116",
@@ -31,10 +31,9 @@
     "*://listen.tidal.com/*",
     "*://music.apple.com/*",
     "*://www.deezer.com/*",
-    "*://bandcamp.com/*"
+    "*://bandcamp.com/*",
+    "*://*.bandcamp.com/*"
   ],
-
-  "optional_host_permissions": ["*://*/*"],
 
   "background": {
     "service_worker": "src/background/index.js",
