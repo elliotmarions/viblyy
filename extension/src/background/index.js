@@ -16,7 +16,7 @@ import {
 import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
-import { note, noteDuck, seen, readEvents, readStats } from './events.js';
+import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
 import {
   initDesktopLink, desktopDuck, desktopRestore, desktopPause, desktopResume,
   desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
@@ -133,6 +133,16 @@ async function readStoredSettings() {
 async function persistSettings(next) {
   const clean = floorDuck({ ...next });
   for (const key of CODE_OWNED) delete clean[key];
+
+  /*
+    Only keys the settings object actually has. `patch` comes off a message, and until
+    the guard on `flow/control` a page could send one — so what landed in storage was
+    whatever the last caller happened to put there, kept forever and merged over
+    DEFAULTS on every read. Filtering against DEFAULTS rather than a second list means
+    a new setting cannot be forgotten here: adding it above is what admits it.
+  */
+  for (const key of Object.keys(clean)) if (!(key in DEFAULTS)) delete clean[key];
+
   await chrome.storage.local.set({ 'flow/settings': clean });
   return { ...DEFAULTS, ...clean };
 }
@@ -1393,7 +1403,23 @@ async function pushProviderConfig(tabId, eventUrl) {
  * is the evidence for auto-degradation: "this service needs an adapter". No telemetry
  * leaves the machine — this is local only.
  */
-async function recordDiagnostic(entry, tabId) {
+async function recordDiagnostic(raw, tabId, tabUrl) {
+  /*
+    THE REASON IS NOT THE PAGE'S TO WRITE. This arrives from media-tap.js, which runs in
+    the page's own world, over a CustomEvent any script on the page can dispatch — so
+    `reason` is a string from the site, and two lines down it becomes a line in the
+    support log. That log's whole promise is that the user can read it before mailing
+    it, which a sentence a website chose is not: "Flow has detected a virus, call
+    0900-…" would sit there among the ducks looking exactly as official as they do.
+
+    `EVENT_CODES` is the list of what the log can say, and it is already the answer to
+    "what can appear in a report". Anything outside it is an anomaly and is recorded as
+    one — the event is kept, the wording is not. That differs on purpose from `note()`,
+    which writes an unfamiliar code through: its callers are this file, and a caller's
+    mistake is worth seeing. A page is not a caller.
+  */
+  const entry = { ...raw, reason: EVENT_CODES.includes(raw?.reason) ? raw.reason : 'anomaly' };
+
   const state = await getState();
   const diagnostics = [{ ...entry, tabId, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
   await setState({ diagnostics });
@@ -1408,7 +1434,16 @@ async function recordDiagnostic(entry, tabId) {
     code, which is what the log takes; the origin is reduced to its host, because a
     report carries domains and never addresses.
   */
-  note(entry.reason ?? 'anomaly', String(entry.origin ?? '').replace(/^[^:]*:\/\//, '').replace(/\/.*$/, ''));
+  /*
+    The domain comes from the SENDER, not from the message. Chrome fills `sender.tab.url`
+    in itself and a page cannot touch it, whereas `origin` is a field in a payload that
+    travelled through the page's own world. The message keeps the fallback because it is
+    the only thing there when the sender has no tab — a diagnostic replayed from the
+    worker's console, say — and a report that names no domain is worse than one that
+    names an unverified one.
+  */
+  const host = String(tabUrl ?? entry.origin ?? '').replace(/^[^:]*:\/\//, '').replace(/\/.*$/, '');
+  note(entry.reason ?? 'anomaly', host);
 
   if (entry.reason === 'ducking-unsupported' && tabId != null) await fallbackToPause(tabId);
 }
@@ -1439,7 +1474,7 @@ async function fallbackToPause(tabId) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.channel === 'flow/music-event') {
-    if (msg.type === 'diagnostic') recordDiagnostic(msg, sender.tab?.id);
+    if (msg.type === 'diagnostic') recordDiagnostic(msg, sender.tab?.id, sender.tab?.url);
     return;
   }
 
@@ -1539,6 +1574,20 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
   if (msg?.channel !== 'flow/control') return;
+
+  /*
+    ONLY FROM AN EXTENSION PAGE. `flow/control` is sent from popup.js and options.js and
+    from nowhere else, and neither is a tab — Chrome fills `sender.tab` in only for a
+    content script. A control message that arrives with one came from a page's half of
+    Flow, and the commands behind this line are not a page's to give: `settings` turns
+    Flow off, `duck` takes the volume, `desktop-connect` rewrites the pairing token.
+
+    The route existed. music-agent.js forwards the tap's CustomEvent to the worker, and
+    the page can dispatch that event itself; with the spread written last it could also
+    choose the channel. That is fixed on its own line — this guard is what holds if the
+    line is ever rearranged back. Measured in tools/verify-bridge-trust.mjs.
+  */
+  if (sender?.tab) return;
 
   (async () => {
     switch (msg.cmd) {

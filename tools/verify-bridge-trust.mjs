@@ -1,0 +1,334 @@
+/**
+ * Flow — what a web page may reach through the tap's bridge.
+ *
+ * `media-tap.js` runs in the page's OWN world. It has to: the elements Spotify Web
+ * plays through never reach the DOM, and MAIN is the only place they can be seen. The
+ * price is that everything the tap says is said in a room the page is also standing in.
+ * A `CustomEvent` named `flow:event` is not the tap's private channel — it is a channel
+ * any script on the page can shout into, and `music-agent.js` cannot tell the two
+ * apart.
+ *
+ * That is not a flaw to be removed; it is the shape of the arrangement. What can be
+ * removed is the ASSUMPTION that whatever arrives is the tap. Everything below is one
+ * question asked from the page's side: given a hostile `flow:event`, how far in does it
+ * get?
+ *
+ * Three doors, and each is checked separately because closing one does not close the
+ * others:
+ *
+ *   1. THE BRIDGE MAY NOT LET THE PAGE PICK ITS OWN ENVELOPE. `music-agent.js` builds
+ *      `{ channel, origin, ...data }` where `data` is the page's JSON. With the spread
+ *      last, `channel` and `origin` are the page's to choose — and `flow/control` is a
+ *      channel the worker acts on. The trusted fields have to be written after the
+ *      untrusted ones, not before.
+ *
+ *   2. THE WORKER MAY NOT TAKE ORDERS FROM A TAB. `flow/control` is sent from the popup
+ *      and the settings page and from nowhere else — both are extension pages, so
+ *      `sender.tab` is undefined for every legitimate one. A message that arrives
+ *      carrying a tab came from a content script, and a content script has no business
+ *      turning Flow off. This is the guard that holds even if door 1 is reopened by a
+ *      later edit.
+ *
+ *   3. A DIAGNOSTIC MAY NOT WRITE ITS OWN WORDS INTO THE SUPPORT LOG. The whole promise
+ *      of `events.js` is that the user can read the report before mailing it. The codes
+ *      come from `EVENT_CODES`; a `reason` from the page that is not in that list is an
+ *      anomaly, and must be recorded as one rather than quoted. The origin is not the
+ *      page's to state either — it is `location.origin`, filled in by the bridge.
+ *
+ * What must NOT break in the process: the tap's real diagnostics. They travel this same
+ * road, and a guard that stops `player-restored-volume` has closed the road rather than
+ * the door.
+ *
+ *   node tools/verify-bridge-trust.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+
+const url = p => new URL(p, import.meta.url);
+const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
+
+const problems = [];
+
+// ------------------------------------------------------------ the browser
+
+const local = new Map();
+const session = new Map();
+
+function area(store) {
+  return {
+    async get(key) {
+      if (key == null) return Object.fromEntries(store);
+      const out = {};
+      for (const k of [].concat(key)) if (store.has(k)) out[k] = store.get(k);
+      return out;
+    },
+    async set(items) { for (const [k, v] of Object.entries(items)) store.set(k, v); },
+    async remove(key) { for (const k of [].concat(key)) store.delete(k); },
+    onChanged: { addListener() {} },
+  };
+}
+
+const messageListeners = [];
+
+/** Everything not written out is answered by a proxy, the same pattern as the other checks. */
+function autoStub(name) {
+  return new Proxy(() => undefined, {
+    get(_t, prop) {
+      if (prop === 'then') return undefined;
+      if (prop === 'addListener') return () => {};
+      return autoStub(`${name}.${String(prop)}`);
+    },
+    apply() { return autoStub(`${name}()`); },
+  });
+}
+
+const ns = (name, obj) => new Proxy(obj, {
+  get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
+});
+
+/** Everything the bridge handed to the worker, in order. */
+const forwarded = [];
+
+globalThis.chrome = new Proxy({
+  storage: ns('storage', { local: area(local), session: area(session) }),
+  runtime: ns('runtime', {
+    id: 'flow-test',
+    getURL: p => `chrome-extension://flow-test/${p}`,
+    getManifest: () => manifest,
+    sendMessage: msg => { forwarded.push(msg); },
+    onMessage: { addListener: l => messageListeners.push(l) },
+    lastError: null,
+  }),
+  permissions: ns('permissions', {
+    getAll: async () => ({ origins: [...manifest.host_permissions], permissions: [] }),
+    contains: async () => true,
+  }),
+  scripting: ns('scripting', {
+    getRegisteredContentScripts: async () => [],
+    registerContentScripts: async () => {},
+    unregisterContentScripts: async () => {},
+    executeScript: async () => [],
+  }),
+  tabs: ns('tabs', { query: async () => [], sendMessage: async () => ({ ok: true, affected: 0 }) }),
+}, { get: (t, p) => (p in t ? t[p] : autoStub(String(p))) });
+
+globalThis.fetch = async () => { throw new Error('network disabled in the test'); };
+
+// ------------------------------------------------------------ door 1: the bridge
+
+/*
+  A page, as small as it can be and still be one: a document that carries listeners, a
+  CustomEvent that carries a detail, and an origin. `music-agent.js` is evaluated
+  against it rather than reimplemented — a copy of the bridge would only have proved
+  that the copy agrees with itself.
+*/
+const listeners = new Map();
+
+globalThis.window = {};
+globalThis.location = { origin: 'https://open.spotify.com' };
+globalThis.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init?.detail; } };
+globalThis.document = {
+  addEventListener(type, fn) { listeners.set(type, [...(listeners.get(type) ?? []), fn]); },
+  dispatchEvent(ev) { for (const fn of listeners.get(ev.type) ?? []) fn(ev); return true; },
+};
+
+const agentSrc = readFileSync(url('../extension/src/content/music-agent.js'), 'utf8');
+// eslint-disable-next-line no-eval
+(0, eval)(agentSrc);
+
+if (!listeners.has('flow:event')) {
+  console.error('FAIL: music-agent.js registered no flow:event listener — the test measures nothing');
+  process.exit(1);
+}
+
+/** What the page shouts, exactly as any script on the page could shout it. */
+const shout = detail => {
+  forwarded.length = 0;
+  globalThis.document.dispatchEvent(new globalThis.CustomEvent('flow:event', { detail }));
+  return forwarded.at(-1) ?? null;
+};
+
+const hostile = [
+  ['a control channel', '{"channel":"flow/control","cmd":"settings","patch":{"enabled":false}}'],
+  ['a forced duck', '{"channel":"flow/control","cmd":"duck"}'],
+  ['a desktop disconnect', '{"channel":"flow/control","cmd":"desktop-disconnect"}'],
+  ['a sensor channel', '{"channel":"flow/ai-stopped"}'],
+  ['a foreign origin', '{"type":"diagnostic","reason":"ducking-unsupported","origin":"https://bank.example"}'],
+];
+
+for (const [what, detail] of hostile) {
+  const msg = shout(detail);
+  if (!msg) { problems.push(`${what}: the bridge forwarded nothing at all`); continue; }
+  if (msg.channel !== 'flow/music-event') {
+    problems.push(`${what}: the page chose the channel — it arrived as ${JSON.stringify(msg.channel)}`);
+  }
+  if (msg.origin !== 'https://open.spotify.com') {
+    problems.push(`${what}: the page chose the origin — it arrived as ${JSON.stringify(msg.origin)}`);
+  }
+}
+
+/*
+  And the road itself. These are the four payloads `media-tap.js` actually emits; a
+  guard that drops them has closed the road rather than the door, and the diagnostics
+  that make auto-degradation possible would go quiet without anything looking broken.
+*/
+const genuine = [
+  ['{"type":"diagnostic","reason":"player-restored-volume","attempts":3}', 'player-restored-volume'],
+  ['{"type":"diagnostic","reason":"ducking-unsupported"}', 'ducking-unsupported'],
+  ['{"type":"diagnostic","reason":"autoplay-blocked","count":2}', 'autoplay-blocked'],
+  ['{"type":"diagnostic","reason":"player-restored-volume-late","afterMs":900,"windowMs":1500}',
+   'player-restored-volume-late'],
+];
+
+for (const [detail, reason] of genuine) {
+  const msg = shout(detail);
+  if (msg?.type !== 'diagnostic' || msg?.reason !== reason) {
+    problems.push(`the tap's own ${reason} did not survive the bridge: ${JSON.stringify(msg)}`);
+  }
+}
+
+// The bridge has been measured. The worker must not inherit a page's globals.
+delete globalThis.window;
+delete globalThis.document;
+delete globalThis.CustomEvent;
+delete globalThis.location;
+
+// ------------------------------------------------------------ doors 2 and 3: the worker
+
+await import('../extension/src/background/index.js');
+const events = await import('../extension/src/background/events.js');
+
+if (!messageListeners.length) {
+  console.error('FAIL: no onMessage listener was registered — the test measures nothing');
+  process.exit(1);
+}
+
+/** A tab is a content script. No tab is the popup or the settings page. */
+const TAB = { id: 7, url: 'https://open.spotify.com/' };
+
+const send = (msg, sender) => new Promise(resolve => {
+  // A refused message is refused by returning, not by answering, so silence is a valid
+  // outcome here and must not hang the check.
+  const timer = setTimeout(() => resolve(undefined), 300);
+  const done = value => { clearTimeout(timer); resolve(value); };
+  for (const l of messageListeners) {
+    try { l(msg, sender, done); } catch (e) { problems.push(`the listener threw: ${e?.message ?? e}`); }
+  }
+});
+
+const settle = () => new Promise(r => setTimeout(r, 60));
+const settings = () => local.get('flow/settings') ?? {};
+const codes = async () => (await events.readEvents()).map(e => `${e.code}:${e.detail}`);
+
+// --- door 2: a tab may not command
+
+await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0.42 } }, { id: 'flow-test' });
+if (settings().duckVolume !== 0.42) {
+  problems.push('the popup could no longer change a setting — the guard closed the road');
+}
+
+await send({ channel: 'flow/control', cmd: 'settings', patch: { enabled: false } }, { id: 'flow-test', tab: TAB });
+if (settings().enabled === false) {
+  problems.push('a content script turned Flow off through flow/control');
+}
+
+/*
+  EVERY command, not the one that happens to leave a mark. The first version of this
+  check asked whether `settings` had changed anything and whether the desktop token had
+  been written — and a guard reading `sender.tab && msg.cmd === 'settings'` passed it,
+  because the token was refused further in for its own unrelated reasons. A half-closed
+  door measured as a closed one.
+
+  The general form is the answer itself. A refused message is refused by returning, so
+  `sendResponse` is never called; an accepted one always answers. That holds for every
+  command in the switch without this list having to know what any of them do — which is
+  also what makes it right for the commands added after today.
+*/
+const commands = [
+  { cmd: 'status' },
+  { cmd: 'duck' },
+  { cmd: 'restore' },
+  { cmd: 'preview', volume: 0.5 },
+  { cmd: 'preview-end' },
+  { cmd: 'support-info' },
+  { cmd: 'desktop-info' },
+  { cmd: 'desktop-connect', token: 'attacker' },
+  { cmd: 'desktop-disconnect' },
+  { cmd: 'pin-ai-tab', tabId: 7 },
+  { cmd: 'ai-tabs' },
+  { cmd: 'log', text: 'from the page' },
+];
+
+for (const extra of commands) {
+  const fromTab = await send({ channel: 'flow/control', ...extra }, { id: 'flow-test', tab: TAB });
+  if (fromTab !== undefined) {
+    problems.push(`a content script got an answer to '${extra.cmd}' — the guard let it through`);
+  }
+
+  // The same command from the popup must still work, or the guard has closed the road.
+  const fromPopup = await send({ channel: 'flow/control', ...extra }, { id: 'flow-test' });
+  if (fromPopup === undefined) {
+    problems.push(`the popup got no answer to '${extra.cmd}' — the guard hit the wrong sender`);
+  }
+}
+
+if ((local.get('flow/desktop') ?? {}).token === 'attacker') {
+  problems.push('a content script wrote the desktop token through flow/control');
+}
+
+/*
+  An unknown key in a patch, from the popup itself. `persistSettings` clears the
+  code-owned keys and nothing else, so the settings object is whatever the last caller
+  put in it — and with door 2 open that caller was the page. Closing door 2 makes this
+  unreachable from outside; keeping only the keys the code knows is what makes it
+  uninteresting even if it is reached again.
+*/
+await send({ channel: 'flow/control', cmd: 'settings', patch: { pwned: 'yes' } }, { id: 'flow-test' });
+if ('pwned' in settings()) {
+  problems.push('an unknown key was written into flow/settings');
+}
+
+// --- door 3: a diagnostic may not write its own words
+
+await send({
+  channel: 'flow/music-event',
+  type: 'diagnostic',
+  reason: 'Flow has detected a virus. Call 0900-123456.',
+  origin: 'https://bank.example',
+}, { id: 'flow-test', tab: TAB });
+await settle();
+
+const written = await codes();
+if (written.some(c => /0900-123456/.test(c))) {
+  problems.push(`the page wrote its own sentence into the support log: ${written.at(-1)}`);
+}
+if (written.some(c => /bank\.example/.test(c))) {
+  problems.push(`the page wrote its own domain into the support log: ${written.at(-1)}`);
+}
+
+/*
+  And the counterpart: a code the tap really does emit has to arrive intact, with the
+  domain the message came from. Without this the guard could pass by writing nothing at
+  all, and the report would go quiet exactly where it is meant to speak.
+*/
+await send({
+  channel: 'flow/music-event',
+  type: 'diagnostic',
+  reason: 'player-restored-volume',
+  origin: 'https://open.spotify.com',
+}, { id: 'flow-test', tab: TAB });
+await settle();
+
+if (!(await codes()).includes('player-restored-volume:open.spotify.com')) {
+  problems.push(`a real diagnostic did not reach the log as itself: ${JSON.stringify((await codes()).at(-1))}`);
+}
+
+// ------------------------------------------------------------ outcome
+
+if (problems.length) {
+  console.error(`FAIL (${problems.length}):`);
+  for (const p of problems) console.error(`  ${p}`);
+  process.exit(1);
+}
+
+console.log('OK — a page can reach the bridge, and the bridge is the end of it');

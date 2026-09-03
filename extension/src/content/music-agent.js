@@ -27,11 +27,23 @@
   });
 
   // Diagnostics and user actions are passed on to the service worker.
+  //
+  // THE ORDER OF THE SPREAD IS LOAD-BEARING. `data` is JSON out of a CustomEvent, and
+  // media-tap.js runs in the page's own world — so the event is not the tap's private
+  // channel, it is one any script on the page can dispatch. With `...data` written LAST
+  // the page chose both fields the worker routes on: `channel: 'flow/control'` reached
+  // the command switch (settings, duck, desktop-disconnect), and `origin` put a domain
+  // of the page's choosing in the support log. Trusted fields therefore come after the
+  // untrusted ones, and this line is the only thing that decides which is which.
+  //
+  // The worker does not rely on it alone — flow/control refuses a sender with a tab,
+  // and recordDiagnostic keeps the reason inside EVENT_CODES. Three doors, because
+  // closing one is one edit away from being reopened. See tools/verify-bridge-trust.mjs.
   document.addEventListener('flow:event', ev => {
     let data;
     try { data = JSON.parse(ev.detail); } catch { return; }
     try {
-      chrome.runtime.sendMessage({ channel: 'flow/music-event', origin: location.origin, ...data });
+      chrome.runtime.sendMessage({ ...data, channel: 'flow/music-event', origin: location.origin });
     } catch { /* the worker is asleep or the context is invalid — silent, rule 4 */ }
   });
 
