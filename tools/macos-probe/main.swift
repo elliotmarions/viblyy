@@ -126,7 +126,7 @@ if outputStatus == noErr, defaultOutput != AudioObjectID(kAudioObjectUnknown) {
 
 // ------------------------------------------------------------ 3. the process list
 
-section("processer med ljud")
+section("processes with audio")
 
 print("kAudioHardwarePropertyProcessObjectList exists: \(hasProperty(systemObject, kAudioHardwarePropertyProcessObjectList))")
 
@@ -137,7 +137,7 @@ if listStatus != noErr {
 } else if processes.isEmpty {
     print("the list is empty — nothing is playing, or we cannot see it")
 } else {
-    print("\(processes.count) processer:\n")
+    print("\(processes.count) processes:\n")
     for object in processes {
         let pid = intProperty(object, kAudioProcessPropertyPID).map(String.init) ?? "?"
         let bundle = stringProperty(object, kAudioProcessPropertyBundleID) ?? "—"

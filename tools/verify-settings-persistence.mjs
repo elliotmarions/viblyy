@@ -164,5 +164,5 @@ if (problems.length) {
 }
 
 console.log('OK — code-owned keys stay in the code');
-console.log(`     fadeOutMs ${afterThaw.fadeOutMs} ms ned, fadeInMs ${afterThaw.fadeInMs} ms upp`);
+console.log(`     fadeOutMs ${afterThaw.fadeOutMs} ms down, fadeInMs ${afterThaw.fadeInMs} ms up`);
 console.log(`     storage contains: ${JSON.stringify(thawed)}`);

@@ -87,7 +87,7 @@ function boot(config) {
   const composer = {
     tagName: 'DIV',
     isContentEditable: true,
-    textContent: 'vad kostar ett säsongskort i Premier League',
+    textContent: 'what does a season ticket in the Premier League cost',
     closest: s => (s === COMPOSER ? composer : null),
   };
 

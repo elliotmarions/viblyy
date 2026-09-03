@@ -65,7 +65,7 @@ const problems = [];
 
 // ------------------------------------------------------------ a page to be on
 
-const PAGE = '<!doctype html><meta charset=utf8><title>flik</title><body>en flik som star oppen</body>';
+const PAGE = '<!doctype html><meta charset=utf8><title>a tab</title><body>a tab that is open</body>';
 const server = http.createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(PAGE); });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;

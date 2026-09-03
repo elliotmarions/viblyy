@@ -97,7 +97,7 @@
       Object.defineProperty(proto, 'volume', {
         ...descriptor,
         set(value) {
-          try { register(this); } catch { /* tyst */ }
+          try { register(this); } catch { /* silent */ }
           return descriptor.set.call(this, value);
         },
       });
@@ -109,7 +109,7 @@
     if (typeof OriginalAudio === 'function') {
       function FlowAudio(...args) {
         const el = new OriginalAudio(...args);
-        try { register(el); } catch { /* tyst */ }
+        try { register(el); } catch { /* silent */ }
         return el;
       }
       FlowAudio.prototype = OriginalAudio.prototype;
@@ -121,7 +121,7 @@
       const el = originalCreate.call(this, tag, ...rest);
       try {
         if (typeof tag === 'string' && /^(audio|video)$/i.test(tag)) register(el);
-      } catch { /* tyst */ }
+      } catch { /* silent */ }
       return el;
     };
   }
@@ -212,7 +212,7 @@
     s.expected = clamped;
     s.suppressUntil = performance.now() + SELF_ECHO_MS;
     s.lastSelfChangeAt = performance.now();
-    try { el.volume = clamped; } catch { /* tyst */ }
+    try { el.volume = clamped; } catch { /* silent */ }
   }
 
   // ------------------------------------------------------------ attribution
@@ -684,7 +684,7 @@
       s.suppressUntil = performance.now() + SELF_ECHO_MS;
       s.pausedByUs = true;
       s.lastActor = 'extension';
-      try { el.pause(); affected++; } catch { /* tyst */ }
+      try { el.pause(); affected++; } catch { /* silent */ }
     }
     return { ok: true, affected };
   }
@@ -715,7 +715,7 @@
       elements: els.map(el => {
         const s = states.get(el);
         let inDom = false;
-        try { inDom = el.isConnected; } catch { /* tyst */ }
+        try { inDom = el.isConnected; } catch { /* silent */ }
         return {
           tag: el.tagName?.toLowerCase() ?? '?',
           playing: isPlaying(el),
@@ -751,7 +751,7 @@
       document.dispatchEvent(new CustomEvent('flow:event', {
         detail: JSON.stringify({ type, ...payload }),
       }));
-    } catch { /* tyst */ }
+    } catch { /* silent */ }
   }
 
   function respond(id, payload) {
@@ -759,7 +759,7 @@
       document.dispatchEvent(new CustomEvent('flow:res', {
         detail: JSON.stringify({ id, payload }),
       }));
-    } catch { /* tyst */ }
+    } catch { /* silent */ }
   }
 
   document.addEventListener('flow:cmd', ev => {
@@ -782,14 +782,14 @@
     }
   });
 
-  try { patchPrototype(); } catch { /* tyst */ }
-  try { patchConstructors(); } catch { /* tyst */ }
-  try { scanDom(); } catch { /* tyst */ }
+  try { patchPrototype(); } catch { /* silent */ }
+  try { patchConstructors(); } catch { /* silent */ }
+  try { scanDom(); } catch { /* silent */ }
 
   // New elements that show up in the DOM later.
   try {
     new MutationObserver(() => scanDom()).observe(document.documentElement, {
       childList: true, subtree: true,
     });
-  } catch { /* tyst */ }
+  } catch { /* silent */ }
 })();

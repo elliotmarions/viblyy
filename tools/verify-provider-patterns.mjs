@@ -39,7 +39,7 @@ const providerFor = id => {
   return p;
 };
 
-// ---------------------------------------------------------------- registrets logik
+// ---------------------------------------------------------------- the registry's logic
 // Mirrors ai-detector.js. If that changes, this has to change too, and that is
 // deliberately cheaper than letting the test believe something other than production.
 
@@ -64,7 +64,7 @@ function tabOwner(url) {
   return ai.find(p => matches(url, p.match))?.id ?? null;
 }
 
-// ---------------------------------------------------------------- fall
+// ---------------------------------------------------------------- cases
 // net/abort: expected outcome, `true` = the suite's own provider. Everything else must
 // fall outside both patterns, at every provider in the registry.
 
@@ -89,14 +89,14 @@ const suites = [
       // the very moment it should be ducked.
       ['TRAP title generation',          `${CONV}/title`,                                             {}],
       ['refetching the thread',          `${CONV}?tree=True&rendering_mode=messages`,                 {}],
-      ['bootstrap organisationen',       A,                                                           {}],
+      ['bootstrap the organisation',      A,                                                           {}],
       ['bootstrap memory',               `${A}/memory/settings`,                                      {}],
-      ['bootstrap notifieringar',        `${A}/notification/preferences`,                             {}],
+      ['bootstrap notifications',        `${A}/notification/preferences`,                             {}],
       ['bootstrap skills',               `${A}/skills/list-skills`,                                   {}],
       ['artifacts',                      `${A}/artifacts/12345678-90ab-cdef-1234-567890abcdef/versions`, {}],
-      ['telemetri event_logging',        'https://claude.ai/api/event_logging/v2/batch',               {}],
-      ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser', {}],
-      ['telemetri a-api',                'https://a-api.anthropic.com/v1/m',                          {}],
+      ['telemetry event_logging',        'https://claude.ai/api/event_logging/v2/batch',               {}],
+      ['telemetry datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser', {}],
+      ['telemetry a-api',                'https://a-api.anthropic.com/v1/m',                          {}],
     ],
   },
   {
@@ -124,11 +124,11 @@ const suites = [
       ['TRAP /f/conversation/prepare',   `${O}/f/conversation/prepare`,                               {}],
       ['stream_status',                  `${O}/conversation/66666666/stream_status`,                  {}],
       ['textdocs',                       `${O}/conversation/66666666/textdocs`,                       {}],
-      ['bot-kontroll sentinel',          `${O}/sentinel/ping`,                                        {}],
-      ['bot-kontroll chat-requirements', `${O}/chat-requirements/prepare`,                            {}],
+      ['bot check sentinel',             `${O}/sentinel/ping`,                                        {}],
+      ['bot check chat-requirements',    `${O}/chat-requirements/prepare`,                            {}],
       ['bootstrap sources_dropdown',     `${O}/apps/sources_dropdown`,                                {}],
-      ['telemetri ces',                  'https://chatgpt.com/ces/v1/t',                              {}],
-      ['telemetri ces flush',            'https://chatgpt.com/ces/statsc/flush',                      {}],
+      ['telemetry ces',                  'https://chatgpt.com/ces/v1/t',                              {}],
+      ['telemetry ces flush',            'https://chatgpt.com/ces/statsc/flush',                      {}],
     ],
   },
   {
@@ -144,7 +144,7 @@ const suites = [
       ['noise rpcids=aPya6c',             `${G}/batchexecute?rpcids=aPya6c&${gq}`,                                                                 {}],
       ['noise rpcids=VxUbXb',             `${G}/batchexecute?rpcids=VxUbXb&${gq}`,                                                                 {}],
       ['bundle (other host)',            'https://gemini.gstatic.com/_/boq-bard-web/_/r/XytT4kFAhW4.json',                                        {}],
-      ['telemetri play.google.com',      'https://play.google.com/log?format=json&hasfast=true&authuser=0',                                       {}],
+      ['telemetry play.google.com',      'https://play.google.com/log?format=json&hasfast=true&authuser=0',                                       {}],
     ],
   },
   {
@@ -161,8 +161,8 @@ const suites = [
       ['noise rate-limit/status',        `${P}/rest/rate-limit/status?version=2.18&source=default`,                  {}],
       ['noise thread/list_recent',       `${P}/rest/thread/list_recent?exclude_asi=false&version=2.18`,              {}],
       ['noise auth/session',             `${P}/api/auth/session?version=2.18&source=default`,                        {}],
-      ['telemetri datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser',         {}],
-      ['telemetri singular',             'https://sdk-api-v1.singular.net/api/v1/event?custom_user_id=x',            {}],
+      ['telemetry datadog',              'https://browser-intake-datadoghq.com/api/v2/rum?ddsource=browser',         {}],
+      ['telemetry singular',             'https://sdk-api-v1.singular.net/api/v1/event?custom_user_id=x',            {}],
       ['suggest websocket (other host)', 'wss://suggest.perplexity.ai/suggest/ws',                                   {}],
     ],
   },
@@ -177,7 +177,7 @@ const suites = [
       ['TRAP telemetry /cl/collect', `${C}/cl/eus-b/collect`,                                                    {}],
       ['TRAP autosuggest while typing', `${C}/c/api/conversations/<id>/autosuggest?query=hello&features=x`,        {}],
       ['chat socket (not visible to webRequest)', `wss://copilot.microsoft.com/c/api/chat?api-version=2&clientSessionId=x`, {}],
-      ['telemetri OneCollector',      'https://browser.events.data.microsoft.com/OneCollector/1.0/?cors=true',     {}],
+      ['telemetry OneCollector',      'https://browser.events.data.microsoft.com/OneCollector/1.0/?cors=true',     {}],
     ],
   },
 ];

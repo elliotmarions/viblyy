@@ -86,7 +86,7 @@ function makeTap() {
   // The tap sends its events the same way as the answers. We listen so we can tell
   // "rebased" from "the hand took over" without guessing from the volume.
   docListeners.set('flow:event', ev => {
-    try { actors.push(JSON.parse(ev.detail)); } catch { /* tyst */ }
+    try { actors.push(JSON.parse(ev.detail)); } catch { /* silent */ }
   });
 
   let nextId = 1;

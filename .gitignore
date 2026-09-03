@@ -8,12 +8,12 @@ bin/
 obj/
 *.user
 
-# Nycklar. Extension-ID:t harleds ur .pem-filen och maste vara stabilt,
-# men sjalva nyckeln far aldrig committas — den signerar dina releaser.
+# Keys. The extension ID is derived from the .pem and has to stay stable, but the key
+# itself must never be committed — it signs your releases.
 *.pem
 
-# Devtools-fangster fran inspektionsscriptet innehaller konto-ID:n,
-# konversations-ID:n och delar av AI-svar. Halls utanfor repot.
+# Devtools captures from the inspection script contain account IDs, conversation IDs
+# and parts of AI answers. Kept out of the repo.
 captures/
 *.capture.json
 
