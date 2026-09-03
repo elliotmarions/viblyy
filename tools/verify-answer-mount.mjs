@@ -21,7 +21,7 @@
  *   at 40 076   inuti / text          25, 15, 19, 20 …
  *
  * 885 and 1043 arriving twice with identical sizes is the whole diagnosis: text being
- * written never grows by the same amount twice. Under the registry of the day Flow
+ * written never grows by the same amount twice. Under the registry of the day Vibly
  * ducked at 13 095, twenty-seven seconds before a single character of the answer.
  *
  * THE SECOND RUN added the position of the container, and settled what to do:
@@ -112,10 +112,10 @@ function boot(config) {
     },
     chrome: {
       runtime: {
-        id: 'flow-test',
+        id: 'vibly-test',
         lastError: null,
         sendMessage(msg, cb) {
-          if (msg?.channel === 'flow/ai-config') { cb?.(config); return; }
+          if (msg?.channel === 'vibly/ai-config') { cb?.(config); return; }
           sent.push(msg);
         },
         onMessage: { addListener() {} },
@@ -174,7 +174,7 @@ function boot(config) {
   };
 }
 
-const writingSignals = page => page.sent.filter(m => m.channel === 'flow/ai-writing');
+const writingSignals = page => page.sent.filter(m => m.channel === 'vibly/ai-writing');
 
 // ==================================================== the reported turn, as measured
 
@@ -233,7 +233,7 @@ const writingSignals = page => page.sent.filter(m => m.channel === 'flow/ai-writ
 
   const announced = writingSignals(page);
   if (announced.length !== 1) {
-    problems.push(`the answer of 462 characters gave ${announced.length} flow/ai-writing, expected exactly 1`);
+    problems.push(`the answer of 462 characters gave ${announced.length} vibly/ai-writing, expected exactly 1`);
   }
 }
 

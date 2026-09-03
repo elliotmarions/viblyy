@@ -1,5 +1,5 @@
 /**
- * Flow — two events in the same tick must not lose each other's writes.
+ * Vibly — two events in the same tick must not lose each other's writes.
  *
  * `ai-detector.js` keeps the whole turn in one object in `chrome.storage.session`:
  * which requests are open, which tab controls the music, whether the answer has begun.
@@ -47,7 +47,7 @@ const problems = [];
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Flow — Claude', active: true };
+const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly — Claude', active: true };
 const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 const COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
 
@@ -91,7 +91,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener() {} },
@@ -111,7 +111,7 @@ globalThis.chrome = new Proxy({
     query: async q => openTabs.filter(t => (q?.audible ? !!t.audible : true)),
     get: async id => openTabs.find(t => t.id === id),
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/music-cmd') commands.push({ tabId, ...msg });
+      if (msg?.channel === 'vibly/music-cmd') commands.push({ tabId, ...msg });
       return { ok: true, affected: 1 };
     },
   }),
@@ -141,7 +141,7 @@ if (!web.start.length || !web.end.length) {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/** What Flow did to the music since the last reset. */
+/** What Vibly did to the music since the last reset. */
 function since() {
   const out = commands.filter(c => c.cmd === 'duck' || c.cmd === 'restore').map(c => c.cmd);
   commands.length = 0;
@@ -154,7 +154,7 @@ const req = id => ({ tabId: AI.id, requestId: id, url: COMPLETION });
 const fire = (listeners, details) => { for (const l of listeners) l(details); };
 
 /** The open request ids the detector believes in. */
-const pending = () => (session.get('flow/ai-state')?.tabs?.[String(AI.id)]?.pending ?? []);
+const pending = () => (session.get('vibly/ai-state')?.tabs?.[String(AI.id)]?.pending ?? []);
 
 // Let the worker settle and take control of the AI tab.
 await wait(200);

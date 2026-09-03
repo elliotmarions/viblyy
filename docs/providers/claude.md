@@ -112,7 +112,7 @@ the same moment; on a turn that searches the web first they are not:
 |---|---|
 | 25 ms | `POST .../completion` goes out |
 | 329 ms | the stop button appears |
-| **1293 ms** | **response headers — where Flow ducked** |
+| **1293 ms** | **response headers — where Vibly ducked** |
 | 2844 ms | the tool row grows: the search |
 | **7297 ms** | the first character of the answer |
 
@@ -140,7 +140,7 @@ worst reading this provider has produced.
 
 | From Enter | |
 |---|---|
-| 863 ms | response headers — where Flow would have ducked |
+| 863 ms | response headers — where Vibly would have ducked |
 | 7002 ms | the tool row starts writing |
 | 9892, 17021, 20026 ms | three further stretches of tool work |
 | **37712 ms** | the first character of the answer |

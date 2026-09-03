@@ -1,5 +1,5 @@
 <!--
-  Flow — does the sensor see the answer arrive, whichever shape it arrives in?
+  Vibly — does the sensor see the answer arrive, whichever shape it arrives in?
 
   Runs the real ai-sensor.js against a stubbed chrome and drives the two ways a page can
   put an answer on screen. It needs a browser and no dependencies, which is why it is a
@@ -38,7 +38,7 @@
     C empty container      0 early, 1 once text arrives
 -->
 <meta charset="utf-8">
-<title>Flow — answer shapes</title>
+<title>Vibly — answer shapes</title>
 
 <div id="conv"></div>
 <div data-testid="chat-input" contenteditable="true">composer</div>
@@ -55,7 +55,7 @@ window.chrome = {
     id: 'harness',
     lastError: null,
     sendMessage(msg, cb) {
-      if (msg && msg.channel === 'flow/ai-config') {
+      if (msg && msg.channel === 'vibly/ai-config') {
         // ?provider=code switches to claude-code's measured config. Two surfaces in one
         // app with nothing in common here — different stop button, different composer,
         // different answer container — which is why each is measured separately.
@@ -95,7 +95,7 @@ window.chrome = {
 <script>
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const conv = document.getElementById('conv');
-const signals = () => window.__posted.filter(m => m && m.channel === 'flow/ai-writing').length;
+const signals = () => window.__posted.filter(m => m && m.channel === 'vibly/ai-writing').length;
 
 /** What pressing Enter in the composer does, which is what arms the watcher. */
 function send() {
@@ -202,8 +202,8 @@ async function caseCodeToolThenAnswer() {
 async function caseInterleaved() {
   window.__posted.length = 0;
   const seen = () => window.__posted
-    .filter(m => m && (m.channel === 'flow/ai-writing' || m.channel === 'flow/ai-working'))
-    .map(m => m.channel === 'flow/ai-writing' ? 'answer' : 'working');
+    .filter(m => m && (m.channel === 'vibly/ai-writing' || m.channel === 'vibly/ai-working'))
+    .map(m => m.channel === 'vibly/ai-writing' ? 'answer' : 'working');
 
   send(); await sleep(50);
 
@@ -243,8 +243,8 @@ async function caseInterleaved() {
 async function caseNarrationThenAnswer() {
   window.__posted.length = 0;
   const seen = () => window.__posted
-    .filter(m => m && (m.channel === 'flow/ai-writing' || m.channel === 'flow/ai-working'))
-    .map(m => m.channel === 'flow/ai-writing' ? 'answer' : 'working');
+    .filter(m => m && (m.channel === 'vibly/ai-writing' || m.channel === 'vibly/ai-working'))
+    .map(m => m.channel === 'vibly/ai-writing' ? 'answer' : 'working');
 
   send(); await sleep(50);
 

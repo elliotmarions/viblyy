@@ -1,10 +1,10 @@
 /*
-  Flow — the interface token layer.
+  Vibly — the interface token layer.
 
   Shared by the popup and the settings page. Neither may invent colours of its own:
   a button that is green in one place and indigo in another reads as two different
   products. The accent is the mark's own navy, #2E2A5D, straight out of
-  `icons/flow.svg` — one value for the brand rather than a matched pair to keep in step.
+  `icons/vibly.svg` — one value for the brand rather than a matched pair to keep in step.
 
   ONE FILL IN BOTH MODES, and it is a decision rather than an oversight. A filled
   control is read against two things: the panel behind it, and — for the slider — the
@@ -36,7 +36,7 @@
   BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
   the grounds that Chrome's own parts are otherwise drawn light in the middle of a
   dark panel. That reasoning was right but solved the wrong problem: a popup opens on
-  top of Chrome's own interface, and for anyone on a light system Flow was a black
+  top of Chrome's own interface, and for anyone on a light system Vibly was a black
   rectangle in a light browser. `color-scheme: light dark` gives the same protection
   both ways — Chrome draws scrollbars, sliders and focus rings after the mode in force.
 
@@ -597,19 +597,19 @@ body {
 .meter i:nth-child(2) { height: 14px; }
 .meter i:nth-child(3) { height: 6px; }
 
-.status.live .meter i { background: var(--ok); animation: flow-level 1.1s ease-in-out infinite; }
+.status.live .meter i { background: var(--ok); animation: vibly-level 1.1s ease-in-out infinite; }
 .status.live .meter i:nth-child(2) { animation-delay: .18s; }
 .status.live .meter i:nth-child(3) { animation-delay: .36s; }
 
-.status.ducking .meter i { background: var(--brand-ink); animation: flow-level-low 1.6s ease-in-out infinite; }
+.status.ducking .meter i { background: var(--brand-ink); animation: vibly-level-low 1.6s ease-in-out infinite; }
 .status.ducking .meter i:nth-child(2) { animation-delay: .2s; }
 .status.ducking .meter i:nth-child(3) { animation-delay: .4s; }
 
 .status.warn .meter i { background: var(--warn); }
 .status.err .meter i { background: var(--danger); }
 
-@keyframes flow-level     { 0%, 100% { height: 6px; } 50% { height: 17px; } }
-@keyframes flow-level-low { 0%, 100% { height: 4px; } 50% { height: 8px; } }
+@keyframes vibly-level     { 0%, 100% { height: 6px; } 50% { height: 17px; } }
+@keyframes vibly-level-low { 0%, 100% { height: 4px; } 50% { height: 8px; } }
 
 /* ------------------------------------------------------------ fields */
 

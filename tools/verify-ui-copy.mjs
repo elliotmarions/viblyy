@@ -1,8 +1,8 @@
 /**
- * The words the interface uses for what Flow does to an AI tab.
+ * The words the interface uses for what Vibly does to an AI tab.
  *
  * Two surfaces describe the same act. The Services section on the options page says
- * what Flow does to the AI services it knows about; the picker in the popup says it
+ * what Vibly does to the AI services it knows about; the picker in the popup says it
  * again about one tab. Written by different hands on different days they drifted apart
  * — the page said "watches", the popup said "controls the music" in its label and
  * "follows" in the line under it. Three verbs, one act, and the reader is left to work
@@ -44,7 +44,7 @@ const must = (haystack, needle, where) => {
 // ============================================================ 1: the agreed strings
 
 must(OPTIONS_HTML, 'Resume music I paused myself', 'options.html, the resume toggle');
-must(OPTIONS_JS, 'Off: if you pause the music yourself, Flow leaves it alone.',
+must(OPTIONS_JS, 'Off: if you pause the music yourself, Vibly leaves it alone.',
      'options.js, the resume help text');
 
 must(POPUP_HTML, 'Watch this AI tab:', 'popup.html, the picker label');
@@ -94,7 +94,7 @@ must(OPTIONS_JS, 'The drop tells you the answer is ready',
   It points at the copy on the registry site rather than at the source in the extension's
   repository, because that repository is private and a policy behind a login is not one.
 */
-must(OPTIONS_HTML, 'https://elliotmarions.github.io/flow-registry/privacy.html',
+must(OPTIONS_HTML, 'https://elliotmarions.github.io/vibly-registry/privacy.html',
      'options.html, the privacy policy address');
 must(OPTIONS_HTML, 'Read the privacy policy', 'options.html, the privacy policy link');
 
@@ -135,13 +135,13 @@ if (leadParas < 2) {
 
 // The anchor. If this sentence is reworded the popup has to move with it, and this is
 // the line that says so.
-must(OPTIONS_HTML, 'Flow watches these to know when an answer arrives.',
+must(OPTIONS_HTML, 'Vibly watches these to know when an answer arrives.',
      'options.html, the Services note');
 
 /*
   The promise had to move when the sensor started watching the answer container on
   2026-08-28. Observing that text grew is not reading it, but the old sentence — "never
-  what it contains" about requests alone — would have been describing a Flow that no
+  what it contains" about requests alone — would have been describing a Vibly that no
   longer existed. The claim that survives is the one that matters and is still true:
   lengths, never content, and nothing leaves the machine.
 */
@@ -149,7 +149,7 @@ must(OPTIONS_HTML, 'how much text appeared, never any of it',
      'options.html, the promise about the answer watcher');
 
 /*
-  Verbs that describe Flow's relation to an AI tab, in text the user reads. Each of
+  Verbs that describe Vibly's relation to an AI tab, in text the user reads. Each of
   these was in the interface at some point and means the same thing as "watch" — that
   is exactly what makes them expensive: nothing breaks, the reader simply cannot tell
   whether "follows" and "watches" are the same behaviour.

@@ -1,8 +1,8 @@
 /**
- * Checks that `restore` never goes to a volume Flow hasn't measured.
+ * Checks that `restore` never goes to a volume Vibly hasn't measured.
  *
  * The background: `const target = s.volumeBeforeDuck ?? 1`. The memory is null for
- * everything Flow didn't duck — a track that started after the duck, or an element
+ * everything Vibly didn't duck — a track that started after the duck, or an element
  * where the user took over the slider — and in `resumeMode: "always"` that `?? 1`
  * meant the ramp went to full volume. Maximum on music sitting at 30 %, on every
  * sent message, because the setting was called "always".
@@ -84,12 +84,12 @@ function makeTap() {
   let nextId = 1;
   const send = (cmd, extra = {}) => new Promise(resolve => {
     const id = nextId++;
-    docListeners.set('flow:res', ev => {
+    docListeners.set('vibly:res', ev => {
       const { id: got, payload } = JSON.parse(ev.detail);
       if (got === id) resolve(payload);
     });
-    document.dispatchEvent(new context.CustomEvent('flow:cmd', {
-      type: 'flow:cmd',
+    document.dispatchEvent(new context.CustomEvent('vibly:cmd', {
+      type: 'vibly:cmd',
       detail: JSON.stringify({ id, cmd, ...extra }),
     }));
   });
@@ -118,7 +118,7 @@ function playingAt(HTMLMediaElement, volume) {
   await wait(FADE_MS + 60);
 
   if (Math.abs(el.volume - 0.3) > 0.01) {
-    problems.push(`"always" raised a track Flow never ducked: 0.30 → ${el.volume.toFixed(2)}`);
+    problems.push(`"always" raised a track Vibly never ducked: 0.30 → ${el.volume.toFixed(2)}`);
   }
 }
 
@@ -172,7 +172,7 @@ for (const mode of ['always', 'respect-manual']) {
   await wait(FADE_MS + 60);
 
   if (Math.abs(el.volume - 0.05) > 0.01) {
-    problems.push(`"${mode}" touched a volume Flow no longer remembers: 0.05 → ${el.volume.toFixed(2)}`);
+    problems.push(`"${mode}" touched a volume Vibly no longer remembers: 0.05 → ${el.volume.toFixed(2)}`);
   }
 }
 
@@ -259,5 +259,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — restore never goes to a volume Flow hasn\'t measured, and a duck inside a fade still lands');
+console.log('OK — restore never goes to a volume Vibly hasn\'t measured, and a duck inside a fade still lands');
 process.exit(0);

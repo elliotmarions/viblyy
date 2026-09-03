@@ -63,8 +63,8 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
-    getURL: p => `chrome-extension://flow-test/${p}`,
+    id: 'vibly-test',
+    getURL: p => `chrome-extension://vibly-test/${p}`,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
     lastError: null,
@@ -103,7 +103,7 @@ const send = msg => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
   const done = value => { clearTimeout(timer); resolve(value); };
   for (const l of messageListeners) {
-    try { l(msg, { id: 'flow-test' }, done); }
+    try { l(msg, { id: 'vibly-test' }, done); }
     catch (e) { console.error('listener threw:', e); }
   }
 });
@@ -112,8 +112,8 @@ const CODE_OWNED = ['fadeOutMs', 'fadeInMs'];
 const problems = [];
 
 // 1. An ordinary change in the popup must not put the ramp lengths in storage.
-const afterPatch = await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0.3 } });
-const stored = local.get('flow/settings') ?? {};
+const afterPatch = await send({ channel: 'vibly/control', cmd: 'settings', patch: { duckVolume: 0.3 } });
+const stored = local.get('vibly/settings') ?? {};
 
 for (const key of CODE_OWNED) {
   if (key in stored) problems.push(`${key} was written to chrome.storage.local by an ordinary patch`);
@@ -122,9 +122,9 @@ for (const key of CODE_OWNED) {
 if (stored.duckVolume !== 0.3) problems.push('the patch\'s own value did not reach storage');
 
 // 2. An installation that already froze the value should thaw: storage doesn't beat the code.
-local.set('flow/settings', { duckVolume: 0.3, fadeInMs: 450, fadeOutMs: 900 });
-const afterThaw = await send({ channel: 'flow/control', cmd: 'settings', patch: { mode: 'duck' } });
-const thawed = local.get('flow/settings') ?? {};
+local.set('vibly/settings', { duckVolume: 0.3, fadeInMs: 450, fadeOutMs: 900 });
+const afterThaw = await send({ channel: 'vibly/control', cmd: 'settings', patch: { mode: 'duck' } });
+const thawed = local.get('vibly/settings') ?? {};
 
 for (const key of CODE_OWNED) {
   if (key in thawed) problems.push(`${key} was still in storage after a new patch`);
@@ -142,17 +142,17 @@ if (afterThaw.duckVolume !== 0.3) problems.push('the cleanup took a user setting
 // The floor therefore sits at read time and not only in the popup.
 
 {
-  const floored = await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0 } });
+  const floored = await send({ channel: 'vibly/control', cmd: 'settings', patch: { duckVolume: 0 } });
   if (floored.duckVolume !== 0.01) {
     problems.push(`a patch with 0 gave ${floored.duckVolume} instead of the floor 0.01`);
   }
-  if ((local.get('flow/settings') ?? {}).duckVolume !== 0.01) {
+  if ((local.get('vibly/settings') ?? {}).duckVolume !== 0.01) {
     problems.push('the zero was written to storage instead of the floor');
   }
 
   // Straight into storage, the way an older version would have left it.
-  local.set('flow/settings', { duckVolume: 0 });
-  const read = await send({ channel: 'flow/control', cmd: 'status' });
+  local.set('vibly/settings', { duckVolume: 0 });
+  const read = await send({ channel: 'vibly/control', cmd: 'status' });
   if (read.settings.duckVolume !== 0.01) {
     problems.push(`a saved zero was read as ${read.settings.duckVolume} instead of 0.01`);
   }

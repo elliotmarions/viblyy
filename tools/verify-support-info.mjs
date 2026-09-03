@@ -1,7 +1,7 @@
 /**
  * Runs the real service worker and checks what a support report is allowed to contain.
  *
- * The report is the one thing in Flow that is built to leave the machine. Everything
+ * The report is the one thing in Vibly that is built to leave the machine. Everything
  * else — the diagnostics it replaces, the console lines, the session state — stayed
  * local, and a mistake in it cost a confusing interface at worst. A mistake here is a
  * tab title in a stranger's inbox, and it is invisible from the inside: the blob still
@@ -99,7 +99,7 @@ const readJson = u => JSON.parse(readFileSync(new URL(u), 'utf8'));
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -150,12 +150,12 @@ const send = msg => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
   const done = value => { clearTimeout(timer); resolve(value); };
   for (const l of messageListeners) {
-    try { l(msg, { id: 'flow-test' }, done); }
+    try { l(msg, { id: 'vibly-test' }, done); }
     catch (e) { console.error('listener threw:', e); }
   }
 });
 
-const control = (cmd, extra = {}) => send({ channel: 'flow/control', cmd, ...extra });
+const control = (cmd, extra = {}) => send({ channel: 'vibly/control', cmd, ...extra });
 const settle = () => new Promise(r => setTimeout(r, 50));
 
 // ------------------------------------------------- 1: a duck is counted and recorded

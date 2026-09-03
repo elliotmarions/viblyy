@@ -1,16 +1,16 @@
 /**
- * Flow — what a web page may reach through the tap's bridge.
+ * Vibly — what a web page may reach through the tap's bridge.
  *
  * `media-tap.js` runs in the page's OWN world. It has to: the elements Spotify Web
  * plays through never reach the DOM, and MAIN is the only place they can be seen. The
  * price is that everything the tap says is said in a room the page is also standing in.
- * A `CustomEvent` named `flow:event` is not the tap's private channel — it is a channel
+ * A `CustomEvent` named `vibly:event` is not the tap's private channel — it is a channel
  * any script on the page can shout into, and `music-agent.js` cannot tell the two
  * apart.
  *
  * That is not a flaw to be removed; it is the shape of the arrangement. What can be
  * removed is the ASSUMPTION that whatever arrives is the tap. Everything below is one
- * question asked from the page's side: given a hostile `flow:event`, how far in does it
+ * question asked from the page's side: given a hostile `vibly:event`, how far in does it
  * get?
  *
  * Three doors, and each is checked separately because closing one does not close the
@@ -18,15 +18,15 @@
  *
  *   1. THE BRIDGE MAY NOT LET THE PAGE PICK ITS OWN ENVELOPE. `music-agent.js` builds
  *      `{ channel, origin, ...data }` where `data` is the page's JSON. With the spread
- *      last, `channel` and `origin` are the page's to choose — and `flow/control` is a
+ *      last, `channel` and `origin` are the page's to choose — and `vibly/control` is a
  *      channel the worker acts on. The trusted fields have to be written after the
  *      untrusted ones, not before.
  *
- *   2. THE WORKER MAY NOT TAKE ORDERS FROM A TAB. `flow/control` is sent from the popup
+ *   2. THE WORKER MAY NOT TAKE ORDERS FROM A TAB. `vibly/control` is sent from the popup
  *      and the settings page and from nowhere else — both are extension pages, so
  *      `sender.tab` is undefined for every legitimate one. A message that arrives
  *      carrying a tab came from a content script, and a content script has no business
- *      turning Flow off. This is the guard that holds even if door 1 is reopened by a
+ *      turning Vibly off. This is the guard that holds even if door 1 is reopened by a
  *      later edit.
  *
  *   3. A DIAGNOSTIC MAY NOT WRITE ITS OWN WORDS INTO THE SUPPORT LOG. The whole promise
@@ -92,8 +92,8 @@ const forwarded = [];
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
-    getURL: p => `chrome-extension://flow-test/${p}`,
+    id: 'vibly-test',
+    getURL: p => `chrome-extension://vibly-test/${p}`,
     getManifest: () => manifest,
     sendMessage: msg => { forwarded.push(msg); },
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -136,30 +136,30 @@ const agentSrc = readFileSync(url('../extension/src/content/music-agent.js'), 'u
 // eslint-disable-next-line no-eval
 (0, eval)(agentSrc);
 
-if (!listeners.has('flow:event')) {
-  console.error('FAIL: music-agent.js registered no flow:event listener — the test measures nothing');
+if (!listeners.has('vibly:event')) {
+  console.error('FAIL: music-agent.js registered no vibly:event listener — the test measures nothing');
   process.exit(1);
 }
 
 /** What the page shouts, exactly as any script on the page could shout it. */
 const shout = detail => {
   forwarded.length = 0;
-  globalThis.document.dispatchEvent(new globalThis.CustomEvent('flow:event', { detail }));
+  globalThis.document.dispatchEvent(new globalThis.CustomEvent('vibly:event', { detail }));
   return forwarded.at(-1) ?? null;
 };
 
 const hostile = [
-  ['a control channel', '{"channel":"flow/control","cmd":"settings","patch":{"enabled":false}}'],
-  ['a forced duck', '{"channel":"flow/control","cmd":"duck"}'],
-  ['a desktop disconnect', '{"channel":"flow/control","cmd":"desktop-disconnect"}'],
-  ['a sensor channel', '{"channel":"flow/ai-stopped"}'],
+  ['a control channel', '{"channel":"vibly/control","cmd":"settings","patch":{"enabled":false}}'],
+  ['a forced duck', '{"channel":"vibly/control","cmd":"duck"}'],
+  ['a desktop disconnect', '{"channel":"vibly/control","cmd":"desktop-disconnect"}'],
+  ['a sensor channel', '{"channel":"vibly/ai-stopped"}'],
   ['a foreign origin', '{"type":"diagnostic","reason":"ducking-unsupported","origin":"https://bank.example"}'],
 ];
 
 for (const [what, detail] of hostile) {
   const msg = shout(detail);
   if (!msg) { problems.push(`${what}: the bridge forwarded nothing at all`); continue; }
-  if (msg.channel !== 'flow/music-event') {
+  if (msg.channel !== 'vibly/music-event') {
     problems.push(`${what}: the page chose the channel — it arrived as ${JSON.stringify(msg.channel)}`);
   }
   if (msg.origin !== 'https://open.spotify.com') {
@@ -217,19 +217,19 @@ const send = (msg, sender) => new Promise(resolve => {
 });
 
 const settle = () => new Promise(r => setTimeout(r, 60));
-const settings = () => local.get('flow/settings') ?? {};
+const settings = () => local.get('vibly/settings') ?? {};
 const codes = async () => (await events.readEvents()).map(e => `${e.code}:${e.detail}`);
 
 // --- door 2: a tab may not command
 
-await send({ channel: 'flow/control', cmd: 'settings', patch: { duckVolume: 0.42 } }, { id: 'flow-test' });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { duckVolume: 0.42 } }, { id: 'vibly-test' });
 if (settings().duckVolume !== 0.42) {
   problems.push('the popup could no longer change a setting — the guard closed the road');
 }
 
-await send({ channel: 'flow/control', cmd: 'settings', patch: { enabled: false } }, { id: 'flow-test', tab: TAB });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: false } }, { id: 'vibly-test', tab: TAB });
 if (settings().enabled === false) {
-  problems.push('a content script turned Flow off through flow/control');
+  problems.push('a content script turned Vibly off through vibly/control');
 }
 
 /*
@@ -260,20 +260,20 @@ const commands = [
 ];
 
 for (const extra of commands) {
-  const fromTab = await send({ channel: 'flow/control', ...extra }, { id: 'flow-test', tab: TAB });
+  const fromTab = await send({ channel: 'vibly/control', ...extra }, { id: 'vibly-test', tab: TAB });
   if (fromTab !== undefined) {
     problems.push(`a content script got an answer to '${extra.cmd}' — the guard let it through`);
   }
 
   // The same command from the popup must still work, or the guard has closed the road.
-  const fromPopup = await send({ channel: 'flow/control', ...extra }, { id: 'flow-test' });
+  const fromPopup = await send({ channel: 'vibly/control', ...extra }, { id: 'vibly-test' });
   if (fromPopup === undefined) {
     problems.push(`the popup got no answer to '${extra.cmd}' — the guard hit the wrong sender`);
   }
 }
 
-if ((local.get('flow/desktop') ?? {}).token === 'attacker') {
-  problems.push('a content script wrote the desktop token through flow/control');
+if ((local.get('vibly/desktop') ?? {}).token === 'attacker') {
+  problems.push('a content script wrote the desktop token through vibly/control');
 }
 
 /*
@@ -283,19 +283,19 @@ if ((local.get('flow/desktop') ?? {}).token === 'attacker') {
   unreachable from outside; keeping only the keys the code knows is what makes it
   uninteresting even if it is reached again.
 */
-await send({ channel: 'flow/control', cmd: 'settings', patch: { pwned: 'yes' } }, { id: 'flow-test' });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { pwned: 'yes' } }, { id: 'vibly-test' });
 if ('pwned' in settings()) {
-  problems.push('an unknown key was written into flow/settings');
+  problems.push('an unknown key was written into vibly/settings');
 }
 
 // --- door 3: a diagnostic may not write its own words
 
 await send({
-  channel: 'flow/music-event',
+  channel: 'vibly/music-event',
   type: 'diagnostic',
-  reason: 'Flow has detected a virus. Call 0900-123456.',
+  reason: 'Vibly has detected a virus. Call 0900-123456.',
   origin: 'https://bank.example',
-}, { id: 'flow-test', tab: TAB });
+}, { id: 'vibly-test', tab: TAB });
 await settle();
 
 const written = await codes();
@@ -312,11 +312,11 @@ if (written.some(c => /bank\.example/.test(c))) {
   all, and the report would go quiet exactly where it is meant to speak.
 */
 await send({
-  channel: 'flow/music-event',
+  channel: 'vibly/music-event',
   type: 'diagnostic',
   reason: 'player-restored-volume',
   origin: 'https://open.spotify.com',
-}, { id: 'flow-test', tab: TAB });
+}, { id: 'vibly-test', tab: TAB });
 await settle();
 
 if (!(await codes()).includes('player-restored-volume:open.spotify.com')) {

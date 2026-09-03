@@ -1,5 +1,5 @@
 /**
- * Flow — service worker
+ * Vibly — service worker
  *
  * In step 1 it does one thing only: finds tabs playing audio, injects
  * music-agent and sends commands to it. AI detection is wired up in step 2.
@@ -22,11 +22,11 @@ import {
   desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
 } from './desktop-link.js';
 
-const SESSION_KEY = 'flow/session';
+const SESSION_KEY = 'vibly/session';
 
 /**
  * The "turn down to" slider does not go to 0, and that is a product decision as much
- * as a technical one: 0 is not a duck but silence, and Flow already has a control for
+ * as a technical one: 0 is not a duck but silence, and Vibly already has a control for
  * silence — pause mode, which additionally does what the player expects instead of
  * letting it play on for deaf ears.
  *
@@ -73,7 +73,7 @@ const DEFAULTS = {
     WHEN the music gets out of the way, which is a different question from `mode`
     above — that one is how (turn down or pause).
 
-    'on-response-end' is what Flow has always done and stays the default, for new and
+    'on-response-end' is what Vibly has always done and stays the default, for new and
     existing installations alike: the drop is the notification that the answer is
     ready, which is what you want if you walked away from the screen. Existing users
     have no `duckAt` in storage and therefore take this value; nobody's behaviour
@@ -113,7 +113,7 @@ async function getState() {
  * key it did not touch, and the first round's change is gone.
  *
  * What makes the collisions ordinary rather than rare is the trace. It is written on
- * nearly every action Flow takes, through this same function, so almost anything the
+ * nearly every action Vibly takes, through this same function, so almost anything the
  * worker does has a second writer running alongside it.
  *
  * Measured in tools/verify-session-state-race.mjs against the version without a queue:
@@ -158,8 +158,8 @@ async function setState(patch) {
 const CODE_OWNED = ['fadeOutMs', 'fadeInMs'];
 
 async function readStoredSettings() {
-  const stored = await chrome.storage.local.get('flow/settings');
-  const settings = { ...(stored['flow/settings'] ?? {}) };
+  const stored = await chrome.storage.local.get('vibly/settings');
+  const settings = { ...(stored['vibly/settings'] ?? {}) };
   for (const key of CODE_OWNED) delete settings[key];
   return settings;
 }
@@ -170,14 +170,14 @@ async function persistSettings(next) {
 
   /*
     Only keys the settings object actually has. `patch` comes off a message, and until
-    the guard on `flow/control` a page could send one — so what landed in storage was
+    the guard on `vibly/control` a page could send one — so what landed in storage was
     whatever the last caller happened to put there, kept forever and merged over
     DEFAULTS on every read. Filtering against DEFAULTS rather than a second list means
     a new setting cannot be forgotten here: adding it above is what admits it.
   */
   for (const key of Object.keys(clean)) if (!(key in DEFAULTS)) delete clean[key];
 
-  await chrome.storage.local.set({ 'flow/settings': clean });
+  await chrome.storage.local.set({ 'vibly/settings': clean });
   return { ...DEFAULTS, ...clean };
 }
 
@@ -243,9 +243,9 @@ async function ensureAgent(tabId) {
   }
 }
 
-const TAP_ID = 'flow-media-tap';
-const BRIDGE_ID = 'flow-music-agent';
-const SENSOR_ID = 'flow-ai-sensor';
+const TAP_ID = 'vibly-media-tap';
+const BRIDGE_ID = 'vibly-music-agent';
+const SENSOR_ID = 'vibly-ai-sensor';
 
 /**
  * Registers the tap to run at document_start on every allowed origin.
@@ -342,13 +342,13 @@ async function syncNow() {
  * once per update instead.
  *
  * **That this can work at all is measured, not reasoned.** The sensor opens with
- * `if (window.__flowAiSensor) return`, and had a reloaded extension re-entered the
+ * `if (window.__viblyAiSensor) return`, and had a reloaded extension re-entered the
  * same isolated world, the flag left by the orphan would have blocked every
  * re-injection — a fix that looks done and does nothing. A reloaded extension gets a
  * FRESH world; `tools/probe-sensor-reinjection.mjs` asks a real Chromium rather than
  * the documentation.
  */
-const SENSOR_BOOT_KEY = 'flow/sensor-reinjected';
+const SENSOR_BOOT_KEY = 'vibly/sensor-reinjected';
 
 async function reinjectSensor() {
   // Once per load of the extension, on the same marker principle as the sweep above:
@@ -393,7 +393,7 @@ async function reinjectSensor() {
 
   // Marked after the work, not before. The sweep marks first because two rounds
   // restoring a volume at once is a real fault; injecting twice is not — the sensor's
-  // own `if (window.__flowAiSensor) return` makes the second one a no-op. Here the
+  // own `if (window.__viblyAiSensor) return` makes the second one a no-op. Here the
   // greater risk is the opposite one: spending the mark on a round that did nothing.
   await chrome.storage.session.set({ [SENSOR_BOOT_KEY]: Date.now() });
 
@@ -412,7 +412,7 @@ chrome.permissions.onRemoved.addListener(syncRegisteredScripts);
 
 async function command(tabId, payload) {
   try {
-    return await chrome.tabs.sendMessage(tabId, { channel: 'flow/music-cmd', ...payload });
+    return await chrome.tabs.sendMessage(tabId, { channel: 'vibly/music-cmd', ...payload });
   } catch (e) {
     trace(`the command did not reach tab ${tabId}: ${e?.message ?? e}`);
     return null;
@@ -466,16 +466,16 @@ async function broadcast(payload, alsoTabs = []) {
   }
 
   // A status request is a question, not an action. Logging "no tab is playing audio"
-  // made a reading indistinguishable from a failed duck — and since `flowStatus()` goes
+  // made a reading indistinguishable from a failed duck — and since `viblyStatus()` goes
   // through the same path, debugging something else entirely looked like a music bug.
   // The silence here is therefore not cosmetic: the line claimed something about a
   // command that was never given.
   if (!results.length && payload.cmd !== 'status') {
     if (blocked.length) {
-      log(`${blocked.length} tab(s) are playing audio but Flow has no access to them. ` +
+      log(`${blocked.length} tab(s) are playing audio but Vibly has no access to them. ` +
           `Open the settings and allow the service: chrome-extension://${chrome.runtime.id}/src/ui/options.html`);
     } else if (desktopConnected()) {
-      // Without this branch Flow logs "no tab is playing audio" at the very moment it
+      // Without this branch Vibly logs "no tab is playing audio" at the very moment it
       // ducks the Spotify desktop app. The web layer doesn't know about the desktop
       // layer, and that ignorance must not leak out as a claim that nothing happened.
       log('no tab is playing audio — the command went to the desktop app');
@@ -567,7 +567,7 @@ function noteFor(code, providerId) {
  *
  * Written together with the tabs, and cleared together with them, because the two must
  * never disagree: an attribution outliving its duck would name a turn that is over.
- * Null for the manual routes — `flowDuck` and the popup's own command have no turn
+ * Null for the manual routes — `viblyDuck` and the popup's own command have no turn
  * behind them, and the popup then says nothing rather than guessing.
  */
 async function duck(source = null) {
@@ -623,7 +623,7 @@ async function duck(source = null) {
  * Live preview from the slider in the popup.
  *
  * Its own function rather than inlined in the message listener, for the same reason
- * `flowDuck` and `flowRestore` exist: the preview path must be runnable from the
+ * `viblyDuck` and `viblyRestore` exist: the preview path must be runnable from the
  * worker's console without the popup. Otherwise "the slider is wrong" cannot be told
  * from "the popup sends nothing", and that difference cost four debugging rounds 2026-08-15.
  */
@@ -681,17 +681,17 @@ async function previewEnd() {
 }
 
 /**
- * Flow is turned off: hand back what we hold, don't touch what the user owns.
+ * Vibly is turned off: hand back what we hold, don't touch what the user owns.
  *
- * Without this path a running duck stays when Flow is switched off. `restore()` begins
+ * Without this path a running duck stays when Vibly is switched off. `restore()` begins
  * with `if (!s.enabled) return []`, and nothing listens for the setting changing — the
  * sweep that would have rescued it only runs at load. The music therefore stayed at the
- * ducked level until the user switched Flow back on and sent a message, or turned the
+ * ducked level until the user switched Vibly back on and sent a message, or turned the
  * volume up by hand.
  *
  * Why not reuse `restore()`: it asks for `resumeMode`, and `always` would have taken
- * back even music the user paused themselves. Turning Flow off is cleaning up our own,
- * not an action Flow performs on the user's music — the same reason `sweepStrandedTabs`
+ * back even music the user paused themselves. Turning Vibly off is cleaning up our own,
+ * not an action Vibly performs on the user's music — the same reason `sweepStrandedTabs`
  * hardcodes `respect-manual`. Both commands are sent for the same reason as in
  * `restore()`: a duck may have ended as a pause when the player refused to be lowered,
  * and the volume path doesn't reach there.
@@ -723,7 +723,7 @@ async function releaseAll() {
     await setState({ duckedTabs: [], pausedTabs: [], duckedBy: null });
   }
 
-  trace(`Flow off: ${affected} element(s) back in ${held.length} recorded tab(s)`);
+  trace(`Vibly off: ${affected} element(s) back in ${held.length} recorded tab(s)`);
   return { affected, held: held.length };
 }
 
@@ -800,7 +800,7 @@ async function restore() {
  * `respect-manual` in both commands: the tap then only touches elements it ducked or
  * paused itself. Elements the user owns are left alone, even when the sweep happens to
  * pass over their tab. For the same reason the sweep doesn't ask for `enabled` — it is
- * cleaning up our own, not an action Flow performs on the user's music.
+ * cleaning up our own, not an action Vibly performs on the user's music.
  */
 async function sweepStrandedTabs() {
   let tabs = [];
@@ -863,7 +863,7 @@ async function sweepStrandedTabs() {
  * while the pages kept playing. The marker says exactly that, and says it without us
  * having to trust what reason Chrome chooses to call a reload.
  */
-const BOOT_KEY = 'flow/booted';
+const BOOT_KEY = 'vibly/booted';
 
 async function recoverAfterReload() {
   const stored = await chrome.storage.session.get(BOOT_KEY);
@@ -886,8 +886,8 @@ async function status() {
     blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
-    // The same list the picker in the popup is drawn from. It sits here so `flowStatus()`
-    // in the worker's console can answer "which tabs does Flow see?" — without it an
+    // The same list the picker in the popup is drawn from. It sits here so `viblyStatus()`
+    // in the worker's console can answer "which tabs does Vibly see?" — without it an
     // empty picker cannot be told from a broken one.
     aiTabs: await listAiTabs(),
     desktop: await desktopInfo(),
@@ -1044,7 +1044,7 @@ const RESTORE_DELAY_MS = 2000;
  * Read only by `onIdle`, and only to tell a short answer apart from a selector that has
  * stopped matching — see the third exception there. Cleared where a turn begins and set
  * where the answer is announced, by either route: the network on providers without a
- * measured container, `flow/ai-writing` on the ones with.
+ * measured container, `vibly/ai-writing` on the ones with.
  *
  * A single flag rather than one per provider, because rule 5 means one controlling AI
  * tab at a time and the turn it is in is the only one that ever reaches these handlers.
@@ -1158,7 +1158,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
 initAiDetection({
   /*
     The turn is beginning. Under `on-response-end` that means the music comes back now,
-    which is what Flow has always done — and it starts here rather than at the DOM send
+    which is what Vibly has always done — and it starts here rather than at the DOM send
     because, measured, it can take up to 4 s from Enter to the request going out.
 
     Under `on-response-start` the same moment only ARMS the restore. Every further sign
@@ -1355,8 +1355,8 @@ chrome.tabs.onRemoved.addListener(async tabId => {
  * if Chrome has already updated its own bookkeeping" is a race worth not having: losing
  * it leaves exactly the state this exists to prevent.
  *
- * `releaseAll` and not `restore`: this is Flow handing back what it holds rather than a
- * turn ending, the same shape as switching Flow off. It asks for no mode, so music the
+ * `releaseAll` and not `restore`: this is Vibly handing back what it holds rather than a
+ * turn ending, the same shape as switching Vibly off. It asks for no mode, so music the
  * user paused by hand is left alone.
  */
 async function releaseIfStranded(closedTabId) {
@@ -1446,7 +1446,7 @@ async function pushProviderConfig(tabId, eventUrl) {
     ? { id: provider.id, dom: provider.dom, completion: provider.completion ?? 'network' }
     : null;
 
-  chrome.tabs.sendMessage(tabId, { channel: 'flow/ai-config-changed', config })
+  chrome.tabs.sendMessage(tabId, { channel: 'vibly/ai-config-changed', config })
     .catch(() => { /* no sensor in the tab yet — normal on a full page load */ });
 }
 
@@ -1463,7 +1463,7 @@ async function recordDiagnostic(raw, tabId, tabUrl) {
     the page's own world, over a CustomEvent any script on the page can dispatch — so
     `reason` is a string from the site, and two lines down it becomes a line in the
     support log. That log's whole promise is that the user can read it before mailing
-    it, which a sentence a website chose is not: "Flow has detected a virus, call
+    it, which a sentence a website chose is not: "Vibly has detected a virus, call
     0900-…" would sit there among the ducks looking exactly as official as they do.
 
     `EVENT_CODES` is the list of what the log can say, and it is already the answer to
@@ -1531,13 +1531,13 @@ async function fallbackToPause(tabId) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.channel === 'flow/music-event') {
+  if (msg?.channel === 'vibly/music-event') {
     if (msg.type === 'diagnostic') recordDiagnostic(msg, sender.tab?.id, sender.tab?.url);
     return;
   }
 
   // The DOM sensor asks which provider it is sitting on and which selectors apply.
-  if (msg?.channel === 'flow/ai-config') {
+  if (msg?.channel === 'vibly/ai-config') {
     providerForTabUrl(sender.tab?.url ?? msg.origin ?? '')
       .then(p => sendResponse(p ? { id: p.id, dom: p.dom, completion: p.completion ?? 'network' } : null));
     return true;
@@ -1558,7 +1558,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     provider whose registry entry carries a measured `workingText` — the field is absent
     on cowork on purpose.
   */
-  if (msg?.channel === 'flow/ai-working') {
+  if (msg?.channel === 'vibly/ai-working') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
@@ -1568,7 +1568,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
-  if (msg?.channel === 'flow/ai-writing') {
+  if (msg?.channel === 'vibly/ai-writing') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
@@ -1578,12 +1578,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return;
   }
 
-  if (msg?.channel === 'flow/ai-generating' || msg?.channel === 'flow/ai-idle') {
+  if (msg?.channel === 'vibly/ai-generating' || msg?.channel === 'vibly/ai-idle') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
         if (p?.completion !== 'dom') return;
-        if (msg.channel === 'flow/ai-generating') noteDomGenerating(tabId, p.id);
+        if (msg.channel === 'vibly/ai-generating') noteDomGenerating(tabId, p.id);
         else noteDomIdle(tabId, p.id);
       });
     }
@@ -1596,7 +1596,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // service, and then it has nothing to do with the music. The sensor has had the same
   // guard since the same day; this one holds even if a content script is left over from
   // an older version after an update.
-  if (msg?.channel === 'flow/ai-stopped') {
+  if (msg?.channel === 'vibly/ai-stopped') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
@@ -1609,19 +1609,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   /*
     The sensor fell back to "any editable field" because the registry's composer selector
-    no longer matches the page. Flow still works — that is what the fallback is for — but
+    no longer matches the page. Vibly still works — that is what the fallback is for — but
     with worse precision, and it is the first thing to check when someone reports a duck
     that came out of nowhere on one particular service. The registry entry is the fix,
     so the domain is what goes in the log.
   */
-  if (msg?.channel === 'flow/selector-miss') {
+  if (msg?.channel === 'vibly/selector-miss') {
     providerForTabUrl(sender.tab?.url ?? '').then(p => {
       if (p) noteFor('selector-miss', p.id);
     });
     return;
   }
 
-  if (msg?.channel === 'flow/ai-sent') {
+  if (msg?.channel === 'vibly/ai-sent') {
     const tabId = sender.tab?.id;
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
@@ -1631,14 +1631,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     }
     return;
   }
-  if (msg?.channel !== 'flow/control') return;
+  if (msg?.channel !== 'vibly/control') return;
 
   /*
-    ONLY FROM AN EXTENSION PAGE. `flow/control` is sent from popup.js and options.js and
+    ONLY FROM AN EXTENSION PAGE. `vibly/control` is sent from popup.js and options.js and
     from nowhere else, and neither is a tab — Chrome fills `sender.tab` in only for a
     content script. A control message that arrives with one came from a page's half of
-    Flow, and the commands behind this line are not a page's to give: `settings` turns
-    Flow off, `duck` takes the volume, `desktop-connect` rewrites the pairing token.
+    Vibly, and the commands behind this line are not a page's to give: `settings` turns
+    Vibly off, `duck` takes the volume, `desktop-connect` rewrites the pairing token.
 
     The route existed. music-agent.js forwards the tap's CustomEvent to the worker, and
     the page can dispatch that event itself; with the spread written last it could also
@@ -1704,12 +1704,12 @@ chrome.commands?.onCommand.addListener(async cmd => {
   // duck left standing sounds the same whichever route took it there.
   if (!next) await releaseAll();
 
-  log(`Flow ${next ? 'on' : 'off'}`);
+  log(`Vibly ${next ? 'on' : 'off'}`);
 });
 
 // ------------------------------------------------------------ development
 
-function log(...a) { console.log('[Flow/bg]', ...a); }
+function log(...a) { console.log('[Vibly/bg]', ...a); }
 
 /**
  * A log that survives the worker dying.
@@ -1744,31 +1744,31 @@ function trace(text) {
 /**
  * Exposed for hand testing in the worker's devtools console.
  *
- * `flowTabs` is the debugging path for the tab picker, and it exists as its own call for
- * two reasons. `flowStatus()` talks to every music tab on the way, so the answer drowns
- * in other things and the question "which AI tabs does Flow see?" gets an answer about
+ * `viblyTabs` is the debugging path for the tab picker, and it exists as its own call for
+ * two reasons. `viblyStatus()` talks to every music tab on the way, so the answer drowns
+ * in other things and the question "which AI tabs does Vibly see?" gets an answer about
  * music. And `chrome.runtime.sendMessage` won't do: a message from the worker is never
  * delivered to the worker's own listener, so that call looks like the extension is
  * broken when it is in fact the wrong way to ask.
  */
 Object.assign(globalThis, {
-  flowDuck: duck, flowRestore: restore, flowStatus: status, flowTabs: listAiTabs,
+  viblyDuck: duck, viblyRestore: restore, viblyStatus: status, viblyTabs: listAiTabs,
   // The slider's path, without the slider. If this works but the popup doesn't, the fault
   // is in the popup, and vice versa — a halving that wasn't possible before.
-  flowPreview: preview, flowPreviewEnd: previewEnd,
+  viblyPreview: preview, viblyPreviewEnd: previewEnd,
   // The sweep without the start marker. `recoverAfterReload` runs once per load and is
   // therefore already spent when you want to try it by hand.
-  flowRecover: sweepStrandedTabs,
+  viblyRecover: sweepStrandedTabs,
 
   /**
    * Prints the log that survived the worker dying.
    *
    * The order is the one you read in: oldest first, with seconds since the first line.
-   * Run `flowTraceClear()` before a test, do the test with everything closed, open the
-   * console afterwards and run `flowTrace()`. That is the only order that doesn't change
+   * Run `viblyTraceClear()` before a test, do the test with everything closed, open the
+   * console afterwards and run `viblyTrace()`. That is the only order that doesn't change
    * what is measured — DevTools keeps the worker awake just by being open.
    */
-  flowTrace: async () => {
+  viblyTrace: async () => {
     const { trace: rows = [] } = await getState();
     if (!rows.length) return log('the log is empty');
     const t0 = rows[0].at;
@@ -1776,7 +1776,7 @@ Object.assign(globalThis, {
       .map(r => `+${((r.at - t0) / 1000).toFixed(2).padStart(7)}s  ${r.text}`)
       .join('\n'));
   },
-  flowTraceClear: async () => { await setState({ trace: [] }); return log('trace cleared'); },
+  viblyTraceClear: async () => { await setState({ trace: [] }); return log('trace cleared'); },
 });
 
 // Runs every time the worker wakes, not only at installation. The registration is

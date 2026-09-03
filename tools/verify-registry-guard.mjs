@@ -1,9 +1,9 @@
 /**
  * What a fetched registry has to satisfy before it is allowed to replace the one in use.
  *
- * The registry is the only part of Flow that arrives from the network after
+ * The registry is the only part of Vibly that arrives from the network after
  * installation. It carries no code — match patterns and selectors, nothing executable —
- * but it decides which sites Flow watches, and the file is served from a host that is
+ * but it decides which sites Vibly watches, and the file is served from a host that is
  * not the browser and not the user. Everything here is about what happens when that
  * file is wrong, stale, or hostile.
  *
@@ -14,7 +14,7 @@
  *      detection for a service that worked yesterday.
  *   2. Its version is higher than the active one. Never a downgrade: an installation
  *      must not be walkable back onto an older set of patterns.
- *   3. EVERY DOMAIN IN IT IS ALREADY GRANTED. A registry may never widen Flow's reach.
+ *   3. EVERY DOMAIN IN IT IS ALREADY GRANTED. A registry may never widen Vibly's reach.
  *      Without this, whoever serves the file chooses which sites the extension gets
  *      access to, and the user's answer — given once per service on the settings page —
  *      would be worth nothing. A new service stays inert until the person adds the
@@ -83,7 +83,7 @@ let served = null;
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener() {} },
@@ -135,7 +135,7 @@ const settle = () => new Promise(r => setTimeout(r, 60));
 /** Fires the twelve-hourly alarm and waits for the round to finish. */
 async function check(file) {
   served = file;
-  for (const l of alarmListeners) await l({ name: 'flow/registry-refresh' });
+  for (const l of alarmListeners) await l({ name: 'vibly/registry-refresh' });
   await settle();
 }
 
@@ -171,7 +171,7 @@ const good = (version, extra = {}) => ({
   if its version is at least as high as whatever has been published — equal is enough,
   since the remote is applied only when strictly greater.
 
-  LAST_PUBLISHED is bookkeeping and has to be raised BY HAND when flow-registry is
+  LAST_PUBLISHED is bookkeeping and has to be raised BY HAND when vibly-registry is
   published. That is the point: publishing is a deliberate act, so recording it is one
   too, and the alternative is a test that reaches the network and cannot run in CI.
 */
@@ -306,7 +306,7 @@ grabby.music = [...grabby.music, { id: 'grabby', label: 'Grabby', match: ['*://t
 
 await check(grabby);
 if (await activeVersion() !== active) {
-  problems.push('a registry reaching for an ungranted domain was applied — the file now chooses Flow\'s scope');
+  problems.push('a registry reaching for an ungranted domain was applied — the file now chooses Vibly\'s scope');
 }
 if (!/tracker\.example\.com/.test((await lastFailure())?.detail ?? '')) {
   problems.push(`the refusal does not name the domain it refused: ${JSON.stringify(await lastFailure())}`);

@@ -1,4 +1,4 @@
-using Flow.Probe;
+using Vibly.Probe;
 
 // Test harness for step 2. No UI, no WebSocket, no AI detection — just the WASAPI
 // layer, so that desktop music control can be verified on its own.
@@ -68,16 +68,16 @@ switch (command)
     default:
         Console.WriteLine("""
             Usage:
-              flow-probe list              List audio sources and which are actually playing
-              flow-probe watch             Refreshes the list every second until you press a key
-              flow-probe raw               Unfiltered dump of every session - for debugging
-              flow-probe duck <pid> [vol] [fadeMs]
-              flow-probe restore <pid> [fadeMs]
-              flow-probe demo              Duck everything playing, wait 5 s, restore
-              flow-probe fight <pid> [sec] Imitate a player that writes its volume back
-              flow-probe smtc              List Windows media sessions and how they match WASAPI
-              flow-probe serve             Take commands from the extension
-              flow-probe pair              Show the token to paste into the extension settings
+              vibly-probe list              List audio sources and which are actually playing
+              vibly-probe watch             Refreshes the list every second until you press a key
+              vibly-probe raw               Unfiltered dump of every session - for debugging
+              vibly-probe duck <pid> [vol] [fadeMs]
+              vibly-probe restore <pid> [fadeMs]
+              vibly-probe demo              Duck everything playing, wait 5 s, restore
+              vibly-probe fight <pid> [sec] Imitate a player that writes its volume back
+              vibly-probe smtc              List Windows media sessions and how they match WASAPI
+              vibly-probe serve             Take commands from the extension
+              vibly-probe pair              Show the token to paste into the extension settings
             """);
         return 1;
 }
@@ -136,7 +136,7 @@ async Task WatchAsync()
     {
         var sources = await controller.ListWithPeakAsync();
         Console.Clear();
-        Console.WriteLine($"Flow - audio sources  {DateTime.Now:HH:mm:ss}\n");
+        Console.WriteLine($"Vibly - audio sources  {DateTime.Now:HH:mm:ss}\n");
         Print(sources);
         await Task.Delay(700);
     }
@@ -170,7 +170,7 @@ async Task DemoAsync()
     Console.WriteLine("Restored.");
 }
 
-/// The counterpart to the fallback. Start it against a player and let Flow duck while
+/// The counterpart to the fallback. Start it against a player and let Vibly duck while
 /// it runs, and the server log should show three attempts to hold the volume and then a
 /// pause instead - the whole chain, without waiting for the right player to turn up.
 async Task FightAsync(uint pid, int seconds)
@@ -178,18 +178,18 @@ async Task FightAsync(uint pid, int seconds)
     var volume = controller.GetVolume(pid);
     if (volume is null)
     {
-        Console.Error.WriteLine($"No audio session for pid {pid}. Run 'flow-probe list' first.");
+        Console.Error.WriteLine($"No audio session for pid {pid}. Run 'vibly-probe list' first.");
         return;
     }
 
     Console.WriteLine($"Holding pid {pid} at {volume.Value:P0} for {seconds} s.");
-    Console.WriteLine("Let an AI answer finish while it runs, and Flow will duck in the middle of this.\n");
+    Console.WriteLine("Let an AI answer finish while it runs, and Vibly will duck in the middle of this.\n");
 
     var writes = await controller.HoldVolumeAsync(pid, volume.Value, seconds);
 
     Console.WriteLine($"Done. Wrote the volume back {writes} time(s).");
     Console.WriteLine(writes == 0
-        ? "Zero means nobody touched the volume - did Flow really duck this process?"
+        ? "Zero means nobody touched the volume - did Vibly really duck this process?"
         : "See the server log: three attempts to hold the duck, then a pause instead.");
 }
 
@@ -259,8 +259,8 @@ async Task<int> ServeAsync()
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
-    Console.WriteLine($"Listening on ws://127.0.0.1:{server.Port}/flow - loopback only.");
-    Console.WriteLine("Run \"flow-probe pair\" in ANOTHER window to fetch your token.");
+    Console.WriteLine($"Listening on ws://127.0.0.1:{server.Port}/vibly - loopback only.");
+    Console.WriteLine("Run \"vibly-probe pair\" in ANOTHER window to fetch your token.");
     Console.WriteLine("Ctrl+C quits - otherwise leave this window standing.\n");
 
     try
@@ -282,10 +282,10 @@ void Pair()
     var port = LinkStore.Read()?.Port ?? 0;
 
     Console.WriteLine($"Token : {token}");
-    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "unknown - run 'flow-probe serve' first")}");
+    Console.WriteLine($"Port  : {(port > 0 ? port.ToString() : "unknown - run 'vibly-probe serve' first")}");
     Console.WriteLine($"File  : {LinkStore.Path}");
     Console.WriteLine();
-    Console.WriteLine("Open the extension settings, paste the token under \"Flow Desktop\"");
+    Console.WriteLine("Open the extension settings, paste the token under \"Vibly Desktop\"");
     Console.WriteLine("and press Connect. The token stays between restarts.");
 }
 
@@ -293,7 +293,7 @@ bool TryPid(out uint pid)
 {
     pid = 0;
     if (args.Length > 1 && uint.TryParse(args[1], out pid)) return true;
-    Console.Error.WriteLine("Give a process ID. Run 'flow-probe list' to see them.");
+    Console.Error.WriteLine("Give a process ID. Run 'vibly-probe list' to see them.");
     return false;
 }
 

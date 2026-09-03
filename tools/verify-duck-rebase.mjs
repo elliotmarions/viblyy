@@ -4,7 +4,7 @@
  *
  * The background: every user change cleared `volumeBeforeDuck`, and with it the
  * relationship between ducked and unducked. Raise the ducked music during an AI turn
- * and Flow let go — the level stayed after the turn, and the next duck computed its
+ * and Vibly let go — the level stayed after the turn, and the next duck computed its
  * 15 % on the already ducked level. The music crept downwards with every
  * meddelande.
  *
@@ -85,19 +85,19 @@ function makeTap() {
 
   // The tap sends its events the same way as the answers. We listen so we can tell
   // "rebased" from "the hand took over" without guessing from the volume.
-  docListeners.set('flow:event', ev => {
+  docListeners.set('vibly:event', ev => {
     try { actors.push(JSON.parse(ev.detail)); } catch { /* silent */ }
   });
 
   let nextId = 1;
   const send = (cmd, extra = {}) => new Promise(resolve => {
     const id = nextId++;
-    docListeners.set('flow:res', ev => {
+    docListeners.set('vibly:res', ev => {
       const { id: got, payload } = JSON.parse(ev.detail);
       if (got === id) resolve(payload);
     });
-    document.dispatchEvent(new context.CustomEvent('flow:cmd', {
-      type: 'flow:cmd',
+    document.dispatchEvent(new context.CustomEvent('vibly:cmd', {
+      type: 'vibly:cmd',
       detail: JSON.stringify({ id, cmd, ...extra }),
     }));
   });
@@ -274,7 +274,7 @@ async function dragTo(el, target) {
 
 // ------------------------------------------------- 7: the hand wins during the rise
 //
-// The ramp up is not a duck. If the hand steps in there, the turn is over and Flow on
+// The ramp up is not a duck. If the hand steps in there, the turn is over and Vibly on
 // its way out — the level should stay, not be overwritten for the rest of the ramp.
 
 {

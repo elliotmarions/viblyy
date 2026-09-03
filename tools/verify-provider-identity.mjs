@@ -8,7 +8,7 @@
  *
  * Reported 2026-08-28 from a real session on claude.ai/code:
  *
- *   [Flow/sensor] composer not found — div[data-testid="chat-input"] — falling back
+ *   [Vibly/sensor] composer not found — div[data-testid="chat-input"] — falling back
  *
  * That selector belongs to `claude` and `cowork`. Code's is div[aria-label="Prompt"],
  * and a reload of the same tab announced `active on /code/... (claude-code)` with the
@@ -71,7 +71,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener() {} },
@@ -97,7 +97,7 @@ globalThis.chrome = new Proxy({
       return TAB;
     },
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/ai-config-changed') pushed.push(msg.config?.id ?? null);
+      if (msg?.channel === 'vibly/ai-config-changed') pushed.push(msg.config?.id ?? null);
       return { ok: true };
     },
   }),

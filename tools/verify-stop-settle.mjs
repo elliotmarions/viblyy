@@ -14,7 +14,7 @@
  *
  * Measured on Cowork 2026-08-26 with `tools/inspect-ai-provider.js`: the stop button
  * appeared 380 ms and 268 ms after the send and stood for 4.6 s and 56.1 s. Neither
- * turn produced a `flow/ai-generating`, and neither produced a `flow/ai-idle`.
+ * turn produced a `vibly/ai-generating`, and neither produced a `vibly/ai-idle`.
  *
  * The test runs the real `ai-sensor.js` in a vm with a stubbed DOM, and drives the
  * observer at a rate a streaming answer produces. The mutation storm is the whole
@@ -73,7 +73,7 @@ function bootSensor(config) {
       runtime: {
         lastError: null,
         sendMessage(msg, cb) {
-          if (msg?.channel === 'flow/ai-config') { cb?.(config); return; }
+          if (msg?.channel === 'vibly/ai-config') { cb?.(config); return; }
           sent.push(msg);
         },
         onMessage: { addListener() {} },
@@ -111,11 +111,11 @@ const page = bootSensor(COWORK);
 page.raiseStopButton();
 await page.stream(2500);
 
-const generating = page.sent.filter(m => m.channel === 'flow/ai-generating');
+const generating = page.sent.filter(m => m.channel === 'vibly/ai-generating');
 if (!generating.length) {
   problems.push(
     'the stop button stood up for 2.5 s of continuous mutations and the sensor never ' +
-    'reported flow/ai-generating — the settle window was pushed forward by every mutation');
+    'reported vibly/ai-generating — the settle window was pushed forward by every mutation');
 }
 
 // The turn ends: the button goes away while the page keeps mutating, as it does — the
@@ -123,9 +123,9 @@ if (!generating.length) {
 page.lowerStopButton();
 await page.stream(2500);
 
-const idle = page.sent.filter(m => m.channel === 'flow/ai-idle');
+const idle = page.sent.filter(m => m.channel === 'vibly/ai-idle');
 if (!idle.length) {
-  problems.push('the stop button went away and the sensor never reported flow/ai-idle');
+  problems.push('the stop button went away and the sensor never reported vibly/ai-idle');
 }
 
 // ============================================================ what must NOT happen
@@ -142,7 +142,7 @@ await swap.stream(150, 50);        // shorter than STOP_SETTLE_MS
 swap.raiseStopButton();
 await swap.stream(1500);
 
-if (swap.sent.some(m => m.channel === 'flow/ai-idle')) {
+if (swap.sent.some(m => m.channel === 'vibly/ai-idle')) {
   problems.push('a swap in the DOM of 150 ms read as the turn ending — the settle window is gone');
 }
 
@@ -164,11 +164,11 @@ await copilot.stream(357);          // the challenge
 copilot.raiseStopButton();
 await copilot.stream(1500);
 
-const flickerGenerating = copilot.sent.filter(m => m.channel === 'flow/ai-generating');
+const flickerGenerating = copilot.sent.filter(m => m.channel === 'vibly/ai-generating');
 if (flickerGenerating.length !== 1) {
-  problems.push(`copilot's 357 ms flicker gave ${flickerGenerating.length} flow/ai-generating, expected exactly 1`);
+  problems.push(`copilot's 357 ms flicker gave ${flickerGenerating.length} vibly/ai-generating, expected exactly 1`);
 }
-if (copilot.sent.some(m => m.channel === 'flow/ai-idle')) {
+if (copilot.sent.some(m => m.channel === 'vibly/ai-idle')) {
   problems.push('copilot\'s 357 ms flicker read as the turn ending — a 14 s turn would have ducked 1 s in');
 }
 

@@ -1,5 +1,5 @@
 /**
- * Flow — stamps the chosen appearance on <html> before the page is painted.
+ * Vibly — stamps the chosen appearance on <html> before the page is painted.
  *
  * Shared by the popup and the settings page, and loaded as a plain (non-module)
  * script in <head> on purpose: a module is `defer` by definition and runs only
@@ -18,7 +18,7 @@
  * the worker may be asleep, and waking it costs far more than this read.
  */
 (() => {
-  const KEY = 'flow/settings';
+  const KEY = 'vibly/settings';
 
   /** 'system' stamps nothing — then prefers-color-scheme is the only thing in play. */
   function apply(theme) {

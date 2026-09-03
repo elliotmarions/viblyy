@@ -1,5 +1,5 @@
 /**
- * Flow — the provider registry
+ * Vibly — the provider registry
  *
  * All site-specific knowledge in one place, fetchable without a reinstall. When a
  * service changes its markup or endpoint we push a new JSON instead of a new
@@ -17,9 +17,9 @@
 
 import { note } from './events.js';
 
-const CACHE_KEY = 'flow/registry-cache';
-const CHECK_KEY = 'flow/registry-checked';
-const ALARM_NAME = 'flow/registry-refresh';
+const CACHE_KEY = 'vibly/registry-cache';
+const CHECK_KEY = 'vibly/registry-checked';
+const ALARM_NAME = 'vibly/registry-refresh';
 const REFRESH_MINUTES = 12 * 60;
 
 /**
@@ -28,7 +28,7 @@ const REFRESH_MINUTES = 12 * 60;
  *
  * It was a field on the settings page with an "Update now" button beside it. Three
  * things were wrong with that. It offered a control for something that has no failure
- * a user can fix — the file is either newer or it isn't, and either way Flow works. It
+ * a user can fix — the file is either newer or it isn't, and either way Vibly works. It
  * put the source of every match pattern in the extension under the control of whoever
  * can type in that box, which is the one place a hijacked registry could get in. And it
  * made the product look half-built: a URL in a text field is a thing that is not
@@ -38,7 +38,7 @@ const REFRESH_MINUTES = 12 * 60;
  * in the packaged folder anyone can read — not in a storage key whose value nobody can
  * see after the fact.
  */
-const REGISTRY_URL = 'https://elliotmarions.github.io/flow-registry/providers.json';
+const REGISTRY_URL = 'https://elliotmarions.github.io/vibly-registry/providers.json';
 
 let memo = null;
 
@@ -81,7 +81,7 @@ function validate(data) {
       if (!/^(\*|https?):\/\//.test(pattern)) return `${p.id} has the pattern ${pattern} without a scheme`;
     }
     // The flag may only be a real boolean. If it arrives as the string "false" it
-    // is truthy in the tap, and then Flow starts taking the volume back on a player
+    // is truthy in the tap, and then Vibly starts taking the volume back on a player
     // that never asked for it — including while the user is dragging the slider.
     if (p.reassertWhileDucked != null && typeof p.reassertWhileDucked !== 'boolean') {
       return `${p.id} has reassertWhileDucked that is not a boolean`;
@@ -152,7 +152,7 @@ export async function musicProviderFor(url) {
 }
 
 /**
- * May pairing with Flow Desktop be offered, and may the extension connect?
+ * May pairing with Vibly Desktop be offered, and may the extension connect?
  *
  * Lives in the registry rather than as a constant in the code so it can be turned
  * on the day the app is downloadable, without a new store submission. See
@@ -242,12 +242,12 @@ export async function aiDomains() {
 }
 
 /**
- * THE RULE A REGISTRY MAY NOT BREAK: it can never widen Flow's reach.
+ * THE RULE A REGISTRY MAY NOT BREAK: it can never widen Vibly's reach.
  *
  * Everything else in `validate` is about a file being malformed. This one is about a
  * file being hostile, and it is the reason a remotely fetched registry is a tolerable
- * idea at all. The file decides which sites Flow watches; without this check, whoever
- * serves it decides which sites Flow gets access to — and the user's answer to that
+ * idea at all. The file decides which sites Vibly watches; without this check, whoever
+ * serves it decides which sites Vibly gets access to — and the user's answer to that
  * question, given once per service on the settings page, would be worth nothing.
  *
  * So a new service in the registry does not grant itself. It stays inert until the
@@ -276,7 +276,7 @@ async function outsideGrantedScope(data) {
  * There is no button behind this and no indicator in front of it: it runs on an alarm,
  * at install and at browser start. That is a deliberate absence. A failed check has no
  * action a person could take — they are offline, or the host is down, or the file is
- * newer than their permissions allow — and Flow keeps working throughout, on the
+ * newer than their permissions allow — and Vibly keeps working throughout, on the
  * registry it already has. An error message would offer worry in place of a fix.
  *
  * The failures are not swallowed, though; they go where a failure belongs, which is the
@@ -284,7 +284,7 @@ async function outsideGrantedScope(data) {
  * whoever is asked why a service stopped being detected.
  */
 async function checkForUpdate() {
-  // Stamped before the work and whatever the outcome: "when did Flow last look" is a
+  // Stamped before the work and whatever the outcome: "when did Vibly last look" is a
   // different question from "when did it last change", and the report answers both.
   await stampCheck();
 
@@ -387,4 +387,4 @@ export async function registryInfo() {
   };
 }
 
-function log(...a) { console.log('[Flow/registry]', ...a); }
+function log(...a) { console.log('[Vibly/registry]', ...a); }

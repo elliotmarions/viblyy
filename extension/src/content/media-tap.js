@@ -1,5 +1,5 @@
 /**
- * Flow — media-tap (runs in MAIN world, i.e. the page's own JS world)
+ * Vibly — media-tap (runs in MAIN world, i.e. the page's own JS world)
  *
  * Why this file exists: Spotify Web keeps its audio element entirely outside the
  * DOM. An element made with `new Audio()` and played directly is just a
@@ -16,8 +16,8 @@
  */
 (() => {
   'use strict';
-  if (window.__flowMediaTap) return;
-  window.__flowMediaTap = true;
+  if (window.__viblyMediaTap) return;
+  window.__viblyMediaTap = true;
 
   const SELF_ECHO_MS = 500;
   const EPSILON = 0.005;
@@ -28,7 +28,7 @@
   // produces a flutter the user hears, and then we should back off. One that does it
   // with gaps costs only an immediate correction, and that we should manage for as
   // long as the turn lasts. Only rapid rewrites therefore count towards the cap —
-  // otherwise Flow gives up in the middle of an answer still being read.
+  // otherwise Vibly gives up in the middle of an answer still being read.
   //
   // The threshold must sit BELOW the fastest measured rewrite from a player,
   // otherwise the player's corrections count as war and the cap trips anyway.
@@ -107,13 +107,13 @@
   function patchConstructors() {
     const OriginalAudio = window.Audio;
     if (typeof OriginalAudio === 'function') {
-      function FlowAudio(...args) {
+      function ViblyAudio(...args) {
         const el = new OriginalAudio(...args);
         try { register(el); } catch { /* silent */ }
         return el;
       }
-      FlowAudio.prototype = OriginalAudio.prototype;
-      window.Audio = FlowAudio;
+      ViblyAudio.prototype = OriginalAudio.prototype;
+      window.Audio = ViblyAudio;
     }
 
     const originalCreate = Document.prototype.createElement;
@@ -333,7 +333,7 @@
       // Until 2026-08-14 every user change cleared `volumeBeforeDuck`, and with it the
       // whole relationship between ducked and unducked. The consequence was that the
       // one time you actually want to touch the volume — the music is too quiet
-      // during an AI turn — cost you Flow letting go: the level you dragged to stayed
+      // during an AI turn — cost you Vibly letting go: the level you dragged to stayed
       // after the turn, the next duck computed its 15 % on the already ducked level,
       // and the music crept downwards with every message.
       //
@@ -349,7 +349,7 @@
       //
       // Two cases fall through on purpose. A factor of 0 (slider at the bottom) means
       // silence, and silence carries no ratio worth preserving. And the ramp up is not
-      // a duck: there the turn is over and Flow on its way out, so the hand should
+      // a duck: there the turn is over and Vibly on its way out, so the hand should
       // win outright.
       if (s.restoring) {
         // Without the cancel, the ramp overwrites the hand for the rest of the way up.
@@ -538,7 +538,7 @@
 
     // `isPlaying` is not enough as a selection here, and the reason is that the preview
     // is its own opponent: it requires volume above zero, and the preview is the only
-    // thing in Flow that can deliberately set the volume to zero. Drag the slider all
+    // thing in Vibly that can deliberately set the volume to zero. Drag the slider all
     // the way down and the element becomes invisible to every later preview in the SAME
     // drag — the music doesn't come back up however far you drag, until you release.
     //
@@ -629,7 +629,7 @@
   /**
    * `mode` controls WHO we restore for, never WHICH value we restore to.
    *
-   * The difference sat in a `?? 1` here. `volumeBeforeDuck` is null for everything Flow
+   * The difference sat in a `?? 1` here. `volumeBeforeDuck` is null for everything Vibly
    * didn't duck — a track that started after the duck, or an element where the user
    * took over the slider — and in `resumeMode: "always"` that meant the ramp went
    * towards 1.0. Full volume on music sitting at 30 %, on every sent message, because
@@ -641,7 +641,7 @@
    * empty.
    *
    * Without a measured starting value there is nothing to go back to, and then the right
-   * action is to leave the element alone. The promise is that Flow never raises music
+   * action is to leave the element alone. The promise is that Vibly never raises music
    * above the level it lowered it from — a value we never measured cannot, by
    * definition, fulfil that.
    * definition, fulfil that.
@@ -748,7 +748,7 @@
   // is sent as JSON strings. It is dull, but it is what holds.
   function emit(type, payload) {
     try {
-      document.dispatchEvent(new CustomEvent('flow:event', {
+      document.dispatchEvent(new CustomEvent('vibly:event', {
         detail: JSON.stringify({ type, ...payload }),
       }));
     } catch { /* silent */ }
@@ -756,13 +756,13 @@
 
   function respond(id, payload) {
     try {
-      document.dispatchEvent(new CustomEvent('flow:res', {
+      document.dispatchEvent(new CustomEvent('vibly:res', {
         detail: JSON.stringify({ id, payload }),
       }));
     } catch { /* silent */ }
   }
 
-  document.addEventListener('flow:cmd', ev => {
+  document.addEventListener('vibly:cmd', ev => {
     let msg;
     try { msg = JSON.parse(ev.detail); } catch { return; }
 

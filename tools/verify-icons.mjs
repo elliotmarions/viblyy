@@ -4,14 +4,14 @@
  * This test exists because of a specific afternoon. The extension was loaded from a folder
  * that had been packaged days earlier, the icon in the toolbar was the old one, and the
  * question "did I forget to push?" had no answer anywhere in the repo — the PNGs are
- * generated from flow.svg, nothing checked that they still matched it, and a stale pair
+ * generated from vibly.svg, nothing checked that they still matched it, and a stale pair
  * looks exactly like a fresh one. Four binary files that only a human eye could audit.
  *
  * Four claims:
  *
- * 1. Every tracked PNG is byte-for-byte what flow.svg renders to right now. The
+ * 1. Every tracked PNG is byte-for-byte what vibly.svg renders to right now. The
  *    rasteriser is deterministic — same source, same zlib level, same bytes — so an
- *    inequality means one thing: flow.svg was edited and build-icons.mjs was not re-run.
+ *    inequality means one thing: vibly.svg was edited and build-icons.mjs was not re-run.
  *    That is the whole failure mode, and it is caught here rather than in the toolbar.
  *
  * 2. Both of the manifest's icon lists — `icons` and `action.default_icon` — name every
@@ -26,7 +26,7 @@
  *    the one in the toolbar — so the floor is checked there hardest.
  *
  * 4. The two inline copies of the mark — the headers of the popup and the settings page
- *    draw it as markup, not as a PNG — carry the same shapes and colours as flow.svg.
+ *    draw it as markup, not as a PNG — carry the same shapes and colours as vibly.svg.
  *    They are copies, and copies rot: both sat on the old three-bar mark and its indigo
  *    plate after the icon had already been redrawn.
  *
@@ -65,7 +65,7 @@ for (const size of SIZES) {
   const fresh = rendered.get(size).png;
   if (!onDisk.equals(fresh)) {
     problems.push(
-      `icon${size}.png is not what flow.svg renders to (${onDisk.length} bytes on disk, ` +
+      `icon${size}.png is not what vibly.svg renders to (${onDisk.length} bytes on disk, ` +
       `${fresh.length} fresh) — the source was edited without rebuilding. ` +
       `Run: node tools/build-icons.mjs`
     );
@@ -161,7 +161,7 @@ for (const size of SIZES) {
   The header of both pages draws the mark inline rather than loading a PNG — no request,
   crisp at any zoom. The cost is that the geometry now exists in three files, and the
   two copies are the kind that rot silently: the icon gets redrawn, the toolbar updates,
-  and the mark next to the word "Flow" stays whatever it was. That happened. Both copies
+  and the mark next to the word "Vibly" stays whatever it was. That happened. Both copies
   sat on the three-bar mark and its indigo plate long enough to ship in a package.
 
   So the copies are held against the source here — shape for shape, colour for colour.
@@ -186,7 +186,7 @@ const shapeOf = (svg) => {
 
 const source = shapeOf(readFileSync(SVG, 'utf8'));
 if (!source) {
-  problems.push('flow.svg no longer has one <rect> and one <path> — this test cannot read it');
+  problems.push('vibly.svg no longer has one <rect> and one <path> — this test cannot read it');
 } else {
   const pages = [
     ['popup.html', readFileSync(new URL('../extension/src/ui/popup.html', import.meta.url), 'utf8')],
@@ -201,14 +201,14 @@ if (!source) {
     }
     const copy = shapeOf(inline[0]);
     if (!copy) {
-      problems.push(`${name}: svg.brand-mark is not one <rect> plus one <path> like flow.svg is`);
+      problems.push(`${name}: svg.brand-mark is not one <rect> plus one <path> like vibly.svg is`);
       continue;
     }
     for (const part of ['rect', 'path']) {
       if (copy[part] !== source[part]) {
         problems.push(
-          `${name}: the inline ${part} has drifted from flow.svg\n` +
-          `        flow.svg: ${source[part]}\n` +
+          `${name}: the inline ${part} has drifted from vibly.svg\n` +
+          `        vibly.svg: ${source[part]}\n` +
           `        ${name.padEnd(8)}: ${copy[part]}`
         );
       }
@@ -223,5 +223,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`OK — ${SIZES.length} icons match flow.svg byte for byte, both inline copies match it, the manifest agrees, and the mark renders at every size`);
+console.log(`OK — ${SIZES.length} icons match vibly.svg byte for byte, both inline copies match it, the manifest agrees, and the mark renders at every size`);
 process.exit(0);

@@ -9,7 +9,7 @@
  *    literal that gets changed to match whatever the author had on screen that day.
  *
  * 2. A failed or empty read must land on 'system' rather than on nothing at all. This is
- *    the fresh-install path: `flow/settings` does not exist yet, so every branch here is
+ *    the fresh-install path: `vibly/settings` does not exist yet, so every branch here is
  *    the one every new user takes.
  *
  * 3. The choice is made in one place. The popup carries no theme control and must not
@@ -91,15 +91,15 @@ function stampedBy({ stored, lastError = undefined, throws = false }) {
 
 const cases = [
   ['a fresh install: the key does not exist', { stored: {} }, undefined],
-  ['an install with other settings but no theme', { stored: { 'flow/settings': { enabled: true } } }, undefined],
-  ['system chosen explicitly', { stored: { 'flow/settings': { theme: 'system' } } }, undefined],
-  ['light chosen', { stored: { 'flow/settings': { theme: 'light' } } }, 'light'],
-  ['dark chosen', { stored: { 'flow/settings': { theme: 'dark' } } }, 'dark'],
+  ['an install with other settings but no theme', { stored: { 'vibly/settings': { enabled: true } } }, undefined],
+  ['system chosen explicitly', { stored: { 'vibly/settings': { theme: 'system' } } }, undefined],
+  ['light chosen', { stored: { 'vibly/settings': { theme: 'light' } } }, 'light'],
+  ['dark chosen', { stored: { 'vibly/settings': { theme: 'dark' } } }, 'dark'],
   ['storage answers with an error', { stored: {}, lastError: { message: 'gone' } }, undefined],
   ['there is no storage API at all', { stored: {}, throws: true }, undefined],
   // A value nobody wrote must not become a stamp. `data-theme="blue"` matches neither
   // guard in theme.css, and the page would lose both palettes.
-  ['a value from the future', { stored: { 'flow/settings': { theme: 'blue' } } }, undefined],
+  ['a value from the future', { stored: { 'vibly/settings': { theme: 'blue' } } }, undefined],
 ];
 
 for (const [name, input, expected] of cases) {

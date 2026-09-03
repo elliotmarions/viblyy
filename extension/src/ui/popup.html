@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Flow</title>
+  <title>Vibly</title>
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
       The popup is read in a second. The order is therefore fixed: state first (what
-      Flow is doing right now), controls next, the way onward last.
+      Vibly is doing right now), controls next, the way onward last.
 
       HEIGHT IS A BUDGET. Chrome gives the popup 600 px and scrolls everything beyond.
       The old layout sat at 590 px with two open AI tabs — and grew 39 px for every
@@ -60,7 +60,7 @@
       The sub-line is silent when it has nothing of its own to say. It used to describe
       every control separately — abstractly and always — but everything it said could
       be read off the controls a centimetre further down. Now it only speaks about what
-      canNOT be read anywhere else: that Flow is ducking right now, or that it can't
+      canNOT be read anywhere else: that Vibly is ducking right now, or that it can't
       reach the tab.
     */
     .status-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--text-2); }
@@ -173,7 +173,7 @@
   <header class="top">
     <div class="brand">
       <!--
-        The same shapes as extension/icons/flow.svg, inline so the header costs no
+        The same shapes as extension/icons/vibly.svg, inline so the header costs no
         request and stays crisp at any zoom. Copied geometry is a thing that drifts, so
         verify-icons.mjs holds this markup against the source file rather than trusting
         that whoever redraws the icon remembers there are copies of it in two pages.
@@ -184,18 +184,18 @@
               fill="none" stroke="#F5F4EF" stroke-width="10"
               stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <h1 class="brand-name">Flow</h1>
+      <h1 class="brand-name">Vibly</h1>
     </div>
 
     <label class="switch">
-      <input type="checkbox" id="enabled" aria-label="Turn Flow on or off">
+      <input type="checkbox" id="enabled" aria-label="Turn Vibly on or off">
       <span class="track"></span>
     </label>
   </header>
 
   <!--
     `role="status"` with `aria-live="polite"`: the box is swapped by JS, and without
-    this line anyone navigating by ear never learns that Flow went from "no music" to
+    this line anyone navigating by ear never learns that Vibly went from "no music" to
     "ducking now". The meter is `aria-hidden` — it says the same thing as the text.
   -->
   <div class="status" id="status" role="status" aria-live="polite">

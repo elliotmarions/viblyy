@@ -9,7 +9,7 @@
  * Here `popup.js` runs against the worker's real message listener, which in turn talks
  * to a tab that behaves like a player. Only `chrome.*` and the DOM are fake.
  *
- * Measured 2026-08-15 with `flowPreview` + `flowPreviewEnd` from the worker's console:
+ * Measured 2026-08-15 with `viblyPreview` + `viblyPreviewEnd` from the worker's console:
  * the tap and the worker do the right thing. What remained was the popup's own path.
  *
  *   node tools/verify-slider-end-to-end.mjs
@@ -70,7 +70,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -164,7 +164,7 @@ const popupChrome = {
   // its own failure.
   storage: { onChanged: { addListener: () => {} } },
   runtime: {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     lastError: null,
     openOptionsPage() {},
@@ -172,7 +172,7 @@ const popupChrome = {
       const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 3000);
       let answered = false;
       for (const l of messageListeners) {
-        l(msg, { id: 'flow-test' }, value => {
+        l(msg, { id: 'vibly-test' }, value => {
           if (answered) return;
           answered = true;
           clearTimeout(timer);

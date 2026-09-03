@@ -29,15 +29,15 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Restore
-        run: dotnet restore desktop/Flow.Probe/Flow.Probe.csproj
+        run: dotnet restore desktop/Vibly.Probe/Vibly.Probe.csproj
 
       - name: Build
-        run: dotnet build desktop/Flow.Probe/Flow.Probe.csproj -c Release --no-restore
+        run: dotnet build desktop/Vibly.Probe/Vibly.Probe.csproj -c Release --no-restore
 
       # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
         run: >
-          dotnet publish desktop/Flow.Probe/Flow.Probe.csproj
+          dotnet publish desktop/Vibly.Probe/Vibly.Probe.csproj
           -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true
           -o publish
@@ -52,11 +52,11 @@ jobs:
       #
       # Nothing is lost that cannot be rebuilt in about seventy seconds — the measured
       # time of the last five runs here. This artifact is fetched the day it is built;
-      # flow-extension is the one anyone comes back to weeks later, and it keeps the
+      # vibly-extension is the one anyone comes back to weeks later, and it keeps the
       # full ninety days precisely because it is 130 KB and costs nothing to keep.
       - uses: actions/upload-artifact@v7
         with:
-          name: flow-probe
-          path: publish/flow-probe.exe
+          name: vibly-probe
+          path: publish/vibly-probe.exe
           retention-days: 7
           if-no-files-found: error

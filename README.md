@@ -1,4 +1,4 @@
-# Flow
+# Vibly
 
 Turns the music down when an AI answer has finished streaming, and brings it back when
 you send the next message.
@@ -29,7 +29,7 @@ The extension:
 
 **Without a clone.** On a machine where you cannot install git — a work laptop, no admin
 rights — open the latest run of the `extension` workflow under **Actions**, download the
-`flow-extension` artefact and unpack it. The `flow-extension` folder inside is the one to
+`vibly-extension` artefact and unpack it. The `vibly-extension` folder inside is the one to
 point step 2 at. Nothing needs installing, and the suite has to be green for the artefact
 to exist at all.
 
@@ -44,15 +44,15 @@ answers even when you are not sure which folder that is. `version` in the manife
 answer it: it has stood at 0.1.0 since the beginning.
 
 The extension requests no host permissions at installation. You approve each service
-yourself in the settings, and Flow never sees addresses to sites you didn't choose.
+yourself in the settings, and Vibly never sees addresses to sites you didn't choose.
 
 The Windows app is only needed if you play music in an **application** — the Spotify
 desktop app, Tidal, foobar2000, VLC. If you play in the browser, including Spotify
 installed as a web app, the extension is enough. The app is built in GitHub Actions;
-fetch the `flow-probe` artefact from the latest run. **It is kept for seven days, not
+fetch the `vibly-probe` artefact from the latest run. **It is kept for seven days, not
 ninety.** The binary is self-contained and weighs about 89 MB, and ninety days of those
 is what exhausted the shared storage quota on 2026-08-29 — which took down the
-`flow-extension` artefact with it, on a build that was otherwise green. If the run you
+`vibly-extension` artefact with it, on a build that was otherwise green. If the run you
 want is older than a week, run the `desktop` workflow by hand from **Actions**; it
 rebuilds from the same commit in about seventy seconds.
 
@@ -67,8 +67,8 @@ page at a file where the field is true. The background is in
 [`docs/architecture.md`](docs/architecture.md#distribution-lives-in-the-extension).
 
 ```
-flow-probe serve     # starts the server — leave the window open
-flow-probe pair      # shows your token, in a SECOND window
+vibly-probe serve     # starts the server — leave the window open
+vibly-probe pair      # shows your token, in a SECOND window
 ```
 
 `serve` never prints the token. Showing it in the window that has to stay open invites
@@ -76,7 +76,7 @@ you to select it and press Ctrl+C, which without a selection is cancel and not c
 and then the server dies while you stand there wondering why the extension says the app
 isn't responding.
 
-Copy the token, open the extension's settings, paste it under **Flow Desktop** and press
+Copy the token, open the extension's settings, paste it under **Vibly Desktop** and press
 Connect. Chrome then asks about access to `127.0.0.1` — that is the link to your own
 machine, and it is requested only here precisely so that it doesn't appear in the
 install dialog for everyone who only plays music in the browser.
@@ -85,8 +85,8 @@ The connection goes over loopback only. Two things are required for it to be let
 `Origin` must be this exact extension, and the token must match. Why both, and what is
 sent back and forth, is in [`docs/protocol.md`](docs/protocol.md).
 
-The token lives in `%LOCALAPPDATA%\Flow\link.json` and survives a restart. If you lose
-it, `flow-probe pair` is enough.
+The token lives in `%LOCALAPPDATA%\Vibly\link.json` and survives a restart. If you lose
+it, `vibly-probe pair` is enough.
 
 ## Adding a new service
 
@@ -127,7 +127,7 @@ If the service has no usable network signal — the stream goes over WebSocket, 
 ```
 
 Then the stop button is the completion signal. `confirmWithinMs: 0` is not a detail:
-without it Flow waits for a request that never comes and ducks the music mid-answer.
+without it Vibly waits for a request that never comes and ducks the music mid-answer.
 **The order in the `ai` list matters** — the first matching entry wins, so an entry with
 a narrower `match` has to come before the broader one.
 
@@ -173,8 +173,8 @@ Three sources, the highest version number wins:
 3. **remote** — fetched every twelve hours
 
 To publish a change: raise `version`, push the file to
-[`elliotmarions/flow-registry`](https://github.com/elliotmarions/flow-registry) — which
-is served at `https://elliotmarions.github.io/flow-registry/providers.json` — done.
+[`elliotmarions/vibly-registry`](https://github.com/elliotmarions/vibly-registry) — which
+is served at `https://elliotmarions.github.io/vibly-registry/providers.json` — done.
 Users get it within twelve hours without reinstalling. Don't forget the version bump: a
 remote file with the same or a lower version than the bundled one counts as already
 known and is ignored without looking like an error.
@@ -183,7 +183,7 @@ known and is ignored without looking like an error.
 
 Four rules, checked before a fetched file replaces the one in use. Any of them failing
 keeps the current registry, writes `registry-update-failed` to the event buffer, and
-says nothing at all to the user — there is no failure here anyone can act on, and Flow
+says nothing at all to the user — there is no failure here anyone can act on, and Vibly
 goes on working on the registry it has.
 
 1. **It parses and has the shape the code reads** — `version` a number, `ai` and `music`
@@ -195,7 +195,7 @@ goes on working on the registry it has.
    entries is the whole event buffer, and a line every twelve hours would push out what
    it exists to keep. A *lower* version is recorded: that is either a mistake at the
    source or an attempt to walk an installation back onto older patterns.
-3. **Every domain in it is already granted.** A registry may never widen Flow's reach.
+3. **Every domain in it is already granted.** A registry may never widen Vibly's reach.
    Without this, whoever serves the file decides which sites the extension gets access
    to, and the answer the user gave once per service on the settings page would be worth
    nothing. A new service in the registry stays inert until the person adds the domain
@@ -237,29 +237,29 @@ convention: `tools/verify-support-info.mjs` feeds the worker tabs whose titles a
 read like private documents and fails if any of it reaches the payload.
 
 For anything the report doesn't answer, the service worker console:
-`chrome://extensions` → **service worker** on the Flow card.
+`chrome://extensions` → **service worker** on the Vibly card.
 
 **Nothing happens when an answer finishes.**
-Check `(await flowStatus()).detection.hasWebRequest`. If it is `false`, reload the
+Check `(await viblyStatus()).detection.hasWebRequest`. If it is `false`, reload the
 extension. Then check that the AI service is in `grantedOrigins` — without host
 permission Chrome delivers no network events for the site, whatever the permission says.
 
-**"Something is playing, but Flow can't reach the tab."**
-The music tab isn't allowed. Open the settings and switch the service on. Flow cannot see
+**"Something is playing, but Vibly can't reach the tab."**
+The music tab isn't allowed. Open the settings and switch the service on. Vibly cannot see
 which site it is before you have done so — that is the intent.
 
 **The music isn't ducked even though the answer is finished.**
-Run `(await flowStatus()).agents` and look at `elements`. If the list is empty the tap
+Run `(await viblyStatus()).agents` and look at `elements`. If the list is empty the tap
 finds no media element. Check that the page has been reloaded since the service was
 allowed; content scripts are only injected at page load.
 
-**The volume bounces back when Flow ducks.**
+**The volume bounces back when Vibly ducks.**
 The player writes its own value back. The report shows `player-restored-volume`.
-Flow takes the volume back three times and then gives up with `ducking-unsupported` —
+Vibly takes the volume back three times and then gives up with `ducking-unsupported` —
 then the service needs an adjustment.
 
 **The duck slips after a few seconds, with nothing in the report about it.**
-The player puts back its own saved value, which doesn't match what Flow is looking for,
+The player puts back its own saved value, which doesn't match what Vibly is looking for,
 so the event is recorded as you raising the volume. If the report carries
 `player-restored-volume-late` it is confirmed, and the service needs
 `"reassertWhileDucked": true` in the registry.
@@ -273,10 +273,10 @@ of the arrow key is pulled down once first.
 The baseline moves with it, and the proportion holds still. If you drag the ducked music
 to twice the level you are saying the whole volume should be twice as high: the music
 goes up there when the turn ends, and the next duck computes its percentage on the new
-baseline. Flow never writes back the level you set — it is yours, the only thing that
-changes is what Flow believes it means. Lowering works the same way.
+baseline. Vibly never writes back the level you set — it is yours, the only thing that
+changes is what Vibly believes it means. Lowering works the same way.
 
-Before 2026-08-14 Flow let go instead: the level you dragged to stayed as the new normal
+Before 2026-08-14 Vibly let go instead: the level you dragged to stayed as the new normal
 volume, and the next duck computed its 15 % on the already ducked level. The music crept
 downwards with every message. If you see that behaviour, the extension has not been
 reloaded.
@@ -284,14 +284,14 @@ reloaded.
 One deliberate exception: if you touch the volume while the music is already fading back
 up, the hand wins outright — then the turn is over and there is no duck left to move.
 
-To see what Flow believes about the baseline: `(await flowStatus()).agents` shows
+To see what Vibly believes about the baseline: `(await viblyStatus()).agents` shows
 `volumeBeforeDuck` per element. That is the volume the music returns to, and the one the
 next duck computes its percentage on.
 
 **The music came back although I didn't send anything.**
 The DOM sensor reads every Enter in the composer as a send, deliberately: waiting for
 confirmation would cost the very seconds it exists to win. If no request follows within
-ten seconds, Flow ducks again.
+ten seconds, Vibly ducks again.
 
 **The music is turned down although no AI turn is running.**
 Enter in the composer is the only thing that should be able to cause that, via the undo
@@ -300,7 +300,7 @@ keystroke not to read as a consequence of it. If it happens without you having t
 composer on an AI service, it is a bug: the sensor used to run on every allowed origin
 and counted Enter in any text field — and a click on any button labelled "Cancel" — as AI
 signals. Fixed 2026-08-14. The page console should say
-`[Flow/sensor] passive — no known AI service on this site` on a music site. If it
+`[Vibly/sensor] passive — no known AI service on this site` on a music site. If it
 doesn't, the tab hasn't been reloaded since the update; content scripts are not
 re-injected by Chrome.
 
@@ -308,7 +308,7 @@ re-injected by Chrome.
 
 Deliberate. 0 % is not a duck but silence, and for silence there is pause mode — which
 also does what the player expects instead of letting it play on for deaf ears. There is a
-technical reason too: at exactly 0 Chrome stops counting the tab as audible, and then Flow
+technical reason too: at exactly 0 Chrome stops counting the tab as audible, and then Vibly
 can't find it while you are still dragging. The music didn't follow back up until you
 released. 1 % sits on the right side of that line.
 
@@ -318,13 +318,13 @@ and the log then says `sweep after reload: N element(s) back in M tab(s)`. If it
 check in this order:
 
 1. **Is the line in the worker's console?** If it is absent entirely the sweep never
-   started — open `chrome://extensions`, click *service worker* and run `flowRecover()`
+   started — open `chrome://extensions`, click *service worker* and run `viblyRecover()`
    by hand.
 2. **Does it say 0 elements?** Then the sweep arrived but the tap had nothing to hand
    back. Has the music tab been loaded since the tap last changed? Content scripts are
    not re-injected by Chrome, and a tap from before `duckedByTurn` doesn't recognise its
    own ownership.
-3. **Is the tab not mentioned at all?** The sweep only touches tabs whose address Flow
+3. **Is the tab not mentioned at all?** The sweep only touches tabs whose address Vibly
    can see, i.e. origins you allowed in the settings — and never discarded tabs.
 
 The last resort is the same as before: drag the player's own slider up, or reload the
@@ -339,10 +339,10 @@ doesn't come back" into something you were supposed to put up with. The measurem
 can be repeated with `node tools/probe-extension-reload.mjs`.
 
 **The extension can't find the app.**
-Check `(await flowStatus()).desktop`. `error` says which of three failures it is:
-`no-answer` (no `flow-probe serve` running, or all five ports occupied), `bad-token` (the
-token has changed since you paired — run `flow-probe pair` again), or
-`no-loopback-permission` (the permission was removed). Flow keeps trying in the
+Check `(await viblyStatus()).desktop`. `error` says which of three failures it is:
+`no-answer` (no `vibly-probe serve` running, or all five ports occupied), `bad-token` (the
+token has changed since you paired — run `vibly-probe pair` again), or
+`no-loopback-permission` (the permission was removed). Vibly keeps trying in the
 background; you don't have to press Connect again for the first two.
 
 **The log says "the music is left alone (rule 5)".**
@@ -357,13 +357,13 @@ without it being heard. If the log says `(rule 5, locked)` it is the lock stoppi
 signal, not focus.
 
 **The "Which tab controls the music" picker isn't visible.**
-It is only hidden when Flow sees no AI tab at all. Run `await flowTabs()` in the service
+It is only hidden when Vibly sees no AI tab at all. Run `await viblyTabs()` in the service
 worker console. Music does not have to be playing — the picker lists AI tabs and never
 looks at audio.
 
-- `flowTabs is not defined` → the extension is running older code than this. Reload it at
+- `viblyTabs is not defined` → the extension is running older code than this. Reload it at
   `chrome://extensions`, and the tabs after that.
-- `tabs: []` → Flow sees no AI tabs. Either the service isn't allowed, or the tab is on an
+- `tabs: []` → Vibly sees no AI tabs. Either the service isn't allowed, or the tab is on an
   address that doesn't match the provider's pattern.
 - a full list but no section in the popup → the popup is old, reload as above.
 
@@ -373,7 +373,7 @@ the extension is broken when it is only the wrong way to ask.
 
 **The music is pushed to full volume when I send.**
 Existed in `resumeMode: "always"` until 2026-08-14: `restore` went to volume 1.0 on
-everything Flow hadn't ducked itself. Fixed — without a measured starting volume the
+everything Vibly hadn't ducked itself. Fixed — without a measured starting volume the
 element isn't touched at all. If it still happens, the extension hasn't been reloaded.
 
 **In "As it arrives" the music goes down once and never comes back.**
@@ -451,7 +451,7 @@ ChatGPT is the first surface whose answer container needs no length threshold. O
 and Cowork the narration and the answer are the same markup, so a signal firing on the
 first character cannot tell them apart; here the working phase is a shimmer in a
 different subtree and the search result is a chart widget that labels itself `not-prose`.
-Nothing measured writes into `.streaming-animation` before the answer, so Flow ducks on
+Nothing measured writes into `.streaming-animation` before the answer, so Vibly ducks on
 its first character.
 
 A second capture the same day closed the one doubt left. On a reasoning turn — the
@@ -480,7 +480,7 @@ seven seconds, six times the worst reading behind the original fix. The containe
 working signal both held — the tools wrote four times and never once after the answer had
 begun.
 
-If the music now stays up through the answer as well, the class has been renamed. Flow
+If the music now stays up through the answer as well, the class has been renamed. Vibly
 ducks at the end of the turn in that case rather than not at all, so what you hear is
 "As it arrives" behaving like "When it's done" — say so, and the container needs
 re-measuring.
@@ -508,7 +508,7 @@ drops, and it restores on the request instead, tens of milliseconds later.
 
 
 **In Claude Code the music stays down after I answer a question with options.**
-The button that hands the answer back was invisible to Flow until 2026-08-28: measured on
+The button that hands the answer back was invisible to Vibly until 2026-08-28: measured on
 claude.ai/code it carries `type="button"` and nothing else — no aria-label, no
 data-testid, no title, only the text "Submit". Answering was therefore not a send, and
 under "As it arrives" nothing brought the music back while Code went on working. A
@@ -544,7 +544,7 @@ sensor logs names the provider it believes it is.
 **In Cowork the music goes down seconds after the send, long before any answer.**
 Fixed 2026-08-29, and it got worse the longer a session ran — which is the tell. Cowork's
 transcript is virtualised, so an older turn's `.standard-markdown` is mounted into the
-DOM again, whole, as the feed re-renders around a new turn. Flow counted that as the
+DOM again, whole, as the feed re-renders around a new turn. Vibly counted that as the
 answer arriving. Measured with a probe mirroring the sensor's own counting: 1043 and 44
 characters arriving four times each inside one turn, byte-identical every time, the first
 of them 27 seconds before the answer began. Text being written never grows by the same
@@ -580,7 +580,7 @@ from the path and changes every time the project moves — which clears every gr
 permission and breaks the desktop app's handshake, which checks `Origin` against exactly
 that ID.
 
-The corresponding private key is `flow-key.pem` in the repo root. It is gitignored, never
+The corresponding private key is `vibly-key.pem` in the repo root. It is gitignored, never
 committed, and must be backed up: without it, updates cannot be published to the same
 extension — the Chrome Web Store would see a new product.
 

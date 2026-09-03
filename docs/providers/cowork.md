@@ -56,7 +56,7 @@ which matches nothing on this page, and Cowork did not duck at all.
 The failure is total rather than partial, and that is the shape to recognise. Under tier 2 there
 is no network signal to fall back on, and `confirmWithinMs: 0` means there is no undo either. The
 send is still detected, so the music still comes *up* and the console still prints
-`[Flow/sensor] sent: enter` — everything looks alive. Then nothing ever brings it down again, for
+`[Vibly/sensor] sent: enter` — everything looks alive. Then nothing ever brings it down again, for
 the life of the tab. The tell is in the console: the tier 2 line appears at load, and
 `stop button visible — generating` never does.
 
@@ -121,7 +121,7 @@ RUM. None of them tracks the answer.
 
 So the answer arrives over something none of those three hooks see. **`EventSource` is the
 obvious candidate and is NOT tested** — the inspection script does not wrap it. That is the
-next thing to measure here, and it is a change to the script rather than to Flow.
+next thing to measure here, and it is a change to the script rather than to Vibly.
 
 What it means for the entry is unchanged, but it now rests on a reading rather than on an
 inference from the undo firing: there is no network signal to be had, so `completion` is

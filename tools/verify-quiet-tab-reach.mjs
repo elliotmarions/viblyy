@@ -69,7 +69,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -116,7 +116,7 @@ globalThis.fetch = async u => {
 await import('../extension/src/background/index.js');
 
 const control = (cmd, extra = {}) => new Promise(resolve => {
-  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, resolve);
 });
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -143,7 +143,7 @@ await wait(200);
 
 // ------------------------------------------------- 2: an ordinary turn, deeply ducked
 //
-// The same trap in the main flow. With a duck below the threshold, restore finds no
+// The same trap in the main vibly. With a duck below the threshold, restore finds no
 // tab to talk to, and the music stays down for the rest of the session.
 
 {

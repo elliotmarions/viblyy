@@ -23,8 +23,8 @@ const POPUP_JS = readFileSync(url('../extension/src/ui/popup.js'), 'utf8');
 
 const problems = [];
 
-const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Flow-arkitektur — Claude', active: true };
-const B = { id: 22, url: 'https://claude.ai/code/xyz', title: 'flow — Claude Code', active: false };
+const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly-arkitektur — Claude', active: true };
+const B = { id: 22, url: 'https://claude.ai/code/xyz', title: 'vibly — Claude Code', active: false };
 const M = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 
 let openTabs = [A, B, M];
@@ -69,7 +69,7 @@ const readJson = u => JSON.parse(readFileSync(new URL(u), 'utf8'));
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -187,7 +187,7 @@ const popupChrome = {
   // its own failure.
   storage: { onChanged: { addListener: () => {} } },
   runtime: {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     lastError: null,
     openOptionsPage() {},
@@ -196,7 +196,7 @@ const popupChrome = {
       const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 4000);
       let answered = false;
       for (const l of messageListeners) {
-        l(msg, { id: 'flow-test' }, value => {
+        l(msg, { id: 'vibly-test' }, value => {
           if (answered) return;
           answered = true;
           clearTimeout(timer);
@@ -265,7 +265,7 @@ if (picker.children.length !== 2) {
 }
 
 const rows = picker.children.map(c => c.text);
-if (!rows.some(t => t.includes('Flow-arkitektur'))) {
+if (!rows.some(t => t.includes('Vibly-arkitektur'))) {
   problems.push(`the tab title is not visible in the picker: ${rows.join(' | ')}`);
 }
 // Chrome appends the service name to the title; it must not appear twice on one row.
@@ -290,7 +290,7 @@ if (!values.includes(picker.value)) {
 // And it is the tab that actually controls the music, not merely any of them. The worker
 // settles that the moment a second tab appears — see `lockOnceThereIsAChoice` — so a
 // picker showing a different tab would be reporting a control that is somewhere else.
-const controlling = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
+const controlling = await popupChrome.runtime.sendMessage({ channel: 'vibly/control', cmd: 'ai-tabs' });
 if (picker.value !== String(controlling.pinnedTabId ?? controlling.controllingTabId)) {
   problems.push(`the picker shows ${picker.value} but the controlling tab is ` +
                 `${controlling.pinnedTabId ?? controlling.controllingTabId}`);
@@ -310,7 +310,7 @@ if (after.value !== aiTabId) {
 
 // The lock has to reach the worker, not just the dropdown. A picker that remembers its
 // own selection and changes nothing is the failure this whole section exists to catch.
-const locked = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
+const locked = await popupChrome.runtime.sendMessage({ channel: 'vibly/control', cmd: 'ai-tabs' });
 if (String(locked.pinnedTabId) !== aiTabId) {
   problems.push(`the choice did not reach the worker: pinnedTabId=${locked.pinnedTabId}, expected ${aiTabId}`);
 }
@@ -327,7 +327,7 @@ if (String(locked.pinnedTabId) !== aiTabId) {
 openTabs = [A, M];
 stores.session.clear();
 
-const info = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'ai-tabs' });
+const info = await popupChrome.runtime.sendMessage({ channel: 'vibly/control', cmd: 'ai-tabs' });
 if (info.tabs.length !== 1) {
   problems.push(`with one AI tab open the worker listed ${info.tabs.length}`);
 }
@@ -364,7 +364,7 @@ if (solo.value !== String(A.id)) {
 if (/lock/i.test(solo.children[0]?.text ?? '')) {
   problems.push(`the only tab is offered as a lock: "${solo.children[0].text}"`);
 }
-if (!(solo.children[0]?.text ?? '').includes('Flow-arkitektur')) {
+if (!(solo.children[0]?.text ?? '').includes('Vibly-arkitektur')) {
   problems.push(`the tab name is not in the row: "${solo.children[0]?.text}"`);
 }
 // The section stays visible: a control that disappears cannot be told from a broken one.
@@ -378,7 +378,7 @@ if (pick('control-section').hidden) {
   only difference here is that the nothing wears a tab name.
 
   Disabled and not hidden, and the row still names the tab: the label above asks which
-  tab Flow is watching, and with one open there is an answer worth reading. What goes is
+  tab Vibly is watching, and with one open there is an answer worth reading. What goes is
   the invitation to change it, because there is nothing to change it to. `--text-3` on a
   disabled select is 5,2:1 light and 6,0:1 dark, so the name stays legible while the
   control reads as inert.
@@ -395,8 +395,8 @@ if (!solo.disabled) {
   With no AI tab open the picker stays on the page and says so.
 
   It used to be hidden, and that made the popup's most important control come and go
-  on its own. Someone who opens Flow to find out which tab is in charge, and finds no
-  row at all, cannot tell "nothing to choose between" from "Flow is broken" — the same
+  on its own. Someone who opens Vibly to find out which tab is in charge, and finds no
+  row at all, cannot tell "nothing to choose between" from "Vibly is broken" — the same
   confusion this file was written for, one state further down.
 
   The row therefore answers the label above it in the one state where the answer is
@@ -450,18 +450,18 @@ if (pick('aiTabs').disabled) {
   problems.push('the picker is disabled although AI tabs are open');
 }
 
-// `flowTabs()` is the debugging path the README points to, and at the same time the only
+// `viblyTabs()` is the debugging path the README points to, and at the same time the only
 // thing that tells this version from an older one in the console. If it disappears there
 // is no way to answer "am I even running the new code?".
-if (typeof globalThis.flowTabs !== 'function') {
-  problems.push('flowTabs() is missing from the worker — the debugging path in the README does not work');
-} else if (!Array.isArray((await globalThis.flowTabs())?.tabs)) {
-  problems.push('flowTabs() did not answer with a tab list');
+if (typeof globalThis.viblyTabs !== 'function') {
+  problems.push('viblyTabs() is missing from the worker — the debugging path in the README does not work');
+} else if (!Array.isArray((await globalThis.viblyTabs())?.tabs)) {
+  problems.push('viblyTabs() did not answer with a tab list');
 }
 
-const status = await popupChrome.runtime.sendMessage({ channel: 'flow/control', cmd: 'status' });
+const status = await popupChrome.runtime.sendMessage({ channel: 'vibly/control', cmd: 'status' });
 if (!Array.isArray(status?.aiTabs?.tabs)) {
-  problems.push('flowStatus().aiTabs is missing — the debugging path in the README does not work');
+  problems.push('viblyStatus().aiTabs is missing — the debugging path in the README does not work');
 }
 
 // ------------------------------------------------------------ outcome

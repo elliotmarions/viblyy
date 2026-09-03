@@ -1,5 +1,5 @@
 /**
- * Flow — settings and onboarding.
+ * Vibly — settings and onboarding.
  *
  * Chrome offers no manual control for `optional_host_permissions`; they must be
  * requested by the extension itself, and `chrome.permissions.request()` requires a
@@ -78,7 +78,7 @@ const cross = () => mark('M4 4l8 8M12 4l-8 8');
  * is obvious.
  */
 const control = (cmd, extra = {}) =>
-  chrome.runtime.sendMessage({ channel: 'flow/control', cmd, ...extra });
+  chrome.runtime.sendMessage({ channel: 'vibly/control', cmd, ...extra });
 
 const msg = document.getElementById('msg');
 
@@ -124,7 +124,7 @@ async function supportedAiIds() {
 /**
  * One service, one pill.
  *
- * Three shapes, and only the exceptions carry words. A service Flow already reaches
+ * Three shapes, and only the exceptions carry words. A service Vibly already reaches
  * is a fact — the group above it has said what happens to it, and the pill's job is
  * to be in that group. A service that still needs permission is the only thing here
  * that can be pressed, so it is a button. A service the registry cannot detect is
@@ -159,13 +159,13 @@ function servicePill(kind, item, granted, supported) {
 }
 
 /**
- * A permission Flow already holds.
+ * A permission Vibly already holds.
  *
  * The cross appears only where it would work. Services we support officially sit in
- * the manifest and are granted from the start, so Flow works right after installation
+ * the manifest and are granted from the start, so Vibly works right after installation
  * without anyone doing anything — and permissions.remove() cannot touch them. A cross
  * on those pills would be a button that does nothing, which is worse than no button.
- * To turn Flow off there is the main switch in the popup: access is one thing,
+ * To turn Vibly off there is the main switch in the popup: access is one thing,
  * activation another.
  */
 function grantedPill(label, title, origin) {
@@ -207,7 +207,7 @@ async function render() {
   const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o) && o !== LOOPBACK_ORIGIN);
 
   /*
-    The count is what Flow knows, not what Chrome has said yes to. Those were the same
+    The count is what Vibly knows, not what Chrome has said yes to. Those were the same
     number for the thirteen in the manifest, and the summary line is read closed — so
     it has to keep meaning something on the day they differ.
   */
@@ -305,7 +305,7 @@ document.getElementById('add').addEventListener('click', () => {
   What stood here was a version line, a URL field and an "Update now" button. The line
   read "Version 15, shipped with the extension. No remote version fetched yet." — which
   is not a state anyone can act on: it says a check has not happened yet or did not
-  bring anything new, on a machine where Flow is working perfectly either way. Offered
+  bring anything new, on a machine where Vibly is working perfectly either way. Offered
   as a sentence in a settings page it reads as a fault, and the button beside it as a
   repair for it. Neither was true.
 
@@ -326,10 +326,10 @@ function describeDesktop(info) {
       ? `Connected on port ${info.port}. Currently controlling: ${names}.`
       : `Connected on port ${info.port}. No application is playing right now.`;
   }
-  if (info.error === 'bad-token') return 'The app rejected your token. Run flow-probe pair again.';
+  if (info.error === 'bad-token') return 'The app rejected your token. Run vibly-probe pair again.';
   if (info.error === 'no-loopback-permission') return 'Access to your own machine was removed. Press Connect again.';
   if (!info.hasToken) return 'No token entered.';
-  return 'The app is not responding — is flow-probe serve running? Flow keeps trying.';
+  return 'The app is not responding — is vibly-probe serve running? Vibly keeps trying.';
 }
 
 async function renderDesktop() {
@@ -391,7 +391,7 @@ document.getElementById('desktop-toggle').addEventListener('click', () => {
 
   const token = input.value.trim();
   if (!token) {
-    state.textContent = 'Paste the token you got from flow-probe pair.';
+    state.textContent = 'Paste the token you got from vibly-probe pair.';
     return;
   }
 
@@ -493,7 +493,7 @@ const field = name => `  ${(name + ':').padEnd(14)}`;
 function buildReport(info, now = new Date()) {
   const lines = [];
 
-  lines.push(`Flow ${info.version ?? '?'}`);
+  lines.push(`Vibly ${info.version ?? '?'}`);
   lines.push(platformLine());
   lines.push(`Generated: ${stamp(now)}`);
   lines.push('');
@@ -604,7 +604,7 @@ document.getElementById('copy-diag').addEventListener('click', async ev => {
     // The clipboard can refuse — an unfocused document, a policy. Saying so is the
     // whole of the recovery: the button is still there, and pressing it again after
     // clicking the page is what works.
-    console.error('[Flow] could not copy the report', e);
+    console.error('[Vibly] could not copy the report', e);
     flashLabel(button, "Couldn't copy");
   }
 });
@@ -618,12 +618,12 @@ document.getElementById('copy-diag').addEventListener('click', async ev => {
 function renderContact() {
   const version = chrome.runtime.getManifest().version;
   const link = document.getElementById('contact');
-  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Flow – ${version}`)}`;
+  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Vibly – ${version}`)}`;
 }
 
 /**
  * One state is worth saying out loud rather than leaving in the blob: without the
- * webRequest permission Flow cannot see an answer arrive at all, so nothing works and
+ * webRequest permission Vibly cannot see an answer arrive at all, so nothing works and
  * nothing on the page would otherwise say why. It used to be a row in the diagnostics
  * list, which opened the Advanced drawer by itself; it is now a line above the button
  * that offers to explain it — visible, in words, with the fix in the sentence.
@@ -636,7 +636,7 @@ async function renderSupportWarning() {
   const broken = status?.detection?.hasWebRequest === false;
   el.hidden = !broken;
   el.textContent = broken
-    ? 'AI detection is off: the webRequest permission is missing. Reload Flow at chrome://extensions.'
+    ? 'AI detection is off: the webRequest permission is missing. Reload Vibly at chrome://extensions.'
     : '';
 }
 
@@ -713,7 +713,7 @@ document.getElementById('duckAt').addEventListener('click', async ev => {
 // ------------------------------------------------------------ resume behaviour
 
 /**
- * `resumeMode` controls exactly one thing: whether Flow may override a pause the
+ * `resumeMode` controls exactly one thing: whether Vibly may override a pause the
  * user made themselves. The music starts in both modes — `restore()` fires when the
  * AI begins answering either way — but in `respect-manual` the tap only touches
  * elements it turned down or paused itself. Hence the label says "resume", not "start
@@ -724,8 +724,8 @@ document.getElementById('duckAt').addEventListener('click', async ev => {
  * of what it means.
  */
 const RESUME_HELP = {
-  'respect-manual': 'Off: if you pause the music yourself, Flow leaves it alone.',
-  'always': 'On: Flow starts the music again even if you paused it yourself.',
+  'respect-manual': 'Off: if you pause the music yourself, Vibly leaves it alone.',
+  'always': 'On: Vibly starts the music again even if you paused it yourself.',
 };
 
 async function renderResume() {

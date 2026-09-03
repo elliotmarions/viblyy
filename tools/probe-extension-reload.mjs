@@ -84,10 +84,10 @@ window.__tap = (cmd, extra = {}) => new Promise(res => {
   const on = ev => {
     let d; try { d = JSON.parse(ev.detail); } catch { return; }
     if (d.id !== id) return;
-    clearTimeout(timer); document.removeEventListener('flow:res', on); res(d.payload);
+    clearTimeout(timer); document.removeEventListener('vibly:res', on); res(d.payload);
   };
-  document.addEventListener('flow:res', on);
-  document.dispatchEvent(new CustomEvent('flow:cmd', { detail: JSON.stringify({ id, cmd, ...extra }) }));
+  document.addEventListener('vibly:res', on);
+  document.dispatchEvent(new CustomEvent('vibly:cmd', { detail: JSON.stringify({ id, cmd, ...extra }) }));
 });
 </script>`;
 
@@ -97,14 +97,14 @@ const port = server.address().port;
 
 // ------------------------------------------------------------ the extension
 
-const ext = mkdtempSync(join(tmpdir(), 'flow-ext-'));
+const ext = mkdtempSync(join(tmpdir(), 'vibly-ext-'));
 cpSync(new URL('../extension', import.meta.url), ext, { recursive: true });
 const manifestPath = join(ext, 'manifest.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 manifest.host_permissions.push('http://localhost/*', 'http://127.0.0.1/*');
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
 
-const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'flow-profil-')), {
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'vibly-profil-')), {
   channel: 'chromium',           // headless shell loads no extensions
   headless: true,
   args: [
@@ -138,7 +138,7 @@ await sw.evaluate(async id => {
   await chrome.scripting.executeScript({ target: { tabId: id }, files: ['src/content/music-agent.js'] });
 }, tabId);
 await sw.evaluate(async ([id, v]) => chrome.tabs.sendMessage(id, {
-  channel: 'flow/music-cmd', cmd: 'duck', volume: v, fadeMs: 50,
+  channel: 'vibly/music-cmd', cmd: 'duck', volume: v, fadeMs: 50,
 }), [tabId, DUCK]);
 await page.waitForTimeout(300);
 

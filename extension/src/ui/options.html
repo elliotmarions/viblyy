@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Flow settings</title>
+  <title>Vibly settings</title>
   <script src="theme-init.js"></script>
   <link rel="stylesheet" href="theme.css">
   <style>
@@ -102,7 +102,7 @@
       thirteen times: a row is the shape of a control, and there was no control
       in any of them.
 
-      Pills carry the same fact in a fifth of the height. What Flow does is said
+      Pills carry the same fact in a fifth of the height. What Vibly does is said
       once, by the group, and belonging to the group is then the whole of what
       each service has to say. The exceptions keep their words — a service that
       still needs permission is the only thing here shaped like a button, and one
@@ -275,7 +275,7 @@
 
     /*
       The one state that used to open the Advanced drawer by itself and now has nowhere
-      else to go: without the webRequest permission Flow cannot see an answer arrive at
+      else to go: without the webRequest permission Vibly cannot see an answer arrive at
       all. It is above the button because it is the answer to the question the button
       asks — and it says what to do, since the fix is one reload.
     */
@@ -298,7 +298,7 @@
     <header class="page-head">
       <div class="brand">
         <!--
-          The same shapes as extension/icons/flow.svg — see the note in popup.html.
+          The same shapes as extension/icons/vibly.svg — see the note in popup.html.
           verify-icons.mjs holds both copies against the source.
         -->
         <svg class="brand-mark" width="30" height="30" viewBox="0 0 128 128" aria-hidden="true" focusable="false">
@@ -307,7 +307,7 @@
                 fill="none" stroke="#F5F4EF" stroke-width="10"
                 stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <h1 class="brand-name">Flow</h1>
+        <h1 class="brand-name">Vibly</h1>
       </div>
       <!--
         Two elements and not one line: the claim is what the page is for, the sentence
@@ -321,7 +321,7 @@
     </header>
 
     <!--
-      What Flow does, in two rows. Both are about the music rather than about the page,
+      What Vibly does, in two rows. Both are about the music rather than about the page,
       which is what separates them from the theme in the footer.
 
       The order is not arbitrary: the first decides WHEN the music gets out of the way,
@@ -351,7 +351,7 @@
 
       <!--
         "Resume" is the whole difference: the music starts either way, and the setting
-        only decides whether Flow may override a pause you made yourself. The help text
+        only decides whether Vibly may override a pause you made yourself. The help text
         under it is written from the off position, because off is the default and the
         question the reader actually has is what happens if they leave it alone.
       -->
@@ -372,7 +372,7 @@
       is exactly what a drawer is for. The summary carries the count, so the state is
       readable without opening it.
 
-      Inside, the question is "what does Flow reach, and what does it do there" —
+      Inside, the question is "what does Vibly reach, and what does it do there" —
       not "what may I press". So the answer is grouped by what happens to the group,
       the services in it are pills rather than rows, and the two sections that used
       to sit here with the same weight as the list — the add field and the list of
@@ -389,14 +389,14 @@
       <div class="disc-body">
         <div class="group">
           <span class="glabel">Music</span>
-          <p class="note">Flow turns these up and down.</p>
+          <p class="note">Vibly turns these up and down.</p>
           <div class="pills" id="music"></div>
         </div>
 
         <div class="group">
           <span class="glabel">AI</span>
           <p class="note">
-            Flow watches these to know when an answer arrives. It sees that a request
+            Vibly watches these to know when an answer arrives. It sees that a request
             opens and closes, and on some services that the answer has started being
             written — how much text appeared, never any of it. It reads nothing you
             or the AI wrote, sends nothing anywhere, and changes nothing.
@@ -424,7 +424,7 @@
           </summary>
           <div class="sub-body">
             <p class="note">
-              Enter the domain — <code>music.example.com</code> — and Flow will ask
+              Enter the domain — <code>music.example.com</code> — and Vibly will ask
               Chrome for access to it.
             </p>
             <div class="row">
@@ -462,16 +462,16 @@
           that flashes past on every load offers something that doesn't exist.
         -->
         <div id="desktop-section" hidden>
-          <span class="glabel">Flow Desktop</span>
+          <span class="glabel">Vibly Desktop</span>
           <p class="note">
             Music playing in an <em>application</em> — the Spotify desktop app, Tidal, VLC —
             is out of the extension's reach. The Windows app can get there. Start it with
-            <code>flow-probe serve</code>, then run <code>flow-probe pair</code> for your
+            <code>vibly-probe serve</code>, then run <code>vibly-probe pair</code> for your
             token. The connection only goes to your own machine.
           </p>
           <p class="note" id="desktop-state">Loading…</p>
           <div class="row">
-            <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token from flow-probe pair">
+            <input class="input" id="desktop-token" type="text" spellcheck="false" autocomplete="off" placeholder="token from vibly-probe pair">
             <button class="btn" id="desktop-toggle">Connect</button>
           </div>
         </div>
@@ -525,7 +525,7 @@
       -->
       <p class="privacy">
         Everything above stays on this computer.
-        <a href="https://elliotmarions.github.io/flow-registry/privacy.html"
+        <a href="https://elliotmarions.github.io/vibly-registry/privacy.html"
            target="_blank" rel="noopener noreferrer">Read the privacy policy</a>
       </p>
     </div>

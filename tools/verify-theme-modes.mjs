@@ -1,5 +1,5 @@
 /**
- * Flow — tests that the three appearance modes hang together in theme.css.
+ * Vibly — tests that the three appearance modes hang together in theme.css.
  *
  * Why this needs its own check: an explicit choice requires the dark palette to sit in
  * TWO places — once behind `prefers-color-scheme` for the system mode, once behind

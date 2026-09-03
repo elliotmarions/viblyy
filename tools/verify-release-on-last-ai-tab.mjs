@@ -78,7 +78,7 @@ let open = [
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -132,7 +132,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const send = msg => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
-  for (const l of messageListeners) l(msg, { id: 'flow-test' }, v => { clearTimeout(timer); resolve(v); });
+  for (const l of messageListeners) l(msg, { id: 'vibly-test' }, v => { clearTimeout(timer); resolve(v); });
 });
 
 async function close(tabId) {
@@ -141,12 +141,12 @@ async function close(tabId) {
   await wait(120);
 }
 
-const held = async () => ((await send({ channel: 'flow/control', cmd: 'status' }))?.session?.duckedTabs ?? []).length;
+const held = async () => ((await send({ channel: 'vibly/control', cmd: 'status' }))?.session?.duckedTabs ?? []).length;
 const restores = () => sent.filter(c => c.cmd === 'restore').length;
 
 // ---------------------------------------------------- 1: one of two AI tabs closes
 
-await send({ channel: 'flow/control', cmd: 'duck' });
+await send({ channel: 'vibly/control', cmd: 'duck' });
 await wait(120);
 
 if (!(await held())) {
@@ -196,7 +196,7 @@ if (sent.length) {
 // The same question either way: is anything holding music that nothing can release? With
 // no AI tab open the answer does not depend on which tab prompted it — and a version that
 // only fires on an AI tab closing leaves this duck standing forever.
-await send({ channel: 'flow/control', cmd: 'duck' });
+await send({ channel: 'vibly/control', cmd: 'duck' });
 await wait(120);
 sent.length = 0;
 
@@ -223,7 +223,7 @@ if (!(await held())) {
   closing that AI tab. Nothing in this case ever sent a message from the AI tab.
 */
 open.push({ id: CHATGPT, url: 'https://chatgpt.com/c/2', audible: false, muted: false });
-await send({ channel: 'flow/control', cmd: 'duck' });
+await send({ channel: 'vibly/control', cmd: 'duck' });
 await wait(120);
 sent.length = 0;
 

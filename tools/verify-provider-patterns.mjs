@@ -1,5 +1,5 @@
 /**
- * Flow — tests the providers' network and abort patterns against real URLs
+ * Vibly — tests the providers' network and abort patterns against real URLs
  *
  * A pattern that is too broad ducks the music when nothing is being generated, and one
  * that is too narrow never releases. Both failures look like "the extension is broken"

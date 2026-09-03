@@ -1,5 +1,5 @@
 /**
- * Speaks the protocol to a running `flow-probe serve`, without the extension.
+ * Speaks the protocol to a running `vibly-probe serve`, without the extension.
  *
  * Exists because the extension -> app chain is switched off in the registry
  * (`desktop.available: false`), while the app's own exclusion still needs to be
@@ -10,9 +10,9 @@
  * cannot set headers. Origin is half the guard — the token is the other — so setting
  * it here is imitating the sensor, not going around anything.
  *
- *   node flow-say.mjs status
- *   node flow-say.mjs pause
- *   node flow-say.mjs status pause status resume
+ *   node vibly-say.mjs status
+ *   node vibly-say.mjs pause
+ *   node vibly-say.mjs status pause status resume
  */
 
 import { connect } from 'node:net';
@@ -21,14 +21,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const EXTENSION_ID = 'fkfinomohnahlbcnpfaehlhpmelkhdgo';
-const LINK = join(process.env.LOCALAPPDATA, 'Flow', 'link.json');
+const LINK = join(process.env.LOCALAPPDATA, 'Vibly', 'link.json');
 
 const link = JSON.parse(readFileSync(LINK, 'utf8'));
 const token = link.Token ?? link.token;
 const port = link.Port ?? link.port;
 
 if (!token || !port) {
-  console.error(`No token or port in ${LINK}. Run 'flow-probe serve' first.`);
+  console.error(`No token or port in ${LINK}. Run 'vibly-probe serve' first.`);
   process.exit(1);
 }
 
@@ -99,7 +99,7 @@ const accept = createHash('sha1')
 
 const sock = connect(port, '127.0.0.1', () => {
   sock.write(
-    `GET /flow HTTP/1.1\r\n` +
+    `GET /vibly HTTP/1.1\r\n` +
     `Host: 127.0.0.1:${port}\r\n` +
     `Upgrade: websocket\r\n` +
     `Connection: Upgrade\r\n` +
@@ -151,8 +151,8 @@ sock.on('data', (chunk) => {
       process.exit(3);
     }
     upgraded = true;
-    console.log(`-> ws://127.0.0.1:${port}/flow  (101, Origin godtagen)`);
-    send({ type: 'hello', token, client: 'flow-say', version: '0.1.0' });
+    console.log(`-> ws://127.0.0.1:${port}/vibly  (101, Origin godtagen)`);
+    send({ type: 'hello', token, client: 'vibly-say', version: '0.1.0' });
   }
 
   const [messages, rest] = decode(buf);
