@@ -356,7 +356,29 @@ export async function enableDesktop(token) {
 
   await saveConfig({ enabled: true, token: token.trim() });
   attempts = 0;
+
+  /*
+    LET GO OF THE OLD SOCKET HERE, not when its close event arrives.
+
+    `close()` calls `ws.close()`, and a WebSocket closes asynchronously — the event comes
+    in a later task. So without these two lines `socket` was still set on the next line,
+    and `connect()` begins with `if (connecting || socket) return`. It returned having
+    done nothing: the new token was saved, no connection was made with it, and the
+    `desktopInfo()` below asked `status` over the socket being torn down. The settings
+    page was answered about the session it had just replaced.
+
+    First-time pairing was never affected — `socket` is null then — which is why this
+    only ever showed up when someone paired again over a live connection.
+
+    Nulling it also stops the old socket's close event from calling `drop()`, since drop
+    fires only `if (socket === ws)`. Otherwise a connection we replaced on purpose would
+    schedule a retry against itself. `disableDesktop` does exactly this, three lines
+    down, and did from the start.
+  */
   if (socket) close(socket);
+  socket = null;
+  activePort = null;
+
   await connect();
   return desktopInfo();
 }
