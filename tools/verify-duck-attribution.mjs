@@ -1,7 +1,7 @@
 /**
- * Checks what the popup says while Flow is holding a duck.
+ * Checks what the popup says while Vibly is holding a duck.
  *
- * Flow ducks when an answer has LANDED, not while it is being written. The sub-line
+ * Vibly ducks when an answer has LANDED, not while it is being written. The sub-line
  * said `${label} is writing.` in exactly that state — the opposite of what had
  * happened — and it named the tab that happens to be driving rather than the one that
  * finished. Those are two faults in one sentence, and the second outlives the first:
@@ -81,7 +81,7 @@ const readJson = u => JSON.parse(readFileSync(new URL(u), 'utf8'));
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -125,7 +125,7 @@ await import('../extension/src/background/index.js');
 await wait(300);
 
 /** One message in, through the same listener production uses. */
-function toWorker(msg, sender = { id: 'flow-test' }) {
+function toWorker(msg, sender = { id: 'vibly-test' }) {
   return new Promise(resolve => {
     let answered = false;
     const done = v => { if (!answered) { answered = true; resolve(v); } };
@@ -196,7 +196,7 @@ const popupChrome = {
   // its own failure.
   storage: { onChanged: { addListener: () => {} } },
   runtime: {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     lastError: null,
     openOptionsPage() {},
@@ -204,7 +204,7 @@ const popupChrome = {
       const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 4000);
       let answered = false;
       for (const l of messageListeners) {
-        l(msg, { id: 'flow-test' }, value => {
+        l(msg, { id: 'vibly-test' }, value => {
           if (answered) return;
           answered = true;
           clearTimeout(timer);
@@ -241,19 +241,19 @@ async function mountPopup() {
 
 // The turn has to start before it can end: noteDomIdle returns without acting when the
 // tab has no pending turn, which is what keeps a page load from ducking by itself.
-await toWorker({ channel: 'flow/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await toWorker({ channel: 'vibly/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
 await wait(400);
-await toWorker({ channel: 'flow/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await toWorker({ channel: 'vibly/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
 await wait(400);
 
-const session = (await toWorker({ channel: 'flow/control', cmd: 'status' }))?.session ?? {};
+const session = (await toWorker({ channel: 'vibly/control', cmd: 'status' }))?.session ?? {};
 if (!(session.duckedTabs ?? []).length) {
   problems.push('the turn ended and nothing was ducked — the test never reached the state it measures');
 }
 
 // Copilot takes over the controls while the music is still down. Nothing about the
 // finished Cowork turn changed.
-await toWorker({ channel: 'flow/control', cmd: 'pin-ai-tab', tabId: COPILOT.id });
+await toWorker({ channel: 'vibly/control', cmd: 'pin-ai-tab', tabId: COPILOT.id });
 await wait(200);
 
 const held = await mountPopup();
@@ -287,7 +287,7 @@ if (/copilot/i.test(held.sub)) {
 // The mode is read where the line is drawn, so switching it under a held duck exercises
 // exactly the branch that was wrong. The held state is the previous turn's on purpose:
 // what is under test is the rendering, not a second route into the duck.
-await toWorker({ channel: 'flow/control', cmd: 'settings', patch: { duckAt: 'on-response-start' } });
+await toWorker({ channel: 'vibly/control', cmd: 'settings', patch: { duckAt: 'on-response-start' } });
 await wait(200);
 
 const atStart = await mountPopup();
@@ -308,15 +308,15 @@ if (!/cowork/i.test(atStart.sub)) {
   problems.push(`the mode changed and the cause was lost: "${atStart.sub}"`);
 }
 
-await toWorker({ channel: 'flow/control', cmd: 'settings', patch: { duckAt: 'on-response-end' } });
+await toWorker({ channel: 'vibly/control', cmd: 'settings', patch: { duckAt: 'on-response-end' } });
 await wait(200);
 
 // ============================================================ and back up
 
-await toWorker({ channel: 'flow/control', cmd: 'restore' });
+await toWorker({ channel: 'vibly/control', cmd: 'restore' });
 await wait(300);
 
-const after = (await toWorker({ channel: 'flow/control', cmd: 'status' }))?.session ?? {};
+const after = (await toWorker({ channel: 'vibly/control', cmd: 'status' }))?.session ?? {};
 if (after.duckedBy != null) {
   problems.push(
     `duckedBy survived the restore as ${JSON.stringify(after.duckedBy)} — it is written ` +
@@ -332,12 +332,12 @@ if (after.duckedBy != null) {
   earn their keep: the music deliberately stays up while the model thinks, searches and
   runs tools. Reported the same day — the box says the same thing before you send, while
   the model works and while the answer streams, so waiting on purpose cannot be told
-  apart from Flow having missed the turn.
+  apart from Vibly having missed the turn.
 
   Idle and working are the two states the popup can reach without a duck, and the
   distinction between them is the whole of the report.
 */
-await toWorker({ channel: 'flow/control', cmd: 'pin-ai-tab', tabId: COWORK.id });
+await toWorker({ channel: 'vibly/control', cmd: 'pin-ai-tab', tabId: COWORK.id });
 await wait(200);
 
 const idle = await mountPopup();
@@ -345,7 +345,7 @@ if (!/waiting/i.test(idle.sub)) {
   problems.push(`with no turn in flight the sub-line says "${idle.sub}" — nothing is happening, and the line has to say so`);
 }
 
-await toWorker({ channel: 'flow/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await toWorker({ channel: 'vibly/ai-generating', signal: 'dom-stopbutton' }, fromTab(COWORK));
 await wait(400);
 
 const working = await mountPopup();
@@ -359,7 +359,7 @@ if (working.sub === idle.sub) {
   problems.push('the sub-line is the same before the turn and during it — the phase is not being read');
 }
 
-await toWorker({ channel: 'flow/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
+await toWorker({ channel: 'vibly/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
 await wait(300);
 
 // ------------------------------------------------------------ report

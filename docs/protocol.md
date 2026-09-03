@@ -5,7 +5,7 @@ server. The transport and the reasons for the choice are in
 [`architecture.md`](architecture.md#transport--localhost-websocket).
 
 ```
-ws://127.0.0.1:<port>/flow
+ws://127.0.0.1:<port>/vibly
 ```
 
 ## The port
@@ -99,15 +99,15 @@ kept between restarts. A token that rotated at every start would have forced a n
 every time the app restarts.
 
 ```
-%LOCALAPPDATA%\Flow\link.json
+%LOCALAPPDATA%\Vibly\link.json
 ```
 
 Inheritance from the profile is broken when the file is written, so neither `Administrators`
 nor `SYSTEM` remains in the ACL. The token is the only thing that separates the sensor from
 any other program on the machine.
 
-The sensor cannot read files. The user runs `flow-probe pair`, copies the value and pastes
-it under **Flow Desktop** in the extension's settings. That is a deliberate manual step —
+The sensor cannot read files. The user runs `vibly-probe pair`, copies the value and pastes
+it under **Vibly Desktop** in the extension's settings. That is a deliberate manual step —
 the alternative, the app writing the token somewhere the extension can read, makes it
 readable to everything else too.
 
@@ -202,7 +202,7 @@ the tap has a value-agnostic branch for providers marked `reassertWhileDucked` �
 [`architecture.md`](architecture.md#when-the-player-puts-back-its-own-value).
 
 `ReassertAsync` is unchanged and still has the same blind spot. No measurement says any
-desktop player behaves that way, but `flow-probe fight` cannot show it either: the
+desktop player behaves that way, but `vibly-probe fight` cannot show it either: the
 counterpart holds the process at precisely its old volume, which is exactly what the
 value-based rule assumes. Insufficient in one layer, untested in the other.
 
@@ -227,7 +227,7 @@ instead of giving up, so `ducking-unsupported` never happens and the tab is neve
 fallback remains but is unreachable for exactly those services.
 
 Testing it requires a player that fights, and none of the ones we've had does so
-spontaneously. `flow-probe fight <pid>` is the counterpart: it holds a process at its volume
+spontaneously. `vibly-probe fight <pid>` is the counterpart: it holds a process at its volume
 for thirty seconds. Let an answer finish during that time and the whole chain shows in the
 server log — three attempts, then a pause.
 

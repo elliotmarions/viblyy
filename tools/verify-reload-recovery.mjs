@@ -14,7 +14,7 @@
  *
  * This test runs the real service worker against fake tabs and measures what it
  * sends at startup. The tap's own `respect-manual` guard — only touching elements
- * Flow ducked itself — is measured in `verify-restore-target.mjs` and not repeated here.
+ * Vibly ducked itself — is measured in `verify-restore-target.mjs` and not repeated here.
  *
  *   node tools/verify-reload-recovery.mjs
  */
@@ -79,7 +79,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(stores.local), session: area(stores.session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener() {} },
@@ -108,7 +108,7 @@ globalThis.chrome = new Proxy({
       if (!injected.includes(id)) throw new Error('Could not establish connection.');
       sent.push({ id, cmd: msg.cmd, mode: msg.mode });
 
-      // The tap in miniature: `respect-manual` only touches what Flow took itself.
+      // The tap in miniature: `respect-manual` only touches what Vibly took itself.
       if (msg.cmd === 'restore' && tab.ducked) { tab.ducked = false; return { ok: true, affected: 1 }; }
       if (msg.cmd === 'resume' && tab.paused) { tab.paused = false; return { ok: true, affected: 1 }; }
       return { ok: true, affected: 0 };

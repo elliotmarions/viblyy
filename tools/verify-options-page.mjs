@@ -291,7 +291,7 @@ for (const id of ['registry-url', 'registry-refresh', 'registry-state']) {
 }
 
 /*
-  A closed drawer still has to report, and what it reports is what Flow knows about —
+  A closed drawer still has to report, and what it reports is what Vibly knows about —
   thirteen catalogue services plus anything added by hand. Not the number of granted
   origins: those were the same thirteen, so the line looked right while measuring
   something else, and it would have gone wrong the first time a service shipped
@@ -305,7 +305,7 @@ if (!servicesState.textContent.startsWith('14 ')) {
 /*
   The list is pills, and the three shapes have to stay apart.
 
-  A service Flow already reaches is a plain pill and nothing else: the manifest grants
+  A service Vibly already reaches is a plain pill and nothing else: the manifest grants
   all thirteen, so anything more on it would be thirteen repetitions of the same word —
   which is what the row list before it was. A service that still needs permission is
   the only pressable one, so it is a BUTTON. And a service the registry cannot detect
@@ -414,7 +414,7 @@ if (quiet.clipboard.length !== 1) {
   for (const heading of ['State', 'Detection (last observed, not capability)', 'Permissions granted', 'Recent events']) {
     if (!report.includes(heading)) problems.push(`the report has no "${heading}" section`);
   }
-  for (const fact of ['Flow 0.1.0', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
+  for (const fact of ['Vibly 0.1.0', 'Enabled:', 'Music tab:', 'AI tabs:', 'Last duck:', 'Ducks:']) {
     if (!report.includes(fact)) problems.push(`the report does not carry "${fact}"`);
   }
 

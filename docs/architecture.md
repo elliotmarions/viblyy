@@ -1,4 +1,4 @@
-# Flow — architecture
+# Vibly — architecture
 
 Turns the music down when an AI answer has finished streaming, brings it back when you send
 the next message. Decided 2026-07-30.
@@ -17,7 +17,7 @@ external app that ducks "Chrome" also ducks your video call.
 
 Therefore:
 
-| | Flow (the extension) | Flow Desktop |
+| | Vibly (the extension) | Vibly Desktop |
 |---|---|---|
 | Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8 |
 | Role | the product | an option, downloaded separately |
@@ -32,7 +32,7 @@ product, that the extension was a free companion, and that distribution lay in t
 in the Chrome Web Store.
 
 The extension is submitted to the Chrome Web Store and is the whole product for anyone who
-plays music in the browser. Flow Desktop is downloaded separately from the product page by
+plays music in the browser. Vibly Desktop is downloaded separately from the product page by
 anyone who plays music in an *application*, and only adds that source.
 
 Three reasons, and none of them is taste:
@@ -77,7 +77,7 @@ rejects a remote file where the field is not a real boolean, for the same reason
 
 Existing pairings are untouched when the field is false. The token and `enabled` stay in
 `storage.local`, so anyone already paired is connected again the moment the field becomes true
-— without running `flow-probe pair` again.
+— without running `vibly-probe pair` again.
 
 ### The interface has a token layer
 
@@ -87,11 +87,11 @@ thing anyone sees of it, and then it is not enough that it works.
 Colours, radii, motion timing and typefaces live in `extension/src/ui/theme.css` and nowhere
 else. The popup and the settings page never invent their own values — they may only add
 *layout*. The rule exists because the opposite already happened: the buttons were green
-(`#1a7f37`) while the brand mark in `icons/flow.svg` is navy, and two colours that are not
+(`#1a7f37`) while the brand mark in `icons/vibly.svg` is navy, and two colours that are not
 related read as two products.
 
 The accent is therefore the mark's own navy `#2E2A5D`, taken straight from
-`icons/flow.svg` — one value for the brand rather than two related ones to keep in step.
+`icons/vibly.svg` — one value for the brand rather than two related ones to keep in step.
 
 **One fill in both modes, and it costs two ratios.** A filled control is read against the
 panel behind it and — for the slider — against the unfilled part of its own track, and
@@ -295,7 +295,7 @@ quoted as it was printed in August 2026; it has since been translated and now re
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed
 in a scratch tab, and the music sank without any AI turn being involved.
 
-`ai-sensor.js` is registered on **every origin Flow has host permission to** — see `syncNow()`,
+`ai-sensor.js` is registered on **every origin Vibly has host permission to** — see `syncNow()`,
 which takes the whole of `permissions.getAll()`. That is right, because `media-tap` and the
 bridge have to be where the music plays. But the sensor came along to the music sites in the
 manifest and to every origin the user allowed themselves, and there it was supposed to be
@@ -312,15 +312,15 @@ but it was not conditioned on there being a provider at all. Every `<textarea>` 
 **The click branch matches `stop|stoppa|avbryt|cancel`** in a button's `aria-label`,
 `data-testid` or `title`. Such buttons are in every other dialog on any site whatsoever.
 
-**Nor did the service worker check.** Of the four sensor messages, `flow/ai-generating` and
-`flow/ai-idle` looked the provider up and returned early
-(`if (p?.completion !== 'dom') return`), while `flow/ai-sent` looked the provider up and used
+**Nor did the service worker check.** Of the four sensor messages, `vibly/ai-generating` and
+`vibly/ai-idle` looked the provider up and returned early
+(`if (p?.completion !== 'dom') return`), while `vibly/ai-sent` looked the provider up and used
 the answer only to read `confirmWithinMs` — `p?.send?.confirmWithinMs ?? 10000` went on even
-when `p` was `null`. `flow/ai-stopped` looked up no provider at all.
+when `p` was `null`. `vibly/ai-stopped` looked up no provider at all.
 
 Two audible consequences, both reproduced against the real code:
 
-| action in a tab without a provider | what Flow did |
+| action in a tab without a provider | what Vibly did |
 |---|---|
 | Enter in a text field | `dom-send` → the music back, and ~10 s later `dom-send-rollback` → **ducking** |
 | a click on a button labelled "Cancel" | `abort-dom` → **ducking immediately, with no grace period** |
@@ -376,9 +376,9 @@ bookkeeping remains independent of the rule — the turn is running in that tab 
 watching, and if we drop it the tab stays marked as generating forever. It is only the music
 that is reserved for the controlling tab.
 
-**The cold start is a trap of its own.** With a guard on `activeAiTabId`, Flow goes mute when
+**The cold start is a trap of its own.** With a guard on `activeAiTabId`, Vibly goes mute when
 the field is null, and neither `onActivated` nor `onFocusChanged` fires for a state that hasn't
-changed — if you are already sitting in an AI tab when the browser starts, Flow doesn't know
+changed — if you are already sitting in an AI tab when the browser starts, Vibly doesn't know
 it. The tempting solution is to let the first signal take control. It looks like it works and
 does the wrong thing exactly when it matters: the first signal comes just as readily from the
 background tab writing to itself. `adoptFocusedAiTab()` therefore looks up the focused tab
@@ -404,7 +404,7 @@ this particular control, and it showed immediately: a control that only exists s
 cannot be found when you need it, and someone who looks for it and doesn't see it cannot tell
 "hidden on purpose" from "broken". The difference from the status box's chips is that they
 *describe* a state, while this is something you should be able to go to. `status()` also
-returns the same list, so `flowStatus()` in the worker's console answers which tabs Flow
+returns the same list, so `viblyStatus()` in the worker's console answers which tabs Vibly
 actually sees.
 
 Two things that are not arbitrary:
@@ -414,7 +414,7 @@ then points at someone else's tab, or at none — and a lock that outlives its o
 exactly the kind of silent failure that is hardest to understand.
 
 **Closing the locked tab releases the lock.** `forgetTab` does it, and without that line
-`controllingTab()` answers with an id that can never match: Flow never touches the music
+`controllingTab()` answers with an id that can never match: Vibly never touches the music
 again, silently, with nothing in the interface to explain why.
 
 `tools/verify-tab-control.mjs` runs the real worker with two AI tabs and a music tab, and
@@ -424,7 +424,7 @@ control usable.
 
 ### Two traps when measuring this
 
-The service worker console is the right instrument. Counting `flow:cmd` in the music tab
+The service worker console is the right instrument. Counting `vibly:cmd` in the music tab
 looks more exact but measures the wrong thing, for two reasons that each cost an afternoon:
 
 **A reloaded extension leaves open tabs orphaned.** Content scripts are not re-injected by
@@ -434,7 +434,7 @@ The tabs have to be reloaded after every reload of the extension. That applies t
 every update, not only to us while testing.
 
 **Spotify Web is not necessarily the audio source.** If the tab controls playback on another
-device via Connect, it is enumerated in the UI without being `audible`, and then Flow logs `no
+device via Connect, it is enumerated in the UI without being `audible`, and then Vibly logs `no
 tab is playing audio — the command went to the desktop app`. That is the right behaviour. The
 tap's registry in that situation contains only a detached element with `readyState: 0`.
 
@@ -500,7 +500,7 @@ value.
 2133 → 757 ms with four sessions, 1338 → 598 ms with two. Peak detection was checked in the
 same run and lives — Spotify is reported `Playing: yes` with a peak of 0.84 against the old
 one's 0.78, which was what had to be proven: a peak window that always gave zero would have
-meant Flow believing nothing is playing.
+meant Vibly believing nothing is playing.
 
 ### Two traps that each cost a debugging round
 
@@ -552,7 +552,7 @@ behaved identically — `paused: false`, so the player believed it was playing, 
 rule out the page's own player as the cause. One machine and one Chrome means the mechanism
 is inferred; only the observation is measured.
 
-**From Flow's side this looks like a dead extension.** No tab is `audible`,
+**From Vibly's side this looks like a dead extension.** No tab is `audible`,
 `findAudibleTabs` comes back empty, no command is ever sent, and nothing anywhere reports an
 error. Meanwhile the sensor goes on logging `sent: enter` correctly, which is what makes the
 wrong conclusion so easy to reach: the AI side is visibly alive, so the fault looks like it
@@ -560,10 +560,10 @@ has to be in the music side or in the duck decision. It is in neither.
 
 **WebAudio is the way past it.** It does not go through the media loader: an `AudioContext`
 with an oscillator, started in a hidden tab, comes up `state: "running"` with `currentTime`
-advancing, and the tab becomes `audible`. Flow then finds it, injects the agent and sends
+advancing, and the tab becomes `audible`. Vibly then finds it, injects the agent and sends
 commands to it like any other music tab.
 
-What that buys is Flow's *decision*, not its effect. There is no media element behind a
+What that buys is Vibly's *decision*, not its effect. There is no media element behind a
 WebAudio tone, so `duck` reaches the tap and finds nothing playing. The ramp itself still
 needs a visible tab, or `tools/verify-*.mjs`. That is enough to measure provider work —
 selectors, patterns, the grace period — and it is not enough to conclude anything about the
@@ -573,11 +573,11 @@ tap.
 
 Reloading the extension is a manual step on `chrome://extensions`, and afterwards nothing
 observable separates "done" from "not done". Content scripts are re-registered either way,
-and `window.__flowMediaTap` is `true` either way. A stale build answers every question you
+and `window.__viblyMediaTap` is `true` either way. A stale build answers every question you
 put to it — convincingly, and about the wrong code.
 
 What settled it 2026-08-27 was the page console, which reports the source line of every
-sensor log. `[Flow/sensor] active on …` was read as `ai-sensor.js:262`; the same statement sits
+sensor log. `[Vibly/sensor] active on …` was read as `ai-sensor.js:262`; the same statement sits
 at 263 on the branch under test and at 248 on `main`, so the build was the branch's.
 
 The off-by-one in that reading is worth naming, because it was first written down here as
@@ -755,7 +755,7 @@ both shapes against the real sensor and is what says the fix holds.
 
 **Growth, never content.** The sensor asks which element a mutation landed in and nothing
 about what it said; no text reaches the worker or the report. The promise on the settings
-page was rewritten the same day to say so, because the old wording described a Flow that
+page was rewritten the same day to say so, because the old wording described a Vibly that
 no longer existed.
 
 The instrument is `tools/inspect-ai-provider.js`, which records where the page grew, when,
@@ -807,7 +807,7 @@ down on the stop and came back up a second later, waiting for an answer that was
 The second case in `verify-duck-timing.mjs` asserts the tail of that sequence and fails on
 `restore → duck → duck → restore` if the bump is removed.
 
-The stop reaches Flow as a click on the button, not as the button disappearing 208 ms
+The stop reaches Vibly as a click on the button, not as the button disappearing 208 ms
 later: `noteAborted` empties the pending set, so the `dom-stopbutton` idle that follows
 finds no turn to end and says nothing. One duck, from the faster of the two signals.
 
@@ -863,7 +863,7 @@ That shape assumes `element.volume` is the volume the user perceives. It is not,
 that put a perceptual curve between their own slider and the element. Measured on
 open.spotify.com 2026-08-12: the slider around 40 % gives `element.volume` 0.086 — already
 below the floor of 0.15. `Math.min` then chose 0.086, the element was set to the value it
-already had, `affected` was incremented and `duckedByUs` was set. Flow reported a successful
+already had, `affected` was incremented and `duckedByUs` was set. Vibly reported a successful
 duck that never happened.
 
 The silent no-op is the fault's worst property. No diagnostic entry was written, no branch in
@@ -898,14 +898,14 @@ layer has had that guard all along in `if (s.duckedByUs) continue`.
 
 Fixed 2026-08-14. `restore()` in the tap read `const target = s.volumeBeforeDuck ?? 1`.
 
-`volumeBeforeDuck` is null for everything Flow didn't duck — a track that started after the
+`volumeBeforeDuck` is null for everything Vibly didn't duck — a track that started after the
 duck, or an element where the user took over the slider. In `respect-manual` it made no
 difference, because `if (!s.duckedByUs) continue` came first. In `always` there was no such
 guard, and `?? 1` then meant **full volume on every sent message**, on music the user might
 have had at 30 %.
 
 That this is wrong shows most clearly against the promise in
-[The duck level is a proportion](#the-duck-level-is-a-proportion-not-a-floor): Flow never
+[The duck level is a proportion](#the-duck-level-is-a-proportion-not-a-floor): Vibly never
 raises music above the level it lowered it from. A value we never measured cannot, by
 definition, fulfil that promise, so `?? 1` was not a cautious guess but a way around the rule.
 
@@ -987,7 +987,7 @@ and the fifth was a consequence of fixing them.
 
 **Dark mode only.** `theme.css` locked `color-scheme: dark`. The reasoning was right — without
 it Chrome draws its own parts light in the middle of a dark panel — but it solved the wrong
-problem: a popup opens on top of Chrome's own interface, so for anyone on a light system Flow
+problem: a popup opens on top of Chrome's own interface, so for anyone on a light system Vibly
 was a black rectangle in a light browser. `color-scheme: light dark` gives the same protection
 both ways. The token layer now has a complete light set, and every contrast value is computed
 in the file's header.
@@ -1019,7 +1019,7 @@ pause mode, **505 px** in the tallest state (blocked, with a warning and an acti
 
 **The status line is a state machine now**, not a sentence reading out the settings. It is
 silent when it has nothing of its own to say — and only speaks about what *cannot* be read
-off the controls: that Flow is holding a duck right now, or that it can't reach the tab. The
+off the controls: that Vibly is holding a duck right now, or that it can't reach the tab. The
 latter has a "Grant access" button; a warning without a way out is a dead end. The box is
 `role="status"` with `aria-live="polite"`, which it was not.
 
@@ -1109,7 +1109,7 @@ a page whose button never appears, so it can't go green by reporting on any muta
 
 **It was measured, not reasoned.** The user's Cowork session on 2026-08-26 produced two turns
 where the stop button stood for 4.6 s and 56.1 s. `tools/inspect-ai-provider.js` saw it appear
-and disappear in both; `flowTrace()` showed `dom-send` and then nothing. Two instruments over
+and disappear in both; `viblyTrace()` showed `dom-send` and then nothing. Two instruments over
 the same turn disagreeing is what pointed at the watcher rather than at the selector — the
 selector was right the whole time, and three hypotheses about the registry, the tab and the
 interface language died before this one.
@@ -1132,7 +1132,7 @@ three and it has no flicker, so it is the least likely to surprise anyone.
 ### An updated extension left every open AI tab deaf
 
 Fixed 2026-08-26, after a user sent in three identical entries from the errors list on
-`chrome://extensions`: `[Flow/sensor] could not reach the extension: Extension context
+`chrome://extensions`: `[Vibly/sensor] could not reach the extension: Extension context
 invalidated.`
 
 That warning is not a fault — it is `post()` telling the truth, deliberately and loudly, since
@@ -1147,7 +1147,7 @@ update from the store, not only us while testing.
 `reinjectSensor` closes it: once per load of the extension, walk `listAiTabs()` and inject the
 sensor into each. Three things about it are worth more than the ten lines they take.
 
-**The premise had to be measured.** The sensor opens with `if (window.__flowAiSensor) return`.
+**The premise had to be measured.** The sensor opens with `if (window.__viblyAiSensor) return`.
 Had a reloaded extension re-entered the same isolated world, the flag left behind by the
 orphan would have blocked every re-injection, and the fix would have looked done while doing
 nothing. It gets a fresh world — measured in a real Chromium, not read in a document.
@@ -1168,14 +1168,14 @@ right — a closed tab must not be an error — but it means a wrong call and a 
 identical from the outside. Only running it in a browser told them apart:
 `tools/probe-sensor-reinjection.mjs` fails against both the old code and that first fix.
 
-### Turning Flow off left the duck standing
+### Turning Vibly off left the duck standing
 
 Fixed 2026-08-21. `restore()` begins with `if (!s.enabled) return []`, and nothing listened
-for the setting changing — `case 'settings'` only saved the value. Turning Flow off while the
-music sat at the duck level left it there: Flow was no longer allowed to touch it, and the
+for the setting changing — `case 'settings'` only saved the value. Turning Vibly off while the
+music sat at the duck level left it there: Vibly was no longer allowed to touch it, and the
 sweep that would have rescued it only runs at load.
 
-The way back was to turn Flow on again and send a message, or to turn the volume up by hand.
+The way back was to turn Vibly on again and send a message, or to turn the volume up by hand.
 It is the same experience that cost debugging rounds on 2026-08-15 and motivated the sweep —
 music left down from the previous attempt — but by a different entrance.
 
@@ -1186,13 +1186,13 @@ looks successful. The music is just still down.
 `case 'settings'` and the shortcut `toggle-enabled`. Two things are worth writing out:
 
 **Why not reuse `restore()`.** It asks for `resumeMode`, and `always` would have taken back
-even music the user paused themselves. Turning Flow off is cleaning up our own, not an action
-Flow performs on the user's music — the same reason
+even music the user paused themselves. Turning Vibly off is cleaning up our own, not an action
+Vibly performs on the user's music — the same reason
 [the sweep](#the-tap-survives-a-reload-the-bridge-does-not) has for hardcoding
 `respect-manual`. It also means the shutdown can never become the route around rule 1.
 
 **Why the edge and not the end state.** `if (!after.enabled)` would have been green on the
-obvious test and wrong in practice: every save while Flow is off would have run the release
+obvious test and wrong in practice: every save while Vibly is off would have run the release
 path, and a save during a running duck would have brought the music back in the middle of it.
 The condition therefore reads `before.enabled && !after.enabled`.
 
@@ -1200,7 +1200,7 @@ The condition therefore reads `before.enabled && !after.enabled`.
 tab recorded in `duckedTabs` and reads **which commands went out to the tab**, not what the
 worker answered the popup. Against the old code: five failures, no command sent. The test also
 measures the three cases that must not release — an unrelated patch, a switch-on, and a save
-on an already-off Flow with something recorded. That last case is the reason the others mean
+on an already-off Vibly with something recorded. That last case is the reason the others mean
 anything: without the bookkeeping it would have gone green because there was nothing to
 release rather than because the edge was read.
 
@@ -1210,7 +1210,7 @@ Changed 2026-08-14, after a report that a raise mid-session didn't behave like a
 *"if I raise the volume during a session it should keep raising/ducking as usual"*.
 
 Until then, every user change cleared `volumeBeforeDuck` and unset `duckedByUs`. That was
-rule 1 read as the hand ending Flow's business with the element — which is right for a
+rule 1 read as the hand ending Vibly's business with the element — which is right for a
 pause, but wrong for the volume, because the volume is not a state but a **relationship**:
 the duck is a proportion of a baseline, and the hand touches only one of the two.
 
@@ -1234,7 +1234,7 @@ exactly one case: if the hand steps in **mid-way** through the ramp down, `expec
 intermediate value that was never a duck target, and the baseline would have been computed
 against a meaningless number.
 
-We never write back. The level is the user's — the only thing that changes is what Flow
+We never write back. The level is the user's — the only thing that changes is what Vibly
 believes it means. That is also why the rebase cannot start a new volume war: after it,
 `expected == duckFactor * volumeBeforeDuck` holds again, which is precisely the invariant the
 re-duck defends.
@@ -1249,7 +1249,7 @@ re-duck defends.
   before the rebase. Without that order the volume war would be won by walkover and
   `ducking-unsupported` could never have happened — it is the most important regression guard
   in the test.
-- **The ramp up.** There the turn is over and Flow on its way out, so there is no duck to
+- **The ramp up.** There the turn is over and Vibly on its way out, so there is no duck to
   rebase. The hand wins outright, and the ramp is cancelled rather than overwriting the last
   400 ms. The latter was broken even before this change: `restore` faded on to its target
   whatever the user did during the rise.
@@ -1260,7 +1260,7 @@ relationship holds still and the baseline moves, whichever direction it goes.
 **The modes are affected.** `respect-manual` skips elements where `duckedByUs` is unset, and
 a raise no longer unsets it. The mode is still about **pausing** — that is where `resumeAll`
 differs, see above — but for the volume the change means that a raise mid-turn is no longer a
-way to ask Flow to stay away. That is the intent: you ask Flow to stay away with the slider
+way to ask Vibly to stay away. That is the intent: you ask Vibly to stay away with the slider
 in the popup or by switching it off, not by happening to touch the volume.
 
 #### Ownership of a duck cannot be read from `duckedByUs`
@@ -1343,7 +1343,7 @@ is measured as a starting position rather than as a movement. Sync against the a
 
 #### The player that put back its own value was read as a hand
 
-The last test failed at first, three times out of three, with `flow-probe fight` as the
+The last test failed at first, three times out of three, with `vibly-probe fight` as the
 counterpart:
 
 ```
@@ -1433,13 +1433,13 @@ A deliberate choice, not an oversight.
 
 Verified in a live run 2026-08-03 on both services: the duck holds through the player's
 reconciliations, the correction is inaudible (0 of 4396 samples over 18 s were above the duck
-level), the drag wins without the tab being paused, and Flow lets go afterwards.
+level), the drag wins without the tab being paused, and Vibly lets go afterwards.
 
 **The layers no longer agree, and the price rose on 2026-08-14.** The app's `ReassertAsync`
 still does the purely value-based test — see
 [`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
 behaves like YouTube would therefore be read as the user's hand there. No measurement says
-anyone does, and `flow-probe fight` cannot show it because the counterpart holds the process
+anyone does, and `vibly-probe fight` cannot show it because the counterpart holds the process
 at precisely its *old* volume. The assumption is thus known to be insufficient in one layer
 and untested in the other.
 
@@ -1500,7 +1500,7 @@ The two tests written to catch it both stubbed out exactly the layer the bug liv
 ran the tap without the worker, the other the popup without the worker. A bug cannot be
 caught by a test that replaces the place it lives with a stub that always succeeds. Halving
 it only became possible once the preview path could be run from the worker's console —
-`flowPreview` and `flowPreviewEnd` exist for that.
+`viblyPreview` and `viblyPreviewEnd` exist for that.
 
 #### Pause mode has to remember its tabs
 
@@ -1542,7 +1542,7 @@ Measured in real Chromium 2026-08-20 with `tools/probe-slider-live.mjs`:
 The last row is what decided what was done about it. The trap is a zero trap and not a
 threshold trap, so it is enough that the slider does not reach zero: **it bottoms out at
 1 %**, which at a normal volume is ~0.008 and therefore on the right side of both layers.
-That 0 is also a poor setting made the choice easy — 0 is not a duck but silence, and Flow
+That 0 is also a poor setting made the choice easy — 0 is not a duck but silence, and Vibly
 already has a control for silence. Pause mode does what the player expects instead of
 letting it play on for deaf ears, and the popup's help text says so on the spot when you
 bottom out.
@@ -1555,7 +1555,7 @@ reachable from the console and from code that isn't the slider.
 
 The two middle rows are two different bugs with the same symptom. One is the tap's own
 selection: `preview` picked its elements with `isPlaying`, which requires volume above zero
-— and the preview is the only thing in Flow that deliberately sets the volume to zero. It
+— and the preview is the only thing in Vibly that deliberately sets the volume to zero. It
 therefore made its own element invisible to itself. `heldByPreview` exists for that: an
 element a running drag has already claimed counts as playing whatever its volume, and the
 window is exactly the length of the drag because `previewPrev` is set by the first preview
@@ -1601,12 +1601,12 @@ context, and the worker that should have sent the command started with an empty 
 
 `recoverAfterReload()` in the worker now does it at every load: injects the bridge afresh in
 every tab we may touch and sends `restore` and `resume`, both with `respect-manual` so the
-tap only touches what Flow took itself. The sweep cannot go by `audible` — a tab ducked to
+tap only touches what Vibly took itself. The sweep cannot go by `audible` — a tab ducked to
 zero makes no sound, and a paused tab never does — and it doesn't ask for `enabled`:
-cleaning up one's own is not an action Flow performs on the user's music.
+cleaning up one's own is not an action Vibly performs on the user's music.
 
 That the sweep should happen once per **load** and not per **wake** rests on the marker
-`flow/booted` in `storage.session`, and therefore on the measurement above: that storage is
+`vibly/booted` in `storage.session`, and therefore on the measurement above: that storage is
 emptied by a reload but survives sleep. `chrome.runtime.onInstalled` would be the obvious
 alternative and does indeed fire with `reason: "update"` on a reload, but the reason to
 sweep is not that an install reason occurred — it is that the memory is empty while the
@@ -1709,7 +1709,7 @@ measures them.
 the end — to keep the AppUserModelId under the Windows length limit. A future link from an
 SMTC session to a **named** web app therefore cannot be built on equality against the id.
 
-That the shape could stand truncated in the code for two weeks was `flow-probe smtc`'s own
+That the shape could stand truncated in the code for two weeks was `vibly-probe smtc`'s own
 fault: the App ID column was 32 characters, and the string is 45. The column no longer
 truncates — and the fourth shape above came out in the very first run after it stopped.
 
@@ -1723,7 +1723,7 @@ pause   -> ack affected []              the log: paused 0 players
 With desktop Spotify open a non-browser session is added, and then it becomes
 `affected ["Spotify.exe"]` — so the zero is the exclusion and not a dead code path.
 
-The test was done without the extension, with `node tools/flow-say.mjs pause` — the script
+The test was done without the extension, with `node tools/vibly-say.mjs pause` — the script
 speaks the protocol directly, with Origin and token like the sensor, and goes around nothing.
 The extension → app chain is switched off via `desktop.available: false`, and that question
 does not belong in this test. An attempt without the Origin header was rejected — `rejected
@@ -1749,10 +1749,10 @@ All site-specific knowledge in one JSON structure, never scattered through the c
 bundled version as fallback, cached in the app, fetched every 12 hours from remote. When a
 site changes its markup a new JSON is pushed — no reinstall.
 
-The remote address is `https://elliotmarions.github.io/flow-registry/providers.json`, and it
-sits in its own public repo (`elliotmarions/flow-registry`) since 2026-08-03. Until then it
+The remote address is `https://elliotmarions.github.io/vibly-registry/providers.json`, and it
+sits in its own public repo (`elliotmarions/vibly-registry`) since 2026-08-03. Until then it
 answered 404 — the target had never been created. Its own repo rather than Pages on this
-repo, because `flow` is private and Pages from a private repo requires Pro. The split is the
+repo, because `vibly` is private and Pages from a private repo requires Pro. The split is the
 sensible one anyway: the registry contains data by definition, so it is the only thing that
 needs to be public.
 
@@ -1769,7 +1769,7 @@ The rule applies to all, **including the music providers** — settled 2026-08-0
 and YT Music got their files and `providers/` became complete. The question had been open
 since 2026-08-03 with those two as the only exceptions.
 
-The registry carries what Flow does; the file carries why, and what was measured to get
+The registry carries what Vibly does; the file carries why, and what was measured to get
 there. The difference is not academic. Before the files existed, YouTube's measurement lived
 in code comments around `RAPID_REASSERT_MS` — the right place to explain the line below it,
 the wrong place to explain why the flag became a boolean instead of a number, and invisible
@@ -1806,7 +1806,7 @@ being the same site is the proof it sits in the right place.
 | 7 | Remote update of the registry | done |
 | 2 | WASAPI: enumerate sessions, duck per process | **done, verified 2026-07-31** |
 | 4 | WebSocket server + token handshake | **done, the whole chain verified 2026-07-31** |
-| 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both layers** — desktop app via SMTC, tab via media-tap; now-playing readable via `flow-probe smtc`, not over the protocol |
+| 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both layers** — desktop app via SMTC, tab via media-tap; now-playing readable via `vibly-probe smtc`, not over the protocol |
 | — | macOS: measure whether process taps suffice for per-application ducking | the tap can be created (measured 2026-08-04), but TCC and audio flow require hardware — see [Platform](#platform) |
 | 6 | Full state machine in the app | |
 | 9 | Broaden the registry | |
@@ -1845,7 +1845,7 @@ its own" no longer holds straight off.
 ### The floor requires no Mac
 
 Web players are controlled by the extension, and the extension is the same JavaScript
-on every platform. Flow on macOS *without* the desktop part therefore already works —
+on every platform. Vibly on macOS *without* the desktop part therefore already works —
 Spotify in a tab, YouTube, everything `media-tap` covers. It needs verifying in Chrome
 on macOS, but it does not need building.
 
@@ -1880,7 +1880,7 @@ aggregate device that has the tap in its channel set
 our own IO callback writing on to the real output — with gain
 ```
 
-Flow therefore becomes the mixer for that process for as long as the duck lasts. It is
+Vibly therefore becomes the mixer for that process for as long as the duck lasts. It is
 entirely possible, and cheaper than an installed virtual device because nothing is put
 in `/Library` and no driver has to be approved. But it is a different kind of
 construction from the Windows side's single call, and that must be counted into the
@@ -1894,19 +1894,19 @@ None of them is settled. The first two require hardware, the third is reasoning.
 entirely different question of trust from "turn Spotify down", and it appears as a
 system dialog about microphone-like access. The product has to be able to explain it
 before it is shown, otherwise installations are lost right there. It also affects the
-text in Product shape: on Windows, Flow asks for nothing that looks like eavesdropping.
+text in Product shape: on Windows, Vibly asks for nothing that looks like eavesdropping.
 
 **DRM-protected audio may come out as silence in a tap.** Apple Music is the obvious
 target service where it matters. If that holds, that service cannot be ducked at all on
 this route, and the fallback — pause via the SMTC equivalent — has to carry more on
 macOS than on Windows. Measure it early; it decides how the tier may be described.
 
-**Flow ends up in the audio path.** On Windows a crash mid-duck leaves the volume where
+**Vibly ends up in the audio path.** On Windows a crash mid-duck leaves the volume where
 it stands: audibly wrong, but the music is playing and the user can raise it themselves.
 On macOS the process's normal output is silenced for as long as the tap lives, and the
-audio goes through Flow's own callback. If the app hangs there it goes silent, not
+audio goes through Vibly's own callback. If the app hangs there it goes silent, not
 quiet. Rule 1 — the user always wins — must therefore have a way out that does not
-assume Flow answers.
+assume Vibly answers.
 
 ### What can be measured without a Mac, and what cannot
 

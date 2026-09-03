@@ -1,5 +1,5 @@
 /**
- * Flow — the support log.
+ * Vibly — the support log.
  *
  * What a person can say about a bug is "the music stayed down". What we need to know is
  * which service was playing, whether the duck was ever taken back, and whether anything
@@ -24,8 +24,8 @@
  * asked for.
  */
 
-const EVENTS_KEY = 'flow/events';
-const STATS_KEY = 'flow/stats';
+const EVENTS_KEY = 'vibly/events';
+const STATS_KEY = 'vibly/stats';
 
 /**
  * Twenty is not a compromise between "some" and "all" — it is what still reads as a
@@ -46,7 +46,7 @@ const MAX_DETAIL = 60;
  * than a missing line.
  */
 export const EVENT_CODES = [
-  // What Flow did, and to whom. A duck with no restore under it is the complaint
+  // What Vibly did, and to whom. A duck with no restore under it is the complaint
   // "the music stayed down", written at the moment it happened.
   'duck',
   'restore',
@@ -174,9 +174,9 @@ export function noteDuck(mode = null, at = Date.now()) {
  * This AI provider was observed doing something.
  *
  * Observed, not supported — those are two different claims and the report says which one
- * it is making. The registry can list a provider Flow has never once seen answer on this
+ * it is making. The registry can list a provider Vibly has never once seen answer on this
  * machine, and that difference is the first thing worth knowing when someone says
- * "Flow does nothing on Perplexity": never seen means the detection never fired, and
+ * "Vibly does nothing on Perplexity": never seen means the detection never fired, and
  * that is a different bug from a duck that fires and doesn't stick.
  */
 export function seen(providerId, at = Date.now()) {

@@ -1,5 +1,5 @@
 /**
- * Flow — AI detection (SignalStack tier 1: network)
+ * Vibly — AI detection (SignalStack tier 1: network)
  *
  * Observes the completion request via chrome.webRequest. Measured on claude.ai the
  * network signal is 0.5–8.9 s ahead of the stop button in the DOM, and the lead
@@ -13,7 +13,7 @@
 import { getRegistry, matchesPatterns as matches } from './registry.js';
 import { LOOPBACK_ORIGIN } from './desktop-link.js';
 
-const STATE_KEY = 'flow/ai-state';
+const STATE_KEY = 'vibly/ai-state';
 
 /**
  * Grace period before an empty request set counts as "the answer is done".
@@ -135,7 +135,7 @@ function controllingTab(state) {
  *
  * This happens at browser startup and after the controlling tab is closed: neither
  * `onActivated` nor `onFocusChanged` fires for a state that hasn't changed, so if
- * you are already sitting in an AI tab when Flow wakes up, Flow doesn't know it.
+ * you are already sitting in an AI tab when Vibly wakes up, Vibly doesn't know it.
  *
  * The temptation is to let the first signal take control instead. That looks like it
  * works and does the wrong thing exactly when it matters: the first signal comes
@@ -161,7 +161,7 @@ async function adoptFocusedAiTab(state) {
  * actually be the one being looked at — a background tab that happens to generate
  * must not snatch control from the tab you are sitting in.
  *
- * Nobody taking over is a valid outcome. If no AI tab is focused either, Flow leaves
+ * Nobody taking over is a valid outcome. If no AI tab is focused either, Vibly leaves
  * the music alone for that turn, and that is right: better a missing duck than a duck
  * coming from a tab the user isn't even looking at. The next turn in a focused tab
  * sets control.
@@ -790,7 +790,7 @@ export function initAiDetection(callbacks) {
 
   // Loopback is granted to reach the desktop app, not to be observed. Without the
   // filter, detection sits watching traffic to the user's own machine — harmless, but
-  // against the one promise that makes the permission model worth anything: Flow
+  // against the one promise that makes the permission model worth anything: Vibly
   // never sees addresses to services you didn't choose.
   const observable = origins => (origins ?? [])
     .filter(o => !fromManifest.includes(o) && o !== LOOPBACK_ORIGIN);
@@ -820,7 +820,7 @@ export async function forgetTab(tabId) {
     if (state.activeAiTabId === tabId) state.activeAiTabId = null;
 
     // A lock to a closed tab is worse than no lock: `controllingTab` answers with an id
-    // that can never match, and then Flow never touches the music again. Silently, and
+    // that can never match, and then Vibly never touches the music again. Silently, and
     // with nothing in the interface to explain why.
     if ((state.pinnedAiTabId ?? null) === tabId) {
       state.pinnedAiTabId = null;
@@ -906,4 +906,4 @@ export async function detectionStatus() {
   };
 }
 
-function log(...a) { console.log('[Flow/ai]', ...a); }
+function log(...a) { console.log('[Vibly/ai]', ...a); }

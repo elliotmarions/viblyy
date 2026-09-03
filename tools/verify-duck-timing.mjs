@@ -4,7 +4,7 @@
  * `duckAt` has two modes and they move the duck to opposite ends of a turn:
  *
  *   on-response-end    the music comes back at the send and drops when the answer is
- *                      finished. The drop is the notification. This is what Flow has
+ *                      finished. The drop is the notification. This is what Vibly has
  *                      always done and is the default.
  *   on-response-start  the music drops as the answer begins arriving, stays down while
  *                      it is read, and comes back at the next send.
@@ -121,7 +121,7 @@ function area(store) {
   seeded before the worker is imported so the first read the worker ever does is this
   one. Scenario 1 is that this must come out as on-response-end without a migration.
 */
-local.set('flow/settings', { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' });
+local.set('vibly/settings', { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' });
 
 const messageListeners = [];
 const web = { start: [], responded: [], end: [] };
@@ -144,7 +144,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -182,7 +182,7 @@ globalThis.chrome = new Proxy({
       // The volume over time. `volume` is kept because the assertion is about what the
       // music tab was actually told, and "restore" with no volume and "duck to 0.15"
       // are different instructions that a list of names alone would flatten.
-      if (msg?.channel === 'flow/music-cmd') {
+      if (msg?.channel === 'vibly/music-cmd') {
         commands.push({ at: Date.now(), tabId, cmd: msg.cmd, volume: msg.volume ?? null });
       }
       return { ok: true, affected: 1 };
@@ -205,7 +205,7 @@ const detector = await import('../extension/src/background/ai-detector.js');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const control = (cmd, extra = {}) => new Promise(resolve => {
-  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, resolve);
 });
 
 let reqId = 0;
@@ -344,7 +344,7 @@ if (timeline().some(c => c.cmd === 'restore')) {
   THE SECOND TURN, because "works once" and "works" are different claims.
 
   This is the case that no assertion covered while the mode was broken. Everything above
-  it once passed against a Flow that had lost the ability to raise the volume at all:
+  it once passed against a Vibly that had lost the ability to raise the volume at all:
   each case asserted that the volume did NOT rise, and silence satisfied all of them. A
   full turn, twice, is the only shape that catches it.
 */

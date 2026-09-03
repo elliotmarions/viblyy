@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Flow — generates the extension's PNG icons from extension/icons/flow.svg.
+ * Vibly — generates the extension's PNG icons from extension/icons/vibly.svg.
  *
  * The Chrome Web Store requires PNG and the manifest cannot point at an SVG. The source
  * is still vector: the PNGs are build artefacts that happen to be tracked — they have to
  * sit in the repo because the extension is loaded unpacked, but they must never be edited
- * by hand. Change flow.svg and re-run this.
+ * by hand. Change vibly.svg and re-run this.
  *
  * The geometry is read from the SVG rather than repeated here. Two sets of coordinates
  * to keep in sync is one place to forget, and the icon would drift apart between the
@@ -44,7 +44,7 @@ const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const SVG = join(ROOT, "extension", "icons", "flow.svg");
+const SVG = join(ROOT, "extension", "icons", "vibly.svg");
 const OUT = join(ROOT, "extension", "icons");
 
 function die(message) {
@@ -127,7 +127,7 @@ function parsePath(d) {
 
 function parseSvg(text) {
   const box = text.match(/viewBox="0 0 (\d+) (\d+)"/);
-  if (!box) die("flow.svg has no viewBox starting at 0 0");
+  if (!box) die("vibly.svg has no viewBox starting at 0 0");
   const side = parseInt(box[1], 10);
   if (side !== parseInt(box[2], 10)) die("the icon is assumed to be square");
 
@@ -177,7 +177,7 @@ function parseSvg(text) {
     });
   }
 
-  if (!shapes.length) die("found no shapes in flow.svg");
+  if (!shapes.length) die("found no shapes in vibly.svg");
   return { side, shapes };
 }
 

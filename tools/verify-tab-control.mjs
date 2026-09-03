@@ -24,7 +24,7 @@ const problems = [];
 
 // A is the Claude tab you are sitting in. B is the other one — another AI tab writing
 // to itself. M is the music.
-const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Flow-arkitektur', active: true };
+const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly-arkitektur', active: true };
 const B = { id: 22, url: 'https://chatgpt.com/c/def', title: 'Side thread', active: false };
 const M = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 
@@ -76,7 +76,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -110,7 +110,7 @@ globalThis.chrome = new Proxy({
       return tab;
     },
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/music-cmd') commands.push({ tabId, cmd: msg.cmd });
+      if (msg?.channel === 'vibly/music-cmd') commands.push({ tabId, cmd: msg.cmd });
       return { ok: true, affected: 1 };
     },
   }),
@@ -128,7 +128,7 @@ await import('../extension/src/background/index.js');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const control = (cmd, extra = {}) => new Promise(resolve => {
-  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, resolve);
 });
 
 /** Focus a tab. Mirrors both the `active` flag and what the background listens to. */
@@ -147,7 +147,7 @@ async function turn(tab) {
   await wait(1500);           // GRACE_MS is 1200
 }
 
-/** What Flow did to the music since the last reset. */
+/** What Vibly did to the music since the last reset. */
 function since() {
   const out = commands.filter(c => c.cmd === 'duck' || c.cmd === 'restore').map(c => c.cmd);
   commands.length = 0;
@@ -197,7 +197,7 @@ if (locked.join() !== 'restore,duck') {
 
 // ------------------------------------------------------------ 4: a send does not bypass the lock
 
-for (const l of messageListeners) l({ channel: 'flow/ai-sent', reason: 'enter' }, { tab: A, id: 'flow-test' }, () => {});
+for (const l of messageListeners) l({ channel: 'vibly/ai-sent', reason: 'enter' }, { tab: A, id: 'vibly-test' }, () => {});
 await wait(300);
 if (since().length) {
   problems.push('a send in an unlocked tab bypassed the lock');

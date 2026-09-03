@@ -1,13 +1,13 @@
 /**
  * Checks that only KNOWN AI TABS may control the music.
  *
- * The background: `ai-sensor.js` is registered on every origin Flow has host
+ * The background: `ai-sensor.js` is registered on every origin Vibly has host
  * permission to — including the music sites in the manifest and every origin the user
  * allowed themselves. By its own comment the sensor is meant to be "passive" on an
  * unknown site. It wasn't: the Enter branch falls back to "any editable field" when
  * the registry's selector doesn't hit, and that fallback applied even when there was
- * no provider at all. Nor did the service worker check — `flow/ai-sent` and
- * `flow/ai-stopped` were accepted from any tab whatsoever.
+ * no provider at all. Nor did the service worker check — `vibly/ai-sent` and
+ * `vibly/ai-stopped` were accepted from any tab whatsoever.
  *
  * The consequence was audible: an Enter in a notes field on an allowed site read as a
  * send, the music came back, and ten seconds later the undo ducked music no AI turn
@@ -32,7 +32,7 @@ const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf
 /**
  * Runs ai-sensor.js against a minimal DOM and returns what it sent.
  *
- * `config` is the answer to `flow/ai-config` — null means "no known AI service here",
+ * `config` is the answer to `vibly/ai-config` — null means "no known AI service here",
  * which is exactly what the service worker answers for a music site or a custom origin.
  */
 function runSensor(configResponse, { origin, act, composerOnPage = false, orphan = false }) {
@@ -63,10 +63,10 @@ function runSensor(configResponse, { origin, act, composerOnPage = false, orphan
       runtime: {
         // Present in a live content script, `undefined` in an orphaned one. That is the
         // sensor's own test for whether it still belongs to an extension.
-        id: orphan ? undefined : 'flow-test',
+        id: orphan ? undefined : 'vibly-test',
         lastError: null,
         sendMessage(msg, cb) {
-          if (msg?.channel === 'flow/ai-config') { cb?.(configResponse); return; }
+          if (msg?.channel === 'vibly/ai-config') { cb?.(configResponse); return; }
           if (orphan) throw new Error('Extension context invalidated.');
           sent.push(msg);
         },
@@ -114,12 +114,12 @@ const clickCancel = listeners => listeners.get('click')?.({
 });
 
 const { sent: unknownSite } = runSensor(null, { origin: 'https://example.com', act: enterInTextarea });
-if (unknownSite.some(m => m.channel === 'flow/ai-sent')) {
+if (unknownSite.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('the sensor reported a send from a site without a provider (Enter in a textarea)');
 }
 
 const { sent: unknownAbort } = runSensor(null, { origin: 'https://example.com', act: clickCancel });
-if (unknownAbort.some(m => m.channel === 'flow/ai-stopped')) {
+if (unknownAbort.some(m => m.channel === 'vibly/ai-stopped')) {
   problems.push('the sensor reported an abort from a site without a provider (click on "Cancel")');
 }
 
@@ -129,7 +129,7 @@ const CLAUDE = { id: 'claude', completion: 'network', dom: { input: 'div[data-te
 // a site can change its markup so the registry's selector misses, and the sensor should
 // then work worse but not stop working. The field is therefore absent from the page here.
 const { sent: staleSelector } = runSensor(CLAUDE, { origin: 'https://claude.ai', act: enterInTextarea });
-if (!staleSelector.some(m => m.channel === 'flow/ai-sent')) {
+if (!staleSelector.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('the sensor stopped reporting sends when the registry selector missed — the fallback was lost');
 }
 
@@ -141,7 +141,7 @@ const { sent: otherField } = runSensor(CLAUDE, {
   act: enterInTextarea,
   composerOnPage: true,
 });
-if (otherField.some(m => m.channel === 'flow/ai-sent')) {
+if (otherField.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('Enter in another field on the AI site counted as a send although the composer was still there');
 }
 
@@ -156,7 +156,7 @@ const { sent: realSend } = runSensor(CLAUDE, {
     target: composerWith('hej Claude'),
   }),
 });
-if (!realSend.some(m => m.channel === 'flow/ai-sent')) {
+if (!realSend.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('a real Enter in the composer field was no longer reported');
 }
 
@@ -180,7 +180,7 @@ for (const [what, text] of [['empty', ''], ['whitespace', '  \n ']]) {
       key: 'Enter', shiftKey: false, isComposing: false, target: composerWith(text),
     }),
   });
-  if (sent.some(m => m.channel === 'flow/ai-sent')) {
+  if (sent.some(m => m.channel === 'vibly/ai-sent')) {
     problems.push(`an Enter in a ${what} composer was reported as a send`);
   }
 }
@@ -213,7 +213,7 @@ const { sent: submitClick } = runSensor(CLAUDE, {
   composerOnPage: true,
   act: clickButton({ text: 'Submit' }),
 });
-if (!submitClick.some(m => m.channel === 'flow/ai-sent')) {
+if (!submitClick.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('the Submit button on a question with options was not reported as a send');
 }
 
@@ -226,7 +226,7 @@ const { sent: cardClick } = runSensor(CLAUDE, {
     text: 'Vad vill du att jag söker upp om AIK? Skicka gärna flera alternativ, submit när du valt.',
   }),
 });
-if (cardClick.some(m => m.channel === 'flow/ai-sent')) {
+if (cardClick.some(m => m.channel === 'vibly/ai-sent')) {
   problems.push('a card whose paragraph contains the word was reported as a send');
 }
 
@@ -339,7 +339,7 @@ const commands = [];
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -359,7 +359,7 @@ globalThis.chrome = new Proxy({
     query: async q => (q?.audible ? [MUSIC_TAB] : [MUSIC_TAB, SCRATCH_TAB]),
     get: async id => [MUSIC_TAB, SCRATCH_TAB].find(t => t.id === id),
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/music-cmd') commands.push({ tabId, cmd: msg.cmd });
+      if (msg?.channel === 'vibly/music-cmd') commands.push({ tabId, cmd: msg.cmd });
       return { ok: true, affected: 1 };
     },
   }),
@@ -375,7 +375,7 @@ await import('../extension/src/background/index.js');
 
 const deliver = (msg, tab) => {
   for (const l of messageListeners) {
-    try { l(msg, { tab, id: 'flow-test' }, () => {}); } catch (e) { console.error(e); }
+    try { l(msg, { tab, id: 'vibly-test' }, () => {}); } catch (e) { console.error(e); }
   }
 };
 
@@ -390,7 +390,7 @@ await wait(500);
 
 // An Enter in the scratch tab. No AI turn is running, no request will go out.
 commands.length = 0;
-deliver({ channel: 'flow/ai-sent', reason: 'enter' }, SCRATCH_TAB);
+deliver({ channel: 'vibly/ai-sent', reason: 'enter' }, SCRATCH_TAB);
 await wait(500);
 const restores = commands.filter(c => c.cmd === 'restore');
 if (restores.length) {
@@ -406,7 +406,7 @@ if (ducks.length) {
 
 // A click on "Cancel" in the same tab: ducking immediately, with no grace period.
 commands.length = 0;
-deliver({ channel: 'flow/ai-stopped' }, SCRATCH_TAB);
+deliver({ channel: 'vibly/ai-stopped' }, SCRATCH_TAB);
 await wait(500);
 if (commands.some(c => c.cmd === 'duck')) {
   problems.push('a click on "Cancel" in a non-AI tab ducked the music immediately');

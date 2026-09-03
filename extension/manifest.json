@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Flow",
+  "name": "Vibly",
   "version": "0.1.0",
   "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
@@ -42,7 +42,7 @@
   },
 
   "action": {
-    "default_title": "Flow",
+    "default_title": "Vibly",
     "default_popup": "src/ui/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -59,8 +59,8 @@
 
   "commands": {
     "toggle-enabled": {
-      "suggested_key": { "default": "Alt+Shift+F" },
-      "description": "Turn Flow on/off"
+      "suggested_key": { "default": "Alt+Shift+V" },
+      "description": "Turn Vibly on/off"
     }
   }
 }

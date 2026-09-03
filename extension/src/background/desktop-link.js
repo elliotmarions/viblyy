@@ -1,5 +1,5 @@
 /**
- * Flow — the bridge to the desktop app (step 4).
+ * Vibly — the bridge to the desktop app (step 4).
  *
  * Music played in an *application* — the Spotify desktop app, foobar, VLC — can only
  * be reached by the Windows app. This module is the sensor's end of that transport.
@@ -13,7 +13,7 @@
 
 import { desktopAvailable } from './registry.js';
 
-const KEY = 'flow/desktop';
+const KEY = 'vibly/desktop';
 
 /** The same range, in the same order, as `LinkServer.Ports` in the app. */
 const PORTS = [8393, 8394, 8395, 8396, 8397];
@@ -27,7 +27,7 @@ export const LOOPBACK_ORIGIN = 'http://127.0.0.1/*';
 
 const PING_MS = 20_000;
 const REPLY_TIMEOUT_MS = 5_000;
-const RETRY_ALARM = 'flow/desktop-retry';
+const RETRY_ALARM = 'vibly/desktop-retry';
 const BACKOFF_MS = [1_000, 3_000, 10_000, 30_000, 60_000];
 
 /** How often a retry may sweep the whole range instead of just the remembered port. */
@@ -150,7 +150,7 @@ function tryPort(port, token) {
   return new Promise(resolve => {
     let ws;
     try {
-      ws = new WebSocket(`ws://127.0.0.1:${port}/flow`);
+      ws = new WebSocket(`ws://127.0.0.1:${port}/vibly`);
     } catch (e) {
       lastError = String(e?.message ?? e);
       resolve(false);
@@ -319,7 +319,7 @@ export function initDesktopLink() {
   connect().catch(e => log('could not connect', e));
 }
 
-/** Cheap and synchronous — for log lines that would otherwise lie about what Flow just did. */
+/** Cheap and synchronous — for log lines that would otherwise lie about what Vibly just did. */
 export function desktopConnected() {
   return Boolean(socket);
 }
@@ -415,4 +415,4 @@ export async function desktopInfo() {
   };
 }
 
-function log(...a) { console.log('[Flow/desktop]', ...a); }
+function log(...a) { console.log('[Vibly/desktop]', ...a); }

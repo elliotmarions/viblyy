@@ -1,5 +1,5 @@
 /**
- * Flow — pairing again, over a connection that is already up.
+ * Vibly — pairing again, over a connection that is already up.
  *
  * `enableDesktop` saves the new token, closes the old socket and calls `connect()`.
  * Three lines, and the middle one does not do what the third one assumes:
@@ -122,7 +122,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener() {} },

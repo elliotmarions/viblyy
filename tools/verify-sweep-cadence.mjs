@@ -1,5 +1,5 @@
 /**
- * Flow — tests the cadence of the port sweep
+ * Vibly — tests the cadence of the port sweep
  *
  * The handover on 2026-08-03 left an open point after 61f0c91: that the cadence
  * returns to a sweep every fifth retry was *computed but never seen*. If it isn't

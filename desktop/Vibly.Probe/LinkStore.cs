@@ -3,14 +3,14 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text.Json;
 
-namespace Flow.Probe;
+namespace Vibly.Probe;
 
 /// <summary>What the app and the sensor must agree on in order to talk: token and port.</summary>
 public sealed record LinkRecord(string Token, int Port);
 
 /// <summary>
 /// The token is generated once, at first start, and stays. The sensor cannot read
-/// files — the user copies the value out of <c>flow-probe pair</c> and pastes it into
+/// files — the user copies the value out of <c>vibly-probe pair</c> and pastes it into
 /// the extension's settings. That it lives on disk at all is so it survives a restart:
 /// a token that rotated at every start would have forced a new pairing every time the
 /// app restarts.
@@ -21,7 +21,7 @@ public static class LinkStore
 
     public static string Path { get; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Flow", "link.json");
+        "Vibly", "link.json");
 
     public static LinkRecord? Read()
     {
@@ -100,5 +100,5 @@ public static class LinkStore
         }
     }
 
-    private static void Log(string message) => Console.Error.WriteLine($"[flow/link] {message}");
+    private static void Log(string message) => Console.Error.WriteLine($"[vibly/link] {message}");
 }

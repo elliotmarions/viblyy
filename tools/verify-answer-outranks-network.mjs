@@ -12,7 +12,7 @@
  *
  *     +25 ms    POST .../completion goes out
  *     +329 ms   the stop button appears
- *     +1293 ms  RESPONSE HEADERS          <- where Flow ducked
+ *     +1293 ms  RESPONSE HEADERS          <- where Vibly ducked
  *     +2844 ms  the tool row grows        <- the web search
  *     +7297 ms  the first character of the answer
  *
@@ -126,7 +126,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -161,7 +161,7 @@ globalThis.chrome = new Proxy({
       return tab;
     },
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/music-cmd') commands.push({ tabId, cmd: msg.cmd });
+      if (msg?.channel === 'vibly/music-cmd') commands.push({ tabId, cmd: msg.cmd });
       return { ok: true, affected: 1 };
     },
   }),
@@ -177,7 +177,7 @@ const detector = await import('../extension/src/background/ai-detector.js');
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const control = (cmd, extra = {}) => new Promise(resolve => {
-  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, resolve);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, resolve);
 });
 
 let reqId = 0;

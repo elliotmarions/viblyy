@@ -17,9 +17,9 @@ Nothing in the registry may come from guesses.
    - one where you **press stop** halfway → shows what an abort looks like
    - if the service has extended thinking: one that triggers it → shows what long silent
      pauses mid-answer look like. That is the most dangerous case for us.
-6. Run `FLOW.summary()` for a quick check that the capture made sense.
-7. Run `copy(FLOW.report())` — the report lands on the clipboard. Paste it back to me.
-8. `FLOW.stop()` when you are done.
+6. Run `VIBLY.summary()` for a quick check that the capture made sense.
+7. Run `copy(VIBLY.report())` — the report lands on the clipboard. Paste it back to me.
+8. `VIBLY.stop()` when you are done.
 
 `summary()` is not the report. It writes an overview to the console so you can see the
 capture made sense, but it contains neither URLs nor a timeline — so none of what the
@@ -27,7 +27,7 @@ registry entry is built from. A screenshot of `summary()` cannot be turned into 
 provider.
 
 If you run `stop()` without having run `report()`, the report is put aside in
-`FLOW_REPORT`, so `copy(FLOW_REPORT)` works afterwards. That was not the case before
+`VIBLY_REPORT`, so `copy(VIBLY_REPORT)` works afterwards. That was not the case before
 2026-08-04: back then `stop()` took the only reference to the measurement with it, and a
 session of eight messages was lost in one call.
 
@@ -43,7 +43,7 @@ stop button candidates and logs when they appear and disappear.
 
 It only observes. Requests, responses and the DOM are left untouched; response streams
 are read through a clone so the page gets its original intact. Everything can be rolled
-back with `FLOW.stop()`.
+back with `VIBLY.stop()`.
 
 ## What I read out of the report
 

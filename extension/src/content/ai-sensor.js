@@ -1,5 +1,5 @@
 /**
- * Flow — AI sensor (isolated world)
+ * Vibly — AI sensor (isolated world)
  *
  * Catches the moment the user sends a message, so the music can come back right
  * away instead of waiting for the network request to go out.
@@ -15,8 +15,8 @@
  */
 (() => {
   'use strict';
-  if (window.__flowAiSensor) return;
-  window.__flowAiSensor = true;
+  if (window.__viblyAiSensor) return;
+  window.__viblyAiSensor = true;
 
   // Two sends within this window count as one. Guards against both a button click
   // and Enter firing for the same message.
@@ -102,7 +102,7 @@
    * extension can take them off from the outside — but its channel to the worker is
    * gone, and every `sendMessage` from here on throws. The tab is not deaf: the worker
    * injects a fresh sensor into every open AI tab at startup, and that copy lands in a
-   * NEW isolated world where `__flowAiSensor` is unset, so it takes. Measured in a real
+   * NEW isolated world where `__viblyAiSensor` is unset, so it takes. Measured in a real
    * Chromium 2026-08-26 — see tools/probe-sensor-reinjection.mjs.
    *
    * Which leaves this copy with nothing to do and every keystroke to shout about. It
@@ -122,7 +122,7 @@
     if (dead) return;
     dead = true;
 
-    console.warn('[Flow/sensor]', reason,
+    console.warn('[Vibly/sensor]', reason,
       '— this copy is orphaned and has stood down. A fresh sensor was injected when the',
       'extension started; reload the page if the music stops responding.');
 
@@ -153,7 +153,7 @@
         standDown(`could not reach the extension: ${e?.message ?? e}`);
         return;
       }
-      console.warn('[Flow/sensor] could not reach the extension:', e?.message ?? e,
+      console.warn('[Vibly/sensor] could not reach the extension:', e?.message ?? e,
         '— reload the page if the extension was just updated.');
     }
   }
@@ -161,18 +161,18 @@
   function report(reason) {
     const now = Date.now();
     if (now - lastSentAt < DEDUPE_MS) {
-      console.log('[Flow/sensor] send ignored (duplicate):', reason);
+      console.log('[Vibly/sensor] send ignored (duplicate):', reason);
       return;
     }
     lastSentAt = now;
-    console.log('[Flow/sensor] sent:', reason);
-    post({ channel: 'flow/ai-sent', reason });
+    console.log('[Vibly/sensor] sent:', reason);
+    post({ channel: 'vibly/ai-sent', reason });
   }
 
   /**
    * Is this tab an AI service at all?
    *
-   * The sensor is registered on EVERY origin Flow has host permission to — which
+   * The sensor is registered on EVERY origin Vibly has host permission to — which
    * includes open.spotify.com, www.youtube.com and everything the user allowed
    * themselves. The comment at the bottom used to promise it "stays passive" on an
    * unknown site; that wasn't true, and the difference was audible. Enter in a notes
@@ -236,7 +236,7 @@
     // Two guards around that fallback, both because it otherwise applied far outside
     // its purpose. `isAiTab()` above keeps it on the AI services: without it, "any
     // editable field" hit exactly what that sounds like — every textarea on every
-    // origin Flow has access to, including the music sites in the manifest.
+    // origin Vibly has access to, including the music sites in the manifest.
     //
     // And here: the fallback assumes the selector is outdated. If the field is found
     // on the page it isn't, and then an Enter in another box — renaming a chat, a
@@ -249,10 +249,10 @@
       const stale = !composerExists();
       const editable = el.isContentEditable || /^(textarea)$/i.test(el.tagName ?? '');
       if (!stale || !editable) {
-        console.log('[Flow/sensor] Enter outside the composer, ignored:', el.tagName);
+        console.log('[Vibly/sensor] Enter outside the composer, ignored:', el.tagName);
         return;
       }
-      console.log('[Flow/sensor] composer not found —', config?.input,
+      console.log('[Vibly/sensor] composer not found —', config?.input,
         '— falling back to any editable field. The registry may need updating.');
 
       // The same sentence, somewhere it survives the tab being closed. A console line is
@@ -260,7 +260,7 @@
       // report says "the music goes down when I type in the wrong box", and by then
       // nobody is looking. The worker records the domain — never the selector, never the
       // field, and nothing that was typed in it.
-      post({ channel: 'flow/selector-miss' });
+      post({ channel: 'vibly/selector-miss' });
     }
 
     /*
@@ -286,7 +286,7 @@
       composer is empty.
     */
     if (!composerText(el.closest?.(config?.input) ?? el).trim()) {
-      console.log('[Flow/sensor] Enter in an empty composer, ignored');
+      console.log('[Vibly/sensor] Enter in an empty composer, ignored');
       return;
     }
 
@@ -318,8 +318,8 @@
     // The Swedish words stay in the pattern: the label comes from the page, not from
     // us, and a Swedish user interface on an AI service still says "Avbryt".
     if (/\b(stop|stoppa|avbryt|cancel)\b/i.test(label)) {
-      console.log('[Flow/sensor] stop button clicked');
-      post({ channel: 'flow/ai-stopped' });
+      console.log('[Vibly/sensor] stop button clicked');
+      post({ channel: 'vibly/ai-stopped' });
       return;
     }
     /*
@@ -398,9 +398,9 @@
         workingSeen = false;
         answerChars = 0;
 
-        console.log('[Flow/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
+        console.log('[Vibly/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
-          channel: settled ? 'flow/ai-generating' : 'flow/ai-idle',
+          channel: settled ? 'vibly/ai-generating' : 'vibly/ai-idle',
           signal: 'dom-stopbutton',
         });
       }, STOP_SETTLE_MS);
@@ -447,8 +447,8 @@
 
           answerArmed = false;
           workingSeen = false;          // the tools may speak again after this
-          console.log(`[Flow/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
-          post({ channel: 'flow/ai-writing', signal: 'dom-answer-text' });
+          console.log(`[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
+          post({ channel: 'vibly/ai-writing', signal: 'dom-answer-text' });
           return;
         }
 
@@ -466,8 +466,8 @@
         workingSeen = true;
         answerArmed = true;
         answerChars = 0;
-        console.log('[Flow/sensor] the tools are working');
-        post({ channel: 'flow/ai-working', signal: 'dom-working-text' });
+        console.log('[Vibly/sensor] the tools are working');
+        post({ channel: 'vibly/ai-working', signal: 'dom-working-text' });
         return;
       }
     });
@@ -614,7 +614,7 @@
     // and that memory belongs to the previous service — not the one we just moved to.
     unwatchStopButton();
 
-    console.log('[Flow/sensor]', providerId ? `active on ${location.pathname}` : 'passive',
+    console.log('[Vibly/sensor]', providerId ? `active on ${location.pathname}` : 'passive',
       providerId ? `(${providerId}) — composer: ${config?.input ?? 'unknown'}`
         : '— no known AI service on this site');
 
@@ -622,7 +622,7 @@
 
     if (res?.completion === 'dom' && config?.stopButton) {
       watchStopButton();
-      console.log('[Flow/sensor] the stop button is the completion signal here (tier 2)');
+      console.log('[Vibly/sensor] the stop button is the completion signal here (tier 2)');
     } else {
       unwatchStopButton();
     }
@@ -631,7 +631,7 @@
     // cannot on an agentic surface, and it only runs where the selector was measured.
     if (config?.answerText) {
       watchAnswerText();
-      console.log('[Flow/sensor] the answer container is watched here:', config.answerText);
+      console.log('[Vibly/sensor] the answer container is watched here:', config.answerText);
     }
   }
 
@@ -642,9 +642,9 @@
   // arrive, the site is not a known AI service, and the sensor stays passive — the
   // listeners remain but match nothing.
   try {
-    chrome.runtime.sendMessage({ channel: 'flow/ai-config', origin: location.origin }, res => {
+    chrome.runtime.sendMessage({ channel: 'vibly/ai-config', origin: location.origin }, res => {
       if (chrome.runtime.lastError) {
-        console.log('[Flow/sensor] got no configuration:', chrome.runtime.lastError.message);
+        console.log('[Vibly/sensor] got no configuration:', chrome.runtime.lastError.message);
         return;
       }
       applyConfig(res);
@@ -654,8 +654,8 @@
   // Switched mode in the same tab? The service worker has already looked up the new
   // provider.
   chrome.runtime.onMessage.addListener(msg => {
-    if (msg?.channel !== 'flow/ai-config-changed') return;
-    console.log('[Flow/sensor] tab switched service —', msg.config?.id ?? 'unknown');
+    if (msg?.channel !== 'vibly/ai-config-changed') return;
+    console.log('[Vibly/sensor] tab switched service —', msg.config?.id ?? 'unknown');
     applyConfig(msg.config);
   });
 })();

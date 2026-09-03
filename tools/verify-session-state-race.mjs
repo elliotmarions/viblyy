@@ -1,9 +1,9 @@
 /**
- * Flow — the worker's own session state, and the same hazard one file across.
+ * Vibly — the worker's own session state, and the same hazard one file across.
  *
  * `ai-detector.js` had it and it is fixed: read-modify-write against one storage key,
  * from callers that do not take turns. `index.js` keeps its own object under
- * `flow/session` — which tabs are ducked, which are paused, the debounce, the restore
+ * `vibly/session` — which tabs are ducked, which are paused, the debounce, the restore
  * sequence, the trace — and `setState` is the same three lines:
  *
  *     const next = { ...(await getState()), ...patch };
@@ -34,7 +34,7 @@
  *      middle of a turn.
  *
  * The trace is what makes the collisions ordinary rather than rare. It is written on
- * nearly every action Flow takes, through the same `setState`, so almost anything the
+ * nearly every action Vibly takes, through the same `setState`, so almost anything the
  * worker does has a writer running alongside it.
  *
  *   node tools/verify-session-state-race.mjs
@@ -49,7 +49,7 @@ const problems = [];
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Flow — Claude', active: true };
+const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly — Claude', active: true };
 const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 const MUSIC2 = { id: 44, url: 'https://music.youtube.com/', title: 'YT Music', audible: true, active: false };
 
@@ -93,7 +93,7 @@ const ns = (name, obj) => new Proxy(obj, {
 globalThis.chrome = new Proxy({
   storage: ns('storage', { local: area(local), session: area(session) }),
   runtime: ns('runtime', {
-    id: 'flow-test',
+    id: 'vibly-test',
     getURL: p => url(`../extension/${p}`).href,
     getManifest: () => manifest,
     onMessage: { addListener: l => messageListeners.push(l) },
@@ -113,7 +113,7 @@ globalThis.chrome = new Proxy({
     query: async q => openTabs.filter(t => (q?.audible ? !!t.audible : true)),
     get: async id => openTabs.find(t => t.id === id),
     sendMessage: async (tabId, msg) => {
-      if (msg?.channel === 'flow/music-cmd') commands.push({ tabId, cmd: msg.cmd });
+      if (msg?.channel === 'vibly/music-cmd') commands.push({ tabId, cmd: msg.cmd });
       // Every music tab really has something to duck, so the tab lands in the trail.
       return { ok: true, affected: tabId === AI.id ? 0 : 1 };
     },
@@ -147,18 +147,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const control = (cmd, extra = {}) => new Promise(resolve => {
   const timer = setTimeout(() => resolve(undefined), 3000);
   const done = v => { clearTimeout(timer); resolve(v); };
-  for (const l of messageListeners) l({ channel: 'flow/control', cmd, ...extra }, { id: 'flow-test' }, done);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, done);
 });
 
 /** From the tap in a music tab — a diagnostic, which writes the session state too. */
 const diagnostic = reason => {
   for (const l of messageListeners) {
-    l({ channel: 'flow/music-event', type: 'diagnostic', reason },
-      { id: 'flow-test', tab: MUSIC }, () => {});
+    l({ channel: 'vibly/music-event', type: 'diagnostic', reason },
+      { id: 'vibly-test', tab: MUSIC }, () => {});
   }
 };
 
-const state = () => session.get('flow/session') ?? {};
+const state = () => session.get('vibly/session') ?? {};
 
 await wait(200);
 

@@ -11,7 +11,7 @@
  * `reinjectSensor` in the worker is the fix. This probe is what says it works, and it
  * had to be a real Chromium for two reasons that both turned out to matter:
  *
- * **The isolated world.** The sensor opens with `if (window.__flowAiSensor) return`. Had
+ * **The isolated world.** The sensor opens with `if (window.__viblyAiSensor) return`. Had
  * a reloaded extension re-entered the SAME isolated world, the flag left by the orphan
  * would have blocked every re-injection — a fix that looks done and does nothing.
  * Measured here 2026-08-26: the world is FRESH after a reload, the flag is absent, and
@@ -72,7 +72,7 @@ const port = server.address().port;
 
 // ------------------------------------------------------------ the extension
 
-const ext = mkdtempSync(join(tmpdir(), 'flow-ext-'));
+const ext = mkdtempSync(join(tmpdir(), 'vibly-ext-'));
 cpSync(new URL('../extension', import.meta.url), ext, { recursive: true });
 const manifestPath = join(ext, 'manifest.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
@@ -90,7 +90,7 @@ registry.ai.unshift({
   label: 'Probe',
   // WITH the port. `patternToRegex` in registry.js is a straight translation of the
   // pattern to a regex, so `http://localhost/*` does not match `http://localhost:8123/`
-  // — Chrome's own match patterns ignore the port, Flow's do not. It never bites in
+  // — Chrome's own match patterns ignore the port, Vibly's do not. It never bites in
   // production because no provider is served from a port, but it would silently empty
   // the tab list here and make the probe measure nothing.
   match: [`http://localhost:${port}/*`, `http://127.0.0.1:${port}/*`],
@@ -101,7 +101,7 @@ registry.ai.unshift({
 });
 writeFileSync(registryPath, JSON.stringify(registry, null, 2));
 
-const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'flow-profil-')), {
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'vibly-profil-')), {
   channel: 'chromium',
   headless: true,
   args: [
@@ -128,7 +128,7 @@ async function guard(worker) {
   try {
     const [res] = await worker.evaluate(async id => chrome.scripting.executeScript({
       target: { tabId: id },
-      func: () => window.__flowAiSensor ?? null,
+      func: () => window.__viblyAiSensor ?? null,
     }), tabId);
     return res?.result ?? null;
   } catch (e) {
@@ -139,14 +139,14 @@ async function guard(worker) {
 // ------------------------------------------------------------ before the reload
 
 const before = await guard(sw);
-console.log(`before the reload: window.__flowAiSensor = ${before}`);
+console.log(`before the reload: window.__viblyAiSensor = ${before}`);
 if (before !== true) {
   problems.push('the sensor was not in the tab to begin with — the probe measures nothing');
 }
 
 // ------------------------------------------------------------ reload the extension
 
-const markerBefore = await sw.evaluate(() => chrome.storage.session.get('flow/sensor-reinjected'));
+const markerBefore = await sw.evaluate(() => chrome.storage.session.get('vibly/sensor-reinjected'));
 console.log('the marker BEFORE the reload:', JSON.stringify(markerBefore));
 
 // Attach before the reload: the pass we want to watch runs at the top of the new
@@ -175,7 +175,7 @@ if (!sw) {
 // the worker and asks `listAiTabs()` once. If the answer is empty at that moment the
 // pass finds nothing to repair — and if it has already spent its once-per-load marker,
 // it never looks again.
-const firstSight = await sw.evaluate(() => flowTabs()).catch(e => ({ error: String(e) }));
+const firstSight = await sw.evaluate(() => viblyTabs()).catch(e => ({ error: String(e) }));
 console.log(`the new worker sees ${firstSight?.tabs?.length ?? '?'} AI tab(s) immediately after start`);
 
 // ------------------------------------------------------------ does it heal by itself?
@@ -211,19 +211,19 @@ if (!healed) {
 
   // Which tabs does the worker itself think are AI surfaces? If the list is empty the
   // trigger fired against nothing, and the fault is in the lookup rather than in the
-  // injection. `flowTabs` is `listAiTabs`, the very call `reinjectSensor` walks.
-  const seen = await sw.evaluate(() => flowTabs()).catch(e => ({ error: String(e) }));
-  console.log('  flowTabs() says:', JSON.stringify(seen));
+  // injection. `viblyTabs` is `listAiTabs`, the very call `reinjectSensor` walks.
+  const seen = await sw.evaluate(() => viblyTabs()).catch(e => ({ error: String(e) }));
+  console.log('  viblyTabs() says:', JSON.stringify(seen));
 
   // The once-per-load marker. Set = the pass ran and found nothing to do; absent = it
   // never ran, or threw before it got that far.
-  const marker = await sw.evaluate(() => chrome.storage.session.get('flow/sensor-reinjected'))
+  const marker = await sw.evaluate(() => chrome.storage.session.get('vibly/sensor-reinjected'))
     .catch(e => ({ error: String(e) }));
   console.log('  the once-per-load marker:', JSON.stringify(marker));
   problems.push(forced
     ? 'injection works by hand, so nothing triggered it — look at onInstalled and listAiTabs'
     : 'injection does not take even by hand — the isolated world survived the reload, and '
-      + '`if (window.__flowAiSensor) return` blocks the new instance');
+      + '`if (window.__viblyAiSensor) return` blocks the new instance');
 }
 
 await ctx.close();

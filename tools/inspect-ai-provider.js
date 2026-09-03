@@ -1,9 +1,9 @@
 /**
- * Flow — inspection script for AI providers
+ * Vibly — inspection script for AI providers
  *
  * Paste the whole file into the devtools console on an AI service (claude.ai, chatgpt.com, ...).
  * Then send 2–3 messages, ideally one short and one long.
- * Finally run:  copy(FLOW.report())
+ * Finally run:  copy(VIBLY.report())
  * and paste the result back to me.
  *
  * ON AN AGENTIC SURFACE — cowork, claude code — send one message that makes the model
@@ -14,11 +14,11 @@
  * The script only observes. It never changes requests, responses or the DOM. It records
  * how much text appeared and where, never any of the text itself — see the comment on
  * `signature()`.
- * Uninstall with FLOW.stop().
+ * Uninstall with VIBLY.stop().
  */
 (() => {
-  if (window.FLOW) {
-    console.warn('[Flow] Already installed. Run FLOW.stop() first if you want to restart.');
+  if (window.VIBLY) {
+    console.warn('[Vibly] Already installed. Run VIBLY.stop() first if you want to restart.');
     return;
   }
 
@@ -47,7 +47,7 @@
   function mark(reason) {
     lastSendAt = now();
     timeline.push({ t: lastSendAt, sinceSend: 0, type: 'SEND', detail: { reason } });
-    console.log(`%c[Flow] SEND — ${reason}`, 'color:#0a0;font-weight:bold');
+    console.log(`%c[Vibly] SEND — ${reason}`, 'color:#0a0;font-weight:bold');
   }
 
   // ---------------------------------------------------------------- selectors
@@ -190,11 +190,11 @@
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-    try { this.__flow = { method: String(method).toUpperCase(), url: String(url) }; } catch {}
+    try { this.__vibly = { method: String(method).toUpperCase(), url: String(url) }; } catch {}
     return origOpen.call(this, method, url, ...rest);
   };
   XMLHttpRequest.prototype.send = function (...args) {
-    const meta = this.__flow;
+    const meta = this.__vibly;
     if (meta) {
       const id = `x${++reqSeq}`;
       const started = now();
@@ -213,7 +213,7 @@
   };
 
   const OrigWS = window.WebSocket;
-  function FlowWebSocket(url, protocols) {
+  function ViblyWebSocket(url, protocols) {
     const ws = protocols === undefined ? new OrigWS(url) : new OrigWS(url, protocols);
     const id = `w${++reqSeq}`;
     const started = now();
@@ -278,9 +278,9 @@
     });
     return ws;
   }
-  FlowWebSocket.prototype = OrigWS.prototype;
-  Object.assign(FlowWebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
-  window.WebSocket = FlowWebSocket;
+  ViblyWebSocket.prototype = OrigWS.prototype;
+  Object.assign(ViblyWebSocket, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
+  window.WebSocket = ViblyWebSocket;
 
   // ---------------------------------------------------------------- DOM
 
@@ -336,7 +336,7 @@
   try {
     observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'disabled', 'class', 'data-testid'] });
   } catch (e) {
-    console.warn('[Flow] MutationObserver could not be started:', e);
+    console.warn('[Vibly] MutationObserver could not be started:', e);
   }
   scan();
 
@@ -346,7 +346,7 @@
     THE QUESTION THIS SECTION EXISTS FOR: on an agentic surface — cowork, claude code —
     the stop button appears within ~300 ms of the send and then stands for minutes while
     the model runs tools, reads files and thinks. The answer itself may not begin for a
-    long time after that. Flow currently treats the button as "the answer is arriving",
+    long time after that. Vibly currently treats the button as "the answer is arriving",
     which on those two surfaces is wrong by minutes.
 
     So: is there a handle that separates the working phase from the writing phase? The
@@ -498,7 +498,7 @@
       characterData: true, characterDataOldValue: true, childList: true, subtree: true,
     });
   } catch (e) {
-    console.warn('[Flow] the growth observer could not be started:', e);
+    console.warn('[Vibly] the growth observer could not be started:', e);
   }
 
   // ---------------------------------------------------------------- send detection
@@ -543,7 +543,7 @@
 
   // ---------------------------------------------------------------- report
 
-  /** Raw JSON to pass on. Run copy(FLOW.report()). */
+  /** Raw JSON to pass on. Run copy(VIBLY.report()). */
   function buildReport() {
     return JSON.stringify({
       site: location.origin,
@@ -571,7 +571,7 @@
     }, null, 2);
   }
 
-  window.FLOW = {
+  window.VIBLY = {
     mark,
     timeline,
     report: buildReport,
@@ -579,19 +579,19 @@
     /** A short text overview in the console — good for seeing whether the capture made sense. */
     summary() {
       const streams = timeline.filter(e => e.type === 'stream:end' && e.detail.streamed);
-      console.log('%c[Flow] Streaming requests:', 'font-weight:bold');
+      console.log('%c[Vibly] Streaming requests:', 'font-weight:bold');
       console.table(streams.map(e => ({
         url: e.detail.url, chunks: e.detail.chunks, totalMs: e.detail.totalMs, sinceSend: e.sinceSend,
       })));
       if (sockets.length) {
-        console.log('%c[Flow] WebSockets:', 'font-weight:bold');
+        console.log('%c[Vibly] WebSockets:', 'font-weight:bold');
         console.table(sockets.map(s => ({
           id: s.id, frames: s.inbound, sent: s.outbound, maxGapMs: s.maxGapMs, longGaps: s.longGaps.length,
         })));
-        console.log('%c[Flow] The last frame before each silence — sentinel candidates:', 'font-weight:bold');
+        console.log('%c[Vibly] The last frame before each silence — sentinel candidates:', 'font-weight:bold');
         for (const s of sockets) for (const g of s.longGaps) console.log(`  ${s.id} frame ${g.afterFrame}, then ${g.gapMs} ms of silence`);
       }
-      console.log('%c[Flow] Stop button candidates:', 'font-weight:bold');
+      console.log('%c[Vibly] Stop button candidates:', 'font-weight:bold');
       console.table([...seenStop.values()]);
 
       /*
@@ -603,7 +603,7 @@
       */
       const firstSend = timeline.find(e => e.type === 'SEND')?.t ?? 0;
       const stopUp = timeline.find(e => e.type === 'stopbutton:appear')?.t ?? null;
-      console.log('%c[Flow] Where the page grew, and when:', 'font-weight:bold');
+      console.log('%c[Vibly] Where the page grew, and when:', 'font-weight:bold');
       console.table([...growth.values()]
         .sort((a, b) => a.firstAt - b.firstAt)
         .map(g => ({
@@ -614,12 +614,12 @@
           charsPerSec: g.lastAt > g.firstAt ? Math.round((g.chars / (g.lastAt - g.firstAt)) * 1000) : null,
         })));
       if (stopUp !== null) {
-        console.log(`[Flow] the stop button appeared at +${((stopUp - firstSend) / 1000).toFixed(1)}s. ` +
+        console.log(`[Vibly] the stop button appeared at +${((stopUp - firstSend) / 1000).toFixed(1)}s. ` +
           'Anything that first grew long after that is a candidate for the answer itself.');
       }
       const sends = timeline.filter(e => e.type === 'SEND').length;
-      console.log(`[Flow] ${sends} messages sent, ${timeline.length} events in total.`);
-      if (!sends) console.warn('[Flow] No SENDs detected — run FLOW.mark("manual") just before you send.');
+      console.log(`[Vibly] ${sends} messages sent, ${timeline.length} events in total.`);
+      if (!sends) console.warn('[Vibly] No SENDs detected — run VIBLY.mark("manual") just before you send.');
     },
 
     stop() {
@@ -632,17 +632,17 @@
       document.removeEventListener('keydown', onKeydown, true);
       document.removeEventListener('click', onClick, true);
 
-      // The report is put aside before FLOW disappears. Without this, stop() took the
+      // The report is put aside before VIBLY disappears. Without this, stop() took the
       // only reference to the measurement with it: timeline and seenStop live on in the
       // closure but become unreachable, and the whole session has to be redone. That
       // happened for real on Gemini 2026-08-04 — eight messages and 193 events, gone in one call.
-      window.FLOW_REPORT = buildReport();
+      window.VIBLY_REPORT = buildReport();
 
-      delete window.FLOW;
-      console.log('[Flow] Uninstalled. The report is still here — run: copy(FLOW_REPORT)');
+      delete window.VIBLY;
+      console.log('[Vibly] Uninstalled. The report is still here — run: copy(VIBLY_REPORT)');
     },
   };
 
-  console.log('%c[Flow] Inspection active.', 'color:#06c;font-weight:bold',
-    '\nSend 2–3 messages (one short, one long), then run:\n  FLOW.summary()\n  copy(FLOW.report())');
+  console.log('%c[Vibly] Inspection active.', 'color:#06c;font-weight:bold',
+    '\nSend 2–3 messages (one short, one long), then run:\n  VIBLY.summary()\n  copy(VIBLY.report())');
 })();

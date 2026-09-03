@@ -90,7 +90,7 @@ function makeTap() {
   // Several response listeners at once: a single `docListeners.set` per call overwrites
   // the previous one, and then the answer that arrived first goes silent. The preview and
   // restore are in the air simultaneously in exactly the case this test exists for.
-  docListeners.set('flow:res', ev => {
+  docListeners.set('vibly:res', ev => {
     const { id, payload } = JSON.parse(ev.detail);
     for (const w of [...resWaiters]) if (w.id === id) { resWaiters.delete(w); w.resolve(payload); }
   });
@@ -99,8 +99,8 @@ function makeTap() {
   const send = (cmd, extra = {}) => new Promise(resolve => {
     const id = nextId++;
     resWaiters.add({ id, resolve });
-    document.dispatchEvent(new context.CustomEvent('flow:cmd', {
-      type: 'flow:cmd',
+    document.dispatchEvent(new context.CustomEvent('vibly:cmd', {
+      type: 'vibly:cmd',
       detail: JSON.stringify({ id, cmd, ...extra }),
     }));
   });
@@ -375,7 +375,7 @@ function runPopup({ statusDelayMs, duckedBefore = false }) {
     // its own failure.
     storage: { onChanged: { addListener: () => {} } },
     runtime: {
-      id: 'flow-test',
+      id: 'vibly-test',
       getURL: p => new URL(`../extension/${p}`, import.meta.url).href,
       lastError: null,
       openOptionsPage() {},

@@ -4,7 +4,7 @@ using NAudio.CoreAudioApi;
 // AudioSessionState lives in the Interfaces namespace, not in CoreAudioApi.
 using NAudio.CoreAudioApi.Interfaces;
 
-namespace Flow.Probe;
+namespace Vibly.Probe;
 
 /// <summary>
 /// An audio source on the machine - a process that has a session on some output device.
@@ -514,7 +514,7 @@ public sealed class AudioSessionController : IDisposable
         // Staying at its OWN baseline, on the other hand, is not a hand. A player that
         // writes its old value back lands by definition far from `target`, and until
         // 2026-08-15 that was enough to be read as a movement: measured three times out of
-        // three with `flow-probe fight`, which wrote back 60 % while the duck sat at 9 % and
+        // three with `vibly-probe fight`, which wrote back 60 % while the duck sat at 9 % and
         // gave `back to 100 % instead` without anyone touching a slider. The ramp therefore
         // went towards a volume HIGHER than the music started at - the direction that makes
         // the fault audible instead of merely wrong.
@@ -811,7 +811,7 @@ public sealed class AudioSessionController : IDisposable
         try { return f(); } catch { return "?"; }
     }
 
-    private static void Log(string message) => Console.Error.WriteLine($"[flow/audio] {message}");
+    private static void Log(string message) => Console.Error.WriteLine($"[vibly/audio] {message}");
 
     public void Dispose() => _enumerator.Dispose();
 }

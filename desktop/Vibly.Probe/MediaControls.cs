@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Windows.Media.Control;
 
-namespace Flow.Probe;
+namespace Vibly.Probe;
 
 /// <summary>
 /// One SMTC session - what Windows shows in the media popup by the volume key.
@@ -106,7 +106,7 @@ public sealed class MediaControls
     /// </summary>
     private readonly ConcurrentDictionary<string, byte> _pausedByUs = new();
 
-    /// <summary>Enumerates everything Windows knows about. For `flow-probe smtc`.</summary>
+    /// <summary>Enumerates everything Windows knows about. For `vibly-probe smtc`.</summary>
     public async Task<IReadOnlyList<MediaSession>> ListAsync(CancellationToken ct = default)
     {
         var result = new List<MediaSession>();
@@ -329,5 +329,5 @@ public sealed class MediaControls
         try { return f(); } catch { return default; }
     }
 
-    private static void Log(string message) => Console.Error.WriteLine($"[flow/smtc] {message}");
+    private static void Log(string message) => Console.Error.WriteLine($"[vibly/smtc] {message}");
 }

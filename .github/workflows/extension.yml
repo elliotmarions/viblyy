@@ -3,13 +3,13 @@ name: extension
 # Packages the extension into a folder you can point "Load unpacked" straight at.
 #
 # Why it exists: a locked-down machine is the normal case, not the exception. Getting
-# Flow onto one on 2026-08-26 took most of an afternoon — no admin rights, so no git,
+# Vibly onto one on 2026-08-26 took most of an afternoon — no admin rights, so no git,
 # so no clone, so the extension could only be updated by someone building a zip by hand
 # and sending it over. The result was two folders with the same name, and a reload
 # button that faithfully reloaded the old one.
 #
 # With this, any machine with a browser can fetch the current code: open the latest run
-# under Actions, download the `flow-extension` artifact, unpack, Load unpacked. No git,
+# under Actions, download the `vibly-extension` artifact, unpack, Load unpacked. No git,
 # no toolchain, no admin.
 #
 # Deliberately without a `paths:` filter. A filter that misses means no run and no
@@ -63,10 +63,10 @@ jobs:
       # knowing what you are running and guessing.
       - name: Package
         run: |
-          mkdir -p dist/flow-extension
-          cp -r extension/. dist/flow-extension/
-          cat > dist/flow-extension/SOURCE.txt <<EOF
-          Flow — extension folder
+          mkdir -p dist/vibly-extension
+          cp -r extension/. dist/vibly-extension/
+          cat > dist/vibly-extension/SOURCE.txt <<EOF
+          Vibly — extension folder
 
           Commit:   ${GITHUB_SHA}
           Short:    $(git rev-parse --short "${GITHUB_SHA}")
@@ -80,10 +80,10 @@ jobs:
           Chrome ignores this file. It exists because manifest "version" is still 0.1.0
           and therefore says nothing about how old the code is.
           EOF
-          cat dist/flow-extension/SOURCE.txt
+          cat dist/vibly-extension/SOURCE.txt
 
       # `path: dist` makes dist the artifact root, so the download contains a
-      # `flow-extension/` folder rather than loose files. That folder is the one to
+      # `vibly-extension/` folder rather than loose files. That folder is the one to
       # point at, and keeping the name stable means you can unpack over the previous
       # one and the extension card keeps working.
       # Ninety days, written out rather than left to the default, because the two probe
@@ -93,7 +93,7 @@ jobs:
       # quietly shorten the one retention that matters.
       - uses: actions/upload-artifact@v7
         with:
-          name: flow-extension
+          name: vibly-extension
           path: dist
           retention-days: 90
           if-no-files-found: error

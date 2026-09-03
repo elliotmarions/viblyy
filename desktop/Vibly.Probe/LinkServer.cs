@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-namespace Flow.Probe;
+namespace Vibly.Probe;
 
 /// <summary>
 /// Step 4: the transport between the sensor in the browser and the audio layer here.
@@ -32,7 +32,7 @@ public sealed class LinkServer : IDisposable
     /// </summary>
     public static readonly int[] Ports = { 8393, 8394, 8395, 8396, 8397 };
 
-    private const string Path = "/flow";
+    private const string Path = "/vibly";
     private const int HandshakeTimeoutMs = 3000;
     private const int MaxMessageBytes = 64 * 1024;
 
@@ -195,7 +195,7 @@ public sealed class LinkServer : IDisposable
         await SendAsync(socket, new
         {
             type = "welcome",
-            app = "flow-probe",
+            app = "vibly-probe",
             protocol = 1,
             sources = _audio.Warmed?.Select(Describe).ToArray() ?? Array.Empty<object>(),
         }, ct).ConfigureAwait(false);
@@ -477,7 +477,7 @@ public sealed class LinkServer : IDisposable
         }
     }
 
-    private static void Log(string message) => Console.Error.WriteLine($"[flow/link] {message}");
+    private static void Log(string message) => Console.Error.WriteLine($"[vibly/link] {message}");
 
     public void Dispose()
     {

@@ -114,7 +114,7 @@ The timeline around the click:
 | 14006 | `StreamGenerate` closes, 16 chunks |
 
 **The signal is worth an entry of its own.** The stream lived 1740 ms after the click.
-Without `abort`, Flow goes to IDLE only once the stream has closed plus the 1200 ms of
+Without `abort`, Vibly goes to IDLE only once the stream has closed plus the 1200 ms of
 headroom — so 2940 ms after the user pressed. With `abort` the headroom is skipped entirely
 ([`noteAborted`](../../extension/src/background/ai-detector.js)), and the music comes back
 the moment the button is pressed.
@@ -146,11 +146,11 @@ Two consequences, and they pull in different directions:
    before was that the selector is language-dependent; now there is a second, independent
    one.
 
-Flow takes no harm from the stuck state: `noteAborted` returns without action when no
+Vibly takes no harm from the stuck state: `noteAborted` returns without action when no
 requests are in flight, so an abort with no stream is a no-op.
 
 Whether the state is a Gemini bug or deliberate is not established, and it doesn't need to
-be — Flow reacts to streams, not to the interface being well.
+be — Vibly reacts to streams, not to the interface being well.
 
 ## Registry entry
 
@@ -215,7 +215,7 @@ agentic: a **thinking phase runs before every answer**.
 | web search | 285 ms | 14607 ms |
 | stopped during thinking | 306 ms | — |
 
-The request goes out 12–41 ms after Enter, so the headers Flow ducks on land within a few
+The request goes out 12–41 ms after Enter, so the headers Vibly ducks on land within a few
 hundred milliseconds. That is between **eight and fifteen seconds** of quiet before there
 is anything to read.
 
@@ -264,5 +264,5 @@ the margin it buys is smaller than it was.
 
 **The send fires twice** in the instrument on Gemini and only here: Enter is seen, and the
 send-button click Angular raises from it is seen 4–6 ms later. That is the tool, not the
-provider — Flow debounces the send — but it is worth writing down before someone reads two
+provider — Vibly debounces the send — but it is worth writing down before someone reads two
 SENDs as two turns.
