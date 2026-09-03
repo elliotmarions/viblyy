@@ -22,7 +22,7 @@ const CATALOG = {
     { id: 'tidal',      name: 'Tidal',         host: 'listen.tidal.com' },
     { id: 'applemusic', name: 'Apple Music',   host: 'music.apple.com' },
     { id: 'deezer',     name: 'Deezer',        host: 'www.deezer.com' },
-    { id: 'bandcamp',   name: 'Bandcamp',      host: 'bandcamp.com' },
+    { id: 'bandcamp',   name: 'Bandcamp',      host: 'bandcamp.com', also: ['*.bandcamp.com'] },
   ],
   ai: [
     { id: 'claude',     name: 'Claude',        host: 'claude.ai' },
@@ -36,8 +36,18 @@ const CATALOG = {
 const pattern = host => `*://${host}/*`;
 
 /* What the catalogue covers, as origins. Anything granted that is not in here was
-   typed into the field on the page, and is shown as such. */
-const CATALOG_ORIGINS = new Set(Object.values(CATALOG).flat().map(item => pattern(item.host)));
+   typed into the field on the page, and is shown as such.
+
+   `also` exists because one service can need more than one origin: Bandcamp plays
+   albums on artist subdomains, so it holds both the apex and `*.bandcamp.com`. Those
+   extra origins belong to a pill that is already drawn, so they count here — otherwise
+   they would surface under "Added by you" as if someone had typed them. */
+const originsOf = item => [item.host, ...(item.also ?? [])].map(pattern);
+const CATALOG_ORIGINS = new Set(Object.values(CATALOG).flat().flatMap(originsOf));
+
+/* Services, not origins. The two were the same number until Bandcamp needed a second
+   origin, and the summary line means services — see the count below. */
+const CATALOG_SERVICES = Object.values(CATALOG).flat().length;
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -209,7 +219,7 @@ async function render() {
     number for the thirteen in the manifest, and the summary line is read closed — so
     it has to keep meaning something on the day they differ.
   */
-  const total = CATALOG_ORIGINS.size + custom.length;
+  const total = CATALOG_SERVICES + custom.length;
   document.getElementById('services-state').textContent =
     total === 1 ? '1 supported' : `${total} supported`;
 
@@ -260,6 +270,13 @@ function toggle(origin, isOn, label) {
  * page served from localhost is added by its host like any other site.
  *
  * Named, and not inlined in the handler, so it can be measured: tools/verify-options-page.mjs.
+ *
+ * NOTHING CALLS THIS IN v1, and that is deliberate. The field it parsed needs a
+ * wildcard `optional_host_permissions` entry covering every scheme and host — the widest
+ * thing a manifest can say — and that was dropped before the first store submission, on
+ * an extension with no review history. The parser stays because it is the part that was
+ * hard to get right, and its test still runs against it; the field comes back with the
+ * permission in v1.1.
  */
 function hostFromInput(raw) {
   const trimmed = String(raw ?? '').trim();
@@ -275,23 +292,6 @@ function hostFromInput(raw) {
   // Two or more labels, letters/digits/hyphen only, with an optional `*.` in front.
   return /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host) ? host.toLowerCase() : null;
 }
-
-document.getElementById('add').addEventListener('click', () => {
-  const input = document.getElementById('custom');
-  const host = hostFromInput(input.value);
-  if (!host) {
-    if (input.value.trim()) say("That doesn't look like a domain.", true);
-    return;
-  }
-
-  chrome.permissions.request({ origins: [pattern(host)] })
-    .then(ok => {
-      if (ok) { input.value = ''; say(`${host} allowed.`); }
-      else say(`You declined access to ${host}.`, true);
-      return render();
-    })
-    .catch(e => say(String(e?.message ?? e), true));
-});
 
 // ------------------------------------------------------------ the registry
 

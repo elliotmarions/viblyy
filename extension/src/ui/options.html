@@ -403,35 +403,18 @@
           <div class="pills" id="ai"></div>
         </div>
 
-        <!-- Hidden until there is one: an empty heading reads as something lost. -->
+<!-- Hidden until there is one: an empty heading reads as something lost. In v1 there
+             is no way to add one, so this stays empty on a fresh install — it is kept for
+             anyone who granted a domain before the field was parked, so what they allowed
+             is still visible and still removable. -->
         <div class="group" id="custom-group" hidden>
           <span class="glabel">Added by you</span>
-          <p class="note">Domains you allowed from the field below.</p>
+          <p class="note">Domains you allowed on an earlier version. The cross removes one.</p>
           <div class="pills" id="granted"></div>
         </div>
 
-        <!-- Outside the drawer below, because it answers both of them: allowing a
-             service and adding a domain report in the same place. -->
+        <!-- Where allowing and removing a service report. -->
         <div id="msg" role="status"></div>
-
-        <div class="divider"></div>
-
-        <details class="sub" id="add-service">
-          <summary>
-            <svg class="icon chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-            <span>Missing a service?</span>
-          </summary>
-          <div class="sub-body">
-            <p class="note">
-              Enter the domain — <code>music.example.com</code> — and Vibly will ask
-              Chrome for access to it.
-            </p>
-            <div class="row">
-              <input class="input" id="custom" type="text" placeholder="example.com" spellcheck="false">
-              <button class="btn" id="add">Add</button>
-            </div>
-          </div>
-        </details>
       </div>
     </details>
 

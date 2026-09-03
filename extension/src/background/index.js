@@ -968,10 +968,16 @@ async function supportInfo() {
     // Patterns reduced to hosts. `*://open.spotify.com/*` says the same thing as
     // `open.spotify.com` to everyone reading the report, and the second cannot be
     // mistaken for an address someone visited.
-    granted: (permissions.origins ?? [])
-      .map(o => o.replace(/^[^:]*:\/\//, '').replace(/\/.*$/, ''))
-      .filter(Boolean)
-      .sort(),
+    //
+    // The leading `*.` goes too, and the list is deduplicated after it. Bandcamp holds
+    // two origins for one service — the apex and the artist subdomains — and a report
+    // listing `bandcamp.com` and `*.bandcamp.com` on separate lines would be asking the
+    // reader to know why. The question this list answers is which services Vibly can
+    // reach, and that is one line per service.
+    granted: [...new Set((permissions.origins ?? [])
+      .map(o => o.split('://').pop().split('/')[0])
+      .map(host => host.startsWith('*.') ? host.slice(2) : host)
+      .filter(Boolean))].sort(),
 
     events,
   };

@@ -57,10 +57,10 @@ jobs:
           done
           exit $status
 
-      # The commit is written into the folder because the manifest cannot answer for it:
-      # `version` has stood at 0.1.0 the whole time, so it says nothing about how old the
-      # code is. Chrome ignores unknown files, and this one is the difference between
-      # knowing what you are running and guessing.
+      # The commit is written into the folder because the manifest cannot answer for it
+      # precisely enough: `version` moves once per release, not once per build, so it says
+      # little about how old a given folder is. Chrome ignores unknown files, and this one
+      # is the difference between knowing what you are running and guessing.
       - name: Package
         run: |
           mkdir -p dist/vibly-extension
@@ -77,15 +77,35 @@ jobs:
           Registry: bundled providers.json version $(node -p "require('./extension/src/registry/providers.json').version")
 
           Load this folder with chrome://extensions -> Developer mode -> Load unpacked.
-          Chrome ignores this file. It exists because manifest "version" is still 0.1.0
-          and therefore says nothing about how old the code is.
+          Chrome ignores this file. It exists because manifest "version" moves once per
+          release and therefore does not identify a particular build.
           EOF
           cat dist/vibly-extension/SOURCE.txt
+
+      # A second, differently shaped package: the one that goes to the Chrome Web Store.
+      #
+      # It cannot be the folder above. The dashboard refuses a manifest carrying `key`,
+      # and it wants manifest.json at the root of the archive rather than inside a folder
+      # — so the zip is made from INSIDE the staged directory. Both rules cost a rejected
+      # upload rather than a warning, which is why the staging is a script with a test
+      # against it (tools/verify-store-package.mjs, run by the gate above) instead of a
+      # line of shell nobody measures.
+      - name: Store package
+        run: |
+          node tools/build-store-package.mjs dist/vibly-store
+          version=$(node -p "require('./extension/manifest.json').version")
+          (cd dist/vibly-store && zip -qr "../vibly-store-${version}.zip" .)
+          rm -rf dist/vibly-store
+          unzip -l "dist/vibly-store-${version}.zip" | head -20
 
       # `path: dist` makes dist the artifact root, so the download contains a
       # `vibly-extension/` folder rather than loose files. That folder is the one to
       # point at, and keeping the name stable means you can unpack over the previous
       # one and the extension card keeps working.
+      # The store zip rides along beside it. Two packages of the same commit in one
+      # download is the arrangement least likely to end with the wrong one uploaded:
+      # the folder is named for loading, the zip is named for the Store, and neither
+      # can be mistaken for the other.
       # Ninety days, written out rather than left to the default, because the two probe
       # workflows now say 7 and the asymmetry is the point: this is the artifact someone
       # comes back to on a cold machine weeks later, and at about 130 KB it costs

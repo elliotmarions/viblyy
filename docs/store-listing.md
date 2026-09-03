@@ -1,0 +1,208 @@
+# The Chrome Web Store listing
+
+Everything that gets typed into the developer dashboard, written down here so the answers
+are reviewed like code rather than composed in a text box at submission time. Google
+treats a disagreement between these declarations, the privacy policy and the extension's
+actual behaviour as a policy violation that can reach the publisher account — so each
+claim below names the code that makes it true.
+
+Assets — screenshots and the promotional tile — are tracked separately. See
+[What is still missing](#what-is-still-missing).
+
+---
+
+## Store listing
+
+| Field | Value |
+|---|---|
+| **Name** | Vibly |
+| **Short description** | Never touch the volume again. Music drops when an answer lands, back when you send. |
+| **Category** | Productivity |
+| **Language** | English (the extension ships no `_locales`; it is single-locale by construction) |
+
+The short description is the `description` field in `extension/manifest.json`, 83
+characters against a limit of 132. Keep the two identical — the manifest one is what
+Chrome shows in the extensions page, and a user who reads both should not find two
+products.
+
+### Detailed description
+
+> **Vibly turns the music down while you read.**
+>
+> Ask an AI assistant something, and the answer arrives while your music keeps playing.
+> Vibly notices the moment the answer finishes streaming and lowers the volume — not at
+> the first token, because the music should play through the generation. It is afterwards,
+> when you are going to read and think, that the quiet is needed. Send your next message
+> and the music comes back up.
+>
+> There is nothing to configure to get that. Install it, allow the services you use, and
+> it works.
+>
+> **Where it works**
+>
+> AI: Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity, and Microsoft Copilot.
+>
+> Music: Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer, and
+> Bandcamp — anything playing in a browser tab.
+>
+> **What you can change**
+>
+> How far the music drops, how fast it fades, and whether Vibly lowers the volume or
+> pauses outright. It can wait for the answer to finish or duck as soon as one starts.
+> If you paused the music yourself, Vibly leaves it alone — you always win.
+>
+> **What it does not do**
+>
+> No account. No server. No analytics. No advertising. Nothing about what you read or
+> type ever leaves your computer, because none of it is ever collected. Vibly reads how
+> *much* text an answer contains so it can tell an answer from a status message — never
+> the text itself.
+>
+> Vibly asks for access to fourteen named sites — the services listed above — and for
+> nothing wider. There is no wildcard over the web, so it never sees a site outside that
+> list, and the settings page shows you exactly what it can reach.
+>
+> **One limitation, stated plainly:** Vibly controls music playing in a browser tab. If
+> you play from a desktop application, the browser cannot reach it and neither can Vibly.
+
+---
+
+## Privacy tab
+
+### Single purpose
+
+> Vibly lowers the volume of music playing in the browser while an AI assistant's answer
+> is on screen, and restores it when the user sends the next message.
+
+### Permission justifications
+
+Paste one per field. Each is what the code actually does.
+
+**`storage`**
+> Stores the user's own settings, a small local log of what the extension did, and a
+> cached copy of the site-definition file. Turn state is also kept here because a
+> Manifest V3 service worker sleeps and would otherwise forget an in-progress duck.
+
+**`scripting`**
+> Places two small scripts into tabs the user has allowed: one that reads and sets the
+> volume of audio and video elements in a music tab, and one that watches an AI page for
+> the signal that an answer has finished. Also used to re-inject them after an extension
+> update, which otherwise leaves already-open tabs unresponsive.
+
+**`alarms`**
+> Schedules the twice-daily check for an updated site-definition file. A Manifest V3
+> service worker is stopped after about thirty seconds, so `setTimeout` cannot survive
+> long enough to do this.
+
+**`webRequest`**
+> Observation only, and the extension is the passive kind: four listeners are registered,
+> none with a blocking option, and `webRequestBlocking` is not requested. No request is
+> ever cancelled, redirected or modified, and no request or response body or header is
+> read — only that a request to a known AI endpoint started and finished.
+>
+> It is needed because it is the earliest reliable signal that an answer is over. The
+> visible page lags the network by between 0.5 and 8.9 seconds depending on the service,
+> and a volume control that acts seconds late is one the user turns off.
+>
+> The observed surface is narrow twice over: Chrome filters to `xmlhttprequest` and
+> `other` request types on the granted hosts only, and the extension then matches against
+> a handful of specific completion endpoints and ignores everything else.
+
+**Host permissions (the listed AI and music services)**
+> Fourteen named origins, no wildcards over the web. The five AI hosts are needed to see
+> when an answer starts and finishes. The music hosts are needed to find which tab is
+> playing and to change its volume. `<all_urls>` is deliberately not requested — the
+> extension has rights to named domains and asks to see no more than those.
+
+### Remote code
+
+> **No remote code.** The extension fetches one JSON file every twelve hours containing
+> site match patterns and CSS selectors. It is parsed as data with `JSON.parse` and is
+> never evaluated, injected, or executed in any form. It is validated against a fixed
+> shape before use, and a rule in the code prevents it from ever naming a site the user
+> has not already granted, so the file cannot widen what the extension can reach.
+
+### Data use
+
+What the extension holds, all of it on the user's own machine:
+
+| Data | Where | Leaves the machine? |
+|---|---|---|
+| Settings | `chrome.storage.local` | No |
+| Cached site definitions | `chrome.storage.local` | No |
+| Duck counters and per-service last-seen timestamps | `chrome.storage.local` | No |
+| Event log — max 20 entries, bare hostnames and fixed phrases, truncated to 60 characters | `chrome.storage.local` | No |
+| Live turn state (tab ids, request ids) | `chrome.storage.session`, cleared on restart | No |
+
+**Outbound network traffic:** exactly one request — a parameterless GET for
+`https://elliotmarions.github.io/vibly-registry/providers.json`. No query string, no body,
+no identifier, nothing about the user.
+
+**The support report** is the only path by which anything can leave, and it is entirely
+manual: the user presses a button, a plain-text report is written to their clipboard, and
+they choose whether to paste it into an email. Nothing is uploaded. The payload is
+assembled in the service worker specifically so tab titles and URLs are stripped before
+the settings page can see them.
+
+**Two disclosure answers that need reading, not reflex.** The extension records
+per-service last-seen timestamps and an event log containing bare hostnames. Read the
+form's own definitions of *web history* and *user activity* against that and declare it
+even though it never leaves the device — a policy is required regardless, because Google
+requires one for extensions that only store data locally.
+
+### Limited Use — all four certifications hold
+
+Nothing is transferred, sold, used for advertising, or read by a human, because no data
+reaches any server. The privacy policy states this and links from the settings page.
+
+---
+
+## Distribution tab
+
+**Free**, permanently. The paid product is the Windows desktop app, distributed separately
+and not through the Web Store — Chrome Web Store Payments shut down in 2021, so any future
+charging happens outside the store entirely.
+
+**Trader status — decide before registering, do not guess.** Google defines a Trader as
+acting for purposes relating to a trade, business or profession. The extension is free,
+which points to Non-Trader. But a paid desktop product is planned and this extension is
+its route to users, which is exactly the kind of connection the definition is written to
+catch. It matters concretely: a **Trader listing publishes legal name, address, email and
+phone number**. Read Google's trader-verification FAQ and decide deliberately — the
+declaration is self-certified and being wrong about it is a policy violation.
+
+**Support email.** The product currently mails `elliotmarions@gmail.com`
+(`extension/src/ui/options.html`). Google's own advice is to register the developer
+account under an address created for publishing, because the account email cannot be
+changed afterwards. Decide whether a personal address is the one you want on a public
+listing and in every user's mail client.
+
+---
+
+## What is still missing
+
+| Asset | Requirement | Status |
+|---|---|---|
+| Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **None — blocks submission** |
+| Small promotional tile | 440×280 | **None** — listings without one rank below those with |
+| Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Needs a separate asset.** `extension/icons/icon128.png` is full-bleed, which is right for a toolbar and wrong for the listing grid |
+| Marquee tile | 1400×560 | Optional; only needed to be eligible for featuring |
+
+`tools/build-icons.mjs` already rasterises every size from `extension/icons/vibly.svg`
+and is where a padded listing variant belongs.
+
+---
+
+## Before you submit
+
+1. `node tools/check-published-privacy.mjs` — the published policy must match
+   `docs/privacy.html`. It reaches the network and is not part of the offline gate.
+2. `node tools/verify-store-package.mjs` — no `key`, no wildcard permissions, manifest at
+   the archive root.
+3. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
+   **clean Chrome profile**, and confirm the install prompt lists only the named sites.
+4. One duck-and-restore per AI surface against one music service.
+5. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
+
+Expect review to take days to weeks. It is explicitly slower for a new developer with a
+new extension, which is what this is.

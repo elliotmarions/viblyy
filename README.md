@@ -25,7 +25,10 @@ The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
 [`docs/providers/`](docs/providers/). The Windows app has its own document —
 [`docs/desktop.md`](docs/desktop.md) — covering the SMTC fallback, the WASAPI/SMTC
-identity bridge, and what it still lacks.
+identity bridge, and what it still lacks. Everything that goes into the Chrome Web Store
+submission — listing copy, permission justifications, the data declarations — is written
+down in [`docs/store-listing.md`](docs/store-listing.md) rather than composed in the
+dashboard.
 
 ## Installation
 
@@ -33,7 +36,9 @@ The extension:
 
 1. `chrome://extensions` → turn on **Developer mode**
 2. **Load unpacked** → choose the `extension` folder
-3. Open the extension's settings and allow the services you use
+3. That is all. The supported services ship in the manifest and are granted on load, so
+   Vibly works without anyone opening its settings — the settings page is where you see
+   what it reaches and change how it behaves, not where you switch it on.
 
 **Without a clone.** On a machine where you cannot install git — a work laptop, no admin
 rights — open the latest run of the `extension` workflow under **Actions**, download the
@@ -49,10 +54,12 @@ and the reload button on the old one will keep faithfully reloading the old code
 `console.log(await (await fetch(chrome.runtime.getURL('SOURCE.txt'))).text())` in the
 service worker console — that one reads from wherever Chrome actually loaded, so it
 answers even when you are not sure which folder that is. `version` in the manifest cannot
-answer it: it has stood at 0.1.0 since the beginning.
+answer it precisely: it moves once per release, not once per build.
 
-The extension requests no host permissions at installation. You approve each service
-yourself in the settings, and Vibly never sees addresses to sites you didn't choose.
+The extension asks for fourteen named sites at installation — the AI and music services it
+supports — and for nothing wider than that. There is no wildcard over the web, so Vibly
+never sees addresses to sites outside the list, and the settings page shows exactly what
+it can reach.
 
 The Windows app is a separate tool for music playing in an **application** — the Spotify
 desktop app, Tidal, foobar2000, VLC. The extension does not use it and cannot reach it;
@@ -175,8 +182,10 @@ goes on working on the registry it has.
 3. **Every domain in it is already granted.** A registry may never widen Vibly's reach.
    Without this, whoever serves the file decides which sites the extension gets access
    to, and the answer the user gave once per service on the settings page would be worth
-   nothing. A new service in the registry stays inert until the person adds the domain
-   themselves under *Missing a service?* — and then the entry that was waiting applies.
+   nothing. A new service in the registry stays inert until the extension holds that
+   domain — which in v1 means shipping it in the manifest, since the field that let a
+   person add one is parked until the optional permission returns. The entry waits in the
+   registry meanwhile and applies the moment the domain is there.
    The check reduces each pattern to its host, so a path or a query on a pattern is not
    a new domain.
 4. **The bundled file is always the floor.** Whatever happens remotely, the version in
