@@ -23,7 +23,9 @@ link between them was removed on 2026-09-03; see
 
 The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
-[`docs/providers/`](docs/providers/).
+[`docs/providers/`](docs/providers/). The Windows app has its own document —
+[`docs/desktop.md`](docs/desktop.md) — covering the SMTC fallback, the WASAPI/SMTC
+identity bridge, and what it still lacks.
 
 ## Installation
 
@@ -545,8 +547,8 @@ The Windows part is built in GitHub Actions — there is no local .NET toolchain
 The `key` field in `extension/manifest.json` locks the extension's ID to
 `fkfinomohnahlbcnpfaehlhpmelkhdgo` wherever the folder sits. Without it the ID is derived
 from the path and changes every time the project moves — which clears every granted
-permission, and would have broken the desktop app's handshake back when there was one:
-`LinkServer.cs` still checks `Origin` against exactly that ID.
+permission. It also used to break the desktop app's handshake, which pinned `Origin` to
+exactly that ID; that handshake was removed with the rest of the link on 2026-09-03.
 
 The corresponding private key is `vibly-key.pem` in the repo root. It is gitignored, never
 committed, and must be backed up: without it, updates cannot be published to the same

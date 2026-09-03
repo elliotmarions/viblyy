@@ -49,8 +49,8 @@ launch that presupposes the app presupposes the most uncertain thing we have.
 **The table's `Owns` row was already wrong in the other direction.** The registry lives in
 `extension/src/registry/providers.json` and is fetched by `registry.js`; the settings in
 `chrome.storage.local`; the interface in the popup and settings page; the turn state in
-`chrome.storage.session`. The app is a CLI plus a WebSocket server that owns the token and the
-port — see `LinkStore.cs` — and beyond that the per-process volume. The code had therefore
+`chrome.storage.session`. The app owned a token and a port on top of the per-process
+volume, and owns only the volume now that the socket is gone. The code had therefore
 already chosen, and the document described an intention that never happened.
 
 The price is that we launch without the moat. Ducking a `<video>` element is something anyone
@@ -68,17 +68,6 @@ sweep running and no button to stop it.
 
 Four mechanisms to keep half a product out of sight. On 2026-09-03 the half went instead —
 see [Two products, one boundary](#two-products-one-boundary).
-
-That it lives in the registry is the whole point of the choice: the day the product page is
-live, the registry version is raised and the field becomes true, and everyone has it within
-twelve hours without a new store submission. A boolean should not be hostage to a review
-queue. The price is one validation rule — the string `"false"` is truthy, so `validate()`
-rejects a remote file where the field is not a real boolean, for the same reason as for
-`reassertWhileDucked`.
-
-Existing pairings are untouched when the field is false. The token and `enabled` stay in
-`storage.local`, so anyone already paired is connected again the moment the field becomes true
-— without running `vibly-probe pair` again.
 
 ### The interface has a token layer
 
@@ -165,13 +154,25 @@ extension. That is now a plain sentence rather than a pairing flow that can be i
 three failure states, and it was already the truth on macOS, where no app exists to pair
 with. See [Platform](#platform).
 
-**What is left standing in `desktop/`.** `AudioSessionController.cs` and
-`MediaControls.cs` are the capabilities and they are untouched — they are what "reach
-everything" will be built from. `LinkServer.cs` and `LinkStore.cs` are the end of a
-bridge whose other end is gone: a WebSocket server, a pairing token and an `Origin` check
-against an extension that no longer calls. They still build and still pass their own CLI
-commands; nothing in the browser speaks to them. [`protocol.md`](protocol.md) documents
-that surface and says so at the top.
+**What was kept in `desktop/`, and on what test.** Everything that helps build the app;
+nothing that only served the browser. `AudioSessionController.cs` and `MediaControls.cs`
+are the capabilities and are untouched.
+
+`LinkServer.cs` looked like transport and was not. Its command handlers held the app's
+only orchestration — duck everything playing, defend the level against a player that
+writes its own value back, pause what refuses to stay down, and take all three back
+together. Nothing else had it: the CLI's `duck` lowers one process and is done. That is
+now `DuckOrchestrator.cs`, and `demo` runs it, so the chain is exercised rather than
+merely stored.
+
+What went with the server was the part that existed because a *browser* was the client:
+the `Origin: chrome-extension://<id>` check, the pairing token, `LinkStore.cs`, and the
+`serve` and `pair` commands. Keeping the socket without the token was not an option —
+any web page can open a WebSocket to `127.0.0.1`, and an unauthenticated server is worse
+than no server. Either both stay or both go, and with no client, both go.
+
+The app's own knowledge moved to [`desktop.md`](desktop.md): the SMTC fallback, the
+WASAPI/SMTC identity bridge, and the measurements behind them.
 
 ## Music control — one generic layer
 
@@ -844,30 +845,24 @@ The stop reaches Vibly as a click on the button, not as the button disappearing 
 later: `noteAborted` empties the pending set, so the `dom-stopbutton` idle that follows
 finds no turn to end and says nothing. One duck, from the faster of the two signals.
 
-## Transport — localhost WebSocket
+## Transport — removed, and what it would cost to bring back
 
-**Nothing uses this today.** The extension stopped connecting on 2026-09-03; see
-[Two products, one boundary](#two-products-one-boundary). The server end is still in
-`LinkServer.cs` and the reasoning below is kept because it is the design a standalone
-Vibly Desktop would start from, not because anything currently speaks it.
+There was one, built in step 4 and deleted on 2026-09-03 with the rest of the seam: a
+WebSocket on `ws://127.0.0.1:<port>`, a token generated at first start, and an `Origin`
+check pinning the client to our extension ID.
 
-The sensor connected to the desktop app over `ws://127.0.0.1:<port>`.
+The reasoning is worth keeping because a standalone Vibly Desktop will need *some* trigger,
+and this is the shape the last one had. Not native messaging: there the browser owns the
+process's lifetime, which is wrong for a tray app meant to live on when Chrome closes. A
+WebSocket lets several browsers connect at once, and makes a Firefox or Edge client possible
+without changing the app.
 
-Not native messaging: there the browser owns the process's lifetime, which is wrong for a
-tray app meant to live on when Chrome closes. With a WebSocket several browsers can be
-connected at once, and a Firefox or Edge sensor becomes possible without changing the desktop
-app.
-
-**Security.** Any web page can open a WebSocket to `127.0.0.1`. Without protection the app
-becomes a remote control for your audio for anyone. Requirements:
-
-- a token is generated at installation, saved in a file only the user can read, and required
-  in the handshake
-- `Origin` must be `chrome-extension://<our ID>`
-- the server listens only on loopback, never on `0.0.0.0`
-
-Built in step 4. Messages, port selection and handshake in detail:
-[`protocol.md`](protocol.md).
+**The security bar is the reason it could not be kept half-way.** Any web page can open a
+WebSocket to `127.0.0.1`, so without protection the app is a remote control for anyone's
+audio. Three things were required together — a token in the handshake, an `Origin` of
+`chrome-extension://<our ID>`, and a listener bound to loopback and never `0.0.0.0` — and
+the first two only mean anything when there is a known client to check against. With none,
+the server was deleted rather than left open.
 
 ## State and rule 1 — manual control
 
@@ -1475,7 +1470,7 @@ level), the drag wins without the tab being paused, and Vibly lets go afterwards
 
 **The layers no longer agree, and the price rose on 2026-08-14.** The app's `ReassertAsync`
 still does the purely value-based test — see
-[`protocol.md`](protocol.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
+[`desktop.md`](desktop.md#the-fallback-when-the-duck-doesnt-bite). A desktop player that
 behaves like YouTube would therefore be read as the user's hand there. No measurement says
 anyone does, and `vibly-probe fight` cannot show it because the counterpart holds the process
 at precisely its *old* volume. The assumption is thus known to be insufficient in one layer
@@ -1761,16 +1756,13 @@ pause   -> ack affected []              the log: paused 0 players
 With desktop Spotify open a non-browser session is added, and then it becomes
 `affected ["Spotify.exe"]` — so the zero is the exclusion and not a dead code path.
 
-The test was done without the extension, with `node tools/vibly-say.mjs pause` — the script
-speaks the protocol directly, with Origin and token like the sensor, and goes around nothing.
-The extension → app chain is switched off via `desktop.available: false`, and that question
-does not belong in this test. An attempt without the Origin header was rejected — `rejected
-connection with Origin (missing)` — which became an unintended negative test of the guard.
-
-`id` must be a **number**. The server reads the field only when `ValueKind` is `Number` and
-otherwise answers `id: null`, which at the sensor would have become five seconds of waiting
-for an answer that had already arrived. The extension sends `nextId++` and is therefore
-correct; it is worth a line here because the protocol table only says "carries an `id`".
+The test was done without the extension, with `node tools/vibly-say.mjs pause` — a script
+that spoke the socket directly, with Origin and token like the sensor. Both the script and
+the socket were removed on 2026-09-03; the measurement stands, but repeating it now means
+calling `DuckOrchestrator.PauseAsync` from the app rather than from outside it. An attempt
+without the Origin header was rejected at the time — `rejected connection with Origin
+(missing)` — which was an unintended negative test of a guard that no longer has anything
+to guard.
 
 That is what the test looked like for the tab, verified 2026-08-01: two turns in pause mode
 with the music in a Chrome tab, the music stopped when the answer finished and came back at
@@ -1843,7 +1835,7 @@ being the same site is the proof it sits in the right place.
 | 8 | Popup | done |
 | 7 | Remote update of the registry | done |
 | 2 | WASAPI: enumerate sessions, duck per process | **done, verified 2026-07-31** |
-| 4 | WebSocket server + token handshake | built and verified 2026-07-31; **the extension's end was removed 2026-09-03** and the server stands unused |
+| 4 | WebSocket server + token handshake | built and verified 2026-07-31, **removed 2026-09-03** with the seam — its orchestration survives as `DuckOrchestrator.cs` |
 | 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both products** — desktop app via SMTC, tab via media-tap; now-playing readable via `vibly-probe smtc` |
 | — | macOS: measure whether process taps suffice for per-application ducking | the tap can be created (measured 2026-08-04), but TCC and audio flow require hardware — see [Platform](#platform) |
 | 6 | Full state machine in the app | |
