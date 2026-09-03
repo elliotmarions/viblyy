@@ -59,11 +59,6 @@ function validate(data) {
   // "not available" applies. But if it is present it must be a real boolean, for
   // the same reason as reassertWhileDucked below: the string "false" is truthy, and
   // then we offer pairing against an app that can't be downloaded yet.
-  if (data.desktop != null) {
-    if (typeof data.desktop !== 'object' || Array.isArray(data.desktop)) return 'desktop is not an object';
-    if (typeof data.desktop.available !== 'boolean') return 'desktop.available is not a boolean';
-  }
-
   for (const p of [...data.ai, ...data.music]) {
     if (typeof p?.id !== 'string' || !p.id) return 'a provider is missing an id';
 
@@ -149,22 +144,6 @@ export async function musicProviderFor(url) {
   if (!url) return null;
   const registry = await getRegistry();
   return (registry.music ?? []).find(p => matchesPatterns(url, p.match)) ?? null;
-}
-
-/**
- * May pairing with Vibly Desktop be offered, and may the extension connect?
- *
- * Lives in the registry rather than as a constant in the code so it can be turned
- * on the day the app is downloadable, without a new store submission. See
- * `architecture.md#distribution-lives-in-the-extension`.
- *
- * Strict `=== true`: if the field is missing — an older remote file doesn't know
- * about it — the answer is no. Guessing the other way would mean offering an app
- * that doesn't exist.
- */
-export async function desktopAvailable() {
-  const registry = await getRegistry();
-  return registry.desktop?.available === true;
 }
 
 // ------------------------------------------------------------ reading

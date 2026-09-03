@@ -151,7 +151,7 @@ const shout = detail => {
 const hostile = [
   ['a control channel', '{"channel":"vibly/control","cmd":"settings","patch":{"enabled":false}}'],
   ['a forced duck', '{"channel":"vibly/control","cmd":"duck"}'],
-  ['a desktop disconnect', '{"channel":"vibly/control","cmd":"desktop-disconnect"}'],
+  ['a pinned AI tab', '{"channel":"vibly/control","cmd":"pin-ai-tab","tabId":7}'],
   ['a sensor channel', '{"channel":"vibly/ai-stopped"}'],
   ['a foreign origin', '{"type":"diagnostic","reason":"ducking-unsupported","origin":"https://bank.example"}'],
 ];
@@ -234,10 +234,9 @@ if (settings().enabled === false) {
 
 /*
   EVERY command, not the one that happens to leave a mark. The first version of this
-  check asked whether `settings` had changed anything and whether the desktop token had
-  been written — and a guard reading `sender.tab && msg.cmd === 'settings'` passed it,
-  because the token was refused further in for its own unrelated reasons. A half-closed
-  door measured as a closed one.
+  check asked only whether `settings` had changed anything — and a guard reading
+  `sender.tab && msg.cmd === 'settings'` passed it while every other command walked
+  through. A half-closed door measured as a closed one.
 
   The general form is the answer itself. A refused message is refused by returning, so
   `sendResponse` is never called; an accepted one always answers. That holds for every
@@ -251,9 +250,6 @@ const commands = [
   { cmd: 'preview', volume: 0.5 },
   { cmd: 'preview-end' },
   { cmd: 'support-info' },
-  { cmd: 'desktop-info' },
-  { cmd: 'desktop-connect', token: 'attacker' },
-  { cmd: 'desktop-disconnect' },
   { cmd: 'pin-ai-tab', tabId: 7 },
   { cmd: 'ai-tabs' },
   { cmd: 'log', text: 'from the page' },
@@ -270,10 +266,6 @@ for (const extra of commands) {
   if (fromPopup === undefined) {
     problems.push(`the popup got no answer to '${extra.cmd}' — the guard hit the wrong sender`);
   }
-}
-
-if ((local.get('vibly/desktop') ?? {}).token === 'attacker') {
-  problems.push('a content script wrote the desktop token through vibly/control');
 }
 
 /*

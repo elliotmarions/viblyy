@@ -11,7 +11,6 @@
  */
 
 import { getRegistry, matchesPatterns as matches } from './registry.js';
-import { LOOPBACK_ORIGIN } from './desktop-link.js';
 
 const STATE_KEY = 'vibly/ai-state';
 
@@ -788,12 +787,12 @@ export function initAiDetection(callbacks) {
   const fromManifest = chrome.runtime.getManifest().host_permissions ?? [];
   addListeners(fromManifest);
 
-  // Loopback is granted to reach the desktop app, not to be observed. Without the
-  // filter, detection sits watching traffic to the user's own machine — harmless, but
-  // against the one promise that makes the permission model worth anything: Vibly
-  // never sees addresses to services you didn't choose.
-  const observable = origins => (origins ?? [])
-    .filter(o => !fromManifest.includes(o) && o !== LOOPBACK_ORIGIN);
+  // Everything granted beyond the manifest is a site the user chose, and detection is
+  // allowed to watch all of it. The loopback origin used to be the one exception —
+  // granted to reach the desktop app rather than to be observed — and filtering it out
+  // was what kept the promise that Vibly never sees addresses to services you didn't
+  // choose. Nothing is granted for a non-observation purpose any more.
+  const observable = origins => (origins ?? []).filter(o => !fromManifest.includes(o));
 
   chrome.permissions.getAll().then(({ origins }) => {
     const extra = observable(origins);

@@ -17,10 +17,6 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import {
-  initDesktopLink, desktopDuck, desktopRestore, desktopPause, desktopResume,
-  desktopInfo, desktopConnected, enableDesktop, disableDesktop, LOOPBACK_ORIGIN,
-} from './desktop-link.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -271,10 +267,12 @@ function syncRegisteredScripts() {
 async function syncNow() {
   const { origins } = await chrome.permissions.getAll();
 
-  // Loopback is granted to reach the desktop app, not to be injected into. Without the
-  // filter every local dev server on 127.0.0.1 would have got our content scripts —
-  // and that is not what the user said yes to.
-  const matches = (origins ?? []).filter(o => o !== LOOPBACK_ORIGIN);
+  // Every granted origin is a site the user asked Vibly to reach, so every one of them
+  // is a site to inject into. That was not true while the loopback origin was in the
+  // list: it was granted to reach the desktop app rather than to be scripted, and it
+  // had to be filtered out or every local dev server would have got our content
+  // scripts. Nothing is granted for a non-injection purpose any more.
+  const matches = origins ?? [];
 
   // Only unregister what actually exists.
   //
@@ -474,11 +472,6 @@ async function broadcast(payload, alsoTabs = []) {
     if (blocked.length) {
       log(`${blocked.length} tab(s) are playing audio but Vibly has no access to them. ` +
           `Open the settings and allow the service: chrome-extension://${chrome.runtime.id}/src/ui/options.html`);
-    } else if (desktopConnected()) {
-      // Without this branch Vibly logs "no tab is playing audio" at the very moment it
-      // ducks the Spotify desktop app. The web layer doesn't know about the desktop
-      // layer, and that ignorance must not leak out as a claim that nothing happened.
-      log('no tab is playing audio — the command went to the desktop app');
     } else {
       log('no tab is playing audio');
     }
@@ -547,16 +540,6 @@ function noteFor(code, providerId) {
 // ------------------------------------------------------------ public operations
 
 /**
- * The desktop app gets the same orders as the tabs, but never the waiting.
- *
- * It controls a different set of sources — applications, not tabs — so the two layers
- * don't collide. Not awaiting is deliberate: an app that restarted and is in the middle
- * of answering must not delay ducking the music in the browser.
- *
- * The mode now applies to both layers alike. Previously the app ducked even when the
- * "pause", because SMTC did not exist.
- */
-/**
  * `source` is the provider whose turn ended, and it is written in the same `setState`
  * as the tabs it ducked.
  *
@@ -575,7 +558,6 @@ async function duck(source = null) {
   if (!s.enabled) return [];
 
   if (s.mode === 'pause') {
-    desktopPause();
     const results = await broadcast({ cmd: 'pause' });
 
     // The only trail back to the tabs — see withPausedTabs. Only those that actually had
@@ -593,13 +575,9 @@ async function duck(source = null) {
     return results;
   }
 
-  // The layers read the same number differently since 2026-08-12. The web layer reads it
-  // as a proportion of the current volume; the app's `DuckAsync` still reads it as an
-  // absolute floor and returns without action when the process is already below it. The
-  // consequence is that a turned-down desktop player isn't ducked — the same silent
-  // no-op the web layer just left behind. Sending two different numbers from here would
-  // hide the difference on the wrong side of the protocol; it belongs in the app.
-  desktopDuck({ volume: s.duckVolume, fadeMs: s.fadeOutMs });
+  // `duckVolume` is a proportion of the tab's current volume, not an absolute floor.
+  // The distinction mattered while a second layer read the same number the other way;
+  // one reading is now the only reading.
   const results = await broadcast({ cmd: 'duck', volume: s.duckVolume, fadeMs: s.fadeOutMs });
 
   // The same trap as the pause and the preview, and the only one of the three that went
@@ -699,9 +677,6 @@ async function previewEnd() {
 async function releaseAll() {
   const s = await getSettings();
 
-  desktopRestore({ fadeMs: s.fadeInMs });
-  desktopResume();
-
   const { duckedTabs = [], pausedTabs = [], duckedBy = null } = await getState();
   const held = [...new Set([...duckedTabs, ...pausedTabs])];
 
@@ -732,13 +707,11 @@ async function restore() {
   if (!s.enabled) return [];
 
   if (s.mode === 'pause') {
-    desktopResume();
-
     const { pausedTabs = [], duckedBy = null } = await getState();
     const results = await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
 
-    // Cleared whatever the outcome, for the same reason as the app's `_pausedByUs`: a
-    // pause we could not take back must not linger as a debt we keep trying to pay. The
+    // Cleared whatever the outcome: a pause we could not take back must not linger as
+    // a debt we keep trying to pay. The
     // attribution goes with it — it belongs to the turn that has just been undone.
     if (pausedTabs.length || duckedBy != null) {
       noteFor('restore', duckedBy);
@@ -747,7 +720,6 @@ async function restore() {
     return results;
   }
 
-  desktopRestore({ fadeMs: s.fadeInMs });
   const { duckedTabs = [], duckedBy = null } = await getState();
   const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs);
   if (duckedTabs.length || duckedBy != null) {
@@ -890,7 +862,6 @@ async function status() {
     // in the worker's console can answer "which tabs does Vibly see?" — without it an
     // empty picker cannot be told from a broken one.
     aiTabs: await listAiTabs(),
-    desktop: await desktopInfo(),
     agents: perTab,
   };
 }
@@ -1638,7 +1609,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     from nowhere else, and neither is a tab — Chrome fills `sender.tab` in only for a
     content script. A control message that arrives with one came from a page's half of
     Vibly, and the commands behind this line are not a page's to give: `settings` turns
-    Vibly off, `duck` takes the volume, `desktop-connect` rewrites the pairing token.
+    Vibly off and `duck` takes the volume.
 
     The route existed. music-agent.js forwards the tap's CustomEvent to the worker, and
     the page can dispatch that event itself; with the spread written last it could also
@@ -1685,9 +1656,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         which is where a thing nobody can fix belongs.
       */
       case 'support-info': sendResponse(await supportInfo()); break;
-      case 'desktop-info': sendResponse(await desktopInfo()); break;
-      case 'desktop-connect': sendResponse(await enableDesktop(msg.token ?? '')); break;
-      case 'desktop-disconnect': sendResponse(await disableDesktop()); break;
       default:         sendResponse({ ok: false, error: 'unknown command' });
     }
   })();
@@ -1784,7 +1752,6 @@ Object.assign(globalThis, {
 // worker is restarted after sleeping.
 syncRegisteredScripts();
 initRegistryUpdates();
-initDesktopLink();
 
 // These two, on the other hand, do their job once per load of the extension, and handle
 // the difference from a worker that merely woke from sleep itself. One repairs the music

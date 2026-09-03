@@ -12,7 +12,6 @@
 
 // Imported, not copied: an origin that drifted apart between the page and the
 // worker would give a permission that is requested but never used.
-import { LOOPBACK_ORIGIN } from '../background/desktop-link.js';
 
 const CATALOG = {
   music: [
@@ -200,11 +199,10 @@ async function render() {
 
   /*
     Everything granted that the catalogue doesn't know about was typed in here, and
-    is shown — otherwise it looks as if it vanished the moment it was added. The
-    loopback origin is the one exception: it is the desktop app's connection, not a
-    service, and it reports for itself under Advanced.
+    is shown — otherwise it looks as if it vanished the moment it was added. There is
+    no exception left to make: every granted origin is a service the user named.
   */
-  const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o) && o !== LOOPBACK_ORIGIN);
+  const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o));
 
   /*
     The count is what Vibly knows, not what Chrome has said yes to. Those were the same
@@ -257,10 +255,9 @@ function toggle(origin, isOn, label) {
  * is not: `*` alone, `*.com`, or a `*` inside a label all widen the reach past the
  * point where the person could say which sites they just allowed.
  *
- * A name with no dot is refused too. `localhost` is the only one anyone would type, and
- * the loopback address has its own button further down the page with its own
- * explanation — reaching it through this field would grant a different origin than the
- * one that button asks for.
+ * A name with no dot is refused too. `localhost` is the only one anyone would type,
+ * and Vibly has nothing to reach on this machine: the extension controls tabs, and a
+ * page served from localhost is added by its host like any other site.
  *
  * Named, and not inlined in the handler, so it can be measured: tools/verify-options-page.mjs.
  */
@@ -313,103 +310,6 @@ document.getElementById('add').addEventListener('click', () => {
   the user cannot fix belongs — and where whoever is asked about it can actually read
   them: bundled, active, and when the last check ran.
 */
-
-// ------------------------------------------------------------ the desktop app
-
-let desktopConnected = false;
-
-function describeDesktop(info) {
-  if (!info.enabled) return 'Not enabled. The extension only talks to tabs.';
-  if (info.connected) {
-    const names = info.sources.map(s => s.name).join(', ');
-    return names
-      ? `Connected on port ${info.port}. Currently controlling: ${names}.`
-      : `Connected on port ${info.port}. No application is playing right now.`;
-  }
-  if (info.error === 'bad-token') return 'The app rejected your token. Run vibly-probe pair again.';
-  if (info.error === 'no-loopback-permission') return 'Access to your own machine was removed. Press Connect again.';
-  if (!info.hasToken) return 'No token entered.';
-  return 'The app is not responding — is vibly-probe serve running? Vibly keeps trying.';
-}
-
-async function renderDesktop() {
-  const section = document.getElementById('desktop-section');
-  const state = document.getElementById('desktop-state');
-  const button = document.getElementById('desktop-toggle');
-
-  let info;
-  try { info = await control('desktop-info'); } catch { info = null; }
-
-  // The registry decides whether the connection is even on offer — see
-  // `desktop.available` in providers.json. If the answer doesn't arrive we don't
-  // know, and then hidden is the right guess: a pairing box against an app that
-  // can't be downloaded is the only one of the two failures the user notices. The
-  // interval below redraws every three seconds, so a temporary gap fixes itself.
-  section.hidden = !info?.available;
-
-  /*
-    And with it the drawer, which now holds nothing else. An "Advanced" heading that
-    opens on an empty body is worse than no heading: it reads as a section that failed
-    to load, and it invites the one click that proves there was nothing there.
-  */
-  document.getElementById('advanced').hidden = !info?.available;
-  if (!info?.available) return;
-
-  desktopConnected = info.enabled;
-  state.textContent = describeDesktop(info);
-  button.textContent = info.enabled ? 'Disconnect' : 'Connect';
-  button.className = info.connected ? 'btn on' : 'btn';
-
-  // A closed drawer still reports: with one thing inside, the summary is that thing's
-  // state, and it is the half of it that can be acted on.
-  document.getElementById('advanced-state').textContent = info.connected ? 'Connected' : 'Not connected';
-}
-
-/**
- * The status line must be able to change without the user touching anything. The
- * app can go down and come back while the page is open, and a line saying
- * "Connected" about a dead connection is worse than no line at all.
- */
-setInterval(() => {
-  if (document.visibilityState === 'visible') renderDesktop();
-}, 3000);
-
-/**
- * Same rule as for the services above: permissions.request() must sit directly in
- * the click handler. One await before the call and Chrome stops counting the
- * gesture as fresh.
- */
-document.getElementById('desktop-toggle').addEventListener('click', () => {
-  const state = document.getElementById('desktop-state');
-  const input = document.getElementById('desktop-token');
-
-  if (desktopConnected) {
-    state.textContent = 'Disconnecting…';
-    control('desktop-disconnect').then(renderDesktop).catch(e => { state.textContent = String(e?.message ?? e); });
-    return;
-  }
-
-  const token = input.value.trim();
-  if (!token) {
-    state.textContent = 'Paste the token you got from vibly-probe pair.';
-    return;
-  }
-
-  chrome.permissions.request({ origins: [LOOPBACK_ORIGIN] })
-    .then(async ok => {
-      if (!ok) {
-        state.textContent = "You declined access to your own machine. The connection can't open without it.";
-        return;
-      }
-      state.textContent = 'Connecting…';
-      await control('desktop-connect', { token });
-      // The field is cleared so the token isn't left in plain text on screen. It
-      // stays in the extension's storage — that is where it belongs.
-      input.value = '';
-      await renderDesktop();
-    })
-    .catch(e => { state.textContent = String(e?.message ?? e); });
-});
 
 // ------------------------------------------------------------ support
 
@@ -748,7 +648,7 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
 });
 
 render();
-renderDesktop();
+
 renderDuckAt();
 renderResume();
 renderTheme();

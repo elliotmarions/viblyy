@@ -38,7 +38,7 @@ const messageListeners = [];
 
 /**
  * Everything outside storage is stubbed flat: the worker registers listeners and
- * starts the registry and desktop loops on import, and none of that belongs here. A
+ * starts the registry loop on import, and none of that belongs here. A
  * Proxy answers that surface without it having to be enumerated — it grows with the API.
  */
 function autoStub(name) {

@@ -32,7 +32,7 @@
   // media-tap.js runs in the page's own world — so the event is not the tap's private
   // channel, it is one any script on the page can dispatch. With `...data` written LAST
   // the page chose both fields the worker routes on: `channel: 'vibly/control'` reached
-  // the command switch (settings, duck, desktop-disconnect), and `origin` put a domain
+  // the command switch (settings, duck, add-origin), and `origin` put a domain
   // of the page's choosing in the support log. Trusted fields therefore come after the
   // untrusted ones, and this line is the only thing that decides which is which.
   //

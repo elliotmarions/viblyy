@@ -11,9 +11,15 @@ afterwards, when you are going to read and think, that the quiet is needed.
 | Part | Where | Status |
 |---|---|---|
 | Chrome extension (MV3) | `extension/` | works: Claude + web-based music players |
-| Windows app (WASAPI) | `desktop/` | works: per-process ducking verified |
-| The link between them | WebSocket on loopback | works: the whole chain verified |
+| Windows app (WASAPI) | `desktop/` | works: per-process ducking verified — **not wired to the extension** |
 | The provider registry | `extension/src/registry/providers.json` | works: remote updates in place, public repo live |
+
+**The two parts do not talk to each other.** The extension covers the browser and
+nothing else: the AI it watches is in a tab, and the music it turns down is in a tab.
+The Windows app reaches audio the browser cannot — and reaching everything is what it
+is for — but it is driven from its own command line today, not by the extension. The
+link between them was removed on 2026-09-03; see
+[Two products, one boundary](docs/architecture.md#two-products-one-boundary).
 
 The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
@@ -46,47 +52,16 @@ answer it: it has stood at 0.1.0 since the beginning.
 The extension requests no host permissions at installation. You approve each service
 yourself in the settings, and Vibly never sees addresses to sites you didn't choose.
 
-The Windows app is only needed if you play music in an **application** — the Spotify
-desktop app, Tidal, foobar2000, VLC. If you play in the browser, including Spotify
-installed as a web app, the extension is enough. The app is built in GitHub Actions;
+The Windows app is a separate tool for music playing in an **application** — the Spotify
+desktop app, Tidal, foobar2000, VLC. The extension does not use it and cannot reach it;
+if you play in the browser, including Spotify installed as a web app, the extension is
+all there is to install. The app is built in GitHub Actions;
 fetch the `vibly-probe` artefact from the latest run. **It is kept for seven days, not
 ninety.** The binary is self-contained and weighs about 89 MB, and ninety days of those
 is what exhausted the shared storage quota on 2026-08-29 — which took down the
 `vibly-extension` artefact with it, on a build that was otherwise green. If the run you
 want is older than a week, run the `desktop` workflow by hand from **Actions**; it
 rebuilds from the same commit in about seventy seconds.
-
-## Connecting the extension to the app
-
-**Pairing is hidden until the app can be downloaded.** The registry carries the field
-`desktop.available`, and if it is false no pairing box is shown on the settings page —
-the extension then doesn't try to connect either. The reason is that a box asking for a
-token to an app that doesn't exist yet can only end in "the app is not responding". If
-you are developing locally, point the registry address at the bottom of the settings
-page at a file where the field is true. The background is in
-[`docs/architecture.md`](docs/architecture.md#distribution-lives-in-the-extension).
-
-```
-vibly-probe serve     # starts the server — leave the window open
-vibly-probe pair      # shows your token, in a SECOND window
-```
-
-`serve` never prints the token. Showing it in the window that has to stay open invites
-you to select it and press Ctrl+C, which without a selection is cancel and not copy —
-and then the server dies while you stand there wondering why the extension says the app
-isn't responding.
-
-Copy the token, open the extension's settings, paste it under **Vibly Desktop** and press
-Connect. Chrome then asks about access to `127.0.0.1` — that is the link to your own
-machine, and it is requested only here precisely so that it doesn't appear in the
-install dialog for everyone who only plays music in the browser.
-
-The connection goes over loopback only. Two things are required for it to be let in:
-`Origin` must be this exact extension, and the token must match. Why both, and what is
-sent back and forth, is in [`docs/protocol.md`](docs/protocol.md).
-
-The token lives in `%LOCALAPPDATA%\Vibly\link.json` and survives a restart. If you lose
-it, `vibly-probe pair` is enough.
 
 ## Adding a new service
 
@@ -338,13 +313,6 @@ doesn't come back" into something you were supposed to put up with. The measurem
 [architecture.md](docs/architecture.md#the-tap-survives-a-reload-the-bridge-does-not) and
 can be repeated with `node tools/probe-extension-reload.mjs`.
 
-**The extension can't find the app.**
-Check `(await viblyStatus()).desktop`. `error` says which of three failures it is:
-`no-answer` (no `vibly-probe serve` running, or all five ports occupied), `bad-token` (the
-token has changed since you paired — run `vibly-probe pair` again), or
-`no-loopback-permission` (the permission was removed). Vibly keeps trying in the
-background; you don't have to press Connect again for the first two.
-
 **The log says "the music is left alone (rule 5)".**
 The signal came from an AI tab other than the one in control. Background tabs may not
 touch the music — neither duck it nor bring it back.
@@ -577,8 +545,8 @@ The Windows part is built in GitHub Actions — there is no local .NET toolchain
 The `key` field in `extension/manifest.json` locks the extension's ID to
 `fkfinomohnahlbcnpfaehlhpmelkhdgo` wherever the folder sits. Without it the ID is derived
 from the path and changes every time the project moves — which clears every granted
-permission and breaks the desktop app's handshake, which checks `Origin` against exactly
-that ID.
+permission, and would have broken the desktop app's handshake back when there was one:
+`LinkServer.cs` still checks `Origin` against exactly that ID.
 
 The corresponding private key is `vibly-key.pem` in the repo root. It is gitignored, never
 committed, and must be backed up: without it, updates cannot be published to the same

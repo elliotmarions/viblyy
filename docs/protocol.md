@@ -1,6 +1,14 @@
 # The protocol between the sensor and the app
 
-Built in step 4. The sensor (the Chrome extension) is the client, the desktop app is the
+> **The client end no longer exists.** The extension stopped speaking this protocol on
+> 2026-09-03, when it was scoped to the browser alone — see
+> [Two products, one boundary](architecture.md#two-products-one-boundary). What is
+> described below is implemented by `LinkServer.cs` and `LinkStore.cs` in the Windows
+> app, which still build and still run; nothing calls them. The document is kept as the
+> specification of that surface, and as the starting point for whatever drives Vibly
+> Desktop when it reaches everything on its own.
+
+Built in step 4. The sensor (the Chrome extension) was the client, the desktop app is the
 server. The transport and the reasons for the choice are in
 [`architecture.md`](architecture.md#transport--localhost-websocket).
 
@@ -45,9 +53,10 @@ a newly paired app notices none of this.
 **Verified 2026-08-04.** That the cadence returns to a sweep every fifth round was computed
 but never seen — and if it weren't true, a moved port would never be found again until the
 extension was reloaded, a failure that looks like the connection has simply stopped working.
-`tools/verify-sweep-cadence.mjs` imports `portOrder` and `retryDelayMs` from
-`desktop-link.js` and runs them, i.e. the code that actually runs and not a copy of the
-reasoning:
+`tools/verify-sweep-cadence.mjs` imported `portOrder` and `retryDelayMs` from the client
+and ran them, i.e. the code that actually ran and not a copy of the reasoning. Both the
+client and that test went with the boundary on 2026-09-03; the measurement is kept because
+it is the cadence a future client would have to reimplement:
 
 | | Outcome |
 |---|---|
