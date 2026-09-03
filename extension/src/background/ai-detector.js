@@ -72,6 +72,51 @@ async function writeState(state) {
   await chrome.storage.session.set({ [STATE_KEY]: state });
 }
 
+/**
+ * One change to the turn at a time.
+ *
+ * Every writer here does the same three things — read the object, change it, write it
+ * back — and the webRequest listeners are registered UNAWAITED on purpose: a listener
+ * that blocks holds up the request. So two events in the same tick both reach
+ * `readState()` before either reaches `writeState()`, both start from the same object,
+ * and the second write throws the first one away.
+ *
+ * That is not an exotic interleaving. A turn is several requests on most providers —
+ * tool calls, artifacts, a web search — and they overlap by design. Measured with
+ * tools/verify-turn-state-race.mjs: two starts fired in one tick left ONE request id in
+ * `pending`, and `GENERATING` fired twice for the one turn, so the music was told to
+ * come back twice.
+ *
+ * Both directions are audible, and they are opposites. A lost id ends the turn early —
+ * the set empties while a stream is still running, and under `on-response-end` the duck
+ * lands in the middle of the answer. A resurrected id never ends it: an id removed by a
+ * completion is written back by a start that read the older object, and the duck is held
+ * until a sweep takes it away.
+ *
+ * The mutator runs inside the queue and must therefore not call `readState` or
+ * `writeState` itself — it is handed the state to change. `claimControl` is safe to
+ * await in there because it takes the state as a parameter rather than fetching its own.
+ * What must stay OUTSIDE is the handler call: the consumer reaches back into the music,
+ * and a queue that is still held while it does that is a queue waiting on itself.
+ *
+ * `catch` before `then`, so one failed round cannot block the queue forever — the same
+ * pattern as `serialise` in events.js and `syncRegisteredScripts` in index.js. This is
+ * the third place in the repo to need it, which is worth saying out loud: read-modify-write
+ * against shared storage is the house's recurring hazard, not a one-off.
+ */
+let stateQueue = Promise.resolve();
+
+function update(mutate) {
+  const next = stateQueue.catch(() => {}).then(async () => {
+    const state = await readState();
+    const result = await mutate(state);
+    await writeState(state);
+    return result;
+  });
+  stateQueue = next.catch(() => {});
+  return next;
+}
+
 // ------------------------------------------------------------ rule 5: who controls
 
 /**
@@ -186,15 +231,18 @@ export async function aiTabsForPicker() {
   const info = await listAiTabs();
   if (info.tabs.length < 2) return info;
 
-  const state = await readState();
-  if ((state.pinnedAiTabId ?? null) !== null) return info;
+  const chosen = await update(state => {
+    if ((state.pinnedAiTabId ?? null) !== null) return null;
 
-  const chosen = info.tabs.find(t => t.id === controllingTab(state))
-    ?? info.tabs.find(t => t.active)
-    ?? info.tabs[0];
+    const pick = info.tabs.find(t => t.id === controllingTab(state))
+      ?? info.tabs.find(t => t.active)
+      ?? info.tabs[0];
 
-  state.pinnedAiTabId = chosen.id;
-  await writeState(state);
+    state.pinnedAiTabId = pick.id;
+    return pick;
+  });
+
+  if (!chosen) return info;
   log(`the picker was opened with ${info.tabs.length} AI tabs — locked to ${chosen.id}`);
 
   return { ...info, pinnedTabId: chosen.id, controllingTabId: chosen.id };
@@ -225,20 +273,25 @@ let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () =
  * several streams, which cannot happen after an abort.
  */
 export async function noteAborted(tabId, source) {
-  const state = await readState();
   const key = String(tabId);
-  const providerId = state.tabs[key]?.providerId ?? 'unknown';
 
-  // Empty the set of in-flight requests. The aborted stream's onErrorOccurred arrives
-  // shortly after and then finds nothing to remove, so we don't duck twice.
-  if (!state.tabs[key]?.pending?.length && source === 'network') return;
-  state.tabs[key] = { providerId, pending: [] };
-  delete state.pendingSend?.[key];
-  await writeState(state);
+  const { providerId, allowed } = await update(state => {
+    const id = state.tabs[key]?.providerId ?? 'unknown';
 
-  // The bookkeeping above applies whoever is in control — the turn is over in that
-  // tab. But an abort in a tab that doesn't control the music is no reason to duck.
-  if (!mayAct(state, tabId, providerId, 'aborted')) return;
+    // Empty the set of in-flight requests. The aborted stream's onErrorOccurred arrives
+    // shortly after and then finds nothing to remove, so we don't duck twice.
+    if (!state.tabs[key]?.pending?.length && source === 'network') {
+      return { providerId: id, allowed: false };
+    }
+    state.tabs[key] = { providerId: id, pending: [] };
+    delete state.pendingSend?.[key];
+
+    // The bookkeeping above applies whoever is in control — the turn is over in that
+    // tab. But an abort in a tab that doesn't control the music is no reason to duck.
+    return { providerId: id, allowed: mayAct(state, tabId, id, 'aborted') };
+  });
+
+  if (!allowed) return;
 
   log(`${providerId}: ABORTED by the user (${source}) — ducking with no grace period`);
   handlers.onIdle({ providerId, tabId, signal: `abort-${source}` });
@@ -258,26 +311,30 @@ async function onRequestStart(details) {
   const provider = await providerFor(details.url);
   if (!provider) return;
 
-  const state = await readState();
   const key = String(details.tabId);
-  const pending = new Set(state.tabs[key]?.pending ?? []);
-  const wasIdle = pending.size === 0;
 
-  pending.add(details.requestId);
-  // Cleared only when this request opens a turn. The second and third request of one
-  // answer must not re-arm the response signal — see onResponseBegan.
-  const responded = wasIdle ? false : (state.tabs[key]?.responded ?? false);
-  state.tabs[key] = { providerId: provider.id, pending: [...pending], responded };
+  const { wasIdle, allowed } = await update(async state => {
+    const pending = new Set(state.tabs[key]?.pending ?? []);
+    const idle = pending.size === 0;
 
-  // Only a tab the user is actually looking at may take over control. This used to be
-  // set by every request, which let a background tab that happened to generate snatch
-  // control from the tab you were sitting in.
-  await claimControl(state, details.tabId);
+    pending.add(details.requestId);
+    // Cleared only when this request opens a turn. The second and third request of one
+    // answer must not re-arm the response signal — see onResponseBegan.
+    const responded = idle ? false : (state.tabs[key]?.responded ?? false);
+    state.tabs[key] = { providerId: provider.id, pending: [...pending], responded };
 
-  // The request arrived — the pending undo from the DOM sensor isn't needed.
-  delete state.pendingSend?.[key];
+    // Only a tab the user is actually looking at may take over control. This used to be
+    // set by every request, which let a background tab that happened to generate snatch
+    // control from the tab you were sitting in.
+    await claimControl(state, details.tabId);
 
-  await writeState(state);
+    // The request arrived — the pending undo from the DOM sensor isn't needed.
+    delete state.pendingSend?.[key];
+
+    // Read inside the queue, because it is a question about the state this round just
+    // wrote. Asked afterwards it would be answered by whatever the next round left.
+    return { wasIdle: idle, allowed: mayAct(state, details.tabId, provider.id, 'generating') };
+  });
 
   if (!wasIdle) return;
 
@@ -286,7 +343,7 @@ async function onRequestStart(details) {
   // background tab that started writing brought the music back in the middle of your
   // reading, and when that same tab finished, the duck was stopped by the rule — so
   // the music stayed up until the next time YOUR tab completed a whole turn.
-  if (!mayAct(state, details.tabId, provider.id, 'generating')) return;
+  if (!allowed) return;
 
   log(`${provider.id}: GENERATING (tab ${details.tabId})`);
   handlers.onGenerating({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
@@ -336,13 +393,22 @@ async function onResponseBegan(details) {
   const provider = await providerFor(details.url);
   if (!provider) return;
 
-  const state = await readState();
   const key = String(details.tabId);
-  const tab = state.tabs[key];
+  const deferred = !!provider.dom?.answerText;
 
-  // A response with no request behind it in our books is one that started before the
-  // worker woke. Nothing to attach it to, and the turn it belongs to was never seen.
-  if (!tab || tab.responded) return;
+  const allowed = await update(async state => {
+    const tab = state.tabs[key];
+
+    // A response with no request behind it in our books is one that started before the
+    // worker woke. Nothing to attach it to, and the turn it belongs to was never seen.
+    if (!tab || tab.responded) return null;
+    if (deferred) return 'deferred';
+
+    state.tabs[key] = { ...tab, responded: true };
+    return mayAct(state, details.tabId, provider.id, 'responding');
+  });
+
+  if (allowed === null) return;
 
   /*
     `responded` IS NOT BOOKED HERE when the text owns the signal, and that is the whole
@@ -356,15 +422,12 @@ async function onResponseBegan(details) {
     request. On claude a turn is one request — the web search happens inside the stream —
     so it is one line, and a noisy log is the right price for not stealing the signal.
   */
-  if (provider.dom?.answerText) {
+  if (allowed === 'deferred') {
     log(`${provider.id}: headers in, deferring to the answer container (tab ${details.tabId})`);
     return;
   }
 
-  state.tabs[key] = { ...tab, responded: true };
-  await writeState(state);
-
-  if (!mayAct(state, details.tabId, provider.id, 'responding')) return;
+  if (!allowed) return;
 
   log(`${provider.id}: RESPONDING (tab ${details.tabId})`);
   handlers.onResponseStart({ providerId: provider.id, tabId: details.tabId, signal: 'network' });
@@ -374,21 +437,24 @@ async function onRequestEnd(details) {
   const provider = await providerFor(details.url);
   if (!provider) return;
 
-  const state = await readState();
   const key = String(details.tabId);
-  const pending = new Set(state.tabs[key]?.pending ?? []);
-  if (!pending.delete(details.requestId)) return;
 
-  // An emptied set is the end of the turn, and that is where the response signal is
-  // re-armed. While requests are still open it must survive, or the next tool call in
-  // the same answer would read as a fresh response.
-  state.tabs[key] = {
-    providerId: provider.id,
-    pending: [...pending],
-    responded: pending.size > 0 ? (state.tabs[key]?.responded ?? false) : false,
-  };
-  await writeState(state);
-  if (pending.size > 0) return;
+  const left = await update(state => {
+    const pending = new Set(state.tabs[key]?.pending ?? []);
+    if (!pending.delete(details.requestId)) return null;
+
+    // An emptied set is the end of the turn, and that is where the response signal is
+    // re-armed. While requests are still open it must survive, or the next tool call in
+    // the same answer would read as a fresh response.
+    state.tabs[key] = {
+      providerId: provider.id,
+      pending: [...pending],
+      responded: pending.size > 0 ? (state.tabs[key]?.responded ?? false) : false,
+    };
+    return pending.size;
+  });
+
+  if (left === null || left > 0) return;
 
   // A short grace period before we call it done. A turn can consist of two streams in
   // a row, and an IDLE in between would have ducked the music for half a second.
@@ -442,17 +508,16 @@ async function noteFocusedTab(tabId) {
   const isAi = (registry.ai ?? []).some(p => matches(tab.url, p.match));
   if (!isAi) return;
 
-  const state = await readState();
+  await update(state => {
+    // The lock is the whole point: looking at another AI tab must not move control.
+    // Without this line the choice in the popup released as soon as you clicked over
+    // to read what the other tab had come up with.
+    if ((state.pinnedAiTabId ?? null) !== null) return;
 
-  // The lock is the whole point: looking at another AI tab must not move control.
-  // Without this line the choice in the popup released as soon as you clicked over
-  // to read what the other tab had come up with.
-  if ((state.pinnedAiTabId ?? null) !== null) return;
-
-  if (state.activeAiTabId === tabId) return;
-  log(`controlling AI tab: ${state.activeAiTabId} → ${tabId}`);
-  state.activeAiTabId = tabId;
-  await writeState(state);
+    if (state.activeAiTabId === tabId) return;
+    log(`controlling AI tab: ${state.activeAiTabId} → ${tabId}`);
+    state.activeAiTabId = tabId;
+  });
 }
 
 function initFocusTracking() {
@@ -478,25 +543,28 @@ function initFocusTracking() {
  * no request arrives it wasn't a real send, and we duck again.
  */
 export async function noteUserSent(tabId, confirmWithinMs = 10000) {
-  const state = await readState();
   const key = String(tabId);
 
-  // A send is the strongest expression of intent there is — the user typed in this
-  // tab, just now — and therefore takes over control without the tab needing to be
-  // `active`. Except when another tab is locked: then the choice is already made, and
-  // it must not be possible to route around it by typing somewhere else.
-  const pinned = state.pinnedAiTabId ?? null;
-  if (pinned !== null && pinned !== tabId) {
-    log(`send in tab ${tabId}, but tab ${pinned} is locked — the music is left alone`);
-    return;
-  }
-  state.activeAiTabId = tabId;
-  state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
-  // A send is the start of a turn, whatever the last one left behind.
-  if (state.tabs[key]) state.tabs[key] = { ...state.tabs[key], responded: false };
-  await writeState(state);
+  const providerId = await update(state => {
+    // A send is the strongest expression of intent there is — the user typed in this
+    // tab, just now — and therefore takes over control without the tab needing to be
+    // `active`. Except when another tab is locked: then the choice is already made, and
+    // it must not be possible to route around it by typing somewhere else.
+    const pinned = state.pinnedAiTabId ?? null;
+    if (pinned !== null && pinned !== tabId) {
+      log(`send in tab ${tabId}, but tab ${pinned} is locked — the music is left alone`);
+      return null;
+    }
+    state.activeAiTabId = tabId;
+    state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
+    // A send is the start of a turn, whatever the last one left behind.
+    if (state.tabs[key]) state.tabs[key] = { ...state.tabs[key], responded: false };
+    return state.tabs[key]?.providerId ?? 'unknown';
+  });
 
-  handlers.onGenerating({ providerId: state.tabs[key]?.providerId ?? 'unknown', tabId, signal: 'dom-send' });
+  if (providerId === null) return;
+
+  handlers.onGenerating({ providerId, tabId, signal: 'dom-send' });
 
   // confirmWithinMs 0 means the provider has no request that can confirm the send.
   // Claude Code streams over WebSocket, which webRequest does not see, and the undo
@@ -504,16 +572,18 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
   if (!confirmWithinMs) return;
 
   setTimeout(async () => {
-    const latest = await readState();
-    if (!latest.pendingSend?.[key]) return;              // the request arrived, all is well
-    if ((latest.tabs[key]?.pending ?? []).length > 0) return;
+    const allowed = await update(latest => {
+      if (!latest.pendingSend?.[key]) return false;      // the request arrived, all is well
+      if ((latest.tabs[key]?.pending ?? []).length > 0) return false;
 
-    delete latest.pendingSend[key];
-    await writeState(latest);
+      delete latest.pendingSend[key];
 
-    // Ten seconds is plenty of time to switch tabs or lock another one. Undoing a
-    // send that no longer controls the music would duck something that isn't ours.
-    if (!mayAct(latest, tabId, 'unknown', 'undo')) return;
+      // Ten seconds is plenty of time to switch tabs or lock another one. Undoing a
+      // send that no longer controls the music would duck something that isn't ours.
+      return mayAct(latest, tabId, 'unknown', 'undo');
+    });
+
+    if (!allowed) return;
 
     log(`no request after ${confirmWithinMs} ms — that wasn't a send, ducking again`);
     handlers.onIdle({ providerId: 'unknown', tabId, signal: 'dom-send-rollback' });
@@ -536,8 +606,9 @@ export async function providerForTabUrl(url) {
  * see `completion: "dom"` in the registry.
  */
 export async function noteDomGenerating(tabId, providerId) {
-  const state = await readState();
   const key = String(tabId);
+  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
+  const buttonIsTheAnswer = !provider?.dom?.answerText;
 
   // If there was a fresh send, the stop button confirms that same turn, it doesn't
   // start a new one. Without this branch the turn is announced twice and the music
@@ -550,8 +621,9 @@ export async function noteDomGenerating(tabId, providerId) {
   // timer to clean up pendingSend. An entry left lying around would otherwise swallow
   // the next turn's signal, and the music never came back — worse than the duplication
   // we are fixing. Generous relative to 3639 ms, stingy against a whole session.
-  const sentAt = state.pendingSend?.[key];
-  const confirmsSend = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
+  const { confirmsSend, mayRespond, mayGenerate } = await update(async state => {
+    const sentAt = state.pendingSend?.[key];
+    const confirms = typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
 
   /*
     Whether the button counts as the answer having started depends on whether anything
@@ -559,13 +631,16 @@ export async function noteDomGenerating(tabId, providerId) {
     what made noteDomWriting return early on cowork: the button had already claimed the
     answer fifty seconds before it began.
   */
-  const provider = (await getRegistry()).ai?.find(p => p.id === providerId);
-  const buttonIsTheAnswer = !provider?.dom?.answerText;
+    state.tabs[key] = { providerId, pending: ['dom'], responded: buttonIsTheAnswer };
+    delete state.pendingSend?.[key];
+    await claimControl(state, tabId);
 
-  state.tabs[key] = { providerId, pending: ['dom'], responded: buttonIsTheAnswer };
-  delete state.pendingSend?.[key];
-  await claimControl(state, tabId);
-  await writeState(state);
+    return {
+      confirmsSend: confirms,
+      mayRespond: buttonIsTheAnswer && mayAct(state, tabId, providerId, 'responding'),
+      mayGenerate: mayAct(state, tabId, providerId, 'generating'),
+    };
+  });
 
   /*
     THE STOP BUTTON IS ONLY THE ANSWER WHERE NOTHING BETTER HAS BEEN MEASURED.
@@ -583,7 +658,7 @@ export async function noteDomGenerating(tabId, providerId) {
     behaviour, which is right where the turn IS the answer (copilot) and wrong where it
     is not (claude-code, still unmeasured).
   */
-  if (buttonIsTheAnswer && mayAct(state, tabId, providerId, 'responding')) {
+  if (mayRespond) {
     log(`${providerId}: RESPONDING (tab ${tabId}, stop button)`);
     handlers.onResponseStart({ providerId, tabId, signal: 'dom-stopbutton' });
   }
@@ -593,7 +668,7 @@ export async function noteDomGenerating(tabId, providerId) {
     return;
   }
 
-  if (!mayAct(state, tabId, providerId, 'generating')) return;
+  if (!mayGenerate) return;
 
   log(`${providerId}: GENERATING (tab ${tabId}, stop button)`);
   handlers.onGenerating({ providerId, tabId, signal: 'dom-stopbutton' });
@@ -612,15 +687,16 @@ export async function noteDomGenerating(tabId, providerId) {
  * same answer a second time.
  */
 export async function noteDomWriting(tabId, providerId) {
-  const state = await readState();
   const key = String(tabId);
 
-  if (state.tabs[key]?.responded) return;
-  state.tabs[key] = { providerId, pending: state.tabs[key]?.pending ?? ['dom'], responded: true };
-  await claimControl(state, tabId);
-  await writeState(state);
+  const allowed = await update(async state => {
+    if (state.tabs[key]?.responded) return false;
+    state.tabs[key] = { providerId, pending: state.tabs[key]?.pending ?? ['dom'], responded: true };
+    await claimControl(state, tabId);
+    return mayAct(state, tabId, providerId, 'responding');
+  });
 
-  if (!mayAct(state, tabId, providerId, 'responding')) return;
+  if (!allowed) return;
 
   log(`${providerId}: RESPONDING (tab ${tabId}, answer text)`);
   handlers.onResponseStart({ providerId, tabId, signal: 'dom-answer-text' });
@@ -638,14 +714,15 @@ export async function noteDomWriting(tabId, providerId) {
  * beginning rather than swallowed as a continuation of the first.
  */
 export async function noteDomWorking(tabId, providerId) {
-  const state = await readState();
   const key = String(tabId);
 
-  if (!state.tabs[key]?.responded) return;      // nothing has been announced to undo
-  state.tabs[key] = { ...state.tabs[key], responded: false };
-  await writeState(state);
+  const allowed = await update(state => {
+    if (!state.tabs[key]?.responded) return false;   // nothing has been announced to undo
+    state.tabs[key] = { ...state.tabs[key], responded: false };
+    return mayAct(state, tabId, providerId, 'working');
+  });
 
-  if (!mayAct(state, tabId, providerId, 'working')) return;
+  if (!allowed) return;
 
   log(`${providerId}: WORKING again (tab ${tabId})`);
   handlers.onWorking({ providerId, tabId, signal: 'dom-working-text' });
@@ -653,18 +730,19 @@ export async function noteDomWorking(tabId, providerId) {
 
 /** Tier 2: the stop button disappeared — the turn is over. */
 export async function noteDomIdle(tabId, providerId) {
-  const state = await readState();
   const key = String(tabId);
 
-  // If it disappeared without ever having been seen, we have no turn to end. That can
-  // happen on a page load, and must not duck the music by itself.
-  if (!(state.tabs[key]?.pending ?? []).length) return;
+  const allowed = await update(state => {
+    // If it disappeared without ever having been seen, we have no turn to end. That can
+    // happen on a page load, and must not duck the music by itself.
+    if (!(state.tabs[key]?.pending ?? []).length) return false;
 
-  state.tabs[key] = { providerId, pending: [] };
-  delete state.pendingSend?.[key];
-  await writeState(state);
+    state.tabs[key] = { providerId, pending: [] };
+    delete state.pendingSend?.[key];
+    return mayAct(state, tabId, providerId, 'done');
+  });
 
-  if (!mayAct(state, tabId, providerId, 'done')) return;
+  if (!allowed) return;
 
   // No extra grace period here. It exists because a turn can consist of two streams
   // in a row; the stop button knows nothing about streams, it knows about the turn —
@@ -737,18 +815,18 @@ export function initAiDetection(callbacks) {
 
 /** Clears out tabs that have closed, so the state doesn't grow forever. */
 export async function forgetTab(tabId) {
-  const state = await readState();
-  delete state.tabs[String(tabId)];
-  if (state.activeAiTabId === tabId) state.activeAiTabId = null;
+  await update(state => {
+    delete state.tabs[String(tabId)];
+    if (state.activeAiTabId === tabId) state.activeAiTabId = null;
 
-  // A lock to a closed tab is worse than no lock: `controllingTab` answers with an id
-  // that can never match, and then Flow never touches the music again. Silently, and
-  // with nothing in the interface to explain why.
-  if ((state.pinnedAiTabId ?? null) === tabId) {
-    state.pinnedAiTabId = null;
-    log(`the locked tab ${tabId} was closed — control follows focus again`);
-  }
-  await writeState(state);
+    // A lock to a closed tab is worse than no lock: `controllingTab` answers with an id
+    // that can never match, and then Flow never touches the music again. Silently, and
+    // with nothing in the interface to explain why.
+    if ((state.pinnedAiTabId ?? null) === tabId) {
+      state.pinnedAiTabId = null;
+      log(`the locked tab ${tabId} was closed — control follows focus again`);
+    }
+  });
 }
 
 // ------------------------------------------------------------ pick controlling tab
@@ -800,15 +878,14 @@ export async function listAiTabs() {
  * that is hardest to understand.
  */
 export async function setPinnedAiTab(tabId) {
-  const state = await readState();
-  state.pinnedAiTabId = tabId ?? null;
+  await update(state => {
+    state.pinnedAiTabId = tabId ?? null;
 
-  // The lock also sets the focus trail. If you release it afterwards, control should
-  // stay where you chose it, not jump back to some tab you happened to look at half
-  // an hour ago.
-  if (tabId != null) state.activeAiTabId = tabId;
-
-  await writeState(state);
+    // The lock also sets the focus trail. If you release it afterwards, control should
+    // stay where you chose it, not jump back to some tab you happened to look at half
+    // an hour ago.
+    if (tabId != null) state.activeAiTabId = tabId;
+  });
   log(tabId == null
     ? 'lock released — control follows the tab you used last'
     : `tab ${tabId} controls the music until the lock is released`);
