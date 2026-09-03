@@ -103,10 +103,44 @@ async function getState() {
   return { ...DEFAULTS, diagnostics: [], ...(stored[SESSION_KEY] ?? {}) };
 }
 
-async function setState(patch) {
-  const next = { ...(await getState()), ...patch };
-  await chrome.storage.session.set({ [SESSION_KEY]: next });
+/**
+ * One change to the session state at a time.
+ *
+ * The same hazard as the turn state in ai-detector.js, in the file next to it, and it
+ * had to be measured separately because the callers are different: eighteen of them,
+ * one key, and `setState` merges over its OWN read. Two rounds that overlap therefore do
+ * not merge with each other — the later write carries the earlier reader's copy of every
+ * key it did not touch, and the first round's change is gone.
+ *
+ * What makes the collisions ordinary rather than rare is the trace. It is written on
+ * nearly every action Flow takes, through this same function, so almost anything the
+ * worker does has a second writer running alongside it.
+ *
+ * Measured in tools/verify-session-state-race.mjs against the version without a queue:
+ * one of two diagnostics arriving during a duck was lost, and two ducks fired in one
+ * tick both got past the debounce and reached the tabs twice over — rule 3 failing
+ * exactly under the condition it exists for.
+ *
+ * `updateState` is for a change that depends on what is already there; `setState` is the
+ * blind patch, and is now that same queued round with the merge done inside it. Nothing
+ * that reads before it writes may use `setState` — the read has to happen in the
+ * mutator, or it is reading a state the write will not be based on.
+ */
+let sessionQueue = Promise.resolve();
+
+function updateState(mutate) {
+  const next = sessionQueue.catch(() => {}).then(async () => {
+    const state = await getState();
+    const result = await mutate(state);
+    await chrome.storage.session.set({ [SESSION_KEY]: state });
+    return result;
+  });
+  sessionQueue = next.catch(() => {});
   return next;
+}
+
+async function setState(patch) {
+  return updateState(state => { Object.assign(state, patch); return state; });
 }
 
 /**
@@ -1025,11 +1059,24 @@ let answerAnnounced = false;
  * direction that differs from the last one.
  */
 async function act(direction, fn) {
-  const state = await getState();
-  const now = Date.now();
-  if (state.lastDirection === direction && now - (state.lastActionAt ?? 0) < DEBOUNCE_MS) return;
+  /*
+    THE READ AND THE WRITE ARE ONE STEP, and that is the whole of the rule working. Read
+    first and write after, two actions in the same tick both see the state from before
+    either wrote, both find no recent action of their kind, and both run — the volume
+    flickers exactly where rule 3 was written to stop it. Measured: two ducks in one tick
+    reached the tabs twice over.
+  */
+  const proceed = await updateState(state => {
+    const now = Date.now();
+    if (state.lastDirection === direction && now - (state.lastActionAt ?? 0) < DEBOUNCE_MS) {
+      return false;
+    }
+    state.lastDirection = direction;
+    state.lastActionAt = now;
+    return true;
+  });
 
-  await setState({ lastDirection: direction, lastActionAt: now });
+  if (!proceed) return;
   await fn();
 }
 
@@ -1044,8 +1091,11 @@ async function act(direction, fn) {
  * the detector uses for its pending sends, for the same reason.
  */
 async function cancelScheduledRestore() {
-  const { restoreSeq = 0 } = await getState();
-  await setState({ restoreSeq: restoreSeq + 1 });
+  // Read and increment in one step. Two cancels that overlap otherwise both read N and
+  // both write N+1 — one bump for two cancels — and a restore holding N+1 is no longer
+  // cancelled by either of them. The music comes back in the middle of a turn, which is
+  // the failure this whole sequence-number arrangement exists to make impossible.
+  await updateState(state => { state.restoreSeq = (state.restoreSeq ?? 0) + 1; });
 }
 
 /**
@@ -1086,9 +1136,13 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
     });
   }
 
-  const { restoreSeq = 0 } = await getState();
-  const mine = restoreSeq + 1;
-  await setState({ restoreSeq: mine });
+  // Claiming a number is the same read-and-increment as cancelling one, and has to be
+  // the same single step: two schedules that overlap would otherwise both claim N+1, and
+  // then cancelling one silently cancels the other too.
+  const mine = await updateState(state => {
+    state.restoreSeq = (state.restoreSeq ?? 0) + 1;
+    return state.restoreSeq;
+  });
   trace(`${providerId} → music back in ${RESTORE_DELAY_MS} ms unless the answer starts (signal: ${signal})`);
 
   setTimeout(async () => {
@@ -1420,9 +1474,11 @@ async function recordDiagnostic(raw, tabId, tabUrl) {
   */
   const entry = { ...raw, reason: EVENT_CODES.includes(raw?.reason) ? raw.reason : 'anomaly' };
 
-  const state = await getState();
-  const diagnostics = [{ ...entry, tabId, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
-  await setState({ diagnostics });
+  // The list is built from what is already there, so the read has to be inside the
+  // write. Measured: one of two diagnostics arriving during a duck was lost.
+  await updateState(state => {
+    state.diagnostics = [{ ...entry, tabId, at: Date.now() }, ...(state.diagnostics ?? [])].slice(0, 50);
+  });
 
   /*
     And into the support log, which is the half that survives the browser closing.
@@ -1467,8 +1523,10 @@ async function fallbackToPause(tabId) {
   const res = await command(tabId, { cmd: 'pause' });
   if (!res?.affected) return;
 
-  const { pausedTabs = [] } = await getState();
-  if (!pausedTabs.includes(tabId)) await setState({ pausedTabs: [...pausedTabs, tabId] });
+  await updateState(state => {
+    const paused = state.pausedTabs ?? [];
+    if (!paused.includes(tabId)) state.pausedTabs = [...paused, tabId];
+  });
   trace(`the duck didn't bite in tab ${tabId} — paused instead`);
 }
 
@@ -1675,8 +1733,9 @@ function trace(text) {
   log(text);
   traceQueue = traceQueue
     .then(async () => {
-      const { trace: rows = [] } = await getState();
-      await setState({ trace: [...rows, { at: Date.now(), text }].slice(-TRACE_MAX) });
+      await updateState(state => {
+        state.trace = [...(state.trace ?? []), { at: Date.now(), text }].slice(-TRACE_MAX);
+      });
     })
     .catch(() => { /* a lost debug line must never fell a command */ });
   return traceQueue;
