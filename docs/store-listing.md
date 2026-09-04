@@ -190,11 +190,19 @@ listing and in every user's mail client.
 |---|---|---|
 | Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **None — blocks submission** |
 | Small promotional tile | 440×280 | **None** — listings without one rank below those with |
-| Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Needs a separate asset.** `extension/icons/icon128.png` is full-bleed, which is right for a toolbar and wrong for the listing grid |
+| Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Done** — `store/listing-icon-128.png` |
 | Marquee tile | 1400×560 | Optional; only needed to be eligible for featuring |
 
-`tools/build-icons.mjs` already rasterises every size from `extension/icons/vibly.svg`
-and is where a padded listing variant belongs.
+`tools/build-icons.mjs` rasterises all of these from `extension/icons/vibly.svg`. The
+four toolbar icons stay full-bleed, which is right for a slot Chrome has already sized;
+the listing icon is the same vector inset to 96 px, because the listing grid draws its
+own frame and a full-bleed square collides with it.
+
+It lives in `store/` and not in `extension/icons/` for a reason worth keeping:
+`build-store-package.mjs` copies that directory whole, so an icon nothing in the
+manifest names would ride into every installation as dead weight.
+`verify-icons.mjs` holds the file against the vector, measures the 16 px border, and
+fails if the asset ever turns up inside `extension/icons/`.
 
 ---
 

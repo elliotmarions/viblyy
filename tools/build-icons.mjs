@@ -35,17 +35,33 @@
  */
 
 import { deflateSync } from "node:zlib";
-import { writeFileSync, readFileSync, existsSync } from "node:fs";
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, basename, resolve } from "node:path";
 
 const SIZES = [16, 32, 48, 128];
+
+/**
+ * The store's listing icon, which is not one of the four above and does not live with
+ * them.
+ *
+ * It must not sit in extension/icons/: build-store-package.mjs copies that directory
+ * whole, and an icon nothing in the manifest names would ride into every user's
+ * installation as dead weight — the mistake vibly.svg already makes there. This is a
+ * marketing asset, so it goes with the other marketing assets, beside the document that
+ * describes them.
+ *
+ * Google's dimensions: a 128 px canvas with the artwork at 96 and 16 px of transparency
+ * on every side.
+ */
+const LISTING = { size: 128, art: 96, pad: 16, file: 'listing-icon-128.png' };
 const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SVG = join(ROOT, "extension", "icons", "vibly.svg");
 const OUT = join(ROOT, "extension", "icons");
+const STORE = join(ROOT, "store");
 
 function die(message) {
   console.error(message);
@@ -217,8 +233,23 @@ function covers(px, py, s) {
   return s.kind === "rect" ? inRect(px, py, s) : inStroke(px, py, s);
 }
 
-function render(size, side, shapes) {
-  const scale = side / size;
+/**
+ * `art` and `pad` exist for the store's listing icon and change nothing for the four
+ * toolbar sizes, which pass neither.
+ *
+ * The toolbar wants the mark full-bleed: Chrome draws it in a slot it has already sized,
+ * and a margin baked into the file is a smaller icon beside everyone else's. The store's
+ * listing grid wants the opposite — 128 px of canvas with the artwork at 96 and 16 px of
+ * transparency around it — because the grid adds its own frame and shadow, and a
+ * full-bleed square collides with them. Same vector, two crops, and neither can serve
+ * both places.
+ *
+ * The padding needs no clipping. A pixel in the border maps outside the SVG's viewBox,
+ * and nothing there covers it, so it stays at alpha 0 by the same arithmetic that draws
+ * the rest. That is checked rather than assumed — verify-icons.mjs measures the ring.
+ */
+function render(size, side, shapes, { art = size, pad = 0 } = {}) {
+  const scale = side / art;
   const step = 1 / SAMPLES;
   const total = SAMPLES * SAMPLES;
   const rows = [];
@@ -229,9 +260,9 @@ function render(size, side, shapes) {
       // Coverage per shape: how much of the pixel it fills.
       const cover = new Array(shapes.length).fill(0);
       for (let sy = 0; sy < SAMPLES; sy++) {
-        const v = (py + (sy + 0.5) * step) * scale;
+        const v = (py - pad + (sy + 0.5) * step) * scale;
         for (let sx = 0; sx < SAMPLES; sx++) {
-          const u = (px + (sx + 0.5) * step) * scale;
+          const u = (px - pad + (sx + 0.5) * step) * scale;
           for (let i = 0; i < shapes.length; i++) {
             if (covers(u, v, shapes[i])) cover[i]++;
           }
@@ -312,7 +343,7 @@ function encodePng(size, rows) {
 // the tracked PNGs. That test is the reason encodePng returns a buffer rather than
 // writing one: a check that had to write first could only ever confirm what it had just
 // overwritten, which is not a check.
-export { parseSvg, render, encodePng, SIZES, SVG, OUT };
+export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING };
 
 function main() {
   if (!existsSync(SVG)) die(`missing ${SVG}`);
@@ -347,7 +378,28 @@ function main() {
     console.log(`${name} ${String(size).padStart(3)}x${String(size).padEnd(3)} ${pct(opaque)}% covered, ${pct(mark)}% stroke`);
   }
 
+  // The listing icon, on its own because it is a different asset for a different surface
+  // and the loop above is about the toolbar. Same vector, same rasteriser, inset.
+  const listing = render(LISTING.size, side, shapes, { art: LISTING.art, pad: LISTING.pad });
+  mkdirSync(STORE, { recursive: true });
+  writeFileSync(join(STORE, LISTING.file), encodePng(LISTING.size, listing));
+
+  // The border is the whole reason this file exists, so it is counted rather than
+  // trusted. A ring that came out opaque would be a full-bleed icon under a name that
+  // promises padding — and it would be found in the listing grid, weeks later.
+  let inBorder = 0;
+  for (let y = 0; y < LISTING.size; y++) {
+    for (let x = 0; x < LISTING.size; x++) {
+      const edge = x < LISTING.pad || y < LISTING.pad
+        || x >= LISTING.size - LISTING.pad || y >= LISTING.size - LISTING.pad;
+      if (edge && listing[y][x * 4 + 3] !== 0) inBorder++;
+    }
+  }
+  if (inBorder) die(`${LISTING.file} paints ${inBorder} pixels in the 16 px border — the inset is wrong`);
+
+  console.log(`${LISTING.file}  ${LISTING.size}x${LISTING.size} with the mark at ${LISTING.art}, border clean`);
   console.log(`done — ${OUT}`);
+  console.log(`     — ${STORE}`);
 }
 
 // Only when run, not when imported: verify-icons.mjs imports this file, and a build that

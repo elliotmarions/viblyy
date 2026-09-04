@@ -38,8 +38,9 @@
  */
 
 import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseSvg, render, encodePng, SIZES, SVG, OUT } from './build-icons.mjs';
+import { dirname, join } from 'node:path';
+import { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING } from './build-icons.mjs';
+const STORE = join(dirname(OUT), '..', 'store');
 
 const problems = [];
 
@@ -70,6 +71,54 @@ for (const size of SIZES) {
       `Run: node tools/build-icons.mjs`
     );
   }
+}
+
+// ============================================ 1b: the store's listing icon
+
+/*
+  A fifth PNG, from the same vector, and the only one Chrome never loads: it is uploaded
+  to the dashboard rather than shipped. Two things about it can go wrong silently.
+
+  The border. Full-bleed is right for the toolbar and wrong for the listing grid, which
+  draws its own frame — so the artwork sits at 96 with 16 px of transparency around it.
+  If the inset were ever lost, the file would still be a valid 128 px icon and would look
+  correct everywhere except the one place it is used.
+
+  The location. It must stay out of extension/icons/, because build-store-package.mjs
+  copies that directory whole and would ship a marketing asset to every installation.
+*/
+const listingPath = join(STORE, LISTING.file);
+if (!existsSync(listingPath)) {
+  problems.push(`store/${LISTING.file} does not exist — run: node tools/build-icons.mjs`);
+} else {
+  const listingRows = render(LISTING.size, side, shapes, { art: LISTING.art, pad: LISTING.pad });
+  const fresh = encodePng(LISTING.size, listingRows);
+  if (!readFileSync(listingPath).equals(fresh)) {
+    problems.push(
+      `store/${LISTING.file} is not what vibly.svg renders to at ${LISTING.art} px inset ` +
+      `— run: node tools/build-icons.mjs`);
+  }
+
+  let painted = 0;
+  let inBorder = 0;
+  for (let y = 0; y < LISTING.size; y++) {
+    for (let x = 0; x < LISTING.size; x++) {
+      const alpha = listingRows[y][x * 4 + 3];
+      if (alpha === 0) continue;
+      painted++;
+      const edge = x < LISTING.pad || y < LISTING.pad
+        || x >= LISTING.size - LISTING.pad || y >= LISTING.size - LISTING.pad;
+      if (edge) inBorder++;
+    }
+  }
+  if (inBorder) problems.push(`store/${LISTING.file} paints ${inBorder} pixels inside the ${LISTING.pad} px border`);
+  if (!painted) problems.push(`store/${LISTING.file} is fully transparent`);
+}
+
+if (existsSync(join(OUT, LISTING.file))) {
+  problems.push(
+    `${LISTING.file} is in extension/icons/, where build-store-package.mjs would ship it ` +
+    'to every installation. It belongs in store/.');
 }
 
 // ============================================ 2: the manifest and the folder agree
@@ -223,5 +272,5 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`OK — ${SIZES.length} icons match vibly.svg byte for byte, both inline copies match it, the manifest agrees, and the mark renders at every size`);
+console.log(`OK — ${SIZES.length} icons match vibly.svg byte for byte, the store's listing icon matches it at a ${LISTING.pad} px inset, both inline copies match it, the manifest agrees, and the mark renders at every size`);
 process.exit(0);
