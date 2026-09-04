@@ -56,10 +56,15 @@ service worker console — that one reads from wherever Chrome actually loaded, 
 answers even when you are not sure which folder that is. `version` in the manifest cannot
 answer it precisely: it moves once per release, not once per build.
 
-The extension asks for fourteen named sites at installation — the AI and music services it
-supports — and for nothing wider than that. There is no wildcard over the web, so Vibly
+The extension asks for fourteen named origins at installation — the AI and music services
+it supports — and for nothing wider than that. There is no wildcard over the web, so Vibly
 never sees addresses to sites outside the list, and the settings page shows exactly what
 it can reach.
+
+Fourteen origins is thirteen services: Bandcamp needs both `bandcamp.com` and
+`*.bandcamp.com`, because albums play on artist subdomains. Thirteen is also the number
+the settings page prints, and the reason the two are not the same as the count of names
+in the store listing — Claude, Claude Code and Cowork are three products on one origin.
 
 The Windows app is a separate tool for music playing in an **application** — the Spotify
 desktop app, Tidal, foobar2000, VLC. The extension does not use it and cannot reach it;
