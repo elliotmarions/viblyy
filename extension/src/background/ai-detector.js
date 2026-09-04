@@ -757,7 +757,8 @@ function addListeners(urls) {
   const filter = { urls, types: ['xmlhttprequest', 'other'] };
   chrome.webRequest.onBeforeRequest.addListener(d => { onRequestStart(d); }, filter);
   // The moment the answer begins arriving, as opposed to the moment the request left.
-  // Observation only, like the other three — headers, never a body.
+  // Observation only, like the other three: the listeners are registered without an
+  // extraInfoSpec, so Chrome sends no headers and no body — only url, tabId, requestId.
   chrome.webRequest.onResponseStarted.addListener(d => { onResponseBegan(d); }, filter);
   chrome.webRequest.onCompleted.addListener(d => { onRequestEnd(d); }, filter);
   chrome.webRequest.onErrorOccurred.addListener(d => { onRequestEnd(d); }, filter);
