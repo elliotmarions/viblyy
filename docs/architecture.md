@@ -2000,3 +2000,54 @@ The probe still does **not** answer: whether the ramp glides or stutters, whethe
 DRM-protected audio gives silence, and how TCC behaves towards a real user. What remains
 is a short session on rented hardware, and the probe exists partly so that session can be
 spent measuring instead of searching.
+
+### The tool for the three that remain
+
+`tools/macos-probe/live.swift` is written for that session specifically. Where `main.swift`
+stops at creating the tap, this one starts an IO proc on the aggregate and reads what
+actually comes out:
+
+| Command | The question it closes |
+|---|---|
+| `flow --bundle com.spotify.client` | does audio flow through the tap, or do zeros arrive |
+| `flow --bundle com.apple.Music` | does DRM-protected audio give silence — the difference from the row above is the answer |
+| `ramp --bundle com.spotify.client` | does the ramp glide through a callback of its own, or does it step |
+
+The order is not arbitrary: the first can lower the whole tier, and the last is the only
+one that silences anything. The run is written up in
+[`macos-measurement.md`](macos-measurement.md).
+
+Two things the probe deliberately does **not** settle by itself. The TCC status it prints
+comes from `AVCaptureDevice` and is a signal, not an answer — it is not shown that taps are
+gated by the same service as the microphone, and what settles it is whether the frame
+carries signal or zeros. And `GLIDER` in the ramp's output means the callback spacing and
+gain steps stayed even, which is bookkeeping. Whether it *sounded* even exists only in the
+ear of whoever ran it, and the outcome is both.
+
+### What the live probe measured before it reached hardware — 2026-08-09
+
+Two things fell out of merely getting it to run in CI, and both are measurements.
+
+**The tap's format is 48 000 Hz, 2 channels, 32-bit float.** Read off the aggregate
+device's input. That is the format the duck has to render on, and it confirms that the
+sample reading may assume Float32 — but it is read against a virtual output, so it is not
+shown that the format is the same against real hardware.
+
+**`AudioDeviceStart` against an aggregate built on `Apple Virtual Sound Device` never
+returns.** The tap is created, the aggregate is created, the format is read — and then the
+call stands still until something kills the process. That makes the IO path impossible to
+try in CI, and `rig` exists for it: build, read, tear down, without starting.
+
+It says nothing about real hardware, where an output has a clock. But it says something
+about what is worth suspecting first if `flow` hangs on a Mac: it is `AudioDeviceStart`,
+and the probe prints the line before the call for exactly that reason.
+
+**The watchdog was already there, and it was not enough.** It was armed after the start and
+therefore assumed the start returns. In `ramp` mode the tap had already silenced the
+target's audio when the call stuck, and then there was no way back at all — precisely what
+rule 1 forbids, found in CI instead of on somebody's machine. The deadline now counts from
+before the rig is built, and tears down even when CoreAudio never answers.
+
+CI builds it and runs `list` and `rig --global`. That tries the tap, the aggregate, the
+format read and the teardown. The IO proc, the sample reading and the report stand outside
+and are verified first on hardware — which is worth knowing when something breaks there.

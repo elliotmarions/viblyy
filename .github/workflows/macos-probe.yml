@@ -41,6 +41,17 @@ jobs:
             -o vibly-audio-probe \
             -framework CoreAudio
 
+      - name: Build the live probe
+        # This one is run by hand on hardware, not here. CI's only job is that it
+        # compiles and links — otherwise a typo is found first in the short session
+        # where somebody actually has a Mac in front of them, and then the session
+        # is gone.
+        run: |
+          swiftc -O tools/macos-probe/live.swift \
+            -o vibly-audio-live \
+            -framework CoreAudio \
+            -framework AVFoundation
+
       - name: Run
         # The probe always exits 0 — it measures, it does not fail things. Without
         # continue-on-error a crash would still hide the steps that managed to print
@@ -48,12 +59,32 @@ jobs:
         continue-on-error: true
         run: ./vibly-audio-probe
 
+      - name: Run the live probe briefly
+        # `rig` and not `flow`, and a measurement settled that: AudioDeviceStart
+        # against an aggregate built on Apple Virtual Sound Device never returns
+        # (2026-08-09, the whole step died on timeout). A runner has no other output,
+        # so the IO path cannot be tried here.
+        #
+        # What is left to try is the tap, the aggregate, the format read and the
+        # teardown. What stands outside — IO proc, sample reading, report — is
+        # verified first on hardware, and that is worth knowing when something breaks
+        # there.
+        timeout-minutes: 2
+        run: |
+          ./vibly-audio-live list
+          ./vibly-audio-live rig --global
+
       # Seven days, for the same reason as desktop.yml: a probe binary is fetched the
       # day it is built, and the shared storage quota is what pays for keeping it past
       # that. See the longer note there — it is the workflow that filled the quota.
+      #
+      # Both binaries, because the live probe is the one somebody downloads to run on
+      # a Mac; building it here and not shipping it would be the whole point missed.
       - uses: actions/upload-artifact@v7
         with:
           name: vibly-audio-probe
-          path: vibly-audio-probe
+          path: |
+            vibly-audio-probe
+            vibly-audio-live
           retention-days: 7
           if-no-files-found: error
