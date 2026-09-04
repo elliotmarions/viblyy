@@ -117,3 +117,27 @@ jobs:
           path: dist
           retention-days: 90
           if-no-files-found: error
+
+      # AFTER the upload, deliberately, and it is the only step here that reaches the
+      # network. The registry served to every installation is edited in another repo, so
+      # nothing in a diff here can show it drifting — and on 2026-09-04 it had: the
+      # published file and the bundled one both said version 28 and were not the same
+      # document. Equal versions are a no-op, so no user was affected and nothing said
+      # a word. The next bump made on top of that copy is what would have shipped it.
+      #
+      # Placed last because a registry that disagrees does not make the code red. The
+      # artifact above is what someone downloads onto a machine with no toolchain, and
+      # withholding it over GitHub Pages being unreachable would break the one thing
+      # this workflow exists to guarantee. So: the artifact is already uploaded, and
+      # the run still goes red.
+      #
+      # Exit 2 is "could not reach it", which is unknown rather than wrong, and is the
+      # reason this is not a bare `run:`. A flake that turns the build red teaches
+      # people to stop reading it.
+      - name: Published registry
+        run: |
+          node tools/check-published-registry.mjs && exit 0
+          case $? in
+            2) echo "::warning::the published registry could not be reached — drift is unknown, not ruled out" ;;
+            *) exit 1 ;;
+          esac

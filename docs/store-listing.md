@@ -197,12 +197,16 @@ and is where a padded listing variant belongs.
 
 1. `node tools/check-published-privacy.mjs` — the published policy must match
    `docs/privacy.html`. It reaches the network and is not part of the offline gate.
-2. `node tools/verify-store-package.mjs` — no `key`, no wildcard permissions, manifest at
+2. `node tools/check-published-registry.mjs` — the published registry must agree with the
+   bundled one, or be a valid version ahead of it. Also reaches the network, and runs in
+   CI after the artifact upload rather than in the offline gate. Exit 2 means the file
+   could not be reached, which is unknown rather than wrong.
+3. `node tools/verify-store-package.mjs` — no `key`, no wildcard permissions, manifest at
    the archive root.
-3. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
+4. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
    **clean Chrome profile**, and confirm the install prompt lists only the named sites.
-4. One duck-and-restore per AI surface against one music service.
-5. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
+5. One duck-and-restore per AI surface against one music service.
+6. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
 
 Expect review to take days to weeks. It is explicitly slower for a new developer with a
 new extension, which is what this is.
