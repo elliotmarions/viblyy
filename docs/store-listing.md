@@ -6,6 +6,11 @@ treats a disagreement between these declarations, the privacy policy and the ext
 actual behaviour as a policy violation that can reach the publisher account — so each
 claim below names the code that makes it true.
 
+`tools/verify-listing-claims.mjs` holds the parts of this that a machine can hold: the
+counts, the service names, and the short description against the manifest. It runs in the
+gate with everything else. It cannot read prose, so the sentences around the numbers are
+still yours to keep true.
+
 Assets — screenshots and the promotional tile — are tracked separately. See
 [What is still missing](#what-is-still-missing).
 
@@ -35,8 +40,8 @@ products.
 > when you are going to read and think, that the quiet is needed. Send your next message
 > and the music comes back up.
 >
-> There is nothing to configure to get that. Install it, allow the services you use, and
-> it works.
+> There is nothing to configure and nothing to switch on. Install it, and it works on
+> every service listed below.
 >
 > **Where it works**
 >
@@ -58,9 +63,9 @@ products.
 > *much* text an answer contains so it can tell an answer from a status message — never
 > the text itself.
 >
-> Vibly asks for access to fourteen named sites — the services listed above — and for
-> nothing wider. There is no wildcard over the web, so it never sees a site outside that
-> list, and the settings page shows you exactly what it can reach.
+> Vibly asks for access to fourteen named origins — the services listed above, and nothing
+> wider. There is no wildcard over the web, so it never sees a site outside that list, and
+> the settings page shows you exactly what it can reach.
 >
 > **One limitation, stated plainly:** Vibly controls music playing in a browser tab. If
 > you play from a desktop application, the browser cannot reach it and neither can Vibly.
@@ -197,12 +202,16 @@ and is where a padded listing variant belongs.
 
 1. `node tools/check-published-privacy.mjs` — the published policy must match
    `docs/privacy.html`. It reaches the network and is not part of the offline gate.
-2. `node tools/verify-store-package.mjs` — no `key`, no wildcard permissions, manifest at
+2. `node tools/check-published-registry.mjs` — the published registry must agree with the
+   bundled one, or be a valid version ahead of it. Also reaches the network, and runs in
+   CI after the artifact upload rather than in the offline gate. Exit 2 means the file
+   could not be reached, which is unknown rather than wrong.
+3. `node tools/verify-store-package.mjs` — no `key`, no wildcard permissions, manifest at
    the archive root.
-3. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
+4. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
    **clean Chrome profile**, and confirm the install prompt lists only the named sites.
-4. One duck-and-restore per AI surface against one music service.
-5. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
+5. One duck-and-restore per AI surface against one music service.
+6. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
 
 Expect review to take days to weeks. It is explicitly slower for a new developer with a
 new extension, which is what this is.
