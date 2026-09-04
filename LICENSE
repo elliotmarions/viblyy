@@ -1,0 +1,63 @@
+Copyright (c) 2026 Elliot Marions. All rights reserved.
+
+This repository is public to be read. It is not open source, and no licence to use it
+is granted by its being visible.
+
+
+WHAT YOU MAY DO
+
+Read the source, in whole or in part, for any purpose. Quote from it, cite it, and
+discuss it — in a review, an article, a lecture, a bug report, a security disclosure.
+Fork it on GitHub in order to propose a change back to it.
+
+Build it and run it on your own machine, for yourself, to see what it does or to work
+on a change you intend to offer back.
+
+
+WHAT YOU MAY NOT DO WITHOUT WRITTEN PERMISSION
+
+Publish it, or anything derived from it, to the Chrome Web Store or to any other
+extension, app or software distribution channel — whether free or paid, under this name
+or another.
+
+Distribute it, sell it, sublicense it, or make it available as a service.
+
+Reuse its source in another product.
+
+Permission is not implied by silence, and it is not implied by a fork. Ask first:
+elliotmarions@gmail.com.
+
+
+WHY IT IS ARRANGED THIS WAY
+
+Vibly is a product, and the extension is the route to a paid Windows application that
+reaches audio a browser cannot. A permissive licence would let anyone repackage this
+extension and submit it to the Web Store under their own name, which is a real thing
+that happens to small extensions and which the Store's own review cannot prevent.
+
+Without a LICENSE file, copyright law already reserves every one of these rights by
+default — so this file gives nothing away that was not already reserved. It exists
+because "no licence" is indistinguishable from "nobody has thought about it", and a
+reviewer, a contributor, or anyone deciding whether to trust the code should not have
+to guess which one this is.
+
+Contributions are welcome by pull request. Opening one is taken as permission to
+include the change in Vibly under this licence.
+
+
+THE THIRD-PARTY NAMES IN THIS REPOSITORY
+
+Claude, ChatGPT, Gemini, Perplexity, Copilot, Spotify, YouTube, YouTube Music,
+SoundCloud, Tidal, Apple Music, Deezer and Bandcamp are the trademarks of their
+respective owners. They appear here only to identify the services Vibly works with.
+Vibly is not affiliated with, endorsed by, or sponsored by any of them.
+
+
+NO WARRANTY
+
+The software is provided "as is", without warranty of any kind, express or implied,
+including but not limited to the warranties of merchantability, fitness for a
+particular purpose and noninfringement. In no event shall the copyright holder be
+liable for any claim, damages or other liability, whether in an action of contract,
+tort or otherwise, arising from, out of or in connection with the software or the use
+or other dealings in the software.
