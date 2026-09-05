@@ -1612,17 +1612,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   /*
     ONLY FROM AN EXTENSION PAGE. `vibly/control` is sent from popup.js and options.js and
-    from nowhere else, and neither is a tab — Chrome fills `sender.tab` in only for a
-    content script. A control message that arrives with one came from a page's half of
-    Vibly, and the commands behind this line are not a page's to give: `settings` turns
-    Vibly off and `duck` takes the volume.
+    from nowhere else, and the commands behind this line are not a page's to give:
+    `settings` turns Vibly off and `duck` takes the volume.
 
     The route existed. music-agent.js forwards the tap's CustomEvent to the worker, and
     the page can dispatch that event itself; with the spread written last it could also
     choose the channel. That is fixed on its own line — this guard is what holds if the
     line is ever rearranged back. Measured in tools/verify-bridge-trust.mjs.
+
+    THE QUESTION IS THE SENDER'S ORIGIN, NOT WHETHER IT SITS IN A TAB. This line read
+    `if (sender?.tab) return` until 2026-09-05, on the stated belief that Chrome fills
+    `sender.tab` in only for a content script. It does not — it fills it in for anything
+    living in a tab, and `options_ui` is declared `open_in_tab: true`. The settings page
+    therefore sent every command it had from a tab, and the guard threw all of them away:
+    theme, duckAt, resumeMode and the support report. Silently, because the handler
+    returns without calling `sendResponse` and options.js catches the failure and says
+    nothing. The popup is not a tab and worked throughout, which is why it presented as a
+    theme bug rather than as a settings page that had stopped saving.
+
+    An extension page's `sender.url` is `chrome-extension://<id>/…`. A content script's is
+    the address of the page it runs in, and a web page can forge neither — the field is
+    filled in by the browser, not by the sender. That is the property this guard was
+    always reaching for; `sender.tab` was only ever a proxy for it, and the wrong one.
   */
-  if (sender?.tab) return;
+  if (!sender?.url?.startsWith(chrome.runtime.getURL(''))) return;
 
   (async () => {
     switch (msg.cmd) {

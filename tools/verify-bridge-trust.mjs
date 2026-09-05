@@ -22,12 +22,19 @@
  *      channel the worker acts on. The trusted fields have to be written after the
  *      untrusted ones, not before.
  *
- *   2. THE WORKER MAY NOT TAKE ORDERS FROM A TAB. `vibly/control` is sent from the popup
- *      and the settings page and from nowhere else — both are extension pages, so
- *      `sender.tab` is undefined for every legitimate one. A message that arrives
- *      carrying a tab came from a content script, and a content script has no business
- *      turning Vibly off. This is the guard that holds even if door 1 is reopened by a
- *      later edit.
+ *   2. THE WORKER MAY NOT TAKE ORDERS FROM A WEB PAGE. `vibly/control` is sent from the
+ *      popup and the settings page and from nowhere else, and a content script has no
+ *      business turning Vibly off. This is the guard that holds even if door 1 is
+ *      reopened by a later edit.
+ *
+ *      What separates them is the sender's ORIGIN. This file used to say `sender.tab` is
+ *      undefined for every legitimate sender, and that sentence was false: `options_ui`
+ *      is `open_in_tab: true`, so the settings page lives in a tab and Chrome fills the
+ *      field in for it exactly as for a content script. A guard reading `sender.tab`
+ *      therefore refused the settings page too — every command it had, silently, for six
+ *      weeks — and this test could not see it because no sender it built ever had both a
+ *      tab and an extension URL. `sender.url` is filled in by the browser and no sender
+ *      can forge it, which is the property the guard was always reaching for.
  *
  *   3. A DIAGNOSTIC MAY NOT WRITE ITS OWN WORDS INTO THE SUPPORT LOG. The whole promise
  *      of `events.js` is that the user can read the report before mailing it. The codes
@@ -203,8 +210,33 @@ if (!messageListeners.length) {
   process.exit(1);
 }
 
-/** A tab is a content script. No tab is the popup or the settings page. */
+/*
+  THREE SENDERS, and the middle one is why this file changed on 2026-09-05.
+
+  It used to model two: "a tab is a content script, no tab is the popup or the settings
+  page". The second half was wrong. `options_ui` is declared `open_in_tab: true`, so the
+  settings page lives in a tab and Chrome fills `sender.tab` in for it exactly as it does
+  for a content script — the field says where the sender lives, not what it is. A guard
+  reading `sender.tab` therefore refused the settings page along with the page, and the
+  test could not see it because no sender here had both a tab and an extension URL.
+
+  What separates them is `sender.url`, which the browser fills in and no sender can
+  forge. So all three carry one now, and OPTIONS is the case that was missing.
+*/
 const TAB = { id: 7, url: 'https://open.spotify.com/' };
+
+/** A content script: in a tab, and its URL is the page it was injected into. */
+const PAGE = { id: 'vibly-test', url: 'https://open.spotify.com/', tab: TAB };
+
+/** The popup: an extension URL, and no tab — the one sender the old test had right. */
+const POPUP = { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') };
+
+/** The settings page: an extension URL AND a tab. Refused for six weeks. */
+const OPTIONS = {
+  id: 'vibly-test',
+  url: chrome.runtime.getURL('src/ui/options.html'),
+  tab: { id: 11, url: chrome.runtime.getURL('src/ui/options.html') },
+};
 
 const send = (msg, sender) => new Promise(resolve => {
   // A refused message is refused by returning, not by answering, so silence is a valid
@@ -222,12 +254,12 @@ const codes = async () => (await events.readEvents()).map(e => `${e.code}:${e.de
 
 // --- door 2: a tab may not command
 
-await send({ channel: 'vibly/control', cmd: 'settings', patch: { duckVolume: 0.42 } }, { id: 'vibly-test' });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { duckVolume: 0.42 } }, POPUP);
 if (settings().duckVolume !== 0.42) {
   problems.push('the popup could no longer change a setting — the guard closed the road');
 }
 
-await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: false } }, { id: 'vibly-test', tab: TAB });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: false } }, PAGE);
 if (settings().enabled === false) {
   problems.push('a content script turned Vibly off through vibly/control');
 }
@@ -256,15 +288,27 @@ const commands = [
 ];
 
 for (const extra of commands) {
-  const fromTab = await send({ channel: 'vibly/control', ...extra }, { id: 'vibly-test', tab: TAB });
+  const fromTab = await send({ channel: 'vibly/control', ...extra }, PAGE);
   if (fromTab !== undefined) {
     problems.push(`a content script got an answer to '${extra.cmd}' — the guard let it through`);
   }
 
   // The same command from the popup must still work, or the guard has closed the road.
-  const fromPopup = await send({ channel: 'vibly/control', ...extra }, { id: 'vibly-test' });
+  const fromPopup = await send({ channel: 'vibly/control', ...extra }, POPUP);
   if (fromPopup === undefined) {
     problems.push(`the popup got no answer to '${extra.cmd}' — the guard hit the wrong sender`);
+  }
+
+  /*
+    And from the settings page, which is the half this file did not measure until
+    2026-09-05. It is in a tab, so a guard written against `sender.tab` refuses it — and
+    every command below is one the settings page actually sends. There is nothing to see
+    when it fails: the worker returns without answering, options.js catches and says
+    nothing, and the page looks like it saved.
+  */
+  const fromOptions = await send({ channel: 'vibly/control', ...extra }, OPTIONS);
+  if (fromOptions === undefined) {
+    problems.push(`the settings page got no answer to '${extra.cmd}' — it is an extension page in a tab, and the guard is reading the tab rather than the origin`);
   }
 }
 
@@ -275,7 +319,7 @@ for (const extra of commands) {
   unreachable from outside; keeping only the keys the code knows is what makes it
   uninteresting even if it is reached again.
 */
-await send({ channel: 'vibly/control', cmd: 'settings', patch: { pwned: 'yes' } }, { id: 'vibly-test' });
+await send({ channel: 'vibly/control', cmd: 'settings', patch: { pwned: 'yes' } }, POPUP);
 if ('pwned' in settings()) {
   problems.push('an unknown key was written into vibly/settings');
 }
@@ -287,7 +331,7 @@ await send({
   type: 'diagnostic',
   reason: 'Vibly has detected a virus. Call 0900-123456.',
   origin: 'https://bank.example',
-}, { id: 'vibly-test', tab: TAB });
+}, PAGE);
 await settle();
 
 const written = await codes();
@@ -308,7 +352,7 @@ await send({
   type: 'diagnostic',
   reason: 'player-restored-volume',
   origin: 'https://open.spotify.com',
-}, { id: 'vibly-test', tab: TAB });
+}, PAGE);
 await settle();
 
 if (!(await codes()).includes('player-restored-volume:open.spotify.com')) {

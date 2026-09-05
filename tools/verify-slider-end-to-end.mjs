@@ -172,7 +172,7 @@ const popupChrome = {
       const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 3000);
       let answered = false;
       for (const l of messageListeners) {
-        l(msg, { id: 'vibly-test' }, value => {
+        l(msg, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, value => {
           if (answered) return;
           answered = true;
           clearTimeout(timer);

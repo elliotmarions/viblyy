@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Vibly",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
   "minimum_chrome_version": "116",

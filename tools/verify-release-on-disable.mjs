@@ -134,7 +134,7 @@ const send = msg => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
   const done = value => { clearTimeout(timer); resolve(value); };
   for (const l of messageListeners) {
-    try { l(msg, { id: 'vibly-test' }, done); }
+    try { l(msg, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, done); }
     catch (e) { console.error('listener threw:', e); }
   }
 });
