@@ -188,7 +188,7 @@ listing and in every user's mail client.
 
 | Asset | Requirement | Status |
 |---|---|---|
-| Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **None — blocks submission** |
+| Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **Done** — five at 1280×800 in `store/screenshots/`, numbered in upload order |
 | Small promotional tile | 440×280 | **None** — listings without one rank below those with |
 | Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Done** — `store/listing-icon-128.png` |
 | Marquee tile | 1400×560 | Optional; only needed to be eligible for featuring |
