@@ -132,7 +132,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const send = msg => new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 5000);
-  for (const l of messageListeners) l(msg, { id: 'vibly-test' }, v => { clearTimeout(timer); resolve(v); });
+  for (const l of messageListeners) l(msg, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, v => { clearTimeout(timer); resolve(v); });
 });
 
 async function close(tabId) {

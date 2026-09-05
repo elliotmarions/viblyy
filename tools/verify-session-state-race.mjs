@@ -147,7 +147,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const control = (cmd, extra = {}) => new Promise(resolve => {
   const timer = setTimeout(() => resolve(undefined), 3000);
   const done = v => { clearTimeout(timer); resolve(v); };
-  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, done);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, done);
 });
 
 /** From the tap in a music tab — a diagnostic, which writes the session state too. */

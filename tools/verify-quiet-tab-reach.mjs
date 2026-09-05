@@ -116,7 +116,7 @@ globalThis.fetch = async u => {
 await import('../extension/src/background/index.js');
 
 const control = (cmd, extra = {}) => new Promise(resolve => {
-  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test' }, resolve);
+  for (const l of messageListeners) l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, resolve);
 });
 
 const wait = ms => new Promise(r => setTimeout(r, ms));

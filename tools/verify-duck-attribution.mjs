@@ -125,7 +125,7 @@ await import('../extension/src/background/index.js');
 await wait(300);
 
 /** One message in, through the same listener production uses. */
-function toWorker(msg, sender = { id: 'vibly-test' }) {
+function toWorker(msg, sender = { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }) {
   return new Promise(resolve => {
     let answered = false;
     const done = v => { if (!answered) { answered = true; resolve(v); } };
@@ -204,7 +204,7 @@ const popupChrome = {
       const timer = setTimeout(() => reject(new Error(`no answer to ${msg.cmd}`)), 4000);
       let answered = false;
       for (const l of messageListeners) {
-        l(msg, { id: 'vibly-test' }, value => {
+        l(msg, { id: 'vibly-test', url: chrome.runtime.getURL('src/ui/popup.html') }, value => {
           if (answered) return;
           answered = true;
           clearTimeout(timer);
