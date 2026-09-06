@@ -57,29 +57,41 @@ const SIZES = [16, 32, 48, 128];
 const LISTING = { size: 128, art: 96, pad: 16, file: 'listing-icon-128.png' };
 
 /**
- * The store's small promotional tile, which is a third crop of the same vector.
+ * The store's promotional tiles, which are further crops of the same vector.
  *
- * Google's dimensions are 440x280, and — alone among the assets here — no alpha channel.
- * A tile carrying transparency is refused, so this one is composited onto an opaque
- * ground and written as RGB rather than RGBA.
+ * Google's dimensions are 440x280 for the small tile and 1400x560 for the marquee, and
+ * both — alone among the assets here — must carry no alpha channel. A tile with
+ * transparency is refused, so these are composited onto an opaque ground and written as
+ * RGB rather than RGBA.
  *
- * It is the icon unfolded: the plate becomes the whole field and the volume curve is
- * drawn across it at the tile's own scale. Same vector, same two colours, and no second
- * piece of artwork to keep in step with the first. There is no wordmark on it because
- * there is no font in this rasteriser, and inventing one would put a third copy of the
- * brand somewhere to rot — the store draws the name beside the tile in every placement
+ * Each is the icon unfolded: the plate becomes the whole field and the volume curve is
+ * drawn across it at that tile's own scale. Same vector, same two colours, and no second
+ * piece of artwork to keep in step with the first. Neither carries a wordmark, because
+ * there is no font in this rasteriser and inventing one would put another copy of the
+ * brand somewhere to rot — the store sets the name beside the tile in every placement
  * that shows it.
  *
- * `art` maps the 128-unit viewBox to 300 px, which puts the curve's painted extent at
- * 262 of the 440 across and 122 of the 280 down. The offsets are derived rather than
- * typed, so the mark cannot drift off centre; padY comes out negative because the
- * artwork is taller than the tile, and the parts of the viewBox that fall outside the
- * canvas simply go unsampled — the same arithmetic that leaves the listing icon's
- * border empty.
+ * They are one list and one code path rather than two blocks that differ by four
+ * numbers. That is the same argument the renderer makes about itself: a second copy of
+ * this would eventually disagree with the first about the mark, somewhere only an eye
+ * could catch.
+ *
+ * `art` is the 128-unit viewBox mapped to that many pixels, and it is the only number
+ * here chosen by eye. At 300 on the small tile the curve's painted extent is 262 of the
+ * 440 across and 122 of the 280 down. At 720 on the marquee it is 630 of the 1400 and
+ * 292 of the 560 — proportionally a smaller mark, because the marquee is 2.5:1 against
+ * the small tile's 1.57:1, and matching one proportion would have broken the other. The
+ * curve's own extent is about 2.15:1, which is why it sits comfortably on both.
+ *
+ * The offsets are derived rather than typed, so the mark cannot drift off centre. padY
+ * comes out negative on the small tile because the artwork is taller than the canvas;
+ * the parts of the viewBox that fall outside simply go unsampled, the same arithmetic
+ * that leaves the listing icon's border empty.
  */
-const PROMO = { w: 440, h: 280, art: 300, file: 'promo-tile-440x280.png' };
-PROMO.padX = (PROMO.w - PROMO.art) / 2;
-PROMO.padY = (PROMO.h - PROMO.art) / 2;
+const TILES = [
+  { w: 440, h: 280, art: 300, file: 'promo-tile-440x280.png' },
+  { w: 1400, h: 560, art: 720, file: 'marquee-tile-1400x560.png' },
+].map((t) => ({ ...t, padX: (t.w - t.art) / 2, padY: (t.h - t.art) / 2 }));
 const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
 
@@ -259,6 +271,30 @@ function covers(px, py, s) {
 }
 
 /**
+ * Could this shape paint anywhere inside the box u0..u1, v0..v1? Conservative: it may say
+ * yes and be wrong, never no and be wrong, so the picture is unchanged either way.
+ *
+ * This exists because of the marquee tile. At 1400x560 the sampler would otherwise take
+ * 64 points in every one of 784,000 pixels and walk all 74 flattened segments at each —
+ * about twenty seconds, paid twice on every run of the gate, to establish that most of a
+ * promotional tile is empty field. Asked once per pixel instead of once per sample, the
+ * same question skips those pixels whole.
+ *
+ * The segment test is the one already inside inStroke, so it cannot disagree with it.
+ */
+function touches(u0, v0, u1, v1, s) {
+  if (s.kind === "rect") {
+    return !(u1 < s.x || u0 > s.x + s.w || v1 < s.y || v0 > s.y + s.h);
+  }
+  for (const [a, b] of s.segments) {
+    if (u1 < Math.min(a[0], b[0]) - s.half || u0 > Math.max(a[0], b[0]) + s.half) continue;
+    if (v1 < Math.min(a[1], b[1]) - s.half || v0 > Math.max(a[1], b[1]) + s.half) continue;
+    return true;
+  }
+  return false;
+}
+
+/**
  * `art`, the two offsets and `ground` exist for the two store assets and change nothing
  * for the four toolbar sizes, which pass none of them.
  *
@@ -290,11 +326,23 @@ function render(width, height, side, shapes, { art = width, padX = 0, padY = 0, 
     for (let px = 0; px < width; px++) {
       // Coverage per shape: how much of the pixel it fills.
       const cover = new Array(shapes.length).fill(0);
+
+      // The pixel's own box in the SVG's coordinates. A shape that cannot reach it is
+      // not sampled at all — see touches().
+      const u0 = (px - padX) * scale;
+      const u1 = (px + 1 - padX) * scale;
+      const v0 = (py - padY) * scale;
+      const v1 = (py + 1 - padY) * scale;
+      const near = [];
+      for (let i = 0; i < shapes.length; i++) {
+        if (touches(u0, v0, u1, v1, shapes[i])) near.push(i);
+      }
+
       for (let sy = 0; sy < SAMPLES; sy++) {
         const v = (py - padY + (sy + 0.5) * step) * scale;
         for (let sx = 0; sx < SAMPLES; sx++) {
           const u = (px - padX + (sx + 0.5) * step) * scale;
-          for (let i = 0; i < shapes.length; i++) {
+          for (const i of near) {
             if (covers(u, v, shapes[i])) cover[i]++;
           }
         }
@@ -390,7 +438,7 @@ function encodePng(width, height, rows, { alpha = true } = {}) {
 // the tracked PNGs. That test is the reason encodePng returns a buffer rather than
 // writing one: a check that had to write first could only ever confirm what it had just
 // overwritten, which is not a check.
-export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, PROMO };
+export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, TILES };
 
 function main() {
   if (!existsSync(SVG)) die(`missing ${SVG}`);
@@ -448,37 +496,39 @@ function main() {
 
   console.log(`${LISTING.file}  ${LISTING.size}x${LISTING.size} with the mark at ${LISTING.art}, border clean`);
 
-  // The promotional tile. The plate is pulled out of the vector to serve as the ground
+  // The promotional tiles. The plate is pulled out of the vector to serve as the ground
   // and the stroke is drawn over it, rather than rendering the icon whole — a plate
-  // painted onto a field of its own colour is an invisible rectangle, and the tile would
+  // painted onto a field of its own colour is an invisible rectangle, and a tile would
   // come out as the curve floating on nothing.
   const plate = shapes.find((s) => s.kind === 'rect');
-  if (!plate) die('vibly.svg has no filled rect, so the promo tile has no ground colour to take');
+  if (!plate) die('vibly.svg has no filled rect, so the tiles have no ground colour to take');
   const curve = shapes.filter((s) => s.kind === 'stroke');
-  if (!curve.length) die('vibly.svg has no stroked path, so the promo tile would be a bare rectangle');
+  if (!curve.length) die('vibly.svg has no stroked path, so the tiles would be bare rectangles');
 
-  const promo = render(PROMO.w, PROMO.h, side, curve, {
-    art: PROMO.art, padX: PROMO.padX, padY: PROMO.padY, ground: plate.fill,
-  });
-  writeFileSync(join(STORE, PROMO.file), encodePng(PROMO.w, PROMO.h, promo, { alpha: false }));
+  for (const tile of TILES) {
+    const rows = render(tile.w, tile.h, side, curve, {
+      art: tile.art, padX: tile.padX, padY: tile.padY, ground: plate.fill,
+    });
+    writeFileSync(join(STORE, tile.file), encodePng(tile.w, tile.h, rows, { alpha: false }));
 
-  // Three ways this writes a file that is wrong: a hole in the ground, which is the
-  // rejection; a tile with no curve on it; and a curve scaled up until it has eaten the
-  // field. Counted here, because all three produce a full and valid PNG.
-  let clear = 0;
-  let stroke = 0;
-  for (let y = 0; y < PROMO.h; y++) {
-    for (let x = 0; x < PROMO.w; x++) {
-      if (promo[y][x * 4 + 3] !== 255) clear++;
-      if (promo[y][x * 4] > 160 && promo[y][x * 4 + 1] > 160 && promo[y][x * 4 + 2] > 160) stroke++;
+    // Three ways this writes a file that is wrong: a hole in the ground, which is the
+    // rejection; a tile with no curve on it; and a curve scaled up until it has eaten
+    // the field. Counted here, because all three produce a full and valid PNG.
+    let clear = 0;
+    let stroke = 0;
+    for (let y = 0; y < tile.h; y++) {
+      for (let x = 0; x < tile.w; x++) {
+        if (rows[y][x * 4 + 3] !== 255) clear++;
+        if (rows[y][x * 4] > 160 && rows[y][x * 4 + 1] > 160 && rows[y][x * 4 + 2] > 160) stroke++;
+      }
     }
-  }
-  if (clear) die(`${PROMO.file} has ${clear} pixels that are not fully opaque — the store refuses a tile with alpha`);
-  const curvePct = (stroke * 100) / (PROMO.w * PROMO.h);
-  if (curvePct < 2) die(`${PROMO.file} is ${curvePct.toFixed(1)}% curve — the mark did not render`);
-  if (curvePct > 40) die(`${PROMO.file} is ${curvePct.toFixed(1)}% curve — the mark has swallowed the field`);
+    if (clear) die(`${tile.file} has ${clear} pixels that are not fully opaque — the store refuses a tile with alpha`);
+    const curvePct = (stroke * 100) / (tile.w * tile.h);
+    if (curvePct < 2) die(`${tile.file} is ${curvePct.toFixed(1)}% curve — the mark did not render`);
+    if (curvePct > 40) die(`${tile.file} is ${curvePct.toFixed(1)}% curve — the mark has swallowed the field`);
 
-  console.log(`${PROMO.file} ${PROMO.w}x${PROMO.h} ${curvePct.toFixed(1)}% curve, opaque, no alpha channel`);
+    console.log(`${tile.file} ${tile.w}x${tile.h} ${curvePct.toFixed(1)}% curve, opaque, no alpha channel`);
+  }
   console.log(`done — ${OUT}`);
   console.log(`     — ${STORE}`);
 }
