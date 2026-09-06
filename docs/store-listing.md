@@ -11,8 +11,8 @@ counts, the service names, and the short description against the manifest. It ru
 gate with everything else. It cannot read prose, so the sentences around the numbers are
 still yours to keep true.
 
-Assets — screenshots and the promotional tile — are tracked separately. See
-[What is still missing](#what-is-still-missing).
+Assets — the screenshots and the two generated tiles — are tracked separately. See
+[Assets](#assets).
 
 ---
 
@@ -184,25 +184,37 @@ listing and in every user's mail client.
 
 ---
 
-## What is still missing
+## Assets
 
 | Asset | Requirement | Status |
 |---|---|---|
 | Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **Done** — five at 1280×800 in `store/screenshots/`, numbered in upload order |
-| Small promotional tile | 440×280 | **None** — listings without one rank below those with |
+| Small promotional tile | 440×280, no alpha channel | **Done** — `store/promo-tile-440x280.png` |
 | Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Done** — `store/listing-icon-128.png` |
 | Marquee tile | 1400×560 | Optional; only needed to be eligible for featuring |
 
-`tools/build-icons.mjs` rasterises all of these from `extension/icons/vibly.svg`. The
-four toolbar icons stay full-bleed, which is right for a slot Chrome has already sized;
-the listing icon is the same vector inset to 96 px, because the listing grid draws its
-own frame and a full-bleed square collides with it.
+`tools/build-icons.mjs` rasterises everything but the screenshots from
+`extension/icons/vibly.svg` — one vector, three crops, and no artwork that exists only
+as a PNG somebody has to remember to redraw.
 
-It lives in `store/` and not in `extension/icons/` for a reason worth keeping:
-`build-store-package.mjs` copies that directory whole, so an icon nothing in the
-manifest names would ride into every installation as dead weight.
-`verify-icons.mjs` holds the file against the vector, measures the 16 px border, and
-fails if the asset ever turns up inside `extension/icons/`.
+The four toolbar icons stay full-bleed, which is right for a slot Chrome has already
+sized. The listing icon is the same vector inset to 96 px, because the listing grid draws
+its own frame and a full-bleed square collides with it. The promotional tile is the icon
+unfolded: the plate becomes the whole 440×280 field and the volume curve is drawn across
+it at about 60% of the width. It carries no wordmark — the store sets the name beside the
+tile in every placement that uses it, and a second lettering of "Vibly" would be one more
+copy of the brand to keep in step with the rest.
+
+The tile is also the one asset written without an alpha channel, as PNG colour type 2
+rather than 6. The store refuses a promotional tile that carries transparency, and it
+refuses it days into a review rather than at upload.
+
+Both tiles live in `store/` and not in `extension/icons/` for a reason worth keeping:
+`build-store-package.mjs` copies that directory whole, so a marketing asset nothing in
+the manifest names would ride into every installation as dead weight.
+`verify-icons.mjs` holds both files against the vector byte for byte, measures the
+listing icon's 16 px border, reads the tile's colour type out of its PNG header, and
+fails if either asset ever turns up inside `extension/icons/`.
 
 ---
 

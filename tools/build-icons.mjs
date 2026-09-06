@@ -55,6 +55,31 @@ const SIZES = [16, 32, 48, 128];
  * on every side.
  */
 const LISTING = { size: 128, art: 96, pad: 16, file: 'listing-icon-128.png' };
+
+/**
+ * The store's small promotional tile, which is a third crop of the same vector.
+ *
+ * Google's dimensions are 440x280, and — alone among the assets here — no alpha channel.
+ * A tile carrying transparency is refused, so this one is composited onto an opaque
+ * ground and written as RGB rather than RGBA.
+ *
+ * It is the icon unfolded: the plate becomes the whole field and the volume curve is
+ * drawn across it at the tile's own scale. Same vector, same two colours, and no second
+ * piece of artwork to keep in step with the first. There is no wordmark on it because
+ * there is no font in this rasteriser, and inventing one would put a third copy of the
+ * brand somewhere to rot — the store draws the name beside the tile in every placement
+ * that shows it.
+ *
+ * `art` maps the 128-unit viewBox to 300 px, which puts the curve's painted extent at
+ * 262 of the 440 across and 122 of the 280 down. The offsets are derived rather than
+ * typed, so the mark cannot drift off centre; padY comes out negative because the
+ * artwork is taller than the tile, and the parts of the viewBox that fall outside the
+ * canvas simply go unsampled — the same arithmetic that leaves the listing icon's
+ * border empty.
+ */
+const PROMO = { w: 440, h: 280, art: 300, file: 'promo-tile-440x280.png' };
+PROMO.padX = (PROMO.w - PROMO.art) / 2;
+PROMO.padY = (PROMO.h - PROMO.art) / 2;
 const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
 
@@ -234,8 +259,8 @@ function covers(px, py, s) {
 }
 
 /**
- * `art` and `pad` exist for the store's listing icon and change nothing for the four
- * toolbar sizes, which pass neither.
+ * `art`, the two offsets and `ground` exist for the two store assets and change nothing
+ * for the four toolbar sizes, which pass none of them.
  *
  * The toolbar wants the mark full-bleed: Chrome draws it in a slot it has already sized,
  * and a margin baked into the file is a smaller icon beside everyone else's. The store's
@@ -247,22 +272,28 @@ function covers(px, py, s) {
  * The padding needs no clipping. A pixel in the border maps outside the SVG's viewBox,
  * and nothing there covers it, so it stays at alpha 0 by the same arithmetic that draws
  * the rest. That is checked rather than assumed — verify-icons.mjs measures the ring.
+ *
+ * The canvas is width x height rather than one number because the promotional tile is
+ * 440x280. A second rasteriser for the wide asset was the obvious alternative and the
+ * wrong one: it is the same vector, and two renderers would eventually disagree about it
+ * somewhere only an eye could catch. `ground` is what makes that asset opaque — every
+ * shape composites over it instead of over transparency.
  */
-function render(size, side, shapes, { art = size, pad = 0 } = {}) {
+function render(width, height, side, shapes, { art = width, padX = 0, padY = 0, ground = null } = {}) {
   const scale = side / art;
   const step = 1 / SAMPLES;
   const total = SAMPLES * SAMPLES;
   const rows = [];
 
-  for (let py = 0; py < size; py++) {
-    const row = Buffer.alloc(size * 4);
-    for (let px = 0; px < size; px++) {
+  for (let py = 0; py < height; py++) {
+    const row = Buffer.alloc(width * 4);
+    for (let px = 0; px < width; px++) {
       // Coverage per shape: how much of the pixel it fills.
       const cover = new Array(shapes.length).fill(0);
       for (let sy = 0; sy < SAMPLES; sy++) {
-        const v = (py - pad + (sy + 0.5) * step) * scale;
+        const v = (py - padY + (sy + 0.5) * step) * scale;
         for (let sx = 0; sx < SAMPLES; sx++) {
-          const u = (px - pad + (sx + 0.5) * step) * scale;
+          const u = (px - padX + (sx + 0.5) * step) * scale;
           for (let i = 0; i < shapes.length; i++) {
             if (covers(u, v, shapes[i])) cover[i]++;
           }
@@ -270,10 +301,10 @@ function render(size, side, shapes, { art = size, pad = 0 } = {}) {
       }
 
       // Paint in document order: later shapes sit on top of earlier ones.
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let alpha = 0;
+      let r = ground ? ground[0] : 0;
+      let g = ground ? ground[1] : 0;
+      let b = ground ? ground[2] : 0;
+      let alpha = ground ? 1 : 0;
       for (let i = 0; i < shapes.length; i++) {
         const a = cover[i] / total;
         if (a === 0) continue;
@@ -312,8 +343,24 @@ function crc32(buffer) {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-function encodePng(size, rows) {
-  const raw = Buffer.concat(rows.map((row) => Buffer.concat([Buffer.from([0]), row])));
+/**
+ * `alpha: false` writes colour type 2 (RGB) instead of 6 (RGBA), for the promotional
+ * tile — the store refuses one with an alpha channel. `rows` is RGBA either way; the
+ * channel is dropped here rather than in the renderer, so there is still exactly one
+ * pixel format in flight and only the file on disk differs.
+ */
+function encodePng(width, height, rows, { alpha = true } = {}) {
+  const channels = alpha ? 4 : 3;
+  const raw = Buffer.concat(rows.map((row) => {
+    const line = Buffer.alloc(1 + width * channels); // the leading zero is the filter byte
+    for (let x = 0; x < width; x++) {
+      line[1 + x * channels] = row[x * 4];
+      line[1 + x * channels + 1] = row[x * 4 + 1];
+      line[1 + x * channels + 2] = row[x * 4 + 2];
+      if (alpha) line[1 + x * channels + 3] = row[x * 4 + 3];
+    }
+    return line;
+  }));
 
   const chunk = (kind, data) => {
     const body = Buffer.concat([Buffer.from(kind, "ascii"), data]);
@@ -325,10 +372,10 @@ function encodePng(size, rows) {
   };
 
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(size, 0);
-  ihdr.writeUInt32BE(size, 4);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
   ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // colour type: RGBA
+  ihdr[9] = alpha ? 6 : 2; // colour type: RGBA, or RGB when the alpha channel is dropped
   // compression, filter and interlace all stay 0
 
   return Buffer.concat([
@@ -343,16 +390,16 @@ function encodePng(size, rows) {
 // the tracked PNGs. That test is the reason encodePng returns a buffer rather than
 // writing one: a check that had to write first could only ever confirm what it had just
 // overwritten, which is not a check.
-export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING };
+export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, PROMO };
 
 function main() {
   if (!existsSync(SVG)) die(`missing ${SVG}`);
   const { side, shapes } = parseSvg(readFileSync(SVG, "utf8"));
 
   for (const size of SIZES) {
-    const rows = render(size, side, shapes);
+    const rows = render(size, size, side, shapes);
     const path = join(OUT, `icon${size}.png`);
-    writeFileSync(path, encodePng(size, rows));
+    writeFileSync(path, encodePng(size, size, rows));
 
     // An empty file is the failure this kind of script most often produces, and it
     // looks like a successful build. Count the pixels instead of hoping.
@@ -380,9 +427,11 @@ function main() {
 
   // The listing icon, on its own because it is a different asset for a different surface
   // and the loop above is about the toolbar. Same vector, same rasteriser, inset.
-  const listing = render(LISTING.size, side, shapes, { art: LISTING.art, pad: LISTING.pad });
+  const listing = render(LISTING.size, LISTING.size, side, shapes, {
+    art: LISTING.art, padX: LISTING.pad, padY: LISTING.pad,
+  });
   mkdirSync(STORE, { recursive: true });
-  writeFileSync(join(STORE, LISTING.file), encodePng(LISTING.size, listing));
+  writeFileSync(join(STORE, LISTING.file), encodePng(LISTING.size, LISTING.size, listing));
 
   // The border is the whole reason this file exists, so it is counted rather than
   // trusted. A ring that came out opaque would be a full-bleed icon under a name that
@@ -398,6 +447,38 @@ function main() {
   if (inBorder) die(`${LISTING.file} paints ${inBorder} pixels in the 16 px border — the inset is wrong`);
 
   console.log(`${LISTING.file}  ${LISTING.size}x${LISTING.size} with the mark at ${LISTING.art}, border clean`);
+
+  // The promotional tile. The plate is pulled out of the vector to serve as the ground
+  // and the stroke is drawn over it, rather than rendering the icon whole — a plate
+  // painted onto a field of its own colour is an invisible rectangle, and the tile would
+  // come out as the curve floating on nothing.
+  const plate = shapes.find((s) => s.kind === 'rect');
+  if (!plate) die('vibly.svg has no filled rect, so the promo tile has no ground colour to take');
+  const curve = shapes.filter((s) => s.kind === 'stroke');
+  if (!curve.length) die('vibly.svg has no stroked path, so the promo tile would be a bare rectangle');
+
+  const promo = render(PROMO.w, PROMO.h, side, curve, {
+    art: PROMO.art, padX: PROMO.padX, padY: PROMO.padY, ground: plate.fill,
+  });
+  writeFileSync(join(STORE, PROMO.file), encodePng(PROMO.w, PROMO.h, promo, { alpha: false }));
+
+  // Three ways this writes a file that is wrong: a hole in the ground, which is the
+  // rejection; a tile with no curve on it; and a curve scaled up until it has eaten the
+  // field. Counted here, because all three produce a full and valid PNG.
+  let clear = 0;
+  let stroke = 0;
+  for (let y = 0; y < PROMO.h; y++) {
+    for (let x = 0; x < PROMO.w; x++) {
+      if (promo[y][x * 4 + 3] !== 255) clear++;
+      if (promo[y][x * 4] > 160 && promo[y][x * 4 + 1] > 160 && promo[y][x * 4 + 2] > 160) stroke++;
+    }
+  }
+  if (clear) die(`${PROMO.file} has ${clear} pixels that are not fully opaque — the store refuses a tile with alpha`);
+  const curvePct = (stroke * 100) / (PROMO.w * PROMO.h);
+  if (curvePct < 2) die(`${PROMO.file} is ${curvePct.toFixed(1)}% curve — the mark did not render`);
+  if (curvePct > 40) die(`${PROMO.file} is ${curvePct.toFixed(1)}% curve — the mark has swallowed the field`);
+
+  console.log(`${PROMO.file} ${PROMO.w}x${PROMO.h} ${curvePct.toFixed(1)}% curve, opaque, no alpha channel`);
   console.log(`done — ${OUT}`);
   console.log(`     — ${STORE}`);
 }
