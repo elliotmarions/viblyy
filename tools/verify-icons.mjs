@@ -9,7 +9,8 @@
  *
  * Four claims:
  *
- * 1. Every tracked PNG is byte-for-byte what vibly.svg renders to right now. The
+ * 1. Every tracked PNG — the four toolbar icons and the two store assets — is
+ *    byte-for-byte what vibly.svg renders to right now. The
  *    rasteriser is deterministic — same source, same zlib level, same bytes — so an
  *    inequality means one thing: vibly.svg was edited and build-icons.mjs was not re-run.
  *    That is the whole failure mode, and it is caught here rather than in the toolbar.
@@ -39,7 +40,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING } from './build-icons.mjs';
+import { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, PROMO } from './build-icons.mjs';
 const STORE = join(dirname(OUT), '..', 'store');
 
 const problems = [];
@@ -52,8 +53,8 @@ const { side, shapes } = parseSvg(readFileSync(SVG, 'utf8'));
 
 const rendered = new Map();
 for (const size of SIZES) {
-  const rows = render(size, side, shapes);
-  rendered.set(size, { rows, png: encodePng(size, rows) });
+  const rows = render(size, size, side, shapes);
+  rendered.set(size, { rows, png: encodePng(size, size, rows) });
 }
 
 for (const size of SIZES) {
@@ -91,8 +92,10 @@ const listingPath = join(STORE, LISTING.file);
 if (!existsSync(listingPath)) {
   problems.push(`store/${LISTING.file} does not exist — run: node tools/build-icons.mjs`);
 } else {
-  const listingRows = render(LISTING.size, side, shapes, { art: LISTING.art, pad: LISTING.pad });
-  const fresh = encodePng(LISTING.size, listingRows);
+  const listingRows = render(LISTING.size, LISTING.size, side, shapes, {
+    art: LISTING.art, padX: LISTING.pad, padY: LISTING.pad,
+  });
+  const fresh = encodePng(LISTING.size, LISTING.size, listingRows);
   if (!readFileSync(listingPath).equals(fresh)) {
     problems.push(
       `store/${LISTING.file} is not what vibly.svg renders to at ${LISTING.art} px inset ` +
@@ -118,6 +121,73 @@ if (!existsSync(listingPath)) {
 if (existsSync(join(OUT, LISTING.file))) {
   problems.push(
     `${LISTING.file} is in extension/icons/, where build-store-package.mjs would ship it ` +
+    'to every installation. It belongs in store/.');
+}
+
+// ============================================ 1c: the store's promotional tile
+
+/*
+  The sixth PNG, and the only one written without an alpha channel — the store refuses a
+  promotional tile that carries transparency. That rejection arrives days into a review
+  rather than at upload, so the absence of alpha is read out of the file's own header
+  here instead of being trusted to whatever wrote it.
+
+  The tile takes its ground from the plate in vibly.svg rather than naming a colour of
+  its own. That is the drift this guards: recolour the icon, forget the tile, and the two
+  marketing assets sit side by side in one listing in two different indigos.
+
+  Its size is checked implicitly and exactly — a byte comparison against a 440x280 render
+  fails if the dimensions ever move, which is the one thing about this asset the store
+  checks before a human ever sees it.
+*/
+const promoPath = join(STORE, PROMO.file);
+const plate = shapes.find((s) => s.kind === 'rect');
+const curve = shapes.filter((s) => s.kind === 'stroke');
+
+if (!existsSync(promoPath)) {
+  problems.push(`store/${PROMO.file} does not exist — run: node tools/build-icons.mjs`);
+} else if (!plate || !curve.length) {
+  problems.push('vibly.svg no longer has both a filled rect and a stroked path, so the promo tile cannot be rebuilt to compare against');
+} else {
+  const promoRows = render(PROMO.w, PROMO.h, side, curve, {
+    art: PROMO.art, padX: PROMO.padX, padY: PROMO.padY, ground: plate.fill,
+  });
+  const onDisk = readFileSync(promoPath);
+  if (!onDisk.equals(encodePng(PROMO.w, PROMO.h, promoRows, { alpha: false }))) {
+    problems.push(
+      `store/${PROMO.file} is not what vibly.svg renders to at ${PROMO.w}x${PROMO.h} ` +
+      '— run: node tools/build-icons.mjs');
+  }
+
+  // Byte 25 of a PNG is the colour type: 2 is RGB, 6 is RGBA. The header is 8 bytes of
+  // signature, then a 4-byte length and "IHDR", then width, height and the bit depth.
+  if (onDisk.length > 25 && onDisk[25] !== 2) {
+    problems.push(
+      `store/${PROMO.file} is PNG colour type ${onDisk[25]}, not 2 — it carries an alpha ` +
+      'channel, and the store refuses a promotional tile that does');
+  }
+
+  let notOpaque = 0;
+  let stroke = 0;
+  for (let y = 0; y < PROMO.h; y++) {
+    for (let x = 0; x < PROMO.w; x++) {
+      if (promoRows[y][x * 4 + 3] !== 255) notOpaque++;
+      if (promoRows[y][x * 4] > 160 && promoRows[y][x * 4 + 1] > 160 && promoRows[y][x * 4 + 2] > 160) stroke++;
+    }
+  }
+  if (notOpaque) problems.push(`store/${PROMO.file} has ${notOpaque} pixels that are not fully opaque`);
+
+  // The curve is about 7% of this tile. Either bound being crossed means the artwork was
+  // rescaled without anyone looking at the result: too little and the tile is a plain
+  // indigo rectangle, too much and the mark has run off the edges.
+  const pct = (stroke * 100) / (PROMO.w * PROMO.h);
+  if (pct < 2) problems.push(`store/${PROMO.file} is ${pct.toFixed(1)}% curve — the mark is not on the tile`);
+  if (pct > 40) problems.push(`store/${PROMO.file} is ${pct.toFixed(1)}% curve — the mark has swallowed the field`);
+}
+
+if (existsSync(join(OUT, PROMO.file))) {
+  problems.push(
+    `${PROMO.file} is in extension/icons/, where build-store-package.mjs would ship it ` +
     'to every installation. It belongs in store/.');
 }
 
@@ -272,5 +342,9 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log(`OK — ${SIZES.length} icons match vibly.svg byte for byte, the store's listing icon matches it at a ${LISTING.pad} px inset, both inline copies match it, the manifest agrees, and the mark renders at every size`);
+console.log(
+  `OK — ${SIZES.length} icons match vibly.svg byte for byte, the store's listing icon ` +
+  `matches it at a ${LISTING.pad} px inset, the ${PROMO.w}x${PROMO.h} promo tile matches it ` +
+  'on an opaque ground with no alpha channel, both inline copies match it, the manifest ' +
+  'agrees, and the mark renders at every size');
 process.exit(0);
