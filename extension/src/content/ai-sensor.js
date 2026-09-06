@@ -76,6 +76,26 @@
   */
   let answerChars = 0;
 
+  /*
+    WHAT THE TURN'S BIGGEST BATCH WAS, kept only so that a turn which never announced can
+    say why.
+
+    A provider on `answerBlockChars` announces when one observer callback carries enough
+    text at once. When a card is smaller than the threshold nothing happens, and nothing
+    is exactly what it looks like from the outside: reported 2026-09-06 as "sometimes it
+    ducks when the options come up and sometimes it does not". The console said nothing
+    either way, because there is no event in "below a threshold".
+
+    So the miss reports itself. These three are printed once, when a turn ends without an
+    answer, and they are what sets the next threshold — measured rather than guessed, the
+    same as the two numbers already in the registry. Records as well as characters: a card
+    with short options still mounts many nodes, and if that turns out to separate them
+    better than length does, this is the line that will show it.
+  */
+  let announcedThisTurn = false;
+  let biggestBatchChars = 0;
+  let biggestBatchRecords = 0;
+
   /**
    * The provider's id, or null if this tab is not a known AI service.
    *
@@ -393,10 +413,24 @@
         // sensor saw — the send button, a queued message, a session resumed from
         // another device. Disarmed at the end so a re-render of the finished answer
         // cannot announce a second one.
+        // The miss, printed before the counters are cleared. Only on a turn that ran and
+        // announced nothing — a turn with no growth at all is an abort, not a threshold
+        // that was too high, and saying "0 chars" about it would be noise.
+        if (!settled && !announcedThisTurn && biggestBatchChars > 0) {
+          console.log(
+            `[Vibly/sensor] the turn ended without an answer — biggest batch was ` +
+            `${biggestBatchChars} chars in ${biggestBatchRecords} record(s), ` +
+            `threshold ${Math.max(0, Number(config.answerBlockChars) || 0) || 'n/a'}`,
+          );
+        }
+
         turnActive = settled;
         answerArmed = settled;
         workingSeen = false;
         answerChars = 0;
+        announcedThisTurn = false;
+        biggestBatchChars = 0;
+        biggestBatchRecords = 0;
 
         console.log('[Vibly/sensor] stop button', settled ? 'visible — generating' : 'gone — done');
         post({
@@ -435,6 +469,44 @@
       */
       const minChars = Math.max(1, Number(config.answerMinChars) || 1);
 
+      /*
+        TWO WAYS TO BE AN ANSWER, and a provider picks one.
+
+        Counting characters as they accumulate is the original, and it assumes the answer
+        is written the way prose is written: a character at a time, growing. On a surface
+        that answers with a CARD — a set of options to choose between — that assumption
+        breaks, because the card does not stream. It mounts, whole, in a single mutation
+        batch, and everything before it was the model talking on its way there.
+
+        Measured on cowork over two turns, 2026-09-06:
+
+          turn 1   prose 111 692 → 128 159 ms, 1 512 chars    card at 130 367, +1 489
+          turn 2   prose 489 678 → 512 011 ms, 3 029 chars    card at 513 715, +3 047
+
+        Under `answerMinChars` the duck landed 14.3 s and 20.9 s before the options were
+        on screen. Both times the turn ended 0.6 s and 0.3 s AFTER the card — so on this
+        surface the card arriving and the turn ending are the same moment, which is why
+        `on-response-end` was already correct and only this mode was not.
+
+        The separation is wide and it is the reason this is a batch and not a size: the
+        largest single callback of streaming prose carried 133 characters, the cards 1 489
+        and 3 047. `answerBlockChars` sits between them by the same geometric mean the
+        320 was chosen with — sqrt(133 * 1489) = 445, a factor of 3.3 either way against
+        the 1.42 that `answerMinChars` has to live with here.
+
+        A provider that sets it is saying the answer arrives whole on this surface. The
+        accumulating count is then not consulted at all, and that is deliberate rather
+        than an oversight: on cowork the prose the count would fire on is exactly what
+        this exists to stop ducking for.
+      */
+      const blockChars = Math.max(0, Number(config.answerBlockChars) || 0);
+
+      // Characters added by THIS callback. A mutation observer hands over everything that
+      // happened in one microtask together, so a block mounting arrives as one call with
+      // many records — that is what separates it from prose, which trickles.
+      let batch = 0;
+      let batchRecords = 0;
+
       for (const r of records) {
         let grew;
         try { grew = grewInsideTheAnswer(r); } catch { return unwatchAnswerText(); }
@@ -443,12 +515,29 @@
           if (!answerArmed) continue;   // this stretch has already been announced
 
           answerChars += grew;
-          if (answerChars < minChars) continue;   // still narration, as far as we can tell
+          batch += grew;
+          batchRecords += 1;
 
+          // Kept whether or not the threshold is reached, because the turn that reaches
+          // nothing is the one that has to be able to explain itself.
+          if (batch > biggestBatchChars) {
+            biggestBatchChars = batch;
+            biggestBatchRecords = batchRecords;
+          }
+
+          // still narration, as far as we can tell
+          if (blockChars ? batch < blockChars : answerChars < minChars) continue;
+
+          announcedThisTurn = true;
           answerArmed = false;
           workingSeen = false;          // the tools may speak again after this
-          console.log(`[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
-          post({ channel: 'vibly/ai-writing', signal: 'dom-answer-text' });
+          console.log(blockChars
+            ? `[Vibly/sensor] the answer mounted (${batch} chars in one batch, past ${blockChars})`
+            : `[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
+          post({
+            channel: 'vibly/ai-writing',
+            signal: blockChars ? 'dom-answer-block' : 'dom-answer-text',
+          });
           return;
         }
 
