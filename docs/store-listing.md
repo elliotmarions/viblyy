@@ -168,19 +168,39 @@ reaches any server. The privacy policy states this and links from the settings p
 and not through the Web Store — Chrome Web Store Payments shut down in 2021, so any future
 charging happens outside the store entirely.
 
-**Trader status — decide before registering, do not guess.** Google defines a Trader as
-acting for purposes relating to a trade, business or profession. The extension is free,
-which points to Non-Trader. But a paid desktop product is planned and this extension is
-its route to users, which is exactly the kind of connection the definition is written to
-catch. It matters concretely: a **Trader listing publishes legal name, address, email and
-phone number**. Read Google's trader-verification FAQ and decide deliberately — the
-declaration is self-certified and being wrong about it is a policy violation.
+**Trader status: Non-Trader.** Decided 2026-09-07. Google defines a Trader as acting for
+purposes relating to a trade, business or profession. The extension is free and there is
+nothing to sell alongside it: the paid desktop app is not built, so the connection that
+would make this a trade does not exist today. The declaration matters concretely — a
+**Trader listing publishes legal name, address, email and phone number**, and Non-Trader
+publishes none of them.
 
-**Support email.** The product currently mails `elliotmarions@gmail.com`
-(`extension/src/ui/options.html`). Google's own advice is to register the developer
-account under an address created for publishing, because the account email cannot be
-changed afterwards. Decide whether a personal address is the one you want on a public
-listing and in every user's mail client.
+**It is a declaration about the present, and it has to be revisited when the desktop app
+ships.** At that point the extension becomes the route to a paid product, which is
+exactly the connection Google's definition is written to catch. The declaration is
+self-certified, it can be changed in the dashboard, and being wrong about it is a policy
+violation rather than a form error — so the trigger to re-read the trader-verification FAQ
+is the first day the desktop app is sold, not a review of this document.
+
+**Support email: register on the personal Google account, change the published address
+before marketing.** Decided 2026-09-07, and the two halves are separate fields with
+different rules, which is the whole reason this plan works.
+
+The **developer account** is bound to the Google account that registers it and cannot be
+swapped afterwards — moving a published extension to another account is a transfer, not
+an edit. That is the sticky half, and it is deliberately being accepted: the account
+address is not what users see.
+
+The **support email on the listing** is what users see, and it can be changed in the
+dashboard whenever. So can the four places the address is written into the product
+itself: `extension/src/ui/options.html` and `options.js` (the Contact button and the
+support report's `mailto:`), `docs/privacy.html` twice, and `LICENSE`. Those four ship in
+a version, so changing them is a release rather than a dashboard edit — worth doing in
+the same pass as the dashboard field so the two never disagree.
+
+Until that pass, `elliotmarions@gmail.com` is the published address. It is a working
+address rather than a placeholder, so nothing breaks if the change is late; what is at
+stake is only whether the listing reads as personal.
 
 ---
 
@@ -191,30 +211,39 @@ listing and in every user's mail client.
 | Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **Done** — five at 1280×800 in `store/screenshots/`, numbered in upload order |
 | Small promotional tile | 440×280, no alpha channel | **Done** — `store/promo-tile-440x280.png` |
 | Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Done** — `store/listing-icon-128.png` |
-| Marquee tile | 1400×560 | Optional; only needed to be eligible for featuring |
+| Marquee tile | 1400×560, no alpha channel | **Done** — `store/marquee-tile-1400x560.png` |
 
 `tools/build-icons.mjs` rasterises everything but the screenshots from
-`extension/icons/vibly.svg` — one vector, three crops, and no artwork that exists only
-as a PNG somebody has to remember to redraw.
+`extension/icons/vibly.svg` — one vector, four crops, and no artwork that exists only as
+a PNG somebody has to remember to redraw.
 
 The four toolbar icons stay full-bleed, which is right for a slot Chrome has already
 sized. The listing icon is the same vector inset to 96 px, because the listing grid draws
-its own frame and a full-bleed square collides with it. The promotional tile is the icon
-unfolded: the plate becomes the whole 440×280 field and the volume curve is drawn across
-it at about 60% of the width. It carries no wordmark — the store sets the name beside the
-tile in every placement that uses it, and a second lettering of "Vibly" would be one more
-copy of the brand to keep in step with the rest.
+its own frame and a full-bleed square collides with it.
 
-The tile is also the one asset written without an alpha channel, as PNG colour type 2
-rather than 6. The store refuses a promotional tile that carries transparency, and it
-refuses it days into a review rather than at upload.
+The two promotional tiles are the icon unfolded: the plate becomes the whole field and
+the volume curve is drawn across it. Neither carries a wordmark — the store sets the name
+beside the tile in every placement that uses it, and a second lettering of "Vibly" would
+be one more copy of the brand to keep in step with the rest.
 
-Both tiles live in `store/` and not in `extension/icons/` for a reason worth keeping:
-`build-store-package.mjs` copies that directory whole, so a marketing asset nothing in
-the manifest names would ride into every installation as dead weight.
-`verify-icons.mjs` holds both files against the vector byte for byte, measures the
-listing icon's 16 px border, reads the tile's colour type out of its PNG header, and
-fails if either asset ever turns up inside `extension/icons/`.
+They are deliberately not the same picture at two scales, because they cannot be. The
+small tile is 1.57:1 and the marquee is 2.5:1, while the curve's own painted extent is
+about 2.15:1 — matching one proportion breaks the other. So the mark takes 60% of the
+small tile's width and 45% of the marquee's, and the marquee carries more empty field
+around it. That is the right way round: the marquee is the one Google crops and overlays
+text on, so the margin is doing work rather than going to waste.
+
+Both tiles are written without an alpha channel, as PNG colour type 2 rather than 6. The
+store refuses a promotional tile that carries transparency, and it refuses it days into a
+review rather than at upload.
+
+All three store assets live in `store/` and not in `extension/icons/` for a reason worth
+keeping: `build-store-package.mjs` copies that directory whole, so a marketing asset
+nothing in the manifest names would ride into every installation as dead weight.
+`verify-icons.mjs` holds every file against the vector byte for byte, measures the
+listing icon's 16 px border, reads each tile's colour type out of its PNG header, bounds
+how much of each field the curve may take, and fails if any of them ever turns up inside
+`extension/icons/`.
 
 ---
 
