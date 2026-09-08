@@ -271,11 +271,15 @@ let handlers = { onGenerating: () => {}, onIdle: () => {}, onResponseStart: () =
  * should then be skipped entirely — it only exists to protect against a turn made of
  * several streams, which cannot happen after an abort.
  */
-export async function noteAborted(tabId, source) {
+export async function noteAborted(tabId, source, knownId = null) {
   const key = String(tabId);
 
   const { providerId, allowed } = await update(state => {
-    const id = state.tabs[key]?.providerId ?? 'unknown';
+    // The caller's id wins over the stored one. Both callers resolve the provider from
+    // the tab's URL before they get here, so it is the fresher of the two — and on the
+    // first stop in a tab there is no stored one at all: the tab's state is written by
+    // the ANSWER, and nothing has answered yet. That is where 'unknown' used to escape.
+    const id = knownId ?? state.tabs[key]?.providerId ?? 'unknown';
 
     // Empty the set of in-flight requests. The aborted stream's onErrorOccurred arrives
     // shortly after and then finds nothing to remove, so we don't duck twice.
@@ -302,7 +306,7 @@ async function onRequestStart(details) {
   const registry = await getRegistry();
   for (const p of registry.ai ?? []) {
     if (p.abort?.length && matches(details.url, p.abort)) {
-      await noteAborted(details.tabId, 'network');
+      await noteAborted(details.tabId, 'network', p.id);
       return;
     }
   }
@@ -541,7 +545,7 @@ function initFocusTracking() {
  * Hence the music resumes on the DOM signal, and the request confirms afterwards. If
  * no request arrives it wasn't a real send, and we duck again.
  */
-export async function noteUserSent(tabId, confirmWithinMs = 10000) {
+export async function noteUserSent(tabId, confirmWithinMs = 10000, knownId = null) {
   const key = String(tabId);
 
   const providerId = await update(state => {
@@ -558,7 +562,9 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
     state.pendingSend = { ...(state.pendingSend ?? {}), [key]: Date.now() };
     // A send is the start of a turn, whatever the last one left behind.
     if (state.tabs[key]) state.tabs[key] = { ...state.tabs[key], responded: false };
-    return state.tabs[key]?.providerId ?? 'unknown';
+    // Same as in noteAborted, and this is the commoner of the two: the FIRST send in a
+    // tab always arrives before anything has answered in it.
+    return knownId ?? state.tabs[key]?.providerId ?? 'unknown';
   });
 
   if (providerId === null) return;
@@ -579,13 +585,13 @@ export async function noteUserSent(tabId, confirmWithinMs = 10000) {
 
       // Ten seconds is plenty of time to switch tabs or lock another one. Undoing a
       // send that no longer controls the music would duck something that isn't ours.
-      return mayAct(latest, tabId, 'unknown', 'undo');
+      return mayAct(latest, tabId, knownId ?? 'unknown', 'undo');
     });
 
     if (!allowed) return;
 
     log(`no request after ${confirmWithinMs} ms — that wasn't a send, ducking again`);
-    handlers.onIdle({ providerId: 'unknown', tabId, signal: 'dom-send-rollback' });
+    handlers.onIdle({ providerId: knownId ?? 'unknown', tabId, signal: 'dom-send-rollback' });
   }, confirmWithinMs);
 }
 

@@ -4,7 +4,7 @@
   Shared by the popup and the settings page. Neither may invent colours of its own:
   a button that is green in one place and indigo in another reads as two different
   products. The accent is the mark's own navy, #2E2A5D, straight out of
-  `icons/vibly.svg` — one value for the brand rather than a matched pair to keep in step.
+  `tools/vibly.svg` — one value for the brand rather than a matched pair to keep in step.
 
   ONE FILL IN BOTH MODES, and it is a decision rather than an oversight. A filled
   control is read against two things: the panel behind it, and — for the slider — the

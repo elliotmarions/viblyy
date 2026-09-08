@@ -1578,7 +1578,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
         if (!p) return;
-        noteAborted(tabId, 'dom');
+        noteAborted(tabId, 'dom', p.id);
       });
     }
     return;
@@ -1603,7 +1603,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
         if (!p) return;
-        noteUserSent(tabId, p.send?.confirmWithinMs ?? 10000);
+        noteUserSent(tabId, p.send?.confirmWithinMs ?? 10000, p.id);
       });
     }
     return;
