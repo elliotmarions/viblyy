@@ -214,8 +214,14 @@ stake is only whether the listing reads as personal.
 | Marquee tile | 1400×560, no alpha channel | **Done** — `store/marquee-tile-1400x560.png` |
 
 `tools/build-icons.mjs` rasterises everything but the screenshots from
-`extension/icons/vibly.svg` — one vector, four crops, and no artwork that exists only as
-a PNG somebody has to remember to redraw.
+`tools/vibly.svg` — one vector, four crops, and no artwork that exists only as a PNG
+somebody has to remember to redraw.
+
+The vector sits beside the tool rather than in `extension/icons/`, for the same reason the
+tiles sit in `store/`: the packager copies that directory whole, so a file nothing in the
+manifest names ships to every installation as dead weight. It did until 2026-09-09.
+`verify-icons.mjs` now enforces the rule generally — only manifest-named files may live
+there — so this cannot come back quietly.
 
 The four toolbar icons stay full-bleed, which is right for a slot Chrome has already
 sized. The listing icon is the same vector inset to 96 px, because the listing grid draws

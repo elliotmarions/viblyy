@@ -38,8 +38,8 @@
  *   node tools/verify-icons.mjs
  */
 
-import { readFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, TILES } from './build-icons.mjs';
 const STORE = join(dirname(OUT), '..', 'store');
 
@@ -237,6 +237,27 @@ for (const [where, list] of lists) {
   if (!declared.some(([s]) => s === 128)) {
     problems.push(`manifest.json: ${where} has no 128px icon — the Store will not take a submission without one`);
   }
+}
+
+/*
+  The other direction, and the one that lets a file ride along unnoticed: extension/icons/
+  must hold nothing the manifest does not name. build-store-package.mjs copies the
+  directory whole and filters nothing — that is its stated design — so anything sitting
+  here goes out to every installation whether Chrome ever loads it or not.
+
+  The two checks in 1b and 1c say this about the listing icon and the tiles by name. This
+  says it about everything else, so the next file to appear here is caught by a rule
+  rather than by somebody happening to look. The source vector is the first thing it
+  catches: it is a build input, not a shipped file.
+*/
+const named = new Set(
+  lists.flatMap(([, list]) => Object.values(list ?? {})).map(file => basename(file)));
+
+for (const file of readdirSync(OUT)) {
+  if (named.has(file)) continue;
+  problems.push(
+    `extension/icons/${file} is not named by the manifest, and build-store-package.mjs ` +
+    'copies that directory whole — it would ship to every installation as dead weight.');
 }
 
 // The toolbar and the management page must not be able to show different pictures.
