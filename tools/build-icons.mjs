@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — generates the extension's PNG icons from extension/icons/vibly.svg.
+ * Vibly — generates the extension's PNG icons from tools/vibly.svg.
  *
  * The Chrome Web Store requires PNG and the manifest cannot point at an SVG. The source
  * is still vector: the PNGs are build artefacts that happen to be tracked — they have to
@@ -47,9 +47,13 @@ const SIZES = [16, 32, 48, 128];
  *
  * It must not sit in extension/icons/: build-store-package.mjs copies that directory
  * whole, and an icon nothing in the manifest names would ride into every user's
- * installation as dead weight — the mistake vibly.svg already makes there. This is a
- * marketing asset, so it goes with the other marketing assets, beside the document that
- * describes them.
+ * installation as dead weight. This is a marketing asset, so it goes with the other
+ * marketing assets, beside the document that describes them.
+ *
+ * vibly.svg used to make exactly that mistake and no longer does — it is a build input,
+ * so it sits here beside the tool that reads it. verify-icons.mjs now holds the general
+ * rule that only manifest-named files may live in extension/icons/, so the next file to
+ * drift in is caught by a check rather than by somebody happening to look.
  *
  * Google's dimensions: a 128 px canvas with the artwork at 96 and 16 px of transparency
  * on every side.
@@ -96,7 +100,7 @@ const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const SVG = join(ROOT, "extension", "icons", "vibly.svg");
+const SVG = join(ROOT, "tools", "vibly.svg");
 const OUT = join(ROOT, "extension", "icons");
 const STORE = join(ROOT, "store");
 

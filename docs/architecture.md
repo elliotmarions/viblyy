@@ -77,11 +77,11 @@ thing anyone sees of it, and then it is not enough that it works.
 Colours, radii, motion timing and typefaces live in `extension/src/ui/theme.css` and nowhere
 else. The popup and the settings page never invent their own values — they may only add
 *layout*. The rule exists because the opposite already happened: the buttons were green
-(`#1a7f37`) while the brand mark in `icons/vibly.svg` is navy, and two colours that are not
+(`#1a7f37`) while the brand mark in `tools/vibly.svg` is navy, and two colours that are not
 related read as two products.
 
 The accent is therefore the mark's own navy `#2E2A5D`, taken straight from
-`icons/vibly.svg` — one value for the brand rather than two related ones to keep in step.
+`tools/vibly.svg` — one value for the brand rather than two related ones to keep in step.
 
 **One fill in both modes, and it costs two ratios.** A filled control is read against the
 panel behind it and — for the slider — against the unfilled part of its own track, and
