@@ -362,6 +362,81 @@ if (working.sub === idle.sub) {
 await toWorker({ channel: 'vibly/ai-idle', signal: 'dom-stopbutton' }, fromTab(COWORK));
 await wait(300);
 
+// ============================================================ who ended the turn, when
+// the tab has no history yet
+
+/*
+  THE FIRST EVENT IN A TAB MUST STILL NAME THE SERVICE. Reported 2026-09-09 as "sometimes
+  it says unknown instead of Cowork", and sometimes is the tell: the id was read out of
+  the tab's stored state, which is written by the ANSWER. Nothing had answered yet on the
+  first send or the first stop in a tab, so the fallback ran and 'unknown' went out as if
+  it were a provider id.
+
+  It is not cosmetic. The same id is the popup's sub-line, the event log's host, and the
+  key `seen()` writes per service — so a run of firsts invents a service called unknown in
+  the support report, which is the one document a stranger reads to answer "does Vibly
+  work on Cowork".
+
+  The id is not missing at the seam. Both message handlers already resolve the provider
+  from the tab's URL and then pass only the tab id on. This asserts they hand over what
+  they already know.
+*/
+
+await toWorker({ channel: 'vibly/control', cmd: 'restore' });
+await wait(300);
+
+// A tab id nothing in this run has touched, so its stored state is genuinely empty.
+const FRESH = { id: 44, url: 'https://claude.ai/cowork/cse_fresh', title: 'Cowork', active: true };
+openTabs.push(FRESH);
+await toWorker({ channel: 'vibly/control', cmd: 'pin-ai-tab', tabId: FRESH.id });
+await wait(200);
+
+await toWorker({ channel: 'vibly/ai-stopped', signal: 'dom-stopbutton' }, fromTab(FRESH));
+await wait(400);
+
+const firstStop = (await toWorker({ channel: 'vibly/control', cmd: 'status' }))?.session ?? {};
+if (firstStop.duckedBy === 'unknown') {
+  problems.push(
+    'a stop pressed before anything had answered in the tab was attributed to "unknown" — ' +
+    'the handler resolved the provider from the URL and then threw it away');
+} else if (firstStop.duckedBy != null && firstStop.duckedBy !== 'cowork') {
+  problems.push(`the stop was attributed to ${JSON.stringify(firstStop.duckedBy)}, not cowork`);
+}
+
+/*
+  And the commoner half of the same fault: the FIRST SEND in a tab. It runs before any
+  answer has written the tab's state, so it took the same fallback — and `seen()` keys the
+  per-service sighting map by whatever id it is handed. A run of firsts therefore wrote a
+  service called `unknown` into storage that no registry entry will ever match again.
+
+  Read out of the storage stub rather than out of the support report on purpose: the
+  report's `detection` list walks the REGISTRY's domains, so a key no provider owns is
+  invisible there. The stats map is where the damage actually lands, so that is what is
+  asserted.
+*/
+
+// A SECOND untouched tab, and the reason is a trap this test fell into first: the abort
+// above WRITES the tab's state as it attributes, so a send into that same tab would find
+// a stored id and never reach the fallback. Asserted against the unfixed code it passed —
+// a test agreeing with itself. The send has to arrive somewhere nothing has touched.
+const FRESH_SEND = { id: 55, url: 'https://claude.ai/cowork/cse_send', title: 'Cowork', active: true };
+openTabs.push(FRESH_SEND);
+await toWorker({ channel: 'vibly/control', cmd: 'pin-ai-tab', tabId: FRESH_SEND.id });
+await wait(200);
+
+await toWorker({ channel: 'vibly/ai-sent', signal: 'enter' }, fromTab(FRESH_SEND));
+await wait(400);
+
+const statsSeen = (stores.local.get('vibly/stats') ?? {}).seen ?? {};
+if (Object.keys(statsSeen).includes('unknown')) {
+  problems.push(
+    'the first send in a tab recorded a service called "unknown" in the sighting map — ' +
+    `seen() was handed the fallback instead of the id the handler had resolved: ${JSON.stringify(statsSeen)}`);
+}
+if (!Object.keys(statsSeen).includes('cowork')) {
+  problems.push(`the send was never credited to cowork at all: ${JSON.stringify(statsSeen)}`);
+}
+
 // ------------------------------------------------------------ report
 
 if (problems.length) {
