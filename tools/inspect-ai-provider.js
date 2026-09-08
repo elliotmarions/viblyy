@@ -328,6 +328,18 @@
     present = found;
   }
 
+  /**
+   * The throttle is a resolution floor, and the stop-button numbers this file produces
+   * have to be read against it. Both ends of a gap are placed by a scan that can be up
+   * to 250 ms late, so every appear/disappear pair carries that error per endpoint — and
+   * a flicker shorter than the throttle can fall inside one window and never be logged
+   * at all. Copilot's stopButtonFlickerMs, 357 and 283 ms, sits close to that floor.
+   *
+   * The unthrottled vantage point is the sensor: ai-sensor.js runs `check` as the
+   * MutationObserver's own callback, so a gap this probe cannot see is visible from in
+   * there. Measuring below 250 ms means timing it inside the sensor — not lowering this
+   * number, which only trades the floor back for hundreds of scans per answer.
+   */
   const observer = new MutationObserver(() => {
     if (scanQueued) return;
     scanQueued = true;
