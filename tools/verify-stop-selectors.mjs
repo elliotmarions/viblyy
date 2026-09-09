@@ -323,6 +323,17 @@ const ANSWER_FIXTURES = {
       'div._blocks_fp3b6_47.standard-markdown > ul > li',
       'div._blocks_fp3b6_47.standard-markdown > ol > li',
       'div.prose > div._blocks_fp3b6_47.standard-markdown > div.md-table-scroll.prose-scroll',
+      /*
+        2026-09-09, and the hashes moved exactly as the entry says they would:
+        _blocks_fp3b6_47 is now _blocks_4za3l_47 and _animating_fp3b6_10 is
+        _animating_4za3l_10. Both spellings are kept — the old one is a real reading of
+        a real build, and a fixture is a record rather than a description of today.
+        `.standard-markdown` is what survived, which is the whole argument for it.
+      */
+      'div.prose > div._blocks_4za3l_47.standard-markdown > p',
+      'div._blocks_4za3l_47.standard-markdown > p > span._animating_4za3l_10',
+      'div._blocks_4za3l_47.standard-markdown > p > strong',
+      'div.prose > div._blocks_4za3l_47.standard-markdown > div.md-table-scroll.prose-scroll',
     ],
     /*
       Everything that grew between the stop button at 329 ms and the answer — the search.
@@ -355,6 +366,26 @@ const ANSWER_FIXTURES = {
       'div.row-start-1.col-start-1 > div.relative > div.absolute.inset-x-0',
       'div.flex.items-center > span.relative.truncate > span',
       'div.group/titem.flex > div.flex-1.min-w-0 > a.group/row.flex',
+      /*
+        2026-09-09, and the reason the entry moved to a testid. Not one path in this
+        capture carries `group/row` — on the live page `[class~="group/row"]` matched
+        zero elements in every tag, so the two selectors above had been matching nothing
+        since some rebuild after 2026-09-01. The suite did not notice, and could not:
+        the fixture it checks against is the older capture, where they did match.
+
+        `div[data-testid="TurnStatus"]` is the handle now, and it covers more than the
+        old one did — the status text carries tool work AND the extended-thinking
+        summary, growing nine times on the search turn and five on the thinking turn.
+        The text itself sits four levels under it, which is why only the paths that
+        literally hold the testid can hold the selector here.
+      */
+      'div[data-testid="TurnStatus"] > div.flex.min-w-0 > button.cds-reset.-ms-1',
+      'div.min-w-0.[--msg-block-radius:initial] > div[data-testid="TurnStatus"] > span[role="status"]',
+      'div[data-testid="TurnStatus"] > div.flex.min-w-0 > span.inline-flex.min-w-0',
+      'span.flex.min-w-0 > span.group/morph.inline-grid > span.col-start-1.row-start-1',
+      'span.inline-flex.min-w-0 > span.inline-flex.min-w-0 > span.shrink-0.text-muted',
+      'div[data-testid="transcript-trailing"] > div.flow-root > div.mb-1.mt-[var(--msg-gap,1.5rem)]',
+      'div.relative.w-full > div[data-testid="chat-column"] > div[role="status"]',
     ],
   },
 

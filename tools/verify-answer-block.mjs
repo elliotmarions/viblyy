@@ -59,6 +59,25 @@ if (!cowork?.dom?.answerMinCharsWithoutTools) {
                 'being charged to turns that have none');
 }
 
+/*
+  AND THE PAIR HOLDS FOR EVERY ENTRY, not just the two written about here.
+
+  The sensor refuses `answerMinCharsWithoutTools` without a `workingText` — the case the
+  `contradictory` fixture at the bottom of this file covers. That refusal is silent by
+  design: the rule simply never fires, which looks exactly like a floor nobody lowered.
+  So the registry is checked for the same mistake here, where it is one line and a name.
+
+  claude joined on 2026-09-09 and is the reason this loop exists rather than a third
+  hand-written pair of ifs.
+*/
+for (const provider of registry.ai) {
+  if (!provider.dom?.answerMinCharsWithoutTools) continue;
+  if (!provider.dom.workingText) {
+    problems.push(`${provider.id}: dom.answerMinCharsWithoutTools without a dom.workingText — it can ` +
+                  'never observe a tool, so the rule would fire on the first character of every turn');
+  }
+}
+
 /** Cowork without its stop button — the answer watcher does not depend on the tier. */
 const providerFor = dom => ({ id: 'cowork', completion: 'dom', dom: { input: COMPOSER, ...dom } });
 
@@ -381,7 +400,11 @@ if (wrote(agentic).length !== 1) {
   spot rather than an observation — chatgpt, gemini, perplexity and copilot are all in that
   position. And a provider that HAS a workingText but no measured floor of its own has not
   been asked the question at all: claude and claude-code both watch their tools, and
-  neither has had this capture taken on it. Opting in is a registry field, per the rule at
+  claude was asked on 2026-09-09, carried the
+  field for one registry version, and then took a floor of 1 instead — with the length route
+  firing on the first character the no-tools route can never be reached, and a field that
+  cannot fire reads like a measurement. claude-code has still not been asked. Opting in is a
+  registry field, per the rule at
   the top of providers.json that everything site-specific lives there and never in code.
 */
 const blind = boot(providerFor({ answerText: ANSWER, answerMinChars: 400, workingText: WORK }));
