@@ -147,9 +147,25 @@ const wrote = h => h.sent.filter(m => m.channel === 'vibly/ai-writing');
 /* ------------------------------------------------------------------------ turn 1 */
 
 /*
-  THE PROSE MUST NOT DUCK. 1 512 characters delivered the way the probe saw them —
-  a long run of 15–21 character callbacks with the four larger ones the capture ended
-  with. Under answerMinChars alone this crossed 320 at the twentieth callback.
+  THE PROSE DUCKS, and that reverses the decision this file was written to hold.
+
+  It said the prose leading to an option card must stay quiet until the card mounts, and
+  it was asked for in those words. What it could not know is what an ordinary answer looks
+  like here, because both captures behind it ended in a card. Reported 2026-09-09 from the
+  surface itself, once the sensor was finally running cowork's own configuration: prose
+  never reaches 445 in one callback, so a turn that simply answers announced nothing at all
+  and the music waited for the stop button to go. In `as it arrives` that is the whole mode
+  failing to happen.
+
+  The two cannot be told apart while the prose is being written — the largest single
+  callback is 133 characters in both — so serving both was never on offer. Asked again
+  2026-09-09 with that cost stated: duck when the answer starts, on both. On a turn that
+  ends in a card the music now goes down 14–21 s before the options appear, which is what
+  those seconds are for — the prose is the answer, and the card is where it stops.
+
+  1 512 characters delivered the way the probe saw them: a long run of 15–21 character
+  callbacks with the four larger ones the capture ended with. 320 is crossed at the
+  twentieth.
 */
 const cardCfg = providerFor({ answerText: ANSWER, answerMinChars: 320, answerBlockChars: cowork.dom.answerBlockChars });
 
@@ -160,18 +176,23 @@ let written = 0;
 while (written < 1250) { turn1.batch(19); written += 19; }
 for (const n of [38, 61, 68, 133]) { turn1.batch(n); written += n; }   // 133 = the largest measured
 
-if (wrote(turn1).length) {
-  problems.push(`prose announced an answer: ${written} chars of streaming text ducked before the card`);
+const prose1 = wrote(turn1);
+if (prose1.length !== 1) {
+  problems.push(`${written} chars of prose announced ${prose1.length} answers, expected exactly 1`);
+} else if (prose1[0].signal !== 'dom-answer-text') {
+  problems.push(`prose announced signal "${prose1[0].signal}", expected "dom-answer-text"`);
 }
 
-// The card. One callback, 1 489 characters — the first turn's measurement exactly.
+/*
+  And the card that follows must not announce a SECOND time. The turn has already been
+  called, and two announcements in one turn is a duck on top of a duck — the flicker rule 3
+  exists for, arriving from inside the sensor where the worker's debounce is the only thing
+  left to catch it.
+*/
 turn1.batch(1489);
 
-const t1 = wrote(turn1);
-if (t1.length !== 1) {
-  problems.push(`the card announced ${t1.length} answers, expected exactly 1`);
-} else if (t1[0].signal !== 'dom-answer-block') {
-  problems.push(`the card announced signal "${t1[0].signal}", expected "dom-answer-block"`);
+if (wrote(turn1).length !== 1) {
+  problems.push(`the card announced again after the prose had: ${wrote(turn1).length} in one turn`);
 }
 
 /* ------------------------------------------------------------------------ turn 2 */
@@ -185,13 +206,33 @@ written = 0;
 while (written < 2900) { turn2.batch(21); written += 21; }
 for (const n of [105, 102, 133, 103, 94]) { turn2.batch(n); written += n; }
 
-if (wrote(turn2).length) {
-  problems.push(`turn 2: ${written} chars of prose ducked before the card`);
+if (wrote(turn2).length !== 1) {
+  problems.push(`turn 2: ${written} chars of prose announced ${wrote(turn2).length} answers, expected exactly 1`);
 }
 
 turn2.batch(3047);
 if (wrote(turn2).length !== 1) {
-  problems.push(`turn 2: the card announced ${wrote(turn2).length} answers, expected exactly 1`);
+  problems.push(`turn 2: the card announced again after the prose had: ${wrote(turn2).length} in one turn`);
+}
+
+/* --------------------------------------------------- the turn that was reported */
+
+/*
+  AN ORDINARY ANSWER, WITH NO CARD AT THE END. The reported case, and the one neither
+  capture behind this file contained. Nothing here ever reaches 445 in one callback, so
+  under the block rule alone the turn passed in silence.
+*/
+const prose = boot(cardCfg);
+prose.send();
+
+written = 0;
+while (written < 900) { prose.batch(23); written += 23; }
+
+const p1 = wrote(prose);
+if (p1.length !== 1) {
+  problems.push(`a prose answer of ${written} chars announced ${p1.length} answers, expected exactly 1 — this is the reported turn`);
+} else if (p1[0].signal !== 'dom-answer-text') {
+  problems.push(`the prose answer announced signal "${p1[0].signal}", expected "dom-answer-text"`);
 }
 
 /* ------------------------------------------------------- the surfaces that stream */
@@ -225,7 +266,24 @@ const small = boot(cardCfg);
 small.send();
 small.batch(300);
 if (wrote(small).length) {
-  problems.push('a 300-character batch announced an answer, under the 445 threshold');
+  problems.push('a 300-character batch announced an answer, under both 445 and 320');
+}
+
+/*
+  AND THE BLOCK RULE STILL EARNS ITS KEEP. A card that mounts before the prose has had a
+  chance to accumulate is announced by its batch, not by its length — 445 in one callback
+  with only 445 counted all turn. Without this the field could be deleted and the file
+  would not notice.
+*/
+const straightToCard = boot(cardCfg);
+straightToCard.send();
+straightToCard.batch(1489);
+
+const c1 = wrote(straightToCard);
+if (c1.length !== 1) {
+  problems.push(`a card arriving first announced ${c1.length} answers, expected exactly 1`);
+} else if (c1[0].signal !== 'dom-answer-block') {
+  problems.push(`a card arriving first announced signal "${c1[0].signal}", expected "dom-answer-block"`);
 }
 
 /* ------------------------------------------------------------------------ verdict */
@@ -235,4 +293,4 @@ if (problems.length) {
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`OK — the card announces the answer (${cowork.dom.answerBlockChars} chars in one batch) and prose does not`);
+console.log(`OK — either signal announces the answer on cowork: a card of ${cowork.dom.answerBlockChars} in one batch, or ${cowork.dom.answerMinChars} characters of prose, and never both in one turn`);
