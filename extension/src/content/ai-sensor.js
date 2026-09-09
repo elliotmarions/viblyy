@@ -66,6 +66,14 @@
   let workingSeen = false;
 
   /*
+    Whether the tools have spoken AT ALL this turn, which is a different question from
+    `workingSeen` — that one is a debounce and is cleared again the moment an answer is
+    announced. This is what the narration floor is really conditioned on, so it is only
+    cleared where a turn begins.
+  */
+  let toolsSeenThisTurn = false;
+
+  /*
     Characters accumulated in the answer container since the turn began or since the tools
     last spoke. The threshold it is measured against is `dom.answerMinChars` in the
     registry, and it is the whole difference between "it is writing" and "it is
@@ -314,6 +322,7 @@
     turnActive = true;
     answerArmed = true;
     workingSeen = false;
+    toolsSeenThisTurn = false;
     answerChars = 0;
     report('enter');
   }
@@ -427,6 +436,7 @@
         turnActive = settled;
         answerArmed = settled;
         workingSeen = false;
+        toolsSeenThisTurn = false;
         answerChars = 0;
         announcedThisTurn = false;
         biggestBatchChars = 0;
@@ -551,15 +561,40 @@
           const asBlock = blockChars > 0 && batch >= blockChars;
           const asText = (!blockChars || Number(config.answerMinChars) > 0) && answerChars >= minChars;
 
+          /*
+            AND THE FLOOR IS FOR THE NARRATION, SO A TURN WITHOUT TOOLS SHOULD NOT PAY IT.
+
+            `answerMinChars` is the smallest number clearing what an agentic turn writes on
+            its way to the answer. A turn that answers straight out has nothing in front of
+            it, and the floor then buys no safety and costs a paragraph — reported
+            2026-09-09 with 263 characters of a finished answer read before the music moved.
+
+            Two conditions, and both are the same guard. `workingText` must be set, because
+            without it "no tools seen" is a blind spot rather than an observation. And the
+            provider must name its own lower floor, because the capture behind this was
+            taken on one surface: measured on cowork 2026-09-09, the tool row grew at
+            +6 981, +7 741 and +20 526 ms and the answer began at +23 171, while a turn
+            without tools showed no tool growth at all. claude and claude-code watch their
+            tools too and have NOT been asked this question, so they opt in by measurement
+            or not at all.
+          */
+          const withoutToolsMin = Math.max(0, Number(config.answerMinCharsWithoutTools) || 0);
+          const asFirst = withoutToolsMin > 0
+            && !!config.workingText
+            && !toolsSeenThisTurn
+            && answerChars >= withoutToolsMin;
+
           // still narration, as far as we can tell
-          if (!asBlock && !asText) continue;
+          if (!asBlock && !asText && !asFirst) continue;
 
           announcedThisTurn = true;
           answerArmed = false;
           workingSeen = false;          // the tools may speak again after this
           console.log(asBlock
             ? `[Vibly/sensor] the answer mounted (${batch} chars in one batch, past ${blockChars})`
-            : `[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
+            : asText
+              ? `[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`
+              : `[Vibly/sensor] the answer is being written (${answerChars} chars, no tools this turn)`);
           post({
             channel: 'vibly/ai-writing',
             signal: asBlock ? 'dom-answer-block' : 'dom-answer-text',
@@ -579,6 +614,7 @@
         if (!inWork) continue;
 
         workingSeen = true;
+        toolsSeenThisTurn = true;
         answerArmed = true;
         answerChars = 0;
         console.log('[Vibly/sensor] the tools are working');
@@ -696,6 +732,7 @@
     turnActive = false;
     answerArmed = false;
     workingSeen = false;
+    toolsSeenThisTurn = false;
     answerChars = 0;
   }
 
