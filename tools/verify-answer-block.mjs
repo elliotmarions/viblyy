@@ -33,6 +33,7 @@ const url = p => new URL(p, import.meta.url);
 
 const ANSWER = '.standard-markdown';
 const COMPOSER = 'div[data-testid="chat-input"]';
+const WORK = 'p.pl-1.text-muted';
 
 /**
  * Read out of the registry rather than written here. A test carrying its own copy of the
@@ -48,6 +49,14 @@ if (!cowork?.dom?.answerBlockChars) {
 }
 if (code?.dom?.answerBlockChars) {
   problems.push('claude-code has dom.answerBlockChars; its answer streams and is measured by length');
+}
+if (!cowork?.dom?.workingText) {
+  problems.push('cowork has no dom.workingText — a turn cannot tell whether it ran tools, and the ' +
+                'first-growth rule below has nothing to gate on');
+}
+if (!cowork?.dom?.answerMinCharsWithoutTools) {
+  problems.push('cowork has no dom.answerMinCharsWithoutTools — the floor measured for narration is ' +
+                'being charged to turns that have none');
 }
 
 /** Cowork without its stop button — the answer watcher does not depend on the tier. */
@@ -111,10 +120,29 @@ function boot(config) {
   vm.createContext(context);
   vm.runInContext(readFileSync(url('../extension/src/content/ai-sensor.js'), 'utf8'), context);
 
+  const workRow = { nodeType: 1, closest: sel => (sel === WORK ? workRow : null) };
+
   return {
     sent,
     send() {
       listeners.get('keydown')?.({ key: 'Enter', shiftKey: false, isComposing: false, target: composer });
+    },
+    /**
+     * The tool row growing — `p.pl-1.text-muted` on the real surface. Deliberately NOT
+     * inside the answer container: the sensor asks about the answer first and only reaches
+     * the working branch for a record that grew somewhere else, which is exactly the shape
+     * the capture of 2026-09-09 shows.
+     */
+    work(chars) {
+      fireObservers([
+        {
+          type: 'characterData',
+          target: { data: 'x'.repeat(chars), parentElement: { closest: sel => workRow.closest(sel) } },
+          oldValue: '',
+          addedNodes: [],
+          removedNodes: [],
+        },
+      ]);
     },
     /**
      * ONE observer callback carrying `chars` characters, in the record pairing the probe
@@ -286,6 +314,107 @@ if (c1.length !== 1) {
   problems.push(`a card arriving first announced signal "${c1[0].signal}", expected "dom-answer-block"`);
 }
 
+/* -------------------------------------------- a turn that ran no tools at all */
+
+/*
+  THE FLOOR IS THERE FOR THE NARRATION, AND A TURN WITHOUT TOOLS HAS NONE.
+
+  320 is the smallest number clearing what an agentic turn writes on its way to the
+  answer. A turn that answers straight out has nothing in front of it, so the floor buys
+  no safety and costs a paragraph: reported 2026-09-09 with 263 characters of a complete
+  answer on screen before the music moved.
+
+  Measured on the surface the same day, two turns in one capture:
+
+    with tools     p.pl-1.text-muted and [data-testid="tool-row-caret"] grew at +6 981,
+                   +7 741 and +20 526 ms after the send, and the answer's first character
+                   came at +23 171 — 2 645 ms after they stopped, and neither grew again
+                   during the 19.5 s the answer took
+    without tools  neither grew once, in the whole turn
+
+  That second line is what this rule stands on: the absence is real, not merely unobserved.
+*/
+const withWork = providerFor({
+  answerText: ANSWER,
+  answerMinChars: 320,
+  answerBlockChars: cowork.dom.answerBlockChars,
+  workingText: WORK,
+  answerMinCharsWithoutTools: cowork.dom.answerMinCharsWithoutTools,
+});
+
+const straight = boot(withWork);
+straight.send();
+straight.batch(20);
+
+const f1 = wrote(straight);
+if (f1.length !== 1) {
+  problems.push(`a turn with no tool work announced ${f1.length} answers on the first 20 characters, ` +
+                'expected exactly 1 — this is the reported turn');
+} else if (f1[0].signal !== 'dom-answer-text') {
+  problems.push(`the first growth announced signal "${f1[0].signal}", expected "dom-answer-text"`);
+}
+
+/*
+  AND THE FLOOR COMES BACK THE MOMENT THE TOOLS SPEAK. Same provider, same first 20
+  characters — but with a tool row growing first, which is the narration case the 320 was
+  measured for. Without this the rule would duck on the sentence an agentic turn writes
+  before it goes to work, which is the fault answerMinChars exists to prevent.
+*/
+const agentic = boot(withWork);
+agentic.send();
+agentic.work(9);
+agentic.batch(20);
+
+if (wrote(agentic).length) {
+  problems.push('a turn that had already run tools ducked on 20 characters — the narration floor is gone');
+}
+
+agentic.batch(300);
+if (wrote(agentic).length !== 1) {
+  problems.push(`after the tools, 320 characters announced ${wrote(agentic).length} answers, expected exactly 1`);
+}
+
+/*
+  AND IT MUST NOT LEAK. Two ways it could, and both are shut by the same line.
+
+  A provider with no workingText cannot see its tools, so "no tools seen" there is a blind
+  spot rather than an observation — chatgpt, gemini, perplexity and copilot are all in that
+  position. And a provider that HAS a workingText but no measured floor of its own has not
+  been asked the question at all: claude and claude-code both watch their tools, and
+  neither has had this capture taken on it. Opting in is a registry field, per the rule at
+  the top of providers.json that everything site-specific lives there and never in code.
+*/
+const blind = boot(providerFor({ answerText: ANSWER, answerMinChars: 400, workingText: WORK }));
+blind.send();
+blind.batch(20);
+
+if (wrote(blind).length) {
+  problems.push('a provider with no workingText ducked on 20 characters — absence of tool work was ' +
+                'read as an observation on a surface that cannot make it');
+}
+
+/*
+  AND THE CONTRADICTORY ENTRY MUST REFUSE ITSELF. A provider naming the lower floor but no
+  workingText is asking to duck on the first character of every turn, because it can never
+  see a tool speak and so never leaves the no-tools state. That is a registry mistake
+  rather than a surface, and the rule has to decline it rather than obey it.
+
+  Written after the fix, not before it: run against the sensor with only the field checked
+  and the workingText condition deleted, the suite stayed green — the case did not exist.
+*/
+const contradictory = boot(providerFor({
+  answerText: ANSWER,
+  answerMinChars: 400,
+  answerMinCharsWithoutTools: 1,
+}));
+contradictory.send();
+contradictory.batch(20);
+
+if (wrote(contradictory).length) {
+  problems.push('an entry naming answerMinCharsWithoutTools without a workingText ducked on 20 ' +
+                'characters — it can never observe a tool, so it would do that on every turn');
+}
+
 /* ------------------------------------------------------------------------ verdict */
 
 if (problems.length) {
@@ -293,4 +422,6 @@ if (problems.length) {
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`OK — either signal announces the answer on cowork: a card of ${cowork.dom.answerBlockChars} in one batch, or ${cowork.dom.answerMinChars} characters of prose, and never both in one turn`);
+console.log(`OK — cowork announces on whichever comes first: a card of ${cowork.dom.answerBlockChars} in one `
+  + `batch, ${cowork.dom.answerMinChars} characters of prose after the tools have spoken, or the first `
+  + `character of a turn that never ran any — and never twice in one turn`);
