@@ -494,10 +494,23 @@
         320 was chosen with — sqrt(133 * 1489) = 445, a factor of 3.3 either way against
         the 1.42 that `answerMinChars` has to live with here.
 
-        A provider that sets it is saying the answer arrives whole on this surface. The
-        accumulating count is then not consulted at all, and that is deliberate rather
-        than an oversight: on cowork the prose the count would fire on is exactly what
-        this exists to stop ducking for.
+        A provider that sets it is saying the answer CAN arrive whole on this surface —
+        not that it always does, which is where the first version of this was wrong.
+
+        It made the two exclusive: with a block threshold the running total was not read
+        at all, on the reasoning that the prose it would fire on is the model on its way
+        to a card. Both captures behind that reasoning ended in a card. An ordinary answer
+        does not, and it never reaches 445 in one callback either, so a cowork turn that
+        simply answered announced nothing and the music waited for the stop button to
+        disappear. Reported 2026-09-09, and in `as it arrives` it is the whole mode failing
+        to happen.
+
+        So either signal ends the wait. The cost is real and was accepted deliberately: the
+        two kinds of turn are indistinguishable while the prose is being written — 133
+        characters is the largest single callback in both — so on a turn that does end in a
+        card the music now goes down 14–21 s before the options appear. Asked again with
+        that stated, the answer was that those seconds are the point: the prose is the
+        answer, and the card is where it stops.
       */
       const blockChars = Math.max(0, Number(config.answerBlockChars) || 0);
 
@@ -525,18 +538,31 @@
             biggestBatchRecords = batchRecords;
           }
 
+          /*
+            Either route ends the wait, and they answer different questions: a batch past
+            `blockChars` is something mounting whole, a running total past `minChars` is
+            text being written. cowork is the one provider carrying both because it does
+            both.
+
+            The length route is held back when a block threshold is set but no length was
+            measured: `minChars` falls back to 1, which would announce on the first
+            character and leave the block rule unreachable.
+          */
+          const asBlock = blockChars > 0 && batch >= blockChars;
+          const asText = (!blockChars || Number(config.answerMinChars) > 0) && answerChars >= minChars;
+
           // still narration, as far as we can tell
-          if (blockChars ? batch < blockChars : answerChars < minChars) continue;
+          if (!asBlock && !asText) continue;
 
           announcedThisTurn = true;
           answerArmed = false;
           workingSeen = false;          // the tools may speak again after this
-          console.log(blockChars
+          console.log(asBlock
             ? `[Vibly/sensor] the answer mounted (${batch} chars in one batch, past ${blockChars})`
             : `[Vibly/sensor] the answer is being written (${answerChars} chars past ${minChars})`);
           post({
             channel: 'vibly/ai-writing',
-            signal: blockChars ? 'dom-answer-block' : 'dom-answer-text',
+            signal: asBlock ? 'dom-answer-block' : 'dom-answer-text',
           });
           return;
         }
