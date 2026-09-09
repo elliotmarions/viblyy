@@ -730,21 +730,88 @@
   // The configuration comes from the registry via the service worker. If it doesn't
   // arrive, the site is not a known AI service, and the sensor stays passive — the
   // listeners remain but match nothing.
+  /*
+    The path the current configuration was fetched for, which on claude.ai is the whole of
+    the sensor's identity: /cowork, /code and everything else are three providers on one
+    origin, and only the path tells them apart.
+  */
+  let configuredPath = location.pathname;
+
+  function requestConfig() {
+    try {
+      chrome.runtime.sendMessage({ channel: 'vibly/ai-config', origin: location.origin }, res => {
+        if (chrome.runtime.lastError) {
+          console.log('[Vibly/sensor] got no configuration:', chrome.runtime.lastError.message);
+          return;
+        }
+        applyConfig(res);
+      });
+    } catch { /* silent */ }
+  }
+
+  requestConfig();
+
+  /*
+    THE TAB CAN MOVE WITHOUT LOADING, and then nobody tells us.
+
+    The worker's push is the other half of this and it does not arrive on every route:
+    `tabs.onUpdated` drops url changes carrying `status`, on the measurement that on
+    claude.ai such a change means the page is reloading and the injection will ask for
+    itself. Reported 2026-09-09 with a whole console as evidence: starting a session from
+    /new moves the tab to /cowork/cse_… without loading a document, so nothing re-injected
+    and no push came. The sensor kept claude's 160-character threshold on a cowork page —
+    it still ducked, because the two share `.standard-markdown`, just on the wrong number
+    and with the card logic never running at all.
+
+    Read rather than reported, which is why this holds where the push does not: an event
+    describes one step of a navigation and several of them race, while `location.pathname`
+    is simply where the tab is by the time we look.
+
+    The comparison is the point. This observer sees every mutation of a streaming answer,
+    and asking on each would put a message per DOM change on the worker for the length of
+    every turn. `configuredPath` moves BEFORE the request goes out, so the mutations
+    arriving while it is in flight do not queue a second one.
+  */
   try {
-    chrome.runtime.sendMessage({ channel: 'vibly/ai-config', origin: location.origin }, res => {
-      if (chrome.runtime.lastError) {
-        console.log('[Vibly/sensor] got no configuration:', chrome.runtime.lastError.message);
-        return;
-      }
-      applyConfig(res);
-    });
+    new MutationObserver(() => {
+      if (location.pathname === configuredPath) return;
+      configuredPath = location.pathname;
+      console.log('[Vibly/sensor] the tab moved to', configuredPath, '— asking which service this is');
+      requestConfig();
+    }).observe(document.documentElement, { childList: true, subtree: true });
   } catch { /* silent */ }
+
+  /*
+    THE TAB CAN MOVE WITHOUT LOADING, and then nobody tells us.
+
+    The worker's push is the other half of this and it does not arrive on every route:
+    `tabs.onUpdated` drops url changes carrying `status`, on the measurement that on
+    claude.ai such a change means the page is reloading and the injection will ask for
+    itself. Reported 2026-09-09 with a whole console as evidence: starting a session from
+    /new moves the tab to /cowork/cse_… without loading a document, so nothing re-injected
+    and no push came. The sensor kept claude's 160-character threshold on a cowork page —
+    it still ducked, because the two share `.standard-markdown`, just on the wrong number
+    and with the card logic never running at all.
+
+    Read rather than reported, which is why this holds where the push does not: an event
+    describes one step of a navigation and several of them race, while `location.pathname`
+    is simply where the tab is by the time we look.
+
+    The comparison is the point. This observer sees every mutation of a streaming answer,
+    and asking on each would put a message per DOM change on the worker for the length of
+    every turn. `configuredPath` is moved BEFORE the request goes out, so the mutations
+    arriving while it is in flight do not queue a second one.
+  */
+
 
   // Switched mode in the same tab? The service worker has already looked up the new
   // provider.
   chrome.runtime.onMessage.addListener(msg => {
     if (msg?.channel !== 'vibly/ai-config-changed') return;
     console.log('[Vibly/sensor] tab switched service —', msg.config?.id ?? 'unknown');
+    // The worker resolved this from the tab's url, so it answers for where the tab is
+    // now. Recording it keeps the watcher above from asking again for the same move.
+    configuredPath = location.pathname;
     applyConfig(msg.config);
   });
 })();

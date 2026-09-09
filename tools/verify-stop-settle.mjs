@@ -48,7 +48,8 @@ const COWORK = {
 function bootSensor(config) {
   const sent = [];
   let stopButtonUp = false;
-  let observerCb = null;
+  const observerCbs = new Set();
+  const fireObservers = (records = []) => { for (const cb of [...observerCbs]) cb(records, null); };
 
   const context = {
     console: { log() {}, warn() {} },
@@ -65,9 +66,13 @@ function bootSensor(config) {
       documentElement: {},
     },
     MutationObserver: class {
-      constructor(cb) { observerCb = cb; }
+      // A page carries SEVERAL. The sensor watches the answer container, the stop button
+      // and — since 2026-09-09 — the path the tab is on, so a stub holding only the last
+      // one registered fired whichever happened to be created most recently rather than
+      // the one under test. Every callback is kept, and disconnect drops only its own.
+      constructor(cb) { this.cb = cb; observerCbs.add(cb); }
       observe() {}
-      disconnect() { observerCb = null; }
+      disconnect() { observerCbs.delete(this.cb); }
     },
     chrome: {
       runtime: {
@@ -95,7 +100,7 @@ function bootSensor(config) {
     async stream(ms, everyMs = 100) {
       const until = Date.now() + ms;
       while (Date.now() < until) {
-        observerCb?.([], null);
+        fireObservers([]);
         await wait(everyMs);
       }
     },
