@@ -136,3 +136,66 @@ Immaterial while the heuristic is off and completion is DOM, but it stays unknow
 what Cowork sends until the transport is identified.
 
 **The abort path.** No stop was pressed in either turn.
+
+## Next measurement: `workingText`, so an ordinary answer can duck at once
+
+**The open question, and why it is worth a capture.** `answerMinChars` is 320 here, and it
+is that high for one reason: on an agentic turn the model writes narration before the
+answer, measured at 149 characters written and 225 as the counter sees them, and 320 is the
+geometric mean of 225 and 462. It is the smallest number that clears the narration.
+
+On a turn that runs no tools there is no narration. Reported 2026-09-09 with the answer
+quoted: 263 characters of a plain answer — a complete paragraph, on screen and read —
+before the count reached 320 and the music moved. In `as it arrives` that is the mode
+arriving late on the commonest kind of turn there is.
+
+A smaller number is not the fix. Anything under ~260 spends the headroom that stops
+agentic turns ducking on their narration, and buys one line.
+
+**What would be.** The sensor already resets `answerChars` to 0 and re-arms when it sees
+the working phase, and it already tracks `workingSeen` per turn. Both are dead on Cowork
+because `dom.workingText` is unset. With it set, the rule can be: no tools seen this turn,
+so the first prose IS the answer and there is nothing to confuse it with; tools seen, so
+hold the 320 floor exactly as today. Nothing new is built — a field is filled.
+
+**The candidates, and what is already known about them.** From the registry entry, measured
+2026-08-28: `[data-testid="tool-row-caret"]` and `p.pl-1.text-muted` grew *only* in the
+working phase and stopped 10.7 s before the answer. `p.pl-1.text-muted` is in production
+for `claude` already. What was NOT measured is the interleaved turn — narration, then
+tools, then answer — and that is exactly where a wrong handle does damage: a selector that
+also grows *during* the answer resets the counter mid-answer and takes the music back up
+while it is being read.
+
+### How to take it
+
+1. Open a Cowork tab and let it settle. Do not reload after this point — the script lives
+   only in the loaded page.
+2. `F12` → Console. If Chrome refuses the paste, type `allow pasting` and Enter.
+3. Paste the whole of [`tools/inspect-ai-provider.js`](../../tools/inspect-ai-provider.js).
+4. Send **two turns, and they have to be different kinds**:
+   - **an agentic one** — a question that makes it read files, search or use a connector,
+     long enough that tools clearly run before any prose. This is the turn the capture is
+     for.
+   - **a plain one** — a question it answers straight from itself, no tools. This is the
+     control: it should show no working-phase growth at all.
+5. `VIBLY.summary()` — the table headed *Where the page grew, and when* is the one that
+   answers this.
+6. `copy(VIBLY.report())`, then paste it back.
+7. `VIBLY.stop()`. If you stop before reporting, the report is still on `VIBLY_REPORT`.
+
+### What the report has to show before the field is set
+
+| Reading | What it decides |
+|---|---|
+| A path whose `firstAt` is early and whose `lastAt` stops **before** the answer's first growth | the candidate for `workingText` |
+| The same path growing again **during** the answer | disqualifies it — this is the failure that would raise the music mid-answer |
+| Nothing growing in the working phase on the plain turn | confirms the control, and that the no-tools rule is safe |
+| `grew:first` on `.standard-markdown`, with `sinceSend` | where the answer actually begins, to hold the new rule against |
+
+**Privacy.** This section of the script records paths, character counts and timings only —
+never text, by construction: the counts come from subtracting two string lengths and
+neither string is kept. The rest of the report is a different matter and the rules in
+[inspection.md](../inspection.md) still apply: it carries URLs with session ids, and the
+tail of any streaming response. Cowork streams over something the hooks cannot see, so no
+answer text has appeared in a Cowork report so far — but read it through before passing it
+on, as always.
