@@ -199,3 +199,38 @@ neither string is kept. The rest of the report is a different matter and the rul
 tail of any streaming response. Cowork streams over something the hooks cannot see, so no
 answer text has appeared in a Cowork report so far — but read it through before passing it
 on, as always.
+
+## First character, no exceptions — changed 2026-09-10
+
+Everything above that sets a number is retired. The requirement, restated after the floors
+here had been retuned three times in two weeks: under *as it arrives* the music goes down
+the moment the first word of the answer is on screen, however long the answer and however
+hard the question, and it stays down until the next send.
+
+Reported the same day: an agentic turn ducked several lines into the answer. That was
+`answerMinChars: 320` — the floor that applies once the tools have spoken — doing exactly
+what it was built to do. The fault was the floor itself, not its value.
+
+So the entry now carries `answerText` and nothing else that decides when:
+
+| Field | Was | Now |
+|---|---|---|
+| `answerMinChars` | 320 | absent — the first character announces |
+| `answerBlockChars` | 445 | absent — a card is announced by its first character like prose |
+| `answerMinCharsWithoutTools` | 1 | absent — there is no floor to lower |
+| `workingText` | tool-row caret, `p.pl-1.text-muted` | absent — nothing raises the music mid-turn |
+
+**The cost, stated rather than discovered.** A turn that writes a sentence before its
+tools ducks on that sentence and stays down through the tool work. A turn that ends in an
+option card ducks on the prose before it. Both follow from the rule and were accepted
+with it.
+
+**What still guards the signal** is structural rather than a threshold. Only the newest
+`.standard-markdown` on the page counts, which keeps a re-mounted older turn out
+(`tools/verify-answer-mount.mjs`). `turnActive` and `answerArmed` keep a conversation
+scrolling into view from announcing anything. `tools/verify-answer-block.mjs` holds the
+entry *as shipped* to the first character: putting any floor or a `workingText` back
+fails it.
+
+The section above on measuring `workingText` is therefore moot. Its readings stay true,
+but nothing in the entry depends on them any more.

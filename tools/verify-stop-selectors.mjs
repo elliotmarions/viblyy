@@ -428,7 +428,9 @@ const ANSWER_FIXTURES = {
 
     CHATGPT IS THE ONE SURFACE WHERE THE CONTAINER IS CLEAN, and it is why this entry
     carries no answerMinChars. On cowork and claude the narration shares markup with the
-    answer, so both need a threshold. Here the working phase is a shimmer in a sibling
+    answer, which is why both carried a threshold until 2026-09-10 — they now announce on
+    the first character by requirement, see verify-answer-block.mjs.
+    Here the working phase is a shimmer in a sibling
     subtree and the search result is a recharts widget that labels itself `not-prose`;
     nothing measured writes into the answer container before the answer does.
   */

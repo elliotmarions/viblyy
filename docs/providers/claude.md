@@ -365,3 +365,20 @@ only — never text, by construction. The rest of an `inspect-ai-provider.js` re
 different matter and the rules in [inspection.md](../inspection.md) still apply: on claude
 it carries URLs with an organisation and conversation id, and the tail of the streaming
 response, which here *is* answer text.
+
+## No mid-turn restore — changed 2026-09-10
+
+The floor went on 2026-09-09. `workingText` goes now, under the requirement stated for
+Cowork the same day: the first word of the answer brings the music down, and nothing
+brings it back before the next send.
+
+With the floor gone, the working handle had one job left: raising the music mid-turn
+through `onWorking`. `div[data-testid="TurnStatus"]` carries the extended-thinking
+summary as well as the tool work. So a turn that thinks or searches between two stretches
+of prose would have lifted the volume over an answer being read. That is a regression
+waiting for the first turn that does it.
+
+The handle and the paths it was measured on stay documented above and in the fixture of
+`tools/verify-stop-selectors.mjs`, for whoever needs it again.
+`tools/verify-answer-block.mjs` now fails if either a floor or a `workingText` returns to
+this entry.
