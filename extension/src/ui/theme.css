@@ -527,49 +527,11 @@ body {
 
 /* ------------------------------------------------------------ chips and badges */
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  padding: 3px 9px 3px 7px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chip .icon { width: 12px; height: 12px; color: var(--ok); }
-
 /*
-  The service chip carries the controlling AI service's brand colour.
-
-  The colour carries nothing on its own — the name sits next to it and the chip has the
-  same shape whatever the service, so someone who can't tell orange from teal loses no
-  information. The brands' own tones don't meet the requirement on both grounds
-  (Anthropic's clay gives 3.1:1 against white), so each tone exists in two adjusted
-  variants in the token blocks above. All of them are above 5:1.
+  The chips live in the popup's status card and nowhere else, so they are styled with
+  the card, in popup.html. The --svc-* tones they are tinted with stay here among the
+  tokens, adjusted per appearance like every other colour.
 */
-.chip.svc {
-  color: var(--svc, var(--brand-ink));
-  background: color-mix(in srgb, var(--svc, var(--brand-ink)) 10%, transparent);
-  border-color: color-mix(in srgb, var(--svc, var(--brand-ink)) 34%, transparent);
-  font-weight: 600;
-}
-.chip.svc .icon { color: inherit; }
-
-/* `claude` and `claude-code` are separate providers but the same brand, so the same tone. */
-.chip.svc[data-svc="claude"],
-.chip.svc[data-svc="claude-code"],
-.chip.svc[data-svc="cowork"]     { --svc: var(--svc-claude); }
-.chip.svc[data-svc="chatgpt"]    { --svc: var(--svc-chatgpt); }
-.chip.svc[data-svc="gemini"]     { --svc: var(--svc-gemini); }
-.chip.svc[data-svc="perplexity"] { --svc: var(--svc-perplexity); }
-.chip.svc[data-svc="copilot"]    { --svc: var(--svc-copilot); }
 
 /*
   The service list on the settings page used to end in a right-hand column of states —
