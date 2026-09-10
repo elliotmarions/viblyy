@@ -770,6 +770,25 @@
       providerId ? `(${providerId}) — composer: ${config?.input ?? 'unknown'}`
         : '— no known AI service on this site');
 
+    /*
+      THE TURN IS NOT PART OF THE CONFIGURATION, so it is carried across rather than
+      cleared with it.
+
+      A first message sent from /new moves the tab to /chat/<id> or /cowork/cse_… without
+      a document load, and the path watcher below re-applies the configuration for where
+      the tab went. Clearing the answer watcher used to clear `turnActive` and
+      `answerArmed` with it — and the Enter that opened the turn had already happened on
+      the old path, so nothing set them again. On claude the answer was never announced
+      and the music went down at the end of the turn instead; on cowork the restarted
+      stop-button watcher starts from the button already being up, so it never re-armed
+      the turn either. Reported 2026-09-10 as "as it arrives" behaving like "when it's
+      done". tools/verify-turn-survives-navigation.mjs holds it.
+
+      Carried only onto a known AI service, and as it was: an answer already announced
+      stays announced, so the move cannot produce a second duck in one turn.
+    */
+    const turn = { turnActive, answerArmed, workingSeen, toolsSeenThisTurn, answerChars };
+
     unwatchAnswerText();
 
     if (res?.completion === 'dom' && config?.stopButton) {
@@ -784,6 +803,12 @@
     if (config?.answerText) {
       watchAnswerText();
       console.log('[Vibly/sensor] the answer container is watched here:', config.answerText);
+
+      if (providerId && turn.turnActive) {
+        ({ turnActive, answerArmed, workingSeen, toolsSeenThisTurn, answerChars } = turn);
+        console.log('[Vibly/sensor] a turn was running when the tab moved — carried across',
+          answerArmed ? '(answer not yet announced)' : '(answer already announced)');
+      }
     }
   }
 
