@@ -50,6 +50,7 @@ function icon(href) {
 function musicChip(label) {
   const el = document.createElement('span');
   el.className = 'chip';
+  el.dataset.kind = 'music';
   el.append(icon('#i-music'), document.createTextNode(label));
   return el;
 }
@@ -63,11 +64,11 @@ function musicChip(label) {
  * open the popup in the middle of something: why did it turn down just now?
  *
  * The colour carries nothing on its own. The name sits next to it, and the chip
- * has the same shape whatever the service.
+ * has the same shape whatever the service — see `.chip` in popup.html.
  */
 function serviceChip(providerId, label) {
   const el = document.createElement('span');
-  el.className = 'chip svc';
+  el.className = 'chip';
   el.dataset.svc = providerId;
   el.append(icon('#i-ai'), document.createTextNode(label));
   return el;
