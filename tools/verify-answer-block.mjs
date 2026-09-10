@@ -41,22 +41,39 @@ const WORK = 'p.pl-1.text-muted';
  * verify-duck-timing.mjs reads RESTORE_DELAY_MS out of index.js.
  */
 const registry = JSON.parse(readFileSync(url('../extension/src/registry/providers.json'), 'utf8'));
-const cowork = registry.ai.find(p => p.id === 'cowork');
 const code = registry.ai.find(p => p.id === 'claude-code');
 
-if (!cowork?.dom?.answerBlockChars) {
-  problems.push('cowork has no dom.answerBlockChars — the card would be counted as prose');
-}
+/*
+  THE MECHANISM STAYS, THE ENTRIES LEFT IT. Since 2026-09-10 no provider carries
+  answerBlockChars or answerMinCharsWithoutTools — cowork and claude announce on the first
+  character, see the requirement at the bottom of this file. The sensor still supports both
+  rules, so the cases below go on proving them with the values they were measured at: 445,
+  the geometric mean of the 133-character prose callback and the 1 489-character card, and 1.
+*/
+const BLOCK_CHARS = 445;
+const WITHOUT_TOOLS_MIN = 1;
+
 if (code?.dom?.answerBlockChars) {
   problems.push('claude-code has dom.answerBlockChars; its answer streams and is measured by length');
 }
-if (!cowork?.dom?.workingText) {
-  problems.push('cowork has no dom.workingText — a turn cannot tell whether it ran tools, and the ' +
-                'first-growth rule below has nothing to gate on');
-}
-if (!cowork?.dom?.answerMinCharsWithoutTools) {
-  problems.push('cowork has no dom.answerMinCharsWithoutTools — the floor measured for narration is ' +
-                'being charged to turns that have none');
+
+/*
+  AND THE PAIR HOLDS FOR EVERY ENTRY, not just the two written about here.
+
+  The sensor refuses `answerMinCharsWithoutTools` without a `workingText` — the case the
+  `contradictory` fixture at the bottom of this file covers. That refusal is silent by
+  design: the rule simply never fires, which looks exactly like a floor nobody lowered.
+  So the registry is checked for the same mistake here, where it is one line and a name.
+
+  claude joined on 2026-09-09 and is the reason this loop exists rather than a third
+  hand-written pair of ifs.
+*/
+for (const provider of registry.ai) {
+  if (!provider.dom?.answerMinCharsWithoutTools) continue;
+  if (!provider.dom.workingText) {
+    problems.push(`${provider.id}: dom.answerMinCharsWithoutTools without a dom.workingText — it can ` +
+                  'never observe a tool, so the rule would fire on the first character of every turn');
+  }
 }
 
 /** Cowork without its stop button — the answer watcher does not depend on the tier. */
@@ -195,7 +212,7 @@ const wrote = h => h.sent.filter(m => m.channel === 'vibly/ai-writing');
   callbacks with the four larger ones the capture ended with. 320 is crossed at the
   twentieth.
 */
-const cardCfg = providerFor({ answerText: ANSWER, answerMinChars: 320, answerBlockChars: cowork.dom.answerBlockChars });
+const cardCfg = providerFor({ answerText: ANSWER, answerMinChars: 320, answerBlockChars: BLOCK_CHARS });
 
 const turn1 = boot(cardCfg);
 turn1.send();
@@ -337,9 +354,9 @@ if (c1.length !== 1) {
 const withWork = providerFor({
   answerText: ANSWER,
   answerMinChars: 320,
-  answerBlockChars: cowork.dom.answerBlockChars,
+  answerBlockChars: BLOCK_CHARS,
   workingText: WORK,
-  answerMinCharsWithoutTools: cowork.dom.answerMinCharsWithoutTools,
+  answerMinCharsWithoutTools: WITHOUT_TOOLS_MIN,
 });
 
 const straight = boot(withWork);
@@ -381,7 +398,11 @@ if (wrote(agentic).length !== 1) {
   spot rather than an observation — chatgpt, gemini, perplexity and copilot are all in that
   position. And a provider that HAS a workingText but no measured floor of its own has not
   been asked the question at all: claude and claude-code both watch their tools, and
-  neither has had this capture taken on it. Opting in is a registry field, per the rule at
+  claude was asked on 2026-09-09, carried the
+  field for one registry version, and then took a floor of 1 instead — with the length route
+  firing on the first character the no-tools route can never be reached, and a field that
+  cannot fire reads like a measurement. claude-code has still not been asked. Opting in is a
+  registry field, per the rule at
   the top of providers.json that everything site-specific lives there and never in code.
 */
 const blind = boot(providerFor({ answerText: ANSWER, answerMinChars: 400, workingText: WORK }));
@@ -415,6 +436,57 @@ if (wrote(contradictory).length) {
                 'characters — it can never observe a tool, so it would do that on every turn');
 }
 
+/* ------------------------------------------- the requirement, as the entries ship */
+
+/*
+  FIRST CHARACTER, NO EXCEPTIONS, on claude and cowork — stated 2026-09-10 after the floors
+  on these two had been retuned three times in two weeks and each fix had moved the fault
+  somewhere else. Under "as it arrives" the music goes down when the first word of the answer
+  is on screen, however long the answer, and stays down until the next send.
+
+  Reported the same day on the build of the moment: claude chat ducked only once the message
+  was finished (a short answer under its 160 floor, caught by the end-of-turn fallback), and
+  cowork ducked several lines in (320, the floor that applies once the tools have spoken).
+
+  So this is asserted against the registry AS SHIPPED rather than against a configuration
+  written here — a floor put back into either entry fails the lines below, whatever number it
+  is argued with. And workingText is part of it: on these two entries its only remaining job
+  would be raising the music mid-turn, which the rule has no exception for.
+*/
+for (const id of ['claude', 'cowork']) {
+  const entry = registry.ai.find(p => p.id === id);
+  if (!entry?.dom?.answerText) {
+    problems.push(`${id}: no dom.answerText — the first character has nothing to be seen in`);
+    continue;
+  }
+  for (const field of ['answerMinChars', 'answerBlockChars', 'answerMinCharsWithoutTools', 'workingText']) {
+    if (entry.dom[field] !== undefined) {
+      problems.push(`${id}: dom.${field} is set — under "as it arrives" the music must go down on the ` +
+                    'first character of the answer and stay down, with no floor and no mid-turn restore');
+    }
+  }
+
+  // The tool row grows first, the way an agentic turn opens; then one character of answer.
+  const h = boot(providerFor(entry.dom));
+  h.send();
+  h.work(9);
+  h.batch(1);
+  if (wrote(h).length !== 1) {
+    problems.push(`${id}: the first character of the answer announced ${wrote(h).length} answers, expected exactly 1`);
+  }
+
+  // And nothing after it announces again: more prose, more tool work, a card.
+  h.batch(200);
+  h.work(9);
+  h.batch(1489);
+  if (wrote(h).length !== 1) {
+    problems.push(`${id}: ${wrote(h).length} announcements in one turn, expected exactly 1`);
+  }
+  if (h.sent.some(m => m.channel === 'vibly/ai-working')) {
+    problems.push(`${id}: the tools raised the music mid-turn after the answer had begun`);
+  }
+}
+
 /* ------------------------------------------------------------------------ verdict */
 
 if (problems.length) {
@@ -422,6 +494,6 @@ if (problems.length) {
   for (const p of problems) console.error('  - ' + p);
   process.exit(1);
 }
-console.log(`OK — cowork announces on whichever comes first: a card of ${cowork.dom.answerBlockChars} in one `
-  + `batch, ${cowork.dom.answerMinChars} characters of prose after the tools have spoken, or the first `
-  + `character of a turn that never ran any — and never twice in one turn`);
+console.log(`OK — claude and cowork announce on the first character of the answer and never again `
+  + `in the turn; the block rule (${BLOCK_CHARS} in one batch) and the no-tools floor still hold where `
+  + `an entry opts in`);

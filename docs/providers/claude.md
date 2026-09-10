@@ -189,19 +189,196 @@ down and leave `responded` alone so the text can claim the turn. Held by
     "stopButton": "button[aria-label=\"Stop response\"]",
     "input": "div[data-testid=\"chat-input\"]",
     "answerText": ".standard-markdown",
-    "workingText": "button[class~=\"group/row\"], p.pl-1.text-muted",
-    "answerMinChars": 160
+    "workingText": "div[data-testid=\"TurnStatus\"], button[class~=\"group/row\"], p.pl-1.text-muted"
   },
   "heuristic": { "enabled": false }
 }
 ```
 
-`answerMinChars` is the geometric mean of 120 and 215. The ceiling is measured — the
+**`answerMinChars` was removed on 2026-09-09** — see [The floor is gone](#the-floor-is-gone-and-it-was-the-whole-complaint)
+at the end. The paragraph below is kept as the record of what the number was, because it
+is the reasoning that had to be answered rather than dropped.
+
+`answerMinChars` was the geometric mean of 120 and 215. The ceiling is measured — the
 short answer on the search turn ran to about 215 characters. The floor is not: 82
 characters of render warmup were measured, but the number used is Code's ~120-character
 narration sentence, carried over as a prior because no captured turn here narrated
 before searching. That is the weakest number in the entry and the first one to re-measure
 if the music dips while Claude is still talking about what it is going to do.
 
+**Both halves of that paragraph were overtaken on 2026-09-09.** The warmup does not
+reproduce on the current build, and `workingText` as written above had stopped matching
+anything at all. See [The working handle was dead](#the-working-handle-was-dead--measured-2026-09-09)
+below; the paragraph is kept because it is what the number still standing rests on.
+
 `tap` is off because `webRequest` suffices for Claude. It is turned on for WebSocket-based
 providers, or if Claude ever stops closing the stream promptly.
+
+## The working handle was dead — measured 2026-09-09
+
+Asked to give claude what Cowork got the same day: a turn that runs no tools ducks on the
+first character of the answer instead of paying a floor that exists for narration it never
+wrote. The first thing measured was whether the handle the rule gates on still matched.
+
+It did not.
+
+```
+querySelectorAll('button[class~="group/row"], p.pl-1.text-muted')  →  0
+querySelectorAll('[class~="group/row"]')                           →  0   in every tag
+```
+
+The Tailwind group name is **gone from the page**, not moved onto another element. So
+`workingText` had been matching nothing since some rebuild after 2026-09-01:
+`toolsSeenThisTurn` never became true, and the counter reset that `answerMinChars` leans on
+was not happening. Nothing reported it and nothing could — a selector that matches nothing
+looks exactly like a turn that ran no tools.
+
+The suite stayed green throughout, and the reason is worth stating: `verify-stop-selectors`
+checks the selector against a **fixture from the older capture**, where it did match. A
+fixture is a record of a build, not a description of today, and it cannot notice the page
+moving out from under it.
+
+### The new handle
+
+```
+workingText: div[data-testid="TurnStatus"], button[class~="group/row"], p.pl-1.text-muted
+```
+
+`div[data-testid="TurnStatus"]` — a testid rather than a class, for the first time on this
+surface, and the most stable thing this page offers. The status text grows in
+`span.col-start-1.row-start-1` inside `span.group/morph.inline-grid`, four levels under it;
+the caret button and `span[role="status"]` are siblings within it. The tag is named for the
+same reason it was named on `group/row`.
+
+The two old selectors are kept beside it. They match nothing today, they cost nothing, and
+an installation on an older rollout is the case they cover.
+
+### It carries thinking too
+
+Which the old tool-row handle did not, and it is why this is one selector rather than a
+list of candidates. Chrome 152, English interface, one fresh conversation, four turns, no
+reload.
+
+| Turn | Status grew | First character of the answer | Last status growth is |
+|---|---|---|---|
+| 1 · web search | 9× from +3985 to +73202 ms | +73392 ms | 190 ms ahead |
+| 2 · short, plain | never | +1703 ms | — |
+| 3 | 3× from +3321 to +17366 ms | +17557 ms | 191 ms ahead |
+| 4 · extended thinking | 5× from +3417 to +39664 ms | +39850 ms | 186 ms ahead |
+
+It never grew during an answer in any of them. The reset landing **186–191 ms ahead** is
+far tighter than the 17.7 s the old handle gave on 2026-09-01, and tight in the useful
+direction: the window in which narration could reach `.standard-markdown` after the working
+phase stops is now a fifth of a second wide.
+
+### The answer container is clean, n=4
+
+**Nothing grew inside `.standard-markdown` before the answer on any of the four turns** —
+and turn 1 was the first turn after a page load, the exact condition the 82-character
+`render-path-warmup` recorded above was measured under. That warmup does not reproduce on
+this build.
+
+The thinking summary does not land there either: on turn 4 the status grew five times while
+the answer container stayed empty until +39850 ms. It is outside the container, which is
+what the entry needed to know and had never been asked.
+
+That first bought `answerMinCharsWithoutTools: 1`, on the same grounds Cowork has it, and
+within hours it bought the removal of the floor altogether — see below. Turn 2 is the
+control: no status growth at all, answer at +1703 ms.
+
+### Two readings that make the entry worse, honestly
+
+`answerLagsNetworkMs` gains **72524 ms** from turn 1 — headers at +868, answer at +73392.
+Twice the previous worst of 36849, and the clearest case yet against the headers.
+`maxMidStreamGapMs` goes from 6690 to **14071**, measured on the same turn; turns 3 and 4
+reached 12466 and 8064. The field is the argument for the heuristic tier being off, so it
+is corrected upward rather than left at the friendlier number.
+
+## The floor is gone, and it was the whole complaint
+
+Reported from the surface within hours of the build above: in **as it arrives** the music
+did not come down until the message was finished, while **when it's done** was clean.
+
+That is not a new fault — it is this entry's own documented behaviour. An answer shorter
+than `answerMinChars` never announces at all, and `index.js` then ducks it at the end of
+the turn through the `missedTheAnswer` fallback. "Not until it was done" is exactly what
+that sounds like. On longer answers the same floor cost:
+
+| Turn | Answer begins | 160 reached | Music stayed up |
+|---|---|---|---|
+| 1 · search | +73392 ms | +75773 ms | 2381 ms |
+| 3 | +17557 ms | +20019 ms | 2462 ms |
+| 4 · thinking | +39850 ms | +41479 ms | 1629 ms |
+
+### What the floor was for, and why it is not needed here
+
+It separates narration from the answer inside `.standard-markdown`. **Two captures say
+claude does not put narration there at all:** 2026-09-01, the interleaved turn — *nothing
+grew inside `.standard-markdown` during the whole working phase* — and 2026-09-09, four
+turns including a search, an extended-thinking turn and a first-turn-after-load, none of
+which wrote a character into the container before the answer. Seven turns, two builds,
+zero.
+
+The 120-character narration sentence the number was half-built from was never a reading on
+this surface. It was carried over from Code as a prior, and it is retired rather than left
+standing as though it had been measured.
+
+What replaces it is the reset, which is why fixing `workingText` had to come first:
+`TurnStatus` runs to within 186–191 ms of the answer on every turn that works at all, so
+the counter meets the answer at zero and the window in which anything could get there
+first is a fifth of a second wide. On an interleaved turn the pair now behaves the way Code
+does — duck on the first prose, raise when the tools speak again through `noteDomWorking`,
+duck again when the answer resumes. That second half needs `workingText` live and could not
+have worked at all while it matched nothing.
+
+### An absent field, not a 1
+
+The suite refused `answerMinChars: 1` and was right to: `verify-stop-selectors` rejects any
+value under 150, which is the guard holding the ~120-character narration reading. Writing 1
+states a threshold and then argues with the number.
+
+Omitting the field is how this registry already says *the answer is the only prose in the
+turn* — it is what chatgpt and gemini do, for the same reason — and the sensor reads the two
+identically, `minChars` falling back to 1. The absence says everything the value would, and
+the absence is what the suite checks.
+
+`answerMinCharsWithoutTools` is removed with it, having lasted one registry version: with
+the length route firing on the first character the no-tools route can never be reached, and
+a field that cannot fire reads like a measurement.
+
+### The cost, stated rather than discovered
+
+A turn that does write narration into `.standard-markdown` after the status stops will now
+duck on it. Nothing in seven turns did, and the shape most likely to — prose, tools, more
+prose — is the one 2026-09-01 measured and cleared. If the music starts dipping while Claude
+is still saying what it is about to do, the field comes back, and the honest replacement is
+a measurement of that turn rather than a return to 160.
+
+### The hashes moved again
+
+`_blocks_fp3b6_47` and `_animating_fp3b6_10` are now `_blocks_4za3l_47` and
+`_animating_4za3l_10`. `.standard-markdown` is unchanged, which is the whole argument for
+it. Both spellings are kept in the fixture: the old one is a real reading of a real build.
+
+**Privacy.** The growth section of the report records paths, character counts and timings
+only — never text, by construction. The rest of an `inspect-ai-provider.js` report is a
+different matter and the rules in [inspection.md](../inspection.md) still apply: on claude
+it carries URLs with an organisation and conversation id, and the tail of the streaming
+response, which here *is* answer text.
+
+## No mid-turn restore — changed 2026-09-10
+
+The floor went on 2026-09-09. `workingText` goes now, under the requirement stated for
+Cowork the same day: the first word of the answer brings the music down, and nothing
+brings it back before the next send.
+
+With the floor gone, the working handle had one job left: raising the music mid-turn
+through `onWorking`. `div[data-testid="TurnStatus"]` carries the extended-thinking
+summary as well as the tool work. So a turn that thinks or searches between two stretches
+of prose would have lifted the volume over an answer being read. That is a regression
+waiting for the first turn that does it.
+
+The handle and the paths it was measured on stay documented above and in the fixture of
+`tools/verify-stop-selectors.mjs`, for whoever needs it again.
+`tools/verify-answer-block.mjs` now fails if either a floor or a `workingText` returns to
+this entry.
