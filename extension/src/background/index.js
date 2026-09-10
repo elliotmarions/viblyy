@@ -702,42 +702,53 @@ async function releaseAll() {
   return { affected, held: held.length };
 }
 
+/**
+ * The mode decides how the music gets out of the way. It does not decide what is taken
+ * back — that is whatever was actually done, and it may have been done under the other
+ * mode.
+ *
+ * Switch from Turn Down to Pause while the music is down, and the duck is still recorded
+ * in `duckedTabs`. The pause branch used to send `resume` to `pausedTabs` alone — empty,
+ * since nothing was paused — so the first send after the switch raised nothing. The
+ * answer then paused the tab where it sat, at the ducked level, and only the second send
+ * brought it back. Reported 2026-09-10. The opposite switch already worked, because the
+ * duck branch has taken back `pausedTabs` ever since the fallback to pausing existed.
+ *
+ * So both lists are taken back under both modes. The list the current mode uses is
+ * broadcast as before — to the audible tabs as well as the recorded ones — and the other
+ * only when something is recorded in it: a send in pause mode must not start sending
+ * volume commands to every tab that happens to be playing.
+ */
 async function restore() {
   const s = await getSettings();
   if (!s.enabled) return [];
 
-  if (s.mode === 'pause') {
-    const { pausedTabs = [], duckedBy = null } = await getState();
-    const results = await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
+  const pause = s.mode === 'pause';
+  const { duckedTabs = [], pausedTabs = [], duckedBy = null } = await getState();
 
-    // Cleared whatever the outcome: a pause we could not take back must not linger as
-    // a debt we keep trying to pay. The
-    // attribution goes with it — it belongs to the turn that has just been undone.
-    if (pausedTabs.length || duckedBy != null) {
-      noteFor('restore', duckedBy);
-      await setState({ pausedTabs: [], duckedBy: null });
-    }
-    return results;
-  }
+  const raised = !pause || duckedTabs.length
+    ? await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs)
+    : [];
+  const resumed = pause || pausedTabs.length
+    ? await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs)
+    : [];
 
-  const { duckedTabs = [], duckedBy = null } = await getState();
-  const results = await broadcast({ cmd: 'restore', fadeMs: s.fadeInMs, mode: s.resumeMode }, duckedTabs);
-  if (duckedTabs.length || duckedBy != null) {
-    // The pair is what carries the meaning in a report: a duck with no restore under it
-    // is the complaint "the music stayed down", written down at the moment it happened.
+  // Cleared whatever the outcome: a duck or a pause we could not take back must not
+  // linger as a debt we keep trying to pay. The attribution goes with it — it belongs to
+  // the turn that has just been undone, and the pair is what carries the meaning in a
+  // report: a duck with no restore under it is the complaint "the music stayed down".
+  //
+  // Only the ids handled here are removed. A fallback pause landing while the broadcasts
+  // ran is a new debt, not this one, and a blanket clear would have forgotten it.
+  if (duckedTabs.length || pausedTabs.length || duckedBy != null) {
     noteFor('restore', duckedBy);
-    await setState({ duckedTabs: [], duckedBy: null });
+    await updateState(state => {
+      state.duckedTabs = (state.duckedTabs ?? []).filter(id => !duckedTabs.includes(id));
+      state.pausedTabs = (state.pausedTabs ?? []).filter(id => !pausedTabs.includes(id));
+      state.duckedBy = null;
+    });
   }
-
-  // A tab may have been paused despite duck mode: the fallback below resorts to pausing
-  // when the player refuses to be lowered. The volume ramp above doesn't reach there — a
-  // paused element has the right volume and still doesn't play.
-  const { pausedTabs = [] } = await getState();
-  if (pausedTabs.length) {
-    await broadcast({ cmd: 'resume', mode: s.resumeMode }, pausedTabs);
-    await setState({ pausedTabs: [] });
-  }
-  return results;
+  return pause ? resumed : raised;
 }
 
 // ------------------------------------------------------------- after a reload
