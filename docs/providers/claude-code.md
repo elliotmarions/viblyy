@@ -94,3 +94,23 @@ be closed with a new run of `tools/inspect-ai-provider.js`.
 
 **A sentinel for a tier 1.5 tap.** `tap` is absent from the entry. Ordinary Claude has
 `message_stop` measured; what Code sends on its socket has not been inspected.
+
+## First character, no exceptions — changed 2026-09-10
+
+Same day and same requirement as Claude and Cowork: under *as it arrives* the music goes
+down the moment the first word of the answer is on screen, however long the answer, and it
+stays down until the next send.
+
+`answerMinChars: 400` and `workingText` (`button[class~="group/tool"]`) are removed. The
+sensor now announces on the first character written into `.prose > .contents`, and nothing
+brings the music back mid-turn.
+
+**The cost, stated rather than discovered.** Code writes a sentence, runs commands, and
+then writes the real answer. Now the opening sentence ducks, and the music stays down
+through the commands. The 400 floor and the tool handle were built to avoid exactly that.
+The requirement overrides them, but the measurements behind them stay in the registry note
+because they are true.
+
+**What still guards the signal** is structural. Only a `.contents` sitting directly under
+`.prose` counts, which keeps out the working-phase `.contents`. Only the newest container
+counts. `tools/verify-answer-block.mjs` fails if either field comes back.

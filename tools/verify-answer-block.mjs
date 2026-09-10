@@ -401,7 +401,7 @@ if (wrote(agentic).length !== 1) {
   claude was asked on 2026-09-09, carried the
   field for one registry version, and then took a floor of 1 instead — with the length route
   firing on the first character the no-tools route can never be reached, and a field that
-  cannot fire reads like a measurement. claude-code has still not been asked. Opting in is a
+  cannot fire reads like a measurement. claude-code was never asked, and on 2026-09-10 gave up its floor and its tool handle under the first-character rule. Opting in is a
   registry field, per the rule at
   the top of providers.json that everything site-specific lives there and never in code.
 */
@@ -453,7 +453,13 @@ if (wrote(contradictory).length) {
   is argued with. And workingText is part of it: on these two entries its only remaining job
   would be raising the music mid-turn, which the rule has no exception for.
 */
-for (const id of ['claude', 'cowork']) {
+/*
+  claude-code joined the same day, asked in the same words. Its answer container is
+  `.prose > .contents` rather than `.standard-markdown`, and the stub below only knows the
+  latter — so the behaviour half runs with the stub's selector swapped in. The field half
+  reads the entry exactly as shipped, and the fields are what decide when.
+*/
+for (const id of ['claude', 'cowork', 'claude-code']) {
   const entry = registry.ai.find(p => p.id === id);
   if (!entry?.dom?.answerText) {
     problems.push(`${id}: no dom.answerText — the first character has nothing to be seen in`);
@@ -467,7 +473,7 @@ for (const id of ['claude', 'cowork']) {
   }
 
   // The tool row grows first, the way an agentic turn opens; then one character of answer.
-  const h = boot(providerFor(entry.dom));
+  const h = boot(providerFor({ ...entry.dom, answerText: ANSWER }));
   h.send();
   h.work(9);
   h.batch(1);
