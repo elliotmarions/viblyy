@@ -226,7 +226,9 @@ dashboard whenever. So can the four places the address is written into the produ
 itself: `extension/src/ui/options.html` and `options.js` (the Contact button and the
 support report's `mailto:`), `docs/privacy.html` twice, and `LICENSE`. Those four ship in
 a version, so changing them is a release rather than a dashboard edit — worth doing in
-the same pass as the dashboard field so the two never disagree.
+the same pass as the dashboard field so the two never disagree. The website in
+`site/index.html` carries it twice more — the Support links in the header and footer —
+but ships in no version, so it changes whenever the dashboard field does.
 
 Until that pass, `elliotmarions@gmail.com` is the published address. It is a working
 address rather than a placeholder, so nothing breaks if the change is late; what is at
