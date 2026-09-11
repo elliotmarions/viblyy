@@ -32,7 +32,10 @@ products.
 
 ### Detailed description
 
-> **Vibly turns the music down while you read.**
+The field is plain text — no bold, no italics — so the headings are typed in capitals.
+This is the text as submitted on 2026-09-11.
+
+> Vibly turns the music down while you read.
 >
 > Ask an AI assistant something, and the answer arrives while your music keeps playing.
 > Vibly notices the moment the answer finishes streaming and lowers the volume — not at
@@ -43,32 +46,38 @@ products.
 > There is nothing to configure and nothing to switch on. Install it, and it works on
 > every service listed below.
 >
-> **Where it works**
+> WHERE IT WORKS
 >
 > AI: Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity, and Microsoft Copilot.
 >
 > Music: Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer, and
 > Bandcamp — anything playing in a browser tab.
 >
-> **What you can change**
+> WHAT YOU CAN CHANGE
 >
 > How far the music drops, how fast it fades, and whether Vibly lowers the volume or
 > pauses outright. It can wait for the answer to finish or duck as soon as one starts.
 > If you paused the music yourself, Vibly leaves it alone — you always win.
 >
-> **What it does not do**
+> WHAT IT DOES NOT DO
 >
 > No account. No server. No analytics. No advertising. Nothing about what you read or
-> type ever leaves your computer, because none of it is ever collected. Vibly reads how
-> *much* text an answer contains so it can tell an answer from a status message — never
-> the text itself.
+> type ever leaves your computer. Vibly looks at the AI page only to tell when an answer
+> starts and ends — it measures how much text is there, and keeps none of it. The privacy
+> policy lists every signal it uses.
 >
 > Vibly asks for access to fourteen named origins — the services listed above, and nothing
 > wider. There is no wildcard over the web, so it never sees a site outside that list, and
 > the settings page shows you exactly what it can reach.
 >
-> **One limitation, stated plainly:** Vibly controls music playing in a browser tab. If
+> One limitation, stated plainly: Vibly controls music playing in a browser tab. If
 > you play from a desktop application, the browser cannot reach it and neither can Vibly.
+
+The "What it does not do" paragraph used to say "none of it is ever collected" and "never
+the text itself". Both went before submission: the data declaration ticks four categories,
+Google counts on-device handling as collection, and `composerText` does read the message
+box. A reviewer reads the description beside the ticks, so it may not claim less than they
+do.
 
 ---
 
@@ -149,16 +158,37 @@ they choose whether to paste it into an email. Nothing is uploaded. The payload 
 assembled in the service worker specifically so tab titles and URLs are stripped before
 the settings page can see them.
 
-**Two disclosure answers that need reading, not reflex.** The extension records
-per-service last-seen timestamps and an event log containing bare hostnames. Read the
-form's own definitions of *web history* and *user activity* against that and declare it
-even though it never leaves the device — a policy is required regardless, because Google
-requires one for extensions that only store data locally.
+**The data declaration: four categories ticked.** Submitted with 1.0.2 on 2026-09-11. The
+form asks what data is collected "now or in the future", and Google's FAQ counts data
+handled only on the device as collected — so each box was read against its own definition
+in the dashboard, and ticked where anything in the code meets it:
 
-### Limited Use — all four certifications hold
+| Category | Dashboard's example | What in Vibly meets it |
+|---|---|---|
+| **Personal communications** | "emails, texts, or chat messages" | on Enter, `composerText` in `ai-sensor.js` reads the message box to check whether it is empty, and keeps nothing |
+| **Web history** | "page title and time of visit" | the popup lists AI tabs by title (`listAiTabs` in `ai-detector.js`); the event log keeps domain and time, and each AI service's last-seen time |
+| **User activity** | "network monitoring … keystroke logging" | `webRequest` on the AI endpoints; the Enter listener in the message box |
+| **Website content** | "text, images, sounds, videos or hyperlinks" | the length of the answer and working-status areas; the label of a clicked button |
 
-Nothing is transferred, sold, used for advertising, or read by a human, because no data
-reaches any server. The privacy policy states this and links from the settings page.
+Left unticked: personally identifiable information, health, financial and payment,
+authentication, and location — nothing in the code reads any of them, and no IP address
+reaches anyone because no request carries user data.
+
+Ticking too many costs nothing and ticking too few is a policy violation, which settled the
+one borderline box, personal communications. The ticks are shown publicly on the listing,
+and the privacy policy describes each of them, so a reader holding the two side by side
+finds the same list. **A new signal in the sensor means re-reading this table**, not only
+the policy.
+
+### Certifications — all three hold
+
+The dashboard asks for three: no selling or transfer to third parties, no use unrelated to
+the single purpose, no use for creditworthiness or lending. All three were certified,
+because no data reaches any server. The privacy policy states this and links from the
+settings page.
+
+**Privacy policy URL:** `https://elliotmarions.github.io/vibly-registry/privacy.html` —
+`tools/check-published-privacy.mjs` holds it against `docs/privacy.html`.
 
 ---
 
@@ -201,6 +231,24 @@ the same pass as the dashboard field so the two never disagree.
 Until that pass, `elliotmarions@gmail.com` is the published address. It is a working
 address rather than a placeholder, so nothing breaks if the change is late; what is at
 stake is only whether the listing reads as personal.
+
+---
+
+## Access tab — test instructions
+
+Username and password are left **empty**: they are for an extension with its own sign-in,
+and Vibly has none. Never put a personal Claude or ChatGPT login there. The instructions
+field, 402 of 500 characters:
+
+> No account or setup is needed for Vibly itself.
+> 1. Open www.youtube.com in a tab and play any video with sound.
+> 2. In another tab, open chatgpt.com or claude.ai and send a question.
+> 3. When the answer has finished, the video's volume fades down. Send another message and it comes back up.
+> The toolbar popup shows what Vibly is doing at each moment. Settings are under right-click on the icon → Options.
+
+YouTube is the music service because it needs no account. Whether ChatGPT signed out
+triggers the sensor has not been measured; if it does, "(works without an account)" after
+chatgpt.com fits in the remaining characters.
 
 ---
 
