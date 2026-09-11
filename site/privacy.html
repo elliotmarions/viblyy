@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="What Vibly looks at, what it keeps, and what it sends: no account, no server, no analytics.">
+<title>Privacy — Vibly</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .policy-wrap { position: relative; }
+  .policy-wrap > :not(.hero-lines) { position: relative; }
+  .policy { padding-top: 48px; }
+
+  .policy h1 {
+    margin: 0 0 10px;
+    font-size: clamp(36px, 5vw, 52px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .policy .meta { margin: 0 0 32px; font-size: 14px; color: var(--text-3); }
+  .policy p, .policy li { font-size: 16.5px; line-height: 1.7; color: var(--text-2); }
+  .policy strong { color: var(--text); font-weight: 600; }
+
+  .policy .box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px 24px;
+  }
+  .policy .box p { margin: 0; color: var(--text); }
+
+  .policy h2 { margin: 52px 0 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+  .policy h3 { margin: 28px 0 6px; font-size: 17px; font-weight: 600; }
+  .policy ul { padding-left: 22px; }
+  .policy li { margin: 8px 0; }
+  .policy li::marker { color: var(--text-3); }
+
+  .policy table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 15px; }
+  .policy th, .policy td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .policy th { font-size: 13px; font-weight: 600; color: var(--text-3); }
+  .policy td { color: var(--text-2); line-height: 1.55; }
+  .policy td:first-child { color: var(--text); font-weight: 500; }
+
+  .policy code {
+    font: 0.86em var(--mono);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 5px;
+    overflow-wrap: anywhere;
+  }
+
+  .policy footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .policy footer p { font-size: 14px; color: var(--text-3); }
+
+  /* A table cannot reflow; below this width it scrolls inside itself instead of the page. */
+  @media (max-width: 620px) {
+    .policy table { display: block; overflow-x: auto; }
+    .policy th, .policy td { min-width: 150px; }
+  }
+</style>
+</head>
+<body>
+<!--
+  The privacy policy, set in the website's design. The words are not written here.
+
+  docs/privacy.html is the source, and its <main> is copied into the <article> below
+  unchanged — markup and all, so the check can be exact. tools/verify-site-privacy.mjs
+  compares the two with whitespace collapsed and fails the gate on any other difference.
+  Change the policy there, copy it here, in the same commit.
+
+  The copy the store listing and the settings page link to is a third one, served from
+  the registry repo; tools/check-published-privacy.mjs holds that one, over the network.
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Vibly home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Vibly
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main class="doc policy-wrap">
+  <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+    </defs>
+    <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+    <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+    <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+  </svg>
+
+<article class="policy">
+
+<h1>Vibly — Privacy Policy</h1>
+<p class="meta">Chrome extension &ldquo;Vibly&rdquo; · Effective 1 September 2026 · Last updated 10 September 2026</p>
+
+<div class="box">
+  <p><strong>The short version.</strong> Vibly turns your music down while an AI assistant
+  writes an answer, and turns it back up afterwards. Everything it needs to do that stays
+  on your computer. Vibly has no account, no server, no analytics, and no advertising. It
+  does not collect, transmit, sell or share your personal data. It never keeps what you or
+  an AI assistant write: where it looks at text on the page, it is to answer a yes-or-no
+  question — is the message box empty, has the answer begun — and the text is let go in
+  the same step.</p>
+</div>
+
+<h2>Who is responsible</h2>
+<p>Vibly is made by Elliot Marions, an individual developer. Questions about this policy or
+about the extension can go to
+<a href="mailto:elliotmarions@gmail.com">elliotmarions@gmail.com</a>.</p>
+
+<h2>What Vibly is for</h2>
+<p>Vibly has a single purpose: to lower the volume of music playing in your browser at the
+moment an AI assistant&rsquo;s answer arrives, and to raise it again when the answer is
+finished. Everything described below exists to serve that purpose and nothing else.</p>
+
+<h2>What Vibly looks at</h2>
+
+<h3>On the AI sites you allow</h3>
+<p>Vibly needs to know three things: that you sent a message, that the answer has begun,
+and that it has finished. To tell, it watches the following, and nothing else:</p>
+<ul>
+  <li><strong>That a network request to the service started and finished.</strong> Vibly
+  observes the address, the timing and the outcome of the request the site makes when you
+  send a message, and nothing else. It reads neither headers nor bodies, of requests or of
+  responses: Chrome&rsquo;s extension API hands those only to an extension that asks for
+  them, and Vibly does not ask.</li>
+  <li><strong>That you pressed Enter in the message box.</strong> Vibly listens for the
+  Enter key only; every other key is ignored the moment it is pressed, and no keystroke is
+  recorded. If a site has changed its layout so that the message box cannot be found,
+  Enter in any text field on that AI site counts instead. When Enter is pressed, Vibly
+  checks whether the box is empty — an empty box sends nothing, so that Enter is not a
+  message. To make the check it looks at what is in the box, and keeps only the answer:
+  empty or not.</li>
+  <li><strong>The label of a button you click</strong> — its accessible name, its tooltip,
+  or the word written on it — to tell a send or stop button from any other. Nothing about
+  the click is kept.</li>
+  <li><strong>That a stop button appeared or disappeared</strong> on the page.</li>
+  <li><strong>How much text has appeared</strong> in the part of the page that holds the
+  answer, and on some services in the part that shows the assistant is working. Vibly
+  counts the characters; it does not keep them, and the count starts over with every
+  message.</li>
+  <li><strong>Which part of the site you are on.</strong> claude.ai hosts Claude, Claude
+  Code and Cowork at one address, and only the page&rsquo;s path tells them apart.</li>
+</ul>
+<p>None of this leaves the tab except as a short signal about timing — a message was sent,
+the answer began, the answer finished. None of the text Vibly looks at is stored or sent
+anywhere: not your prompts, not the answers, not the labels of buttons. Vibly does not read
+your conversation history, account details or cookies at all.</p>
+<p><strong>Tab titles.</strong> Vibly&rsquo;s popup names your open AI tabs by their titles,
+so that you can choose which one Vibly follows. On most AI services a tab&rsquo;s title is
+the name of the conversation. The titles are read from Chrome when the popup asks for them
+and shown there; they are not stored, and they are kept out of the diagnostic report on
+purpose.</p>
+
+<h3>On the music sites you allow</h3>
+<p>Vibly looks for audio and video elements on the page so that it can change their volume,
+and reads whether they are playing and how loud they are. It does not read what is
+playing, your listening history, playlists, or account details.</p>
+
+<h3>Everywhere else</h3>
+<p>Nothing. Vibly only runs on the sites listed in its permissions. It cannot read the
+address or the content of any other tab, and it has no access to your browsing history,
+your bookmarks, your downloads, or your saved passwords.</p>
+<p>One thing it does see, stated so that the paragraph above is exact: to find the tab
+your music is playing in, Vibly asks Chrome which tabs are currently making sound. For a
+tab on a site you have not allowed, Chrome withholds the address and the title, so what
+Vibly learns is that some other tab is playing something — never which site, and never
+what. The diagnostic report shows those tabs as &ldquo;unknown&rdquo; for that reason.</p>
+
+<h2>What Vibly stores, and where</h2>
+<p>All of it is stored by your browser, on your computer, using the extension storage
+Chrome provides. None of it is transmitted anywhere. None of it is readable by the
+developer or by any third party.</p>
+
+<table>
+  <tr><th>What</th><th>Contains</th><th>Kept</th></tr>
+  <tr>
+    <td>Your settings</td>
+    <td>On/off, duck or pause, the volume level, the resume rule, when to quiet the
+    music, theme</td>
+    <td>Until you change them or uninstall</td>
+  </tr>
+  <tr>
+    <td>Working state</td>
+    <td>Which tab is currently turned down, which AI tab has the controls — as browser
+    tab numbers, not addresses</td>
+    <td>Cleared when the browser closes</td>
+  </tr>
+  <tr>
+    <td>Counters</td>
+    <td>How many times the music has been turned down today and in total, when it last
+    happened, how many times under each mode, and the date each AI service was last seen
+    in use</td>
+    <td>Until you uninstall</td>
+  </tr>
+  <tr>
+    <td>Support log</td>
+    <td>The last 20 events, each one a short code (for example <code>duck</code>,
+    <code>restore</code>, <code>ai-tab-lost</code>), a service name or domain, and a
+    timestamp</td>
+    <td>Rolling; the 21st event pushes out the first</td>
+  </tr>
+  <tr>
+    <td>Debug trace</td>
+    <td>The last 120 diagnostic lines the extension wrote about its own behaviour</td>
+    <td>Cleared when the browser closes</td>
+  </tr>
+  <tr>
+    <td>Service list</td>
+    <td>A cached copy of the file describing which sites Vibly can recognise. Contains no
+    information about you</td>
+    <td>Until the next update</td>
+  </tr>
+</table>
+
+<p>The support log deliberately holds domains and never full addresses — no path, no
+query string, no fragment — and never a page title, a conversation name, or any page
+content. That rule is enforced in the code that writes the log, not merely by convention.</p>
+
+<h2>What Vibly sends over the network</h2>
+<p>One thing, and it carries no information about you.</p>
+
+<h3>The service list</h3>
+<p>About twice a day, Vibly requests a single file from
+<code>https://elliotmarions.github.io/vibly-registry/providers.json</code>. This is how
+Vibly learns that a site has changed its layout without you having to install an update.
+The request carries no parameters, no body, no identifier, and no information about your
+browsing, your settings, or your use of Vibly.</p>
+<p>Stated plainly for completeness: like any request to any website, this one reveals your
+IP address and browser user-agent string to the server that answers it, which is GitHub
+Pages, operated by GitHub, Inc. Vibly neither reads nor records that; it is a property of
+making an HTTP request at all. GitHub&rsquo;s handling of it is covered by
+<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub&rsquo;s
+privacy statement</a>. If you would rather not have Vibly make this request, the extension
+works without it, using the list bundled with the installed version.</p>
+
+<p><strong>There is nothing else.</strong> Vibly contacts no analytics service, no error
+reporting service, no advertising network, and no server belonging to the developer. There
+is no account to create and no identifier assigned to you or your installation.</p>
+
+<h2>The support report</h2>
+<p>Vibly&rsquo;s settings page has a button that writes a short diagnostic report and copies
+it to your clipboard, so you can paste it into an email if you ask for help. Nothing is
+sent automatically: the report is created only when you press the button, it goes only to
+your clipboard, and you decide whether to send it and to whom.</p>
+<p>The report contains the extension version, your browser and operating system, your
+settings, the domains of the music and AI services in use, the counters described above,
+the version of the service list, the domains you have granted access to, and the last 20
+log events. It contains no full web addresses, no page or conversation titles, no page
+content, and no identifiers. You can read all of it before you send it, which is the
+reason it is kept short.</p>
+
+<h2>Why Vibly asks for each permission</h2>
+<table>
+  <tr><th>Permission</th><th>Why</th></tr>
+  <tr><td><code>storage</code></td><td>To remember your settings and counters between
+  sessions.</td></tr>
+  <tr><td><code>scripting</code></td><td>To place the small script that changes an audio
+  element&rsquo;s volume into music tabs, and the one that watches for the answer signal
+  into AI tabs.</td></tr>
+  <tr><td><code>alarms</code></td><td>To schedule the twice-daily check for an updated
+  service list.</td></tr>
+  <tr><td><code>webRequest</code></td><td>To observe that a request to an AI service
+  started and finished — the earliest and most reliable sign that an answer is coming.
+  Observation only: Vibly does not block, redirect or modify any request, and does not read
+  request or response bodies.</td></tr>
+  <tr><td>Site access to the listed AI and music services</td><td>Vibly can only act on
+  sites it is allowed to see. The list ships with the extension and you can view it on
+  the settings page.</td></tr>
+</table>
+
+<h2>What Vibly never does</h2>
+<ul>
+  <li>It does not sell or transfer your data to third parties.</li>
+  <li>It does not use your data for advertising, marketing, or profiling.</li>
+  <li>It does not use your data to determine creditworthiness or for lending purposes.</li>
+  <li>It does not use your data for any purpose unrelated to turning your music down and
+  back up again.</li>
+  <li>It does not track you across sites or build a profile of your activity.</li>
+  <li>It does not store or transmit the content of your conversations with an AI
+  assistant, and it looks at that content only as described above.</li>
+</ul>
+<p>Vibly&rsquo;s use of information received from Google APIs, and of all data it handles,
+adheres to the
+<a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Chrome
+Web Store User Data Policy</a>, including the Limited Use requirements.</p>
+
+<h2>Your control over your data</h2>
+<ul>
+  <li><strong>See it.</strong> The settings page shows what Vibly can reach, and the
+  diagnostic button shows everything Vibly has recorded.</li>
+  <li><strong>Switch it off.</strong> The main switch in the popup stops Vibly acting on
+  anything, without removing it. The sites listed above ship with the extension and are
+  what it is for, so Chrome does not offer them up one at a time; uninstalling withdraws
+  them all at once.</li>
+  <li><strong>Delete it.</strong> Removing the extension from Chrome deletes everything
+  listed above. There is no copy anywhere else, because none was ever made.</li>
+</ul>
+
+<h2>Children</h2>
+<p>Vibly is a volume control. It is not directed at children, and it collects no personal
+information from anyone, of any age.</p>
+
+<h2>Changes to this policy</h2>
+<p>If Vibly ever begins handling data differently, this page will be updated before the
+change ships, and the date at the top will change with it. A change that would mean
+collecting or transmitting personal data would be announced in the extension itself, not
+only here.</p>
+
+<footer>
+  <p>Vibly · <a href="mailto:elliotmarions@gmail.com">elliotmarions@gmail.com</a><br>
+  This policy describes Vibly version 1.0.0 and later.</p>
+</footer>
+
+</article>
+</main>
+
+<footer class="site-foot">
+  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <nav aria-label="Footer">
+    <a href="privacy.html" aria-current="page">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app — get notified</a>
+  </nav>
+</footer>
+</body>
+</html>

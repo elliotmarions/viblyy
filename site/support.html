@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Something not working in Vibly? Write, send the diagnostic report with it, or find the answer below.">
+<title>Support — Vibly</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  /* ---------- the two ways out ---------- */
+  .ways {
+    margin: 48px 0 0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .way {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 22px 24px 24px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    color: var(--text);
+    text-decoration: none;
+  }
+  a.way { transition: border-color 0.18s, background 0.18s; }
+  a.way:hover { border-color: var(--text-3); background: var(--surface-2); }
+  .way-k { font-size: 13px; font-weight: 600; color: var(--text-3); }
+  .way strong { font-size: 21px; font-weight: 700; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+  .way p { margin: 0; font-size: 15px; color: var(--text-2); }
+  .way ol { margin: 4px 0 0; padding-left: 20px; font-size: 15px; color: var(--text-2); }
+  .way li { margin: 5px 0; }
+  .way li::marker { color: var(--text-3); font-weight: 600; }
+  .way b { color: var(--text); font-weight: 600; }
+
+  .aside { margin: 16px 4px 0; font-size: 14px; color: var(--text-3); max-width: 64ch; }
+
+  /* ---------- questions ---------- */
+  .faq-title { margin: 72px 0 14px; font-size: 26px; font-weight: 800; letter-spacing: -0.025em; }
+
+  /*
+    Native <details>: keyboard-operable, and it announces open and closed to a screen
+    reader without being taught. Every answer is in the page for find-in-page as well.
+  */
+  .qa { border-bottom: 1px solid var(--line); }
+  .qa:first-of-type { border-top: 1px solid var(--line); }
+  .qa summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 4px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .qa summary::-webkit-details-marker { display: none; }
+  .qa summary:hover { color: var(--brand-ink); }
+  .qa summary svg {
+    flex: none;
+    width: 34px;
+    height: 12px;
+    stroke: var(--text-3);
+    transition: stroke 0.2s;
+  }
+  .qa[open] summary svg { stroke: var(--play); }
+  .qa[open] summary svg path { stroke-dashoffset: 0; }
+  .qa summary svg path { stroke-dasharray: 80; stroke-dashoffset: 26; transition: stroke-dashoffset 0.5s cubic-bezier(.3,.7,.2,1); }
+  .qa .ans { padding: 0 4px 20px; max-width: 64ch; }
+  .qa .ans p { margin: 0 0 10px; font-size: 16px; line-height: 1.65; color: var(--text-2); }
+  .qa .ans p:last-child { margin-bottom: 0; }
+  .qa .ans b { color: var(--text); font-weight: 600; }
+  .qa code {
+    font: 0.88em var(--mono);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 5px;
+    color: var(--text);
+  }
+
+  .still { margin: 44px 0 0; font-size: 16px; color: var(--text-2); }
+
+  @media (max-width: 760px) {
+    .ways { grid-template-columns: 1fr; margin-top: 36px; }
+    .qa summary { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<!--
+  Support, written for the person who has the extension and not the repository. The
+  README's troubleshooting section answers the same questions from the service worker's
+  console; nothing here asks anyone to open one. Each answer names the control by the
+  words the popup and the settings page print — "Turn down to", "Quiet the music",
+  "Watch this AI tab" — so that what is read here can be found there.
+
+  Deliberately missing: the keyboard shortcut. The manifest suggests Alt+Shift+V, the
+  popup prints Alt+Shift+F, and a page that picked one of them would be wrong for
+  somebody. It points at chrome://extensions/shortcuts instead, which is always right.
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Vibly home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Vibly
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html" aria-current="page">Support</a>
+  </nav>
+</header>
+
+<main>
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(-40 -6) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(40 74) scale(12.5 3.6)"/>
+    </svg>
+    <h1>Something not working?</h1>
+    <p class="lead lede">Write, and send the report with it. Most of the answer is usually in the report.</p>
+  </section>
+
+  <div class="doc">
+    <div class="ways">
+      <a class="way" href="mailto:elliotmarions@gmail.com?subject=Vibly">
+        <span class="way-k">Write</span>
+        <strong>elliotmarions@gmail.com</strong>
+        <p>It goes straight to the person who makes Vibly.</p>
+      </a>
+      <div class="way">
+        <span class="way-k">Send the report with it</span>
+        <ol>
+          <li>Click the Vibly icon in Chrome&rsquo;s toolbar — under the puzzle piece if it isn&rsquo;t pinned — then <b>Settings and diagnostics</b>.</li>
+          <li>At the bottom of the page, press <b>Copy diagnostic info</b>.</li>
+          <li>Paste it into the mail.</li>
+        </ol>
+      </div>
+    </div>
+    <p class="aside">The report is plain text: the version, which services are open, when the
+    music was last turned down, and the last 20 things that happened. Domains only — no page
+    addresses, no tab titles, nothing from your conversations. It is short so that you can read
+    all of it before you send it. The <a href="privacy.html">privacy policy</a> lists every line.</p>
+
+    <h2 class="faq-title">Common questions</h2>
+
+    <details class="qa">
+      <summary>The music doesn&rsquo;t turn down at all<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Three things to check. The music has to play in a Chrome tab on one of the
+        <a href="#services">services Vibly works with</a> — a desktop app is out of the
+        browser&rsquo;s reach, and so out of Vibly&rsquo;s. Vibly has to be on: the switch at
+        the top of its popup. And if the tabs were already open when Vibly was installed,
+        reload them once.</p>
+        <p>The popup says what Vibly sees at each moment, which usually points at the one
+        that&rsquo;s missing.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>It gets quiet at the wrong moment<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>There are two ways to have it, under <b>Quiet the music</b> in the settings.</p>
+        <p><b>When it&rsquo;s done</b> is the default. The music plays through the answer and
+        steps back once it is finished, so the drop tells you it&rsquo;s ready — useful if you
+        walk away from the screen. <b>As it arrives</b> steps back as soon as the answer
+        starts being written, which suits you if you read along.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>It&rsquo;s too quiet, or not quiet enough<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p><b>Turn down to</b> in the popup sets how far: anywhere from 1 to 60&nbsp;% of the
+        volume that was playing. It is a share of your volume rather than a fixed level, so it
+        sounds the same whether you listen loud or soft.</p>
+        <p>If you would rather have silence, choose <b>Pause</b> instead of <b>Turn down</b>.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>Why won&rsquo;t the slider go below 1&nbsp;%?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Zero isn&rsquo;t quieter, it&rsquo;s silence — and for silence <b>Pause</b> is the
+        better tool: the player stops where it is instead of playing on to nobody.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>I paused my music, and Vibly didn&rsquo;t start it again<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>That&rsquo;s on purpose. A pause you made is yours, and Vibly leaves it alone. If you
+        would rather it started the music anyway, turn on <b>Resume music I paused myself</b>
+        in the settings.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>I turned the volume up in the middle of an answer<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Vibly takes that as you wanting it louder overall. Turn the lowered music up to twice
+        as loud, and it comes back at twice the volume when you send — and the next drop is
+        measured from there. Vibly never writes over a level you set.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>I have more than one AI tab open<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Vibly follows the one you used last; the others can finish writing without touching
+        the music. To keep one tab in charge whichever tab you&rsquo;re in, choose it under
+        <b>Watch this AI tab</b> in the popup.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>The music came back up although I didn&rsquo;t send anything<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Pressing Enter in a message box with text in it counts as sending, straight away —
+        waiting to be sure would cost the very seconds Vibly is there to save. If nothing is
+        actually sent, the music goes back down within ten seconds.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>My music plays in the Spotify app, not in the browser<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Then Vibly can&rsquo;t reach it: a Chrome extension controls sound in Chrome&rsquo;s
+        tabs and nowhere else. Spotify also plays in the browser — at open.spotify.com, or
+        installed from there as an app — and that Vibly covers.</p>
+        <p>For music in desktop apps there is a <a href="windows.html">Windows app on the way</a>.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>Can I switch it off for a while?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>The switch at the top of the popup stops Vibly without removing it. To do the same
+        from the keyboard, give it a shortcut at <code>chrome://extensions/shortcuts</code>.</p>
+      </div>
+    </details>
+
+    <details class="qa" id="services">
+      <summary>Which services does it work with?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p><b>AI:</b> Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity and Microsoft
+        Copilot.</p>
+        <p><b>Music:</b> Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer
+        and Bandcamp.</p>
+        <p>Missing one you use? <a href="mailto:elliotmarions@gmail.com?subject=Vibly%20%E2%80%94%20a%20service%20to%20add">Write and say which</a>.</p>
+      </div>
+    </details>
+
+    <details class="qa">
+      <summary>How do I remove it?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="ans">
+        <p>Open <code>chrome://extensions</code> and press <b>Remove</b> on the Vibly card. That
+        deletes everything Vibly kept. There is no copy anywhere else, because none was ever
+        made.</p>
+      </div>
+    </details>
+
+    <p class="still">Not here? <a href="mailto:elliotmarions@gmail.com?subject=Vibly">Write</a> —
+    with the report, if you can.</p>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <nav aria-label="Footer">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html" aria-current="page">Support</a>
+    <a href="windows.html">Windows app — get notified</a>
+  </nav>
+</footer>
+
+<script>
+  // A link to #services opens the answer it points at, rather than landing on a closed one.
+  const openTarget = () => {
+    const el = location.hash && document.querySelector(location.hash);
+    if (el && el.tagName === 'DETAILS') el.open = true;
+  };
+  addEventListener('hashchange', openTarget);
+  openTarget();
+</script>
+</body>
+</html>
