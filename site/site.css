@@ -1,0 +1,200 @@
+/*
+  What every page of the site has to agree on: the palette, the header, the footer, the
+  button. Layout that belongs to one page stays in that page's own <style>.
+
+  The colours are the extension's own tokens from extension/src/ui/theme.css, so the site
+  and the popup share one palette in both themes.
+*/
+:root {
+  --bg: #ffffff;
+  --surface: #f7f8fc;
+  --surface-2: #eff1f8;
+  --line: #e3e6f0;
+  --text: #131824;
+  --text-2: #4d5875;
+  --text-3: #626c86;
+  --plate: #2e2a5d;
+  --cream: #f5f4ef;
+  --brand-ink: #2e2a5d;
+  --play: #10b981;
+  --hush: #b9b6d6;
+  --curve-bg: rgb(46 42 93 / 8%);
+  --shadow: 0 40px 80px -30px rgb(46 42 93 / 28%), 0 2px 6px rgb(19 24 36 / 6%);
+  --svc-claude: #ae5130;
+  --svc-chatgpt: #0b7a5e;
+  --svc-gemini: #1a63d8;
+  --svc-perplexity: #1c737f;
+  --svc-copilot: #0060a9;
+  --svc: var(--brand-ink);
+  --font: "Figtree", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0f17;
+    --surface: #141b2b;
+    --surface-2: #1b2436;
+    --line: #232d42;
+    --text: #eaeef6;
+    --text-2: #a2adc2;
+    --text-3: #8590a6;
+    --brand-ink: #9895bb;
+    --play: #34d399;
+    --hush: #5f5c8a;
+    --curve-bg: rgb(152 149 187 / 10%);
+    --shadow: 0 40px 90px -30px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 3%);
+    --svc-claude: #d97757;
+    --svc-chatgpt: #10a37f;
+    --svc-gemini: #4285f4;
+    --svc-perplexity: #3ba9b8;
+    --svc-copilot: #3fa0f0;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0f17;
+  --surface: #141b2b;
+  --surface-2: #1b2436;
+  --line: #232d42;
+  --text: #eaeef6;
+  --text-2: #a2adc2;
+  --text-3: #8590a6;
+  --brand-ink: #9895bb;
+  --play: #34d399;
+  --hush: #5f5c8a;
+  --curve-bg: rgb(152 149 187 / 10%);
+  --shadow: 0 40px 90px -30px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 3%);
+  --svc-claude: #d97757;
+  --svc-chatgpt: #10a37f;
+  --svc-gemini: #4285f4;
+  --svc-perplexity: #3ba9b8;
+  --svc-copilot: #3fa0f0;
+}
+
+[data-svc="claude"]     { --svc: var(--svc-claude); }
+[data-svc="chatgpt"]    { --svc: var(--svc-chatgpt); }
+[data-svc="gemini"]     { --svc: var(--svc-gemini); }
+[data-svc="perplexity"] { --svc: var(--svc-perplexity); }
+[data-svc="copilot"]    { --svc: var(--svc-copilot); }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--svc); outline-offset: 3px; border-radius: 6px; }
+
+/* ---------- header ---------- */
+.nav {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 22px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  z-index: 2;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 19px;
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+.brand svg { width: 30px; height: 30px; display: block; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; }
+.nav-links a { text-decoration: none; color: var(--text-2); }
+.nav-links a:hover,
+.nav-links a[aria-current="page"] { color: var(--text); }
+.nav-links a[aria-current="page"] { font-weight: 600; }
+
+/* The faint volume curves behind a headline, borrowed from Lens (lens.xyz). */
+.hero-lines {
+  position: absolute;
+  inset: -90px 0 auto 0;
+  height: 560px;
+  width: 100%;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 95%);
+          mask-image: linear-gradient(to bottom, #000 30%, transparent 95%);
+}
+.hero-lines use { stroke: var(--curve-bg); }
+
+/* ---------- the button ---------- */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px 10px 14px;
+  border: 1.5px solid var(--text);
+  border-radius: 13px;
+  text-decoration: none;
+  text-align: left;
+  color: var(--text);
+  transition: background 0.18s, color 0.18s;
+}
+.cta:hover { background: var(--text); color: var(--bg); }
+.cta svg { width: 30px; height: 30px; flex: none; }
+.cta small { display: block; font-size: 12px; line-height: 1.1; font-weight: 500; }
+.cta strong { display: block; font-size: 20px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
+
+/* ---------- footer ---------- */
+.site-foot {
+  max-width: 1040px;
+  margin: 88px auto 0;
+  padding: 26px 24px 40px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.site-foot a { text-decoration: none; }
+.site-foot a:hover,
+.site-foot a[aria-current="page"] { color: var(--text); }
+
+/* ---------- the pages that are mostly words ---------- */
+.page-head {
+  position: relative;
+  text-align: center;
+  padding: 56px 24px 0;
+}
+.page-head > :not(.hero-lines) { position: relative; }
+.page-head h1 {
+  margin: 0 auto;
+  font-size: clamp(38px, 5.4vw, 58px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  max-width: 16ch;
+}
+.page-head .lede {
+  margin: 18px auto 0;
+  max-width: 46ch;
+  font-size: 18px;
+  color: var(--text-2);
+  text-wrap: balance;
+}
+.doc { max-width: 760px; margin: 0 auto; padding: 0 24px; }
+.doc a { color: var(--brand-ink); text-underline-offset: 2px; }
+.doc a:hover { color: var(--text); }
+
+@media (max-width: 760px) {
+  .nav-links { gap: 18px; }
+  .page-head { padding-top: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
