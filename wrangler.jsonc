@@ -1,0 +1,12 @@
+// The website, served by Cloudflare Workers as static assets.
+//
+// Cloudflare builds from this repository on every push to main. Without this file it has no
+// way to know the site is only site/, and would publish the whole repository — source,
+// docs and all — the moment a URL is switched on. Only site/ is uploaded.
+{
+  "name": "vibly",
+  "compatibility_date": "2026-09-13",
+  "assets": {
+    "directory": "./site"
+  }
+}
