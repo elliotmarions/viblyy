@@ -25,3 +25,6 @@ desktop.ini
 # Python cache from one-off scripts
 __pycache__/
 *.pyc
+
+# Wrangler's local dev state, including the local copy of the NOTIFY namespace
+.wrangler/
