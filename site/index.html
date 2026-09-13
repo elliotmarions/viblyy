@@ -70,7 +70,19 @@
     transition: stroke-dashoffset 0.6s cubic-bezier(.3,.7,.2,1);
   }
 
-  .hero .cta { margin: 30px auto 0; }
+  .cta-row {
+    margin: 30px auto 0;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  /* The desktop app is not built yet: the same shape as the store button, one step quieter,
+     so the one thing a visitor can install today stays the loudest. It leads to the page
+     that takes a mail address for when it is ready. */
+  .cta-soon { border-color: var(--line); color: var(--text-2); }
+  .cta-soon small { color: var(--text-3); }
+  .cta-soon:hover { background: var(--surface); border-color: var(--text-3); color: var(--text); }
 
   /* ---------- demo window ---------- */
   .stage {
@@ -361,10 +373,16 @@
       <button type="button" data-svc="copilot" aria-pressed="false">Copilot<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
 
-    <a class="cta" href="#" title="The store link goes here once the listing is approved">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
-      <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
-    </a>
+    <div class="cta-row">
+      <a class="cta" href="#" title="The store link goes here once the listing is approved">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+        <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
+      </a>
+      <a class="cta cta-soon" href="windows.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 26.5h8M16 22v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span><small>Coming soon</small><strong>Vibly Desktop</strong></span>
+      </a>
+    </div>
   </section>
 
   <section class="stage" aria-label="Demo: the music turns down when the answer is finished, and comes back when you send">
