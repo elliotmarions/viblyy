@@ -3,10 +3,24 @@
 // Cloudflare builds from this repository on every push to main. Without this file it has no
 // way to know the site is only site/, and would publish the whole repository — source,
 // docs and all — the moment a URL is switched on. Only site/ is uploaded.
+//
+// One route is not a static file: POST /api/notify, the Windows page's "Tell me" form. The
+// Worker in worker/ answers it and keeps each address in the NOTIFY namespace; every other
+// request goes straight to the assets without running it. worker/ sits outside site/ so
+// its source is never served as a file.
 {
   "name": "vibly",
   "compatibility_date": "2026-09-13",
+  "main": "./worker/index.js",
   "assets": {
-    "directory": "./site"
-  }
+    "directory": "./site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "NOTIFY",
+      "id": "48d6cf864845407da274457153b3843b"
+    }
+  ]
 }
