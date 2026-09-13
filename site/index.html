@@ -336,8 +336,11 @@
   settings under the demo are the only ones worth a visitor's attention; each names the
   control by the words the popup and settings page print.
 
-  Not settled: the domain, the hosting, and the store link — the button points nowhere
-  until the listing is approved.
+  The store button goes straight to the listing. The store assigned its own ID
+  (ckfbbkmfpemaclbkapkmkoofckfdklof), not the unpacked one the manifest's `key` pins — the
+  dashboard refuses a manifest carrying `key`, so the two will never match.
+
+  Not settled: the domain.
 -->
 <header class="nav">
   <a class="brand" href="index.html" aria-label="Vibly home">
@@ -374,7 +377,7 @@
     </div>
 
     <div class="cta-row">
-      <a class="cta" href="#" title="The store link goes here once the listing is approved">
+      <a class="cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
         <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
       </a>
