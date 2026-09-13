@@ -2,55 +2,17 @@
   What every page of the site has to agree on: the palette, the header, the footer, the
   button. Layout that belongs to one page stays in that page's own <style>.
 
-  The colours are the extension's own tokens from extension/src/ui/theme.css, so the site
-  and the popup share one palette in both themes.
+  The colours are the extension's own dark tokens from extension/src/ui/theme.css, so the
+  site and the popup share one palette. The site is dark only: it no longer follows the
+  visitor's system theme, so there is one look to design for and to screenshot.
 */
 :root {
-  --bg: #ffffff;
-  --surface: #f7f8fc;
-  --surface-2: #eff1f8;
-  --line: #e3e6f0;
-  --text: #131824;
-  --text-2: #4d5875;
-  --text-3: #626c86;
+  color-scheme: dark;
   --plate: #2e2a5d;
   --cream: #f5f4ef;
-  --brand-ink: #2e2a5d;
-  --play: #10b981;
-  --hush: #b9b6d6;
-  --curve-bg: rgb(46 42 93 / 8%);
-  --shadow: 0 40px 80px -30px rgb(46 42 93 / 28%), 0 2px 6px rgb(19 24 36 / 6%);
-  --svc-claude: #ae5130;
-  --svc-chatgpt: #0b7a5e;
-  --svc-gemini: #1a63d8;
-  --svc-perplexity: #1c737f;
-  --svc-copilot: #0060a9;
   --svc: var(--brand-ink);
   --font: "Figtree", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0b0f17;
-    --surface: #141b2b;
-    --surface-2: #1b2436;
-    --line: #232d42;
-    --text: #eaeef6;
-    --text-2: #a2adc2;
-    --text-3: #8590a6;
-    --brand-ink: #9895bb;
-    --play: #34d399;
-    --hush: #5f5c8a;
-    --curve-bg: rgb(152 149 187 / 10%);
-    --shadow: 0 40px 90px -30px rgb(0 0 0 / 70%), 0 0 0 1px rgb(255 255 255 / 3%);
-    --svc-claude: #d97757;
-    --svc-chatgpt: #10a37f;
-    --svc-gemini: #4285f4;
-    --svc-perplexity: #3ba9b8;
-    --svc-copilot: #3fa0f0;
-  }
-}
-:root[data-theme="dark"] {
   --bg: #0b0f17;
   --surface: #141b2b;
   --surface-2: #1b2436;
