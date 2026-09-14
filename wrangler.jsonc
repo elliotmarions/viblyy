@@ -30,20 +30,20 @@
     "run_worker_first": ["/api/*", "/providers.json"]
   },
 
-  // THE DOMAIN IS BOUGHT AND NOT YET CONNECTED, which is why this is commented out rather
-  // than configured. `wrangler deploy` fails outright on a route whose zone is not in the
-  // account — and Cloudflare deploys this file on every push to main, so writing the routes
-  // in before the zone exists would take the running site down rather than move it.
+  // THE ZONE HAS TO BE ACTIVE BEFORE THESE ROUTES REACH MAIN. `wrangler deploy` fails
+  // outright on a route whose zone is not in the account — and Cloudflare deploys this file
+  // on every push to main, so a route ahead of its zone takes the running site down rather
+  // than moves it. viblyy.com is registered at One.com with its nameservers pointed at
+  // Cloudflare. A custom domain also refuses a hostname that already has a DNS record, so
+  // the zone must not carry the registrar's parking records for the apex or www.
   //
-  // To switch the domain on: add viblyy.com as a zone in the Cloudflare account, point the
-  // registrar's nameservers at it, then uncomment this block and push. Nothing else in the
-  // repository needs to change — every address in the extension, the tools and the policy
-  // already says viblyy.com.
-  //
-  // "routes": [
-  //   { "pattern": "viblyy.com", "custom_domain": true },
-  //   { "pattern": "www.viblyy.com", "custom_domain": true }
-  // ],
+  // workers_dev stays on deliberately: the workers.dev address is how the site is checked
+  // independently of the domain, and turning it off is a separate decision.
+  "routes": [
+    { "pattern": "viblyy.com", "custom_domain": true },
+    { "pattern": "www.viblyy.com", "custom_domain": true }
+  ],
+  "workers_dev": true,
 
   "kv_namespaces": [
     {
