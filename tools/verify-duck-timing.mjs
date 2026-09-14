@@ -4,7 +4,7 @@
  * `duckAt` has two modes and they move the duck to opposite ends of a turn:
  *
  *   on-response-end    the music comes back at the send and drops when the answer is
- *                      finished. The drop is the notification. This is what Vibly has
+ *                      finished. The drop is the notification. This is what Viblyy has
  *                      always done and is the default.
  *   on-response-start  the music drops as the answer begins arriving, stays down while
  *                      it is read, and comes back at the next send.
@@ -344,7 +344,7 @@ if (timeline().some(c => c.cmd === 'restore')) {
   THE SECOND TURN, because "works once" and "works" are different claims.
 
   This is the case that no assertion covered while the mode was broken. Everything above
-  it once passed against a Vibly that had lost the ability to raise the volume at all:
+  it once passed against a Viblyy that had lost the ability to raise the volume at all:
   each case asserted that the volume did NOT rise, and silence satisfied all of them. A
   full turn, twice, is the only shape that catches it.
 */

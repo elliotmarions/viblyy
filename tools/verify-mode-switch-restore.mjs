@@ -194,7 +194,7 @@ const problems = [];
 //
 // With nothing ducked, a send in pause mode must not start sending volume commands to
 // whatever happens to be playing. Without this case the fix could have been "always send
-// restore", which is green on 1 and reaches tabs Vibly never touched.
+// restore", which is green on 1 and reaches tabs Viblyy never touched.
 {
   arrange('pause', { pausedTabs: [MUSIC_TAB] });
   audible = [OTHER_TAB];

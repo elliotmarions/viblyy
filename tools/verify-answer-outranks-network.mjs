@@ -12,7 +12,7 @@
  *
  *     +25 ms    POST .../completion goes out
  *     +329 ms   the stop button appears
- *     +1293 ms  RESPONSE HEADERS          <- where Vibly ducked
+ *     +1293 ms  RESPONSE HEADERS          <- where Viblyy ducked
  *     +2844 ms  the tool row grows        <- the web search
  *     +7297 ms  the first character of the answer
  *

@@ -4,7 +4,7 @@
  *
  * The background: every user change cleared `volumeBeforeDuck`, and with it the
  * relationship between ducked and unducked. Raise the ducked music during an AI turn
- * and Vibly let go — the level stayed after the turn, and the next duck computed its
+ * and Viblyy let go — the level stayed after the turn, and the next duck computed its
  * 15 % on the already ducked level. The music crept downwards with every
  * meddelande.
  *
@@ -274,7 +274,7 @@ async function dragTo(el, target) {
 
 // ------------------------------------------------- 7: the hand wins during the rise
 //
-// The ramp up is not a duck. If the hand steps in there, the turn is over and Vibly on
+// The ramp up is not a duck. If the hand steps in there, the turn is over and Viblyy on
 // its way out — the level should stay, not be overwritten for the rest of the ramp.
 
 {

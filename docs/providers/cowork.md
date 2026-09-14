@@ -121,7 +121,7 @@ RUM. None of them tracks the answer.
 
 So the answer arrives over something none of those three hooks see. **`EventSource` is the
 obvious candidate and is NOT tested** — the inspection script does not wrap it. That is the
-next thing to measure here, and it is a change to the script rather than to Vibly.
+next thing to measure here, and it is a change to the script rather than to Viblyy.
 
 What it means for the entry is unchanged, but it now rests on a reading rather than on an
 inference from the undo firing: there is no network signal to be had, so `completion` is

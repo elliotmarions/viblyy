@@ -1,5 +1,5 @@
 /**
- * Vibly — two events in the same tick must not lose each other's writes.
+ * Viblyy — two events in the same tick must not lose each other's writes.
  *
  * `ai-detector.js` keeps the whole turn in one object in `chrome.storage.session`:
  * which requests are open, which tab controls the music, whether the answer has begun.
@@ -47,7 +47,7 @@ const problems = [];
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly — Claude', active: true };
+const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Viblyy — Claude', active: true };
 const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 const COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
 
@@ -141,7 +141,7 @@ if (!web.start.length || !web.end.length) {
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
-/** What Vibly did to the music since the last reset. */
+/** What Viblyy did to the music since the last reset. */
 function since() {
   const out = commands.filter(c => c.cmd === 'duck' || c.cmd === 'restore').map(c => c.cmd);
   commands.length = 0;

@@ -90,7 +90,7 @@ registry.ai.unshift({
   label: 'Probe',
   // WITH the port. `patternToRegex` in registry.js is a straight translation of the
   // pattern to a regex, so `http://localhost/*` does not match `http://localhost:8123/`
-  // — Chrome's own match patterns ignore the port, Vibly's do not. It never bites in
+  // — Chrome's own match patterns ignore the port, Viblyy's do not. It never bites in
   // production because no provider is served from a port, but it would silently empty
   // the tab list here and make the probe measure nothing.
   match: [`http://localhost:${port}/*`, `http://127.0.0.1:${port}/*`],

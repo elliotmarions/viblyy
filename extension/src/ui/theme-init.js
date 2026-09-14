@@ -1,5 +1,5 @@
 /**
- * Vibly — stamps the chosen appearance on <html> before the page is painted.
+ * Viblyy — stamps the chosen appearance on <html> before the page is painted.
  *
  * Shared by the popup and the settings page, and loaded as a plain (non-module)
  * script in <head> on purpose: a module is `defer` by definition and runs only

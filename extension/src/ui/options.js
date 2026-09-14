@@ -1,5 +1,5 @@
 /**
- * Vibly — settings and onboarding.
+ * Viblyy — settings and onboarding.
  *
  * Chrome offers no manual control for `optional_host_permissions`; they must be
  * requested by the extension itself, and `chrome.permissions.request()` requires a
@@ -133,7 +133,7 @@ async function supportedAiIds() {
 /**
  * One service, one pill.
  *
- * Three shapes, and only the exceptions carry words. A service Vibly already reaches
+ * Three shapes, and only the exceptions carry words. A service Viblyy already reaches
  * is a fact — the group above it has said what happens to it, and the pill's job is
  * to be in that group. A service that still needs permission is the only thing here
  * that can be pressed, so it is a button. A service the registry cannot detect is
@@ -168,13 +168,13 @@ function servicePill(kind, item, granted, supported) {
 }
 
 /**
- * A permission Vibly already holds.
+ * A permission Viblyy already holds.
  *
  * The cross appears only where it would work. Services we support officially sit in
- * the manifest and are granted from the start, so Vibly works right after installation
+ * the manifest and are granted from the start, so Viblyy works right after installation
  * without anyone doing anything — and permissions.remove() cannot touch them. A cross
  * on those pills would be a button that does nothing, which is worse than no button.
- * To turn Vibly off there is the main switch in the popup: access is one thing,
+ * To turn Viblyy off there is the main switch in the popup: access is one thing,
  * activation another.
  */
 function grantedPill(label, title, origin) {
@@ -215,7 +215,7 @@ async function render() {
   const custom = [...granted].filter(o => !CATALOG_ORIGINS.has(o));
 
   /*
-    The count is what Vibly knows, not what Chrome has said yes to. Those were the same
+    The count is what Viblyy knows, not what Chrome has said yes to. Those were the same
     number for the thirteen in the manifest, and the summary line is read closed — so
     it has to keep meaning something on the day they differ.
   */
@@ -266,7 +266,7 @@ function toggle(origin, isOn, label) {
  * point where the person could say which sites they just allowed.
  *
  * A name with no dot is refused too. `localhost` is the only one anyone would type,
- * and Vibly has nothing to reach on this machine: the extension controls tabs, and a
+ * and Viblyy has nothing to reach on this machine: the extension controls tabs, and a
  * page served from localhost is added by its host like any other site.
  *
  * Named, and not inlined in the handler, so it can be measured: tools/verify-options-page.mjs.
@@ -302,7 +302,7 @@ function hostFromInput(raw) {
   What stood here was a version line, a URL field and an "Update now" button. The line
   read "Version 15, shipped with the extension. No remote version fetched yet." — which
   is not a state anyone can act on: it says a check has not happened yet or did not
-  bring anything new, on a machine where Vibly is working perfectly either way. Offered
+  bring anything new, on a machine where Viblyy is working perfectly either way. Offered
   as a sentence in a settings page it reads as a fault, and the button beside it as a
   repair for it. Neither was true.
 
@@ -393,7 +393,7 @@ const field = name => `  ${(name + ':').padEnd(14)}`;
 function buildReport(info, now = new Date()) {
   const lines = [];
 
-  lines.push(`Vibly ${info.version ?? '?'}`);
+  lines.push(`Viblyy ${info.version ?? '?'}`);
   lines.push(platformLine());
   lines.push(`Generated: ${stamp(now)}`);
   lines.push('');
@@ -518,12 +518,12 @@ document.getElementById('copy-diag').addEventListener('click', async ev => {
 function renderContact() {
   const version = chrome.runtime.getManifest().version;
   const link = document.getElementById('contact');
-  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Vibly – ${version}`)}`;
+  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Viblyy – ${version}`)}`;
 }
 
 /**
  * One state is worth saying out loud rather than leaving in the blob: without the
- * webRequest permission Vibly cannot see an answer arrive at all, so nothing works and
+ * webRequest permission Viblyy cannot see an answer arrive at all, so nothing works and
  * nothing on the page would otherwise say why. It used to be a row in the diagnostics
  * list, which opened the Advanced drawer by itself; it is now a line above the button
  * that offers to explain it — visible, in words, with the fix in the sentence.
@@ -536,7 +536,7 @@ async function renderSupportWarning() {
   const broken = status?.detection?.hasWebRequest === false;
   el.hidden = !broken;
   el.textContent = broken
-    ? 'AI detection is off: the webRequest permission is missing. Reload Vibly at chrome://extensions.'
+    ? 'AI detection is off: the webRequest permission is missing. Reload Viblyy at chrome://extensions.'
     : '';
 }
 
@@ -613,7 +613,7 @@ document.getElementById('duckAt').addEventListener('click', async ev => {
 // ------------------------------------------------------------ resume behaviour
 
 /**
- * `resumeMode` controls exactly one thing: whether Vibly may override a pause the
+ * `resumeMode` controls exactly one thing: whether Viblyy may override a pause the
  * user made themselves. The music starts in both modes — `restore()` fires when the
  * AI begins answering either way — but in `respect-manual` the tap only touches
  * elements it turned down or paused itself. Hence the label says "resume", not "start
@@ -624,8 +624,8 @@ document.getElementById('duckAt').addEventListener('click', async ev => {
  * of what it means.
  */
 const RESUME_HELP = {
-  'respect-manual': 'Off: if you pause the music yourself, Vibly leaves it alone.',
-  'always': 'On: Vibly starts the music again even if you paused it yourself.',
+  'respect-manual': 'Off: if you pause the music yourself, Viblyy leaves it alone.',
+  'always': 'On: Viblyy starts the music again even if you paused it yourself.',
 };
 
 async function renderResume() {

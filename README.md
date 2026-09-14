@@ -1,4 +1,4 @@
-# Vibly
+# Viblyy
 
 Turns the music down when an AI answer has finished streaming, and brings it back when
 you send the next message.
@@ -37,7 +37,7 @@ The extension:
 1. `chrome://extensions` → turn on **Developer mode**
 2. **Load unpacked** → choose the `extension` folder
 3. That is all. The supported services ship in the manifest and are granted on load, so
-   Vibly works without anyone opening its settings — the settings page is where you see
+   Viblyy works without anyone opening its settings — the settings page is where you see
    what it reaches and change how it behaves, not where you switch it on.
 
 **Without a clone.** On a machine where you cannot install git — a work laptop, no admin
@@ -57,7 +57,7 @@ answers even when you are not sure which folder that is. `version` in the manife
 answer it precisely: it moves once per release, not once per build.
 
 The extension asks for fourteen named origins at installation — the AI and music services
-it supports — and for nothing wider than that. There is no wildcard over the web, so Vibly
+it supports — and for nothing wider than that. There is no wildcard over the web, so Viblyy
 never sees addresses to sites outside the list, and the settings page shows exactly what
 it can reach.
 
@@ -116,7 +116,7 @@ If the service has no usable network signal — the stream goes over WebSocket, 
 ```
 
 Then the stop button is the completion signal. `confirmWithinMs: 0` is not a detail:
-without it Vibly waits for a request that never comes and ducks the music mid-answer.
+without it Viblyy waits for a request that never comes and ducks the music mid-answer.
 **The order in the `ai` list matters** — the first matching entry wins, so an entry with
 a narrower `match` has to come before the broader one.
 
@@ -172,7 +172,7 @@ known and is ignored without looking like an error.
 
 Four rules, checked before a fetched file replaces the one in use. Any of them failing
 keeps the current registry, writes `registry-update-failed` to the event buffer, and
-says nothing at all to the user — there is no failure here anyone can act on, and Vibly
+says nothing at all to the user — there is no failure here anyone can act on, and Viblyy
 goes on working on the registry it has.
 
 1. **It parses and has the shape the code reads** — `version` a number, `ai` and `music`
@@ -184,7 +184,7 @@ goes on working on the registry it has.
    entries is the whole event buffer, and a line every twelve hours would push out what
    it exists to keep. A *lower* version is recorded: that is either a mistake at the
    source or an attempt to walk an installation back onto older patterns.
-3. **Every domain in it is already granted.** A registry may never widen Vibly's reach.
+3. **Every domain in it is already granted.** A registry may never widen Viblyy's reach.
    Without this, whoever serves the file decides which sites the extension gets access
    to, and the answer the user gave once per service on the settings page would be worth
    nothing. A new service in the registry stays inert until the extension holds that
@@ -228,15 +228,15 @@ convention: `tools/verify-support-info.mjs` feeds the worker tabs whose titles a
 read like private documents and fails if any of it reaches the payload.
 
 For anything the report doesn't answer, the service worker console:
-`chrome://extensions` → **service worker** on the Vibly card.
+`chrome://extensions` → **service worker** on the Viblyy card.
 
 **Nothing happens when an answer finishes.**
 Check `(await viblyStatus()).detection.hasWebRequest`. If it is `false`, reload the
 extension. Then check that the AI service is in `grantedOrigins` — without host
 permission Chrome delivers no network events for the site, whatever the permission says.
 
-**"Something is playing, but Vibly can't reach the tab."**
-The music tab isn't allowed. Open the settings and switch the service on. Vibly cannot see
+**"Something is playing, but Viblyy can't reach the tab."**
+The music tab isn't allowed. Open the settings and switch the service on. Viblyy cannot see
 which site it is before you have done so — that is the intent.
 
 **The music isn't ducked even though the answer is finished.**
@@ -244,13 +244,13 @@ Run `(await viblyStatus()).agents` and look at `elements`. If the list is empty 
 finds no media element. Check that the page has been reloaded since the service was
 allowed; content scripts are only injected at page load.
 
-**The volume bounces back when Vibly ducks.**
+**The volume bounces back when Viblyy ducks.**
 The player writes its own value back. The report shows `player-restored-volume`.
-Vibly takes the volume back three times and then gives up with `ducking-unsupported` —
+Viblyy takes the volume back three times and then gives up with `ducking-unsupported` —
 then the service needs an adjustment.
 
 **The duck slips after a few seconds, with nothing in the report about it.**
-The player puts back its own saved value, which doesn't match what Vibly is looking for,
+The player puts back its own saved value, which doesn't match what Viblyy is looking for,
 so the event is recorded as you raising the volume. If the report carries
 `player-restored-volume-late` it is confirmed, and the service needs
 `"reassertWhileDucked": true` in the registry.
@@ -264,10 +264,10 @@ of the arrow key is pulled down once first.
 The baseline moves with it, and the proportion holds still. If you drag the ducked music
 to twice the level you are saying the whole volume should be twice as high: the music
 goes up there when the turn ends, and the next duck computes its percentage on the new
-baseline. Vibly never writes back the level you set — it is yours, the only thing that
-changes is what Vibly believes it means. Lowering works the same way.
+baseline. Viblyy never writes back the level you set — it is yours, the only thing that
+changes is what Viblyy believes it means. Lowering works the same way.
 
-Before 2026-08-14 Vibly let go instead: the level you dragged to stayed as the new normal
+Before 2026-08-14 Viblyy let go instead: the level you dragged to stayed as the new normal
 volume, and the next duck computed its 15 % on the already ducked level. The music crept
 downwards with every message. If you see that behaviour, the extension has not been
 reloaded.
@@ -275,14 +275,14 @@ reloaded.
 One deliberate exception: if you touch the volume while the music is already fading back
 up, the hand wins outright — then the turn is over and there is no duck left to move.
 
-To see what Vibly believes about the baseline: `(await viblyStatus()).agents` shows
+To see what Viblyy believes about the baseline: `(await viblyStatus()).agents` shows
 `volumeBeforeDuck` per element. That is the volume the music returns to, and the one the
 next duck computes its percentage on.
 
 **The music came back although I didn't send anything.**
 The DOM sensor reads every Enter in the composer as a send, deliberately: waiting for
 confirmation would cost the very seconds it exists to win. If no request follows within
-ten seconds, Vibly ducks again.
+ten seconds, Viblyy ducks again.
 
 **The music is turned down although no AI turn is running.**
 Enter in the composer is the only thing that should be able to cause that, via the undo
@@ -299,7 +299,7 @@ re-injected by Chrome.
 
 Deliberate. 0 % is not a duck but silence, and for silence there is pause mode — which
 also does what the player expects instead of letting it play on for deaf ears. There is a
-technical reason too: at exactly 0 Chrome stops counting the tab as audible, and then Vibly
+technical reason too: at exactly 0 Chrome stops counting the tab as audible, and then Viblyy
 can't find it while you are still dragging. The music didn't follow back up until you
 released. 1 % sits on the right side of that line.
 
@@ -315,7 +315,7 @@ check in this order:
    back. Has the music tab been loaded since the tap last changed? Content scripts are
    not re-injected by Chrome, and a tap from before `duckedByTurn` doesn't recognise its
    own ownership.
-3. **Is the tab not mentioned at all?** The sweep only touches tabs whose address Vibly
+3. **Is the tab not mentioned at all?** The sweep only touches tabs whose address Viblyy
    can see, i.e. origins you allowed in the settings — and never discarded tabs.
 
 The last resort is the same as before: drag the player's own slider up, or reload the
@@ -341,13 +341,13 @@ without it being heard. If the log says `(rule 5, locked)` it is the lock stoppi
 signal, not focus.
 
 **The "Which tab controls the music" picker isn't visible.**
-It is only hidden when Vibly sees no AI tab at all. Run `await viblyTabs()` in the service
+It is only hidden when Viblyy sees no AI tab at all. Run `await viblyTabs()` in the service
 worker console. Music does not have to be playing — the picker lists AI tabs and never
 looks at audio.
 
 - `viblyTabs is not defined` → the extension is running older code than this. Reload it at
   `chrome://extensions`, and the tabs after that.
-- `tabs: []` → Vibly sees no AI tabs. Either the service isn't allowed, or the tab is on an
+- `tabs: []` → Viblyy sees no AI tabs. Either the service isn't allowed, or the tab is on an
   address that doesn't match the provider's pattern.
 - a full list but no section in the popup → the popup is old, reload as above.
 
@@ -357,7 +357,7 @@ the extension is broken when it is only the wrong way to ask.
 
 **The music is pushed to full volume when I send.**
 Existed in `resumeMode: "always"` until 2026-08-14: `restore` went to volume 1.0 on
-everything Vibly hadn't ducked itself. Fixed — without a measured starting volume the
+everything Viblyy hadn't ducked itself. Fixed — without a measured starting volume the
 element isn't touched at all. If it still happens, the extension hasn't been reloaded.
 
 **In "As it arrives" the music goes down once and never comes back.**
@@ -435,7 +435,7 @@ ChatGPT is the first surface whose answer container needs no length threshold. O
 and Cowork the narration and the answer are the same markup, so a signal firing on the
 first character cannot tell them apart; here the working phase is a shimmer in a
 different subtree and the search result is a chart widget that labels itself `not-prose`.
-Nothing measured writes into `.streaming-animation` before the answer, so Vibly ducks on
+Nothing measured writes into `.streaming-animation` before the answer, so Viblyy ducks on
 its first character.
 
 A second capture the same day closed the one doubt left. On a reasoning turn — the
@@ -464,7 +464,7 @@ seven seconds, six times the worst reading behind the original fix. The containe
 working signal both held — the tools wrote four times and never once after the answer had
 begun.
 
-If the music now stays up through the answer as well, the class has been renamed. Vibly
+If the music now stays up through the answer as well, the class has been renamed. Viblyy
 ducks at the end of the turn in that case rather than not at all, so what you hear is
 "As it arrives" behaving like "When it's done" — say so, and the container needs
 re-measuring.
@@ -492,7 +492,7 @@ drops, and it restores on the request instead, tens of milliseconds later.
 
 
 **In Claude Code the music stays down after I answer a question with options.**
-The button that hands the answer back was invisible to Vibly until 2026-08-28: measured on
+The button that hands the answer back was invisible to Viblyy until 2026-08-28: measured on
 claude.ai/code it carries `type="button"` and nothing else — no aria-label, no
 data-testid, no title, only the text "Submit". Answering was therefore not a send, and
 under "As it arrives" nothing brought the music back while Code went on working. A
@@ -528,7 +528,7 @@ sensor logs names the provider it believes it is.
 **In Cowork the music goes down seconds after the send, long before any answer.**
 Fixed 2026-08-29, and it got worse the longer a session ran — which is the tell. Cowork's
 transcript is virtualised, so an older turn's `.standard-markdown` is mounted into the
-DOM again, whole, as the feed re-renders around a new turn. Vibly counted that as the
+DOM again, whole, as the feed re-renders around a new turn. Viblyy counted that as the
 answer arriving. Measured with a probe mirroring the sensor's own counting: 1043 and 44
 characters arriving four times each inside one turn, byte-identical every time, the first
 of them 27 seconds before the answer began. Text being written never grows by the same

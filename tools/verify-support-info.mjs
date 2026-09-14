@@ -1,7 +1,7 @@
 /**
  * Runs the real service worker and checks what a support report is allowed to contain.
  *
- * The report is the one thing in Vibly that is built to leave the machine. Everything
+ * The report is the one thing in Viblyy that is built to leave the machine. Everything
  * else — the diagnostics it replaces, the console lines, the session state — stayed
  * local, and a mistake in it cost a confusing interface at worst. A mistake here is a
  * tab title in a stranger's inbox, and it is invisible from the inside: the blob still

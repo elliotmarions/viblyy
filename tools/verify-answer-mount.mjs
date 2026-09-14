@@ -21,7 +21,7 @@
  *   at 40 076   inuti / text          25, 15, 19, 20 …
  *
  * 885 and 1043 arriving twice with identical sizes is the whole diagnosis: text being
- * written never grows by the same amount twice. Under the registry of the day Vibly
+ * written never grows by the same amount twice. Under the registry of the day Viblyy
  * ducked at 13 095, twenty-seven seconds before a single character of the answer.
  *
  * THE SECOND RUN added the position of the container, and settled what to do:

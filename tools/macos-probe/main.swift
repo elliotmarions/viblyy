@@ -1,5 +1,5 @@
 /**
- * Vibly — macOS-probe
+ * Viblyy — macOS-probe
  *
  * Step 0 for macOS: measure what CoreAudio actually allows before anything is built
  * against it. The same role inspect-ai-provider.js has for a new AI service, and the
@@ -153,7 +153,7 @@ section("process tap")
 
 // Two variants, because they can fail on different things: the global one is the one
 // that most resembles eavesdropping and therefore the one TCC is most likely to stop,
-// while the process-directed one is what Vibly would actually use.
+// while the process-directed one is what Viblyy would actually use.
 func tryTap(_ label: String, _ description: CATapDescription) {
     description.name = "Vibly-probe"
     description.isPrivate = true
@@ -189,7 +189,7 @@ if let first = processes.first {
 section("aggregerad enhet")
 
 /// The construction ducking would actually use: the tap is placed in a private
-/// aggregate device together with the output, and Vibly renders on with gain in the
+/// aggregate device together with the output, and Viblyy renders on with gain in the
 /// device's IO callback. The last part that can be measured without hardware — that it
 /// can be created. How it sounds cannot be judged against a virtual output.
 func inputChannels(of device: AudioObjectID) -> Int? {
@@ -239,7 +239,7 @@ func probeAggregate(output: AudioObjectID) {
     print("tappens UID      \(tapUID)")
 
     let settings: [String: Any] = [
-        kAudioAggregateDeviceNameKey: "Vibly probe",
+        kAudioAggregateDeviceNameKey: "Viblyy probe",
         kAudioAggregateDeviceUIDKey: UUID().uuidString,
         kAudioAggregateDeviceMainSubDeviceKey: outputUID,
         // Private: the device must never appear in the user's Sound settings. A visible

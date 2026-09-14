@@ -107,7 +107,7 @@ blev, inte bara att det mättes.
 ### 3. Glider rampen eller hackar den?
 
 Först nu tystas något. `ramp` sätter tappen i `.mutedWhenTapped`, vilket betyder att
-målets ljud går **bara** genom Vibly så länge kommandot kör — och att ett hängt program
+målets ljud går **bara** genom Viblyy så länge kommandot kör — och att ett hängt program
 ger tystnad, inte låg volym. Proben river riggen från tre håll (Ctrl-C, vakthund,
 atexit), men kör den inte medan du sitter i ett möte.
 

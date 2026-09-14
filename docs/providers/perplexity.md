@@ -112,7 +112,7 @@ Perplexity has an **explicit abort command** on a path of its own:
 | 68819 | the abort answers 200 |
 | 69245 | `perplexity_ask` closes |
 
-The stream lived 688 ms after `terminate` fired. Without `abort`, Vibly goes to IDLE only
+The stream lived 688 ms after `terminate` fired. Without `abort`, Viblyy goes to IDLE only
 once the stream has closed plus the 1200 ms of headroom — so 1888 ms later than
 necessary.
 

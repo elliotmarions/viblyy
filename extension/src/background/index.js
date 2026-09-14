@@ -1,5 +1,5 @@
 /**
- * Vibly — service worker
+ * Viblyy — service worker
  *
  * In step 1 it does one thing only: finds tabs playing audio, injects
  * music-agent and sends commands to it. AI detection is wired up in step 2.
@@ -22,7 +22,7 @@ const SESSION_KEY = 'vibly/session';
 
 /**
  * The "turn down to" slider does not go to 0, and that is a product decision as much
- * as a technical one: 0 is not a duck but silence, and Vibly already has a control for
+ * as a technical one: 0 is not a duck but silence, and Viblyy already has a control for
  * silence — pause mode, which additionally does what the player expects instead of
  * letting it play on for deaf ears.
  *
@@ -69,7 +69,7 @@ const DEFAULTS = {
     WHEN the music gets out of the way, which is a different question from `mode`
     above — that one is how (turn down or pause).
 
-    'on-response-end' is what Vibly has always done and stays the default, for new and
+    'on-response-end' is what Viblyy has always done and stays the default, for new and
     existing installations alike: the drop is the notification that the answer is
     ready, which is what you want if you walked away from the screen. Existing users
     have no `duckAt` in storage and therefore take this value; nobody's behaviour
@@ -109,7 +109,7 @@ async function getState() {
  * key it did not touch, and the first round's change is gone.
  *
  * What makes the collisions ordinary rather than rare is the trace. It is written on
- * nearly every action Vibly takes, through this same function, so almost anything the
+ * nearly every action Viblyy takes, through this same function, so almost anything the
  * worker does has a second writer running alongside it.
  *
  * Measured in tools/verify-session-state-race.mjs against the version without a queue:
@@ -267,7 +267,7 @@ function syncRegisteredScripts() {
 async function syncNow() {
   const { origins } = await chrome.permissions.getAll();
 
-  // Every granted origin is a site the user asked Vibly to reach, so every one of them
+  // Every granted origin is a site the user asked Viblyy to reach, so every one of them
   // is a site to inject into. That was not true while the loopback origin was in the
   // list: it was granted to reach the desktop app rather than to be scripted, and it
   // had to be filtered out or every local dev server would have got our content
@@ -659,17 +659,17 @@ async function previewEnd() {
 }
 
 /**
- * Vibly is turned off: hand back what we hold, don't touch what the user owns.
+ * Viblyy is turned off: hand back what we hold, don't touch what the user owns.
  *
- * Without this path a running duck stays when Vibly is switched off. `restore()` begins
+ * Without this path a running duck stays when Viblyy is switched off. `restore()` begins
  * with `if (!s.enabled) return []`, and nothing listens for the setting changing — the
  * sweep that would have rescued it only runs at load. The music therefore stayed at the
- * ducked level until the user switched Vibly back on and sent a message, or turned the
+ * ducked level until the user switched Viblyy back on and sent a message, or turned the
  * volume up by hand.
  *
  * Why not reuse `restore()`: it asks for `resumeMode`, and `always` would have taken
- * back even music the user paused themselves. Turning Vibly off is cleaning up our own,
- * not an action Vibly performs on the user's music — the same reason `sweepStrandedTabs`
+ * back even music the user paused themselves. Turning Viblyy off is cleaning up our own,
+ * not an action Viblyy performs on the user's music — the same reason `sweepStrandedTabs`
  * hardcodes `respect-manual`. Both commands are sent for the same reason as in
  * `restore()`: a duck may have ended as a pause when the player refused to be lowered,
  * and the volume path doesn't reach there.
@@ -783,7 +783,7 @@ async function restore() {
  * `respect-manual` in both commands: the tap then only touches elements it ducked or
  * paused itself. Elements the user owns are left alone, even when the sweep happens to
  * pass over their tab. For the same reason the sweep doesn't ask for `enabled` — it is
- * cleaning up our own, not an action Vibly performs on the user's music.
+ * cleaning up our own, not an action Viblyy performs on the user's music.
  */
 async function sweepStrandedTabs() {
   let tabs = [];
@@ -870,7 +870,7 @@ async function status() {
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
     // The same list the picker in the popup is drawn from. It sits here so `viblyStatus()`
-    // in the worker's console can answer "which tabs does Vibly see?" — without it an
+    // in the worker's console can answer "which tabs does Viblyy see?" — without it an
     // empty picker cannot be told from a broken one.
     aiTabs: await listAiTabs(),
     agents: perTab,
@@ -983,7 +983,7 @@ async function supportInfo() {
     // The leading `*.` goes too, and the list is deduplicated after it. Bandcamp holds
     // two origins for one service — the apex and the artist subdomains — and a report
     // listing `bandcamp.com` and `*.bandcamp.com` on separate lines would be asking the
-    // reader to know why. The question this list answers is which services Vibly can
+    // reader to know why. The question this list answers is which services Viblyy can
     // reach, and that is one line per service.
     granted: [...new Set((permissions.origins ?? [])
       .map(o => o.split('://').pop().split('/')[0])
@@ -1146,7 +1146,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
 initAiDetection({
   /*
     The turn is beginning. Under `on-response-end` that means the music comes back now,
-    which is what Vibly has always done — and it starts here rather than at the DOM send
+    which is what Viblyy has always done — and it starts here rather than at the DOM send
     because, measured, it can take up to 4 s from Enter to the request going out.
 
     Under `on-response-start` the same moment only ARMS the restore. Every further sign
@@ -1343,8 +1343,8 @@ chrome.tabs.onRemoved.addListener(async tabId => {
  * if Chrome has already updated its own bookkeeping" is a race worth not having: losing
  * it leaves exactly the state this exists to prevent.
  *
- * `releaseAll` and not `restore`: this is Vibly handing back what it holds rather than a
- * turn ending, the same shape as switching Vibly off. It asks for no mode, so music the
+ * `releaseAll` and not `restore`: this is Viblyy handing back what it holds rather than a
+ * turn ending, the same shape as switching Viblyy off. It asks for no mode, so music the
  * user paused by hand is left alone.
  */
 async function releaseIfStranded(closedTabId) {
@@ -1451,7 +1451,7 @@ async function recordDiagnostic(raw, tabId, tabUrl) {
     the page's own world, over a CustomEvent any script on the page can dispatch — so
     `reason` is a string from the site, and two lines down it becomes a line in the
     support log. That log's whole promise is that the user can read it before mailing
-    it, which a sentence a website chose is not: "Vibly has detected a virus, call
+    it, which a sentence a website chose is not: "Viblyy has detected a virus, call
     0900-…" would sit there among the ducks looking exactly as official as they do.
 
     `EVENT_CODES` is the list of what the log can say, and it is already the answer to
@@ -1597,7 +1597,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
   /*
     The sensor fell back to "any editable field" because the registry's composer selector
-    no longer matches the page. Vibly still works — that is what the fallback is for — but
+    no longer matches the page. Viblyy still works — that is what the fallback is for — but
     with worse precision, and it is the first thing to check when someone reports a duck
     that came out of nowhere on one particular service. The registry entry is the fix,
     so the domain is what goes in the log.
@@ -1624,7 +1624,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   /*
     ONLY FROM AN EXTENSION PAGE. `vibly/control` is sent from popup.js and options.js and
     from nowhere else, and the commands behind this line are not a page's to give:
-    `settings` turns Vibly off and `duck` takes the volume.
+    `settings` turns Viblyy off and `duck` takes the volume.
 
     The route existed. music-agent.js forwards the tap's CustomEvent to the worker, and
     the page can dispatch that event itself; with the spread written last it could also
@@ -1744,7 +1744,7 @@ function trace(text) {
  *
  * `viblyTabs` is the debugging path for the tab picker, and it exists as its own call for
  * two reasons. `viblyStatus()` talks to every music tab on the way, so the answer drowns
- * in other things and the question "which AI tabs does Vibly see?" gets an answer about
+ * in other things and the question "which AI tabs does Viblyy see?" gets an answer about
  * music. And `chrome.runtime.sendMessage` won't do: a message from the worker is never
  * delivered to the worker's own listener, so that call looks like the extension is
  * broken when it is in fact the wrong way to ask.

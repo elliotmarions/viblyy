@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — the store listing says what the extension does, measured rather than believed.
+ * Viblyy — the store listing says what the extension does, measured rather than believed.
  *
  * docs/store-listing.md is not notes. Every line of it is pasted into the developer
  * dashboard, and Google treats a disagreement between the listing, the privacy policy and

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — generates the extension's PNG icons from tools/vibly.svg.
+ * Viblyy — generates the extension's PNG icons from tools/vibly.svg.
  *
  * The Chrome Web Store requires PNG and the manifest cannot point at an SVG. The source
  * is still vector: the PNGs are build artefacts that happen to be tracked — they have to

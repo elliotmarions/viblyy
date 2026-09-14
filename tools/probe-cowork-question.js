@@ -1,5 +1,5 @@
 /**
- * Vibly — probe for a Cowork turn that answers with a question
+ * Viblyy — probe for a Cowork turn that answers with a question
  *
  * Paste the whole file into the devtools console on claude.ai/cowork, then reproduce
  * the turn that failed: send something under-specified enough that Cowork comes back

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — stages the folder that gets zipped and uploaded to the Chrome Web Store.
+ * Viblyy — stages the folder that gets zipped and uploaded to the Chrome Web Store.
  *
  * This is not the same artefact as the one the extension workflow already builds. That
  * one is for `Load unpacked` on a machine where you cannot clone, and it is deliberately
@@ -66,7 +66,7 @@ export function buildStorePackage(outDir) {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const out = process.argv[2] ? resolve(process.argv[2]) : join(ROOT, 'dist', 'vibly-store');
   const { version } = buildStorePackage(out);
-  console.log(`staged Vibly ${version} for the store: ${out}`);
+  console.log(`staged Viblyy ${version} for the store: ${out}`);
   console.log('zip it from the INSIDE, so manifest.json is at the archive root:');
   console.log(`  cd "${out}" && zip -r ../vibly-store-${version}.zip .`);
 }

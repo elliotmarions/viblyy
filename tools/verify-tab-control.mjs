@@ -147,7 +147,7 @@ async function turn(tab) {
   await wait(1500);           // GRACE_MS is 1200
 }
 
-/** What Vibly did to the music since the last reset. */
+/** What Viblyy did to the music since the last reset. */
 function since() {
   const out = commands.filter(c => c.cmd === 'duck' || c.cmd === 'restore').map(c => c.cmd);
   commands.length = 0;

@@ -1,5 +1,5 @@
 /*
-  Vibly — the interface token layer.
+  Viblyy — the interface token layer.
 
   Shared by the popup and the settings page. Neither may invent colours of its own:
   a button that is green in one place and indigo in another reads as two different
@@ -36,7 +36,7 @@
   BOTH APPEARANCES since 2026-08-22. The file used to lock `color-scheme: dark` on
   the grounds that Chrome's own parts are otherwise drawn light in the middle of a
   dark panel. That reasoning was right but solved the wrong problem: a popup opens on
-  top of Chrome's own interface, and for anyone on a light system Vibly was a black
+  top of Chrome's own interface, and for anyone on a light system Viblyy was a black
   rectangle in a light browser. `color-scheme: light dark` gives the same protection
   both ways — Chrome draws scrollbars, sliders and focus rings after the mode in force.
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — does the privacy policy people can actually read match the one in this repo?
+ * Viblyy — does the privacy policy people can actually read match the one in this repo?
  *
  * The policy exists twice: `docs/privacy.html` here, and a copy served by GitHub Pages
  * from the registry repo, which is the URL the settings page links to and the one a

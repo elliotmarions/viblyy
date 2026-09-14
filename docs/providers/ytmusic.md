@@ -26,7 +26,7 @@ The difference is *when* it happens.
 
 ## The measurement: eight attempts, three outcomes
 
-Measured in isolation with Vibly out of the picture — the volume was set to 0.15 directly on
+Measured in isolation with Viblyy out of the picture — the volume was set to 0.15 directly on
 the element, and then we observed who touched it.
 
 | Outcome | Count | |
@@ -60,7 +60,7 @@ wait for more data.
 
 The counter-argument is in the registry and is worth repeating: **a duck that slips
 sometimes is harder to understand than one that always does.** A fault that can be
-reproduced gets reported and fixed. One that strikes every third time becomes "Vibly is
+reproduced gets reported and fixed. One that strikes every third time becomes "Viblyy is
 buggy".
 
 The same reasoning applies to Copilot's flickering stop button — see

@@ -1,5 +1,5 @@
 /**
- * Vibly — inspection script for AI providers
+ * Viblyy — inspection script for AI providers
  *
  * Paste the whole file into the devtools console on an AI service (claude.ai, chatgpt.com, ...).
  * Then send 2–3 messages, ideally one short and one long.
@@ -358,7 +358,7 @@
     THE QUESTION THIS SECTION EXISTS FOR: on an agentic surface — cowork, claude code —
     the stop button appears within ~300 ms of the send and then stands for minutes while
     the model runs tools, reads files and thinks. The answer itself may not begin for a
-    long time after that. Vibly currently treats the button as "the answer is arriving",
+    long time after that. Viblyy currently treats the button as "the answer is arriving",
     which on those two surfaces is wrong by minutes.
 
     So: is there a handle that separates the working phase from the writing phase? The

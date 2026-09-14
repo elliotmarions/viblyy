@@ -1,5 +1,5 @@
 /**
- * Vibly — AI sensor (isolated world)
+ * Viblyy — AI sensor (isolated world)
  *
  * Catches the moment the user sends a message, so the music can come back right
  * away instead of waiting for the network request to go out.
@@ -200,7 +200,7 @@
   /**
    * Is this tab an AI service at all?
    *
-   * The sensor is registered on EVERY origin Vibly has host permission to — which
+   * The sensor is registered on EVERY origin Viblyy has host permission to — which
    * includes open.spotify.com, www.youtube.com and everything the user allowed
    * themselves. The comment at the bottom used to promise it "stays passive" on an
    * unknown site; that wasn't true, and the difference was audible. Enter in a notes
@@ -264,7 +264,7 @@
     // Two guards around that fallback, both because it otherwise applied far outside
     // its purpose. `isAiTab()` above keeps it on the AI services: without it, "any
     // editable field" hit exactly what that sounds like — every textarea on every
-    // origin Vibly has access to, including the music sites in the manifest.
+    // origin Viblyy has access to, including the music sites in the manifest.
     //
     // And here: the fallback assumes the selector is outdated. If the field is found
     // on the page it isn't, and then an Enter in another box — renaming a chat, a

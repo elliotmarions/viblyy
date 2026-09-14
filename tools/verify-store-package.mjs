@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — measures the folder that gets uploaded to the Chrome Web Store.
+ * Viblyy — measures the folder that gets uploaded to the Chrome Web Store.
  *
  * Every rule here is one that costs a rejection rather than a warning, and every one of
  * them was, at some point, something somebody was supposed to remember. The dashboard
@@ -124,7 +124,7 @@ try {
   }
 
   console.log(
-    `OK — Vibly ${manifest.version} packages for the store: manifest at the root, no key, ` +
+    `OK — Viblyy ${manifest.version} packages for the store: manifest at the root, no key, ` +
     `${hosts.length} named hosts and nothing wider, and every file it names is in the folder`);
 } finally {
   rmSync(out, { recursive: true, force: true });

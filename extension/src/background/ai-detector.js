@@ -1,5 +1,5 @@
 /**
- * Vibly — AI detection (SignalStack tier 1: network)
+ * Viblyy — AI detection (SignalStack tier 1: network)
  *
  * Observes the completion request via chrome.webRequest. Measured on claude.ai the
  * network signal is 0.5–8.9 s ahead of the stop button in the DOM, and the lead
@@ -134,7 +134,7 @@ function controllingTab(state) {
  *
  * This happens at browser startup and after the controlling tab is closed: neither
  * `onActivated` nor `onFocusChanged` fires for a state that hasn't changed, so if
- * you are already sitting in an AI tab when Vibly wakes up, Vibly doesn't know it.
+ * you are already sitting in an AI tab when Viblyy wakes up, Viblyy doesn't know it.
  *
  * The temptation is to let the first signal take control instead. That looks like it
  * works and does the wrong thing exactly when it matters: the first signal comes
@@ -160,7 +160,7 @@ async function adoptFocusedAiTab(state) {
  * actually be the one being looked at — a background tab that happens to generate
  * must not snatch control from the tab you are sitting in.
  *
- * Nobody taking over is a valid outcome. If no AI tab is focused either, Vibly leaves
+ * Nobody taking over is a valid outcome. If no AI tab is focused either, Viblyy leaves
  * the music alone for that turn, and that is right: better a missing duck than a duck
  * coming from a tab the user isn't even looking at. The next turn in a focused tab
  * sets control.
@@ -797,7 +797,7 @@ export function initAiDetection(callbacks) {
   // Everything granted beyond the manifest is a site the user chose, and detection is
   // allowed to watch all of it. The loopback origin used to be the one exception —
   // granted to reach the desktop app rather than to be observed — and filtering it out
-  // was what kept the promise that Vibly never sees addresses to services you didn't
+  // was what kept the promise that Viblyy never sees addresses to services you didn't
   // choose. Nothing is granted for a non-observation purpose any more.
   const observable = origins => (origins ?? []).filter(o => !fromManifest.includes(o));
 
@@ -826,7 +826,7 @@ export async function forgetTab(tabId) {
     if (state.activeAiTabId === tabId) state.activeAiTabId = null;
 
     // A lock to a closed tab is worse than no lock: `controllingTab` answers with an id
-    // that can never match, and then Vibly never touches the music again. Silently, and
+    // that can never match, and then Viblyy never touches the music again. Silently, and
     // with nothing in the interface to explain why.
     if ((state.pinnedAiTabId ?? null) === tabId) {
       state.pinnedAiTabId = null;
