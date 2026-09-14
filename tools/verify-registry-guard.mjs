@@ -1,9 +1,9 @@
 /**
  * What a fetched registry has to satisfy before it is allowed to replace the one in use.
  *
- * The registry is the only part of Vibly that arrives from the network after
+ * The registry is the only part of Viblyy that arrives from the network after
  * installation. It carries no code — match patterns and selectors, nothing executable —
- * but it decides which sites Vibly watches, and the file is served from a host that is
+ * but it decides which sites Viblyy watches, and the file is served from a host that is
  * not the browser and not the user. Everything here is about what happens when that
  * file is wrong, stale, or hostile.
  *
@@ -14,7 +14,7 @@
  *      detection for a service that worked yesterday.
  *   2. Its version is higher than the active one. Never a downgrade: an installation
  *      must not be walkable back onto an older set of patterns.
- *   3. EVERY DOMAIN IN IT IS ALREADY GRANTED. A registry may never widen Vibly's reach.
+ *   3. EVERY DOMAIN IN IT IS ALREADY GRANTED. A registry may never widen Viblyy's reach.
  *      Without this, whoever serves the file chooses which sites the extension gets
  *      access to, and the user's answer — given once per service on the settings page —
  *      would be worth nothing. A new service stays inert until the person adds the
@@ -305,7 +305,7 @@ grabby.music = [...grabby.music, { id: 'grabby', label: 'Grabby', match: ['*://t
 
 await check(grabby);
 if (await activeVersion() !== active) {
-  problems.push('a registry reaching for an ungranted domain was applied — the file now chooses Vibly\'s scope');
+  problems.push('a registry reaching for an ungranted domain was applied — the file now chooses Viblyy\'s scope');
 }
 if (!/tracker\.example\.com/.test((await lastFailure())?.detail ?? '')) {
   problems.push(`the refusal does not name the domain it refused: ${JSON.stringify(await lastFailure())}`);

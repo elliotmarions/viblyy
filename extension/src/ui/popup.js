@@ -1,5 +1,5 @@
 /**
- * Vibly — popup.
+ * Viblyy — popup.
  *
  * Holds no truth of its own. All state lives in the service worker; the popup
  * reads and writes. It only exists while it's open, so it must never become the
@@ -129,14 +129,14 @@ async function renderStatus() {
   try { s = await send('status'); } catch { s = null; }
 
   if (!s) {
-    showStatus({ line: "Couldn't reach Vibly.", state: 'err' });
+    showStatus({ line: "Couldn't reach Viblyy.", state: 'err' });
     return;
   }
 
   if (!s.settings?.enabled) {
     // No sub-line: the switch next to it is visibly off already, and a sentence
     // explaining what "off" means is one more line, not help.
-    showStatus({ line: 'Vibly is off' });
+    showStatus({ line: 'Viblyy is off' });
     return;
   }
 
@@ -154,7 +154,7 @@ async function renderStatus() {
     ...(driving ? [serviceChip(driving.providerId, driving.label)] : []),
   ];
 
-  // Is Vibly holding a duck right now? That is the only state you cannot read off
+  // Is Viblyy holding a duck right now? That is the only state you cannot read off
   // the controls, and therefore the only one that earns a sub-line.
   const holding = ((s.session?.duckedTabs ?? []).length + (s.session?.pausedTabs ?? []).length) > 0;
 
@@ -187,13 +187,13 @@ async function renderStatus() {
   }
 
   if (!music.length && blocked) {
-    // An important distinction: something is playing, but Vibly may not touch it.
+    // An important distinction: something is playing, but Viblyy may not touch it.
     // Without this text it looks as if no music was found at all. And a warning
     // without a way out is a dead end, hence the button.
     showStatus({
       state: 'warn',
-      line: "Something is playing, but Vibly can't reach the tab",
-      sub: 'Allow the service and Vibly can control the volume.',
+      line: "Something is playing, but Viblyy can't reach the tab",
+      sub: 'Allow the service and Viblyy can control the volume.',
       chips,
       fix: { label: 'Grant access', onClick: () => chrome.runtime.openOptionsPage() },
     });
@@ -218,7 +218,7 @@ async function renderStatus() {
     THE MUSIC BEING UP IS THREE DIFFERENT SITUATIONS, and until now they all read
     "Spotify is playing".
 
-    That is the half of the turn Vibly spends deliberately doing nothing, and it is the
+    That is the half of the turn Viblyy spends deliberately doing nothing, and it is the
     half that looks broken. Under `on-response-start` the whole point of the answer
     containers measured into the registry is that the music STAYS UP while the model
     thinks, searches and runs tools — fifteen seconds on gemini, up to twenty-eight on
@@ -238,13 +238,13 @@ async function renderStatus() {
     /*
       THREE PHASES, THREE WORDS, AND NO MECHANISM.
 
-      The first version of these lines carried a promise each — what Vibly would do next
+      The first version of these lines carried a promise each — what Viblyy would do next
       — on the reasoning that "working" with the music up reads as a fault unless
       something says it is deliberate. That was the wrong half to argue with. What made
       the old readout unreadable was that it said the SAME thing in every phase, so it
       could not be read as a progression at all. Once the phases differ, the sequence
       does the explaining: waiting, working, writing, and the box changing under your
-      eyes is the evidence that Vibly is following the turn.
+      eyes is the evidence that Viblyy is following the turn.
 
       The clauses were answering a question nobody had asked by the time they were read,
       and paying for it in a line that had to be read twice. Removed on report, twice, a
@@ -319,7 +319,7 @@ async function renderTabs(info) {
   info ??= await send('ai-tabs').catch(() => null);
 
   // No answer from the worker is not the same as no tabs open, and the picker must
-  // not speak for a worker it never reached. The status box above already says Vibly
+  // not speak for a worker it never reached. The status box above already says Viblyy
   // couldn't be reached; a row claiming to wait for a tab would be a second, softer
   // and untrue account of the same failure.
   if (!info) {
@@ -356,7 +356,7 @@ async function renderTabs(info) {
     select. The reader pays a click and a repaint to be told what they were being told.
 
     Disabled and not hidden, and the row keeps naming the tab. The label above asks which
-    tab Vibly is watching and with one open there is a real answer; what goes is the
+    tab Viblyy is watching and with one open there is a real answer; what goes is the
     invitation to change it, because there is nothing to change it to. `--text-3` on a
     disabled select is 5,2:1 light and 6,0:1 dark, so the name is still read — it reads as
     a statement rather than a control, which is what it is.

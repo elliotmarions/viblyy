@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — does the registry people actually receive match the one in this repo?
+ * Viblyy — does the registry people actually receive match the one in this repo?
  *
  * The sibling of check-published-privacy.mjs, and it exists because the same drift
  * happened here without anyone noticing. On 2026-09-04 the published file and the

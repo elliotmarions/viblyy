@@ -1,5 +1,5 @@
 /**
- * Vibly — macOS live-probe
+ * Viblyy — macOS live-probe
  *
  * Steg 0 för macOS, andra halvan. `main.swift` svarar på om konstruktionen går
  * att *bygga* — tap, aggregerat, kanaler — och det svaret är grönt sedan
@@ -713,7 +713,7 @@ func report(_ meter: Meter, plan: RampPlan?) {
 
 func printUsage() {
     print("""
-    Vibly — macOS live-probe
+    Viblyy — macOS live-probe
 
       vibly-audio-live list
           Processer med ljud just nu, med bundle-ID och pid.

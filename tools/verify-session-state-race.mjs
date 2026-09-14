@@ -1,5 +1,5 @@
 /**
- * Vibly — the worker's own session state, and the same hazard one file across.
+ * Viblyy — the worker's own session state, and the same hazard one file across.
  *
  * `ai-detector.js` had it and it is fixed: read-modify-write against one storage key,
  * from callers that do not take turns. `index.js` keeps its own object under
@@ -34,7 +34,7 @@
  *      middle of a turn.
  *
  * The trace is what makes the collisions ordinary rather than rare. It is written on
- * nearly every action Vibly takes, through the same `setState`, so almost anything the
+ * nearly every action Viblyy takes, through the same `setState`, so almost anything the
  * worker does has a writer running alongside it.
  *
  *   node tools/verify-session-state-race.mjs
@@ -49,7 +49,7 @@ const problems = [];
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly — Claude', active: true };
+const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Viblyy — Claude', active: true };
 const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 const MUSIC2 = { id: 44, url: 'https://music.youtube.com/', title: 'YT Music', audible: true, active: false };
 

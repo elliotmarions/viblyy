@@ -1,7 +1,7 @@
 /**
- * Checks what the popup says while Vibly is holding a duck.
+ * Checks what the popup says while Viblyy is holding a duck.
  *
- * Vibly ducks when an answer has LANDED, not while it is being written. The sub-line
+ * Viblyy ducks when an answer has LANDED, not while it is being written. The sub-line
  * said `${label} is writing.` in exactly that state — the opposite of what had
  * happened — and it named the tab that happens to be driving rather than the one that
  * finished. Those are two faults in one sentence, and the second outlives the first:
@@ -332,7 +332,7 @@ if (after.duckedBy != null) {
   earn their keep: the music deliberately stays up while the model thinks, searches and
   runs tools. Reported the same day — the box says the same thing before you send, while
   the model works and while the answer streams, so waiting on purpose cannot be told
-  apart from Vibly having missed the turn.
+  apart from Viblyy having missed the turn.
 
   Idle and working are the two states the popup can reach without a duck, and the
   distinction between them is the whole of the report.
@@ -374,7 +374,7 @@ await wait(300);
 
   It is not cosmetic. The same id is the popup's sub-line, the event log's host, and the
   key `seen()` writes per service — so a run of firsts invents a service called unknown in
-  the support report, which is the one document a stranger reads to answer "does Vibly
+  the support report, which is the one document a stranger reads to answer "does Viblyy
   work on Cowork".
 
   The id is not missing at the seam. Both message handlers already resolve the provider

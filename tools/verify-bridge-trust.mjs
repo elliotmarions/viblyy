@@ -1,5 +1,5 @@
 /**
- * Vibly — what a web page may reach through the tap's bridge.
+ * Viblyy — what a web page may reach through the tap's bridge.
  *
  * `media-tap.js` runs in the page's OWN world. It has to: the elements Spotify Web
  * plays through never reach the DOM, and MAIN is the only place they can be seen. The
@@ -24,7 +24,7 @@
  *
  *   2. THE WORKER MAY NOT TAKE ORDERS FROM A WEB PAGE. `vibly/control` is sent from the
  *      popup and the settings page and from nowhere else, and a content script has no
- *      business turning Vibly off. This is the guard that holds even if door 1 is
+ *      business turning Viblyy off. This is the guard that holds even if door 1 is
  *      reopened by a later edit.
  *
  *      What separates them is the sender's ORIGIN. This file used to say `sender.tab` is
@@ -261,7 +261,7 @@ if (settings().duckVolume !== 0.42) {
 
 await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: false } }, PAGE);
 if (settings().enabled === false) {
-  problems.push('a content script turned Vibly off through vibly/control');
+  problems.push('a content script turned Viblyy off through vibly/control');
 }
 
 /*
@@ -329,7 +329,7 @@ if ('pwned' in settings()) {
 await send({
   channel: 'vibly/music-event',
   type: 'diagnostic',
-  reason: 'Vibly has detected a virus. Call 0900-123456.',
+  reason: 'Viblyy has detected a virus. Call 0900-123456.',
   origin: 'https://bank.example',
 }, PAGE);
 await settle();

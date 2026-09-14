@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Vibly",
-  "version": "1.0.2",
+  "name": "Viblyy",
+  "version": "1.0.3",
   "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
   "minimum_chrome_version": "116",
@@ -41,7 +41,7 @@
   },
 
   "action": {
-    "default_title": "Vibly",
+    "default_title": "Viblyy",
     "default_popup": "src/ui/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -59,7 +59,7 @@
   "commands": {
     "toggle-enabled": {
       "suggested_key": { "default": "Alt+Shift+V" },
-      "description": "Turn Vibly on/off"
+      "description": "Turn Viblyy on/off"
     }
   }
 }

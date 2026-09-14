@@ -3,7 +3,7 @@ name: extension
 # Packages the extension into a folder you can point "Load unpacked" straight at.
 #
 # Why it exists: a locked-down machine is the normal case, not the exception. Getting
-# Vibly onto one on 2026-08-26 took most of an afternoon — no admin rights, so no git,
+# Viblyy onto one on 2026-08-26 took most of an afternoon — no admin rights, so no git,
 # so no clone, so the extension could only be updated by someone building a zip by hand
 # and sending it over. The result was two folders with the same name, and a reload
 # button that faithfully reloaded the old one.
@@ -66,7 +66,7 @@ jobs:
           mkdir -p dist/vibly-extension
           cp -r extension/. dist/vibly-extension/
           cat > dist/vibly-extension/SOURCE.txt <<EOF
-          Vibly — extension folder
+          Viblyy — extension folder
 
           Commit:   ${GITHUB_SHA}
           Short:    $(git rev-parse --short "${GITHUB_SHA}")

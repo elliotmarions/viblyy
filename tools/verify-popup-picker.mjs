@@ -378,7 +378,7 @@ if (pick('control-section').hidden) {
   only difference here is that the nothing wears a tab name.
 
   Disabled and not hidden, and the row still names the tab: the label above asks which
-  tab Vibly is watching, and with one open there is an answer worth reading. What goes is
+  tab Viblyy is watching, and with one open there is an answer worth reading. What goes is
   the invitation to change it, because there is nothing to change it to. `--text-3` on a
   disabled select is 5,2:1 light and 6,0:1 dark, so the name stays legible while the
   control reads as inert.
@@ -395,8 +395,8 @@ if (!solo.disabled) {
   With no AI tab open the picker stays on the page and says so.
 
   It used to be hidden, and that made the popup's most important control come and go
-  on its own. Someone who opens Vibly to find out which tab is in charge, and finds no
-  row at all, cannot tell "nothing to choose between" from "Vibly is broken" — the same
+  on its own. Someone who opens Viblyy to find out which tab is in charge, and finds no
+  row at all, cannot tell "nothing to choose between" from "Viblyy is broken" — the same
   confusion this file was written for, one state further down.
 
   The row therefore answers the label above it in the one state where the answer is

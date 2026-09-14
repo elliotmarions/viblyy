@@ -304,7 +304,7 @@ for (const size of SIZES) {
   The header of both pages draws the mark inline rather than loading a PNG — no request,
   crisp at any zoom. The cost is that the geometry now exists in three files, and the
   two copies are the kind that rot silently: the icon gets redrawn, the toolbar updates,
-  and the mark next to the word "Vibly" stays whatever it was. That happened. Both copies
+  and the mark next to the word "Viblyy" stays whatever it was. That happened. Both copies
   sat on the three-bar mark and its indigo plate long enough to ship in a package.
 
   So the copies are held against the source here — shape for shape, colour for colour.

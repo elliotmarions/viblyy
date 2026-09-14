@@ -20,7 +20,7 @@ Assets — the screenshots and the two generated tiles — are tracked separatel
 
 | Field | Value |
 |---|---|
-| **Name** | Vibly |
+| **Name** | Viblyy |
 | **Short description** | Never touch the volume again. Music drops when an answer lands, back when you send. |
 | **Category** | Productivity |
 | **Language** | English (the extension ships no `_locales`; it is single-locale by construction) |
@@ -35,10 +35,10 @@ products.
 The field is plain text — no bold, no italics — so the headings are typed in capitals.
 This is the text as submitted on 2026-09-11.
 
-> Vibly turns the music down while you read.
+> Viblyy turns the music down while you read.
 >
 > Ask an AI assistant something, and the answer arrives while your music keeps playing.
-> Vibly notices the moment the answer finishes streaming and lowers the volume — not at
+> Viblyy notices the moment the answer finishes streaming and lowers the volume — not at
 > the first token, because the music should play through the generation. It is afterwards,
 > when you are going to read and think, that the quiet is needed. Send your next message
 > and the music comes back up.
@@ -55,23 +55,23 @@ This is the text as submitted on 2026-09-11.
 >
 > WHAT YOU CAN CHANGE
 >
-> How far the music drops, how fast it fades, and whether Vibly lowers the volume or
+> How far the music drops, how fast it fades, and whether Viblyy lowers the volume or
 > pauses outright. It can wait for the answer to finish or duck as soon as one starts.
-> If you paused the music yourself, Vibly leaves it alone — you always win.
+> If you paused the music yourself, Viblyy leaves it alone — you always win.
 >
 > WHAT IT DOES NOT DO
 >
 > No account. No server. No analytics. No advertising. Nothing about what you read or
-> type ever leaves your computer. Vibly looks at the AI page only to tell when an answer
+> type ever leaves your computer. Viblyy looks at the AI page only to tell when an answer
 > starts and ends — it measures how much text is there, and keeps none of it. The privacy
 > policy lists every signal it uses.
 >
-> Vibly asks for access to fourteen named origins — the services listed above, and nothing
+> Viblyy asks for access to fourteen named origins — the services listed above, and nothing
 > wider. There is no wildcard over the web, so it never sees a site outside that list, and
 > the settings page shows you exactly what it can reach.
 >
-> One limitation, stated plainly: Vibly controls music playing in a browser tab. If
-> you play from a desktop application, the browser cannot reach it and neither can Vibly.
+> One limitation, stated plainly: Viblyy controls music playing in a browser tab. If
+> you play from a desktop application, the browser cannot reach it and neither can Viblyy.
 
 The "What it does not do" paragraph used to say "none of it is ever collected" and "never
 the text itself". Both went before submission: the data declaration ticks four categories,
@@ -85,7 +85,7 @@ do.
 
 ### Single purpose
 
-> Vibly lowers the volume of music playing in the browser while an AI assistant's answer
+> Viblyy lowers the volume of music playing in the browser while an AI assistant's answer
 > is on screen, and restores it when the user sends the next message.
 
 ### Permission justifications
@@ -163,7 +163,7 @@ form asks what data is collected "now or in the future", and Google's FAQ counts
 handled only on the device as collected — so each box was read against its own definition
 in the dashboard, and ticked where anything in the code meets it:
 
-| Category | Dashboard's example | What in Vibly meets it |
+| Category | Dashboard's example | What in Viblyy meets it |
 |---|---|---|
 | **Personal communications** | "emails, texts, or chat messages" | on Enter, `composerText` in `ai-sensor.js` reads the message box to check whether it is empty, and keeps nothing |
 | **Web history** | "page title and time of visit" | the popup lists AI tabs by title (`listAiTabs` in `ai-detector.js`); the event log keeps domain and time, and each AI service's last-seen time |
@@ -241,14 +241,14 @@ stake is only whether the listing reads as personal.
 ## Access tab — test instructions
 
 Username and password are left **empty**: they are for an extension with its own sign-in,
-and Vibly has none. Never put a personal Claude or ChatGPT login there. The instructions
+and Viblyy has none. Never put a personal Claude or ChatGPT login there. The instructions
 field, 402 of 500 characters:
 
-> No account or setup is needed for Vibly itself.
+> No account or setup is needed for Viblyy itself.
 > 1. Open www.youtube.com in a tab and play any video with sound.
 > 2. In another tab, open chatgpt.com or claude.ai and send a question.
 > 3. When the answer has finished, the video's volume fades down. Send another message and it comes back up.
-> The toolbar popup shows what Vibly is doing at each moment. Settings are under right-click on the icon → Options.
+> The toolbar popup shows what Viblyy is doing at each moment. Settings are under right-click on the icon → Options.
 
 YouTube is the music service because it needs no account. Whether ChatGPT signed out
 triggers the sensor has not been measured; if it does, "(works without an account)" after
@@ -281,7 +281,7 @@ its own frame and a full-bleed square collides with it.
 
 The two promotional tiles are the icon unfolded: the plate becomes the whole field and
 the volume curve is drawn across it. Neither carries a wordmark — the store sets the name
-beside the tile in every placement that uses it, and a second lettering of "Vibly" would
+beside the tile in every placement that uses it, and a second lettering of "Viblyy" would
 be one more copy of the brand to keep in step with the rest.
 
 They are deliberately not the same picture at two scales, because they cannot be. The
@@ -318,7 +318,7 @@ how much of each field the curve may take, and fails if any of them ever turns u
 4. Download the `vibly-extension` artifact, load `vibly-store-<version>.zip` unpacked on a
    **clean Chrome profile**, and confirm the install prompt lists only the named sites.
 5. One duck-and-restore per AI surface against one music service.
-6. Follow the privacy link from the settings page and confirm it resolves to the Vibly copy.
+6. Follow the privacy link from the settings page and confirm it resolves to the Viblyy copy.
 
 Expect review to take days to weeks. It is explicitly slower for a new developer with a
 new extension, which is what this is.

@@ -1,7 +1,7 @@
 /**
  * Checks that only KNOWN AI TABS may control the music.
  *
- * The background: `ai-sensor.js` is registered on every origin Vibly has host
+ * The background: `ai-sensor.js` is registered on every origin Viblyy has host
  * permission to — including the music sites in the manifest and every origin the user
  * allowed themselves. By its own comment the sensor is meant to be "passive" on an
  * unknown site. It wasn't: the Enter branch falls back to "any editable field" when

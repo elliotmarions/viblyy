@@ -1,5 +1,5 @@
 /**
- * Vibly — music-agent (isolated world)
+ * Viblyy — music-agent (isolated world)
  *
  * A messenger, nothing more. All the actual media control lives in media-tap.js,
  * which runs in the page's own world — the only place you can reach elements that

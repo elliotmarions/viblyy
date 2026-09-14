@@ -1,13 +1,13 @@
 # The Windows app
 
-`vibly-probe` — the half of Vibly that reaches audio the browser cannot. The extension is
+`vibly-probe` — the half of Viblyy that reaches audio the browser cannot. The extension is
 the other half and the two do not talk; the boundary and the reasons for it are in
 [`architecture.md`](architecture.md#two-products-one-boundary).
 
 This document is what survives of `protocol.md`, which described the WebSocket the
 extension used to speak to this app. The wire is gone. What is kept here is everything
 that was about the app's own behaviour rather than about the transport — because that is
-what a standalone Vibly Desktop gets built on.
+what a standalone Viblyy Desktop gets built on.
 
 ## What it can do today
 

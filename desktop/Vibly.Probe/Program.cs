@@ -128,7 +128,7 @@ async Task WatchAsync()
     {
         var sources = await controller.ListWithPeakAsync();
         Console.Clear();
-        Console.WriteLine($"Vibly - audio sources  {DateTime.Now:HH:mm:ss}\n");
+        Console.WriteLine($"Viblyy - audio sources  {DateTime.Now:HH:mm:ss}\n");
         Print(sources);
         await Task.Delay(700);
     }
@@ -169,7 +169,7 @@ async Task DemoAsync()
                       (back.Resumed.Count > 0 ? $", resumed {back.Resumed.Count}." : "."));
 }
 
-/// The counterpart to the fallback. Start it against a player and let Vibly duck while
+/// The counterpart to the fallback. Start it against a player and let Viblyy duck while
 /// it runs, and the log should show three attempts to hold the volume and then a
 /// pause instead - the whole chain, without waiting for the right player to turn up.
 async Task FightAsync(uint pid, int seconds)
@@ -182,13 +182,13 @@ async Task FightAsync(uint pid, int seconds)
     }
 
     Console.WriteLine($"Holding pid {pid} at {volume.Value:P0} for {seconds} s.");
-    Console.WriteLine("Let an AI answer finish while it runs, and Vibly will duck in the middle of this.\n");
+    Console.WriteLine("Let an AI answer finish while it runs, and Viblyy will duck in the middle of this.\n");
 
     var writes = await controller.HoldVolumeAsync(pid, volume.Value, seconds);
 
     Console.WriteLine($"Done. Wrote the volume back {writes} time(s).");
     Console.WriteLine(writes == 0
-        ? "Zero means nobody touched the volume - did Vibly really duck this process?"
+        ? "Zero means nobody touched the volume - did Viblyy really duck this process?"
         : "See the log above: three attempts to hold the duck, then a pause instead.");
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vibly — the website's privacy page says what the policy says, word for word.
+ * Viblyy — the website's privacy page says what the policy says, word for word.
  *
  * The policy now exists three times. `docs/privacy.html` is the source. The copy GitHub
  * Pages serves from the registry repo is what the settings page and the store link to,

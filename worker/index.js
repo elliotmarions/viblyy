@@ -1,5 +1,5 @@
 /*
- * Vibly — the website's one server-side route: POST /api/notify.
+ * Viblyy — the website's one server-side route: POST /api/notify.
  *
  * The Windows page asks for an address to write to when the app is ready. Each address is
  * one key in the NOTIFY namespace, `windows:<address>`, with the time it was left as the

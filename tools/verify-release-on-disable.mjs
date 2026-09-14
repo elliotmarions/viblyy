@@ -1,12 +1,12 @@
 /**
  * Runs the real service worker against a stubbed chrome.* and checks that a running
- * duck is released when Vibly is turned off.
+ * duck is released when Viblyy is turned off.
  *
  * Why this needs its own check: `restore()` begins with `if (!s.enabled) return []`,
  * and nothing listens for the setting changing — `case 'settings'` only saved the
- * value. Turn Vibly off while the music sat at the duck level and it stayed there:
- * Vibly was no longer allowed to touch it, and the sweep that would have rescued it
- * only runs at load. The way back was to turn Vibly on again and send a message, or
+ * value. Turn Viblyy off while the music sat at the duck level and it stayed there:
+ * Viblyy was no longer allowed to touch it, and the sweep that would have rescued it
+ * only runs at load. The way back was to turn Viblyy on again and send a message, or
  * turn the volume up by hand.
  *
  * The failure shows in no interface. The popup reports off, the status is correct,
@@ -50,7 +50,7 @@ const messageListeners = [];
 /*
   The shortcut's listener has to be captured explicitly: autoStub swallows addListener
   for everything except runtime.onMessage, and `toggle-enabled` is the second of the two
-  routes that turn Vibly off. Without this list the test measures only half the failure.
+  routes that turn Viblyy off. Without this list the test measures only half the failure.
 */
 const commandListeners = [];
 
@@ -139,7 +139,7 @@ const send = msg => new Promise((resolve, reject) => {
   }
 });
 
-/** Sets up the situation: Vibly on, one tab recorded as ducked. */
+/** Sets up the situation: Viblyy on, one tab recorded as ducked. */
 async function armDuck() {
   sent.length = 0;
   local.set('vibly/settings', { enabled: true, mode: 'duck', duckVolume: 0.15 });
@@ -156,7 +156,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
 
   const restore = sent.find(m => m.cmd === 'restore' && m.tabId === DUCKED_TAB);
   if (!restore) {
-    problems.push('turning Vibly off from the popup sent no restore to the ducked tab');
+    problems.push('turning Viblyy off from the popup sent no restore to the ducked tab');
   } else if (restore.mode !== 'respect-manual') {
     problems.push(`restore went with mode="${restore.mode}" — turning off must never ` +
                   'take back music the user paused themselves');
@@ -182,7 +182,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
   } else {
     for (const l of commandListeners) await l('toggle-enabled');
     if (!sent.some(m => m.cmd === 'restore' && m.tabId === DUCKED_TAB)) {
-      problems.push('Alt+Shift+V turned Vibly off without releasing the duck');
+      problems.push('Alt+Shift+V turned Viblyy off without releasing the duck');
     }
     if (held().length) {
       problems.push('duckedTabs was still there after turning off via the shortcut');
@@ -210,7 +210,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
   local.set('vibly/settings', { enabled: false, mode: 'duck', duckVolume: 0.15 });
   await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: true } });
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
-    problems.push('turning Vibly ON ran the release path');
+    problems.push('turning Viblyy ON ran the release path');
   }
 
   // c) off → off must be an empty action, AND something must be recorded while that
@@ -223,7 +223,7 @@ const held = () => (session.get(SESSION_KEY) ?? {}).duckedTabs ?? [];
 
   await send({ channel: 'vibly/control', cmd: 'settings', patch: { enabled: false } });
   if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
-    problems.push('a save with enabled:false on an already-off Vibly released anyway — ' +
+    problems.push('a save with enabled:false on an already-off Viblyy released anyway — ' +
                   'the condition reads the end state and not the edge');
   }
   if (!held().length) problems.push('duckedTabs was cleared although no edge was crossed');
@@ -234,6 +234,6 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — a duck is released when Vibly is turned off, and only then');
+console.log('OK — a duck is released when Viblyy is turned off, and only then');
 console.log(`     the popup's route and Alt+Shift+V both send restore+resume with respect-manual`);
 console.log(`     an unrelated patch, a switch-on and a second off do not touch the music`);
