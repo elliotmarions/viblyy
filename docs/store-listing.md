@@ -33,45 +33,49 @@ products.
 ### Detailed description
 
 The field is plain text — no bold, no italics — so the headings are typed in capitals.
-This is the text as submitted on 2026-09-11.
+This is the text for 1.0.4, rewritten on 2026-09-14. The first line is not the short
+description again: the store prints that directly above this field, and the panel's copy
+of 2026-09-11 opened by repeating it. "No server" went with the registry's move to
+viblyy.com, and "how fast it fades" because no setting changes the fade.
 
-> Viblyy turns the music down while you read.
+> If you use AI in your browser with music on, you know the routine: send a prompt, reach
+> for the volume, read the answer, turn it back up. Dozens of times a day.
 >
-> Ask an AI assistant something, and the answer arrives while your music keeps playing.
-> Viblyy notices the moment the answer finishes streaming and lowers the volume — not at
-> the first token, because the music should play through the generation. It is afterwards,
-> when you are going to read and think, that the quiet is needed. Send your next message
-> and the music comes back up.
+> Viblyy does it for you. Quiet while you read, music back the moment you send. You don't
+> touch anything.
 >
-> There is nothing to configure and nothing to switch on. Install it, and it works on
-> every service listed below.
+> HEAR WHEN THE ANSWER IS READY
+>
+> On speakers, the drop doubles as a notification. Start a long prompt, go make coffee,
+> and you'll hear when it's done — no need to watch the screen.
 >
 > WHERE IT WORKS
 >
 > AI: Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity, and Microsoft Copilot.
 >
 > Music: Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer, and
-> Bandcamp — anything playing in a browser tab.
+> Bandcamp — playing in a browser tab.
 >
-> WHAT YOU CAN CHANGE
+> Nothing to set up. Install it and it works.
 >
-> How far the music drops, how fast it fades, and whether Viblyy lowers the volume or
-> pauses outright. It can wait for the answer to finish or duck as soon as one starts.
-> If you paused the music yourself, Viblyy leaves it alone — you always win.
+> MAKE IT YOURS
 >
-> WHAT IT DOES NOT DO
+> - When: as soon as the answer starts arriving, or when it's done (the default).
+> - How: turn the music down, or pause it.
+> - How far: choose how low the music goes.
+> - If you paused the music yourself, Viblyy leaves it paused.
 >
-> No account. No server. No analytics. No advertising. Nothing about what you read or
-> type ever leaves your computer. Viblyy looks at the AI page only to tell when an answer
-> starts and ends — it measures how much text is there, and keeps none of it. The privacy
-> policy lists every signal it uses.
+> PRIVATE BY DESIGN
 >
-> Viblyy asks for access to fourteen named origins — the services listed above, and nothing
-> wider. There is no wildcard over the web, so it never sees a site outside that list, and
-> the settings page shows you exactly what it can reach.
+> No account. No analytics. No ads. Viblyy looks at the AI page only to tell when an
+> answer starts and ends, and keeps none of what you read or type. It reaches fourteen
+> named origins — the services above, nothing wider. The privacy policy lists every
+> signal it uses.
 >
-> One limitation, stated plainly: Viblyy controls music playing in a browser tab. If
-> you play from a desktop application, the browser cannot reach it and neither can Viblyy.
+> GOOD TO KNOW
+>
+> Viblyy controls music playing in browser tabs. It can't reach desktop apps, such as the
+> Spotify app or desktop AI assistants. That's a limit of Chrome, not a setting.
 
 The "What it does not do" paragraph used to say "none of it is ever collected" and "never
 the text itself". Both went before submission: the data declaration ticks four categories,
