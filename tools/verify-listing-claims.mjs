@@ -170,38 +170,30 @@ if (!manifest.optional_host_permissions) {
   }
 }
 
-// ------------------------------------------------------------ the names advertised
+// ------------------------------------------------------------ no list of names
 
+/**
+ * The description names no services.
+ *
+ * It used to be the other way round: this section required an "AI:" and a "Music:" line
+ * naming every provider in the registry, on the reasoning that a service nobody is told
+ * about is one nobody uses. Submitting 1.0.4 on 2026-09-14 was refused for exactly those
+ * two lines — the store's keyword-spam policy reads a run of brand names as keyword
+ * stuffing, whatever the reason for it. The list lives on viblyy.com and on the settings
+ * page, where it is information rather than a listing.
+ *
+ * One name in passing is not a list, so the rule counts distinct names and allows one.
+ * Matched on word boundaries, case-sensitively, so "claude.ai" in an address would count
+ * but the word "tidal" in a sentence would not.
+ */
 const labels = [...registry.ai, ...registry.music].map(p => p.label ?? p.id);
+const escape = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const named = [...new Set(labels)].filter(l => new RegExp(`\\b${escape(l)}\\b`).test(description));
 
-/** The service names the description promises, off the two lines that list them. */
-const advertised = ['AI', 'Music'].flatMap(kind => {
-  const m = description.match(new RegExp(`^${kind}:\\s*([^\\n]*(?:\\n(?!\\n)[^\\n]*)*)`, 'm'));
-  if (!m) { problems.push(`the description has no "${kind}:" line listing services`); return []; }
-  return m[1].replace(/—.*$/s, '').split(/,|\band\b/)
-    .map(s => s.replace(/[.\s]+$/, '').trim()).filter(Boolean);
-});
-
-/* Loose in both directions on purpose: the listing says "Microsoft Copilot" where the
-   registry label is "Copilot", and a listing that has to repeat an internal label
-   word-for-word is a listing written for the code rather than for a reader. */
-const relates = (a, b) => {
-  const x = a.toLowerCase(), y = b.toLowerCase();
-  return x === y || x.includes(y) || y.includes(x);
-};
-
-for (const name of advertised) {
-  if (!labels.some(l => relates(name, l))) {
-    problems.push(`the description advertises "${name}", which is not a provider in the registry`);
-  }
-}
-
-for (const label of labels) {
-  if (!advertised.some(name => relates(name, label))) {
-    problems.push(
-      `the registry supports "${label}" and the description never mentions it — ` +
-      'a service nobody is told about is one nobody uses');
-  }
+if (named.length > 1) {
+  problems.push(
+    `the description names ${named.length} services (${named.join(', ')}) — the store ` +
+    'refused 1.0.4 for a list of brands; point to viblyy.com instead');
 }
 
 // ------------------------------------------------------------ the short description
@@ -235,5 +227,5 @@ if (problems.length) {
 } else {
   console.log(
     `verify-listing-claims: ok — ${ORIGINS} origins, ${SERVICES} services, ` +
-    `${advertised.length} names advertised, all of them in the registry`);
+    `${named.length} service names in the description`);
 }

@@ -38,6 +38,12 @@ description again: the store prints that directly above this field, and the pane
 of 2026-09-11 opened by repeating it. "No server" went with the registry's move to
 viblyy.com, and "how fast it fades" because no setting changes the fade.
 
+**The description names no services.** Submitting 1.0.4 on 2026-09-14 was refused for
+exactly the two lines that listed them — "AI: Claude, Claude Code, …" and "Music: Spotify,
+YouTube Music, …" — which the store's keyword-spam policy reads as a list of brands. The
+list lives on viblyy.com and on the settings page instead, and
+`tools/verify-listing-claims.mjs` fails if the description starts listing names again.
+
 > If you use AI in your browser with music on, you know the routine: send a prompt, reach
 > for the volume, read the answer, turn it back up. Dozens of times a day.
 >
@@ -51,10 +57,8 @@ viblyy.com, and "how fast it fades" because no setting changes the fade.
 >
 > WHERE IT WORKS
 >
-> AI: Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity, and Microsoft Copilot.
->
-> Music: Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer, and
-> Bandcamp — playing in a browser tab.
+> The most popular AI assistants and music streaming services, with both playing in
+> Chrome tabs. The full list is on viblyy.com and on the extension's settings page.
 >
 > Nothing to set up. Install it and it works.
 >
@@ -69,13 +73,13 @@ viblyy.com, and "how fast it fades" because no setting changes the fade.
 >
 > No account. No analytics. No ads. Viblyy looks at the AI page only to tell when an
 > answer starts and ends, and keeps none of what you read or type. It reaches fourteen
-> named origins — the services above, nothing wider. The privacy policy lists every
+> named origins — the supported services, nothing wider. The privacy policy lists every
 > signal it uses.
 >
 > GOOD TO KNOW
 >
-> Viblyy controls music playing in browser tabs. It can't reach desktop apps, such as the
-> Spotify app or desktop AI assistants. That's a limit of Chrome, not a setting.
+> Viblyy controls music playing in browser tabs. It can't reach desktop apps, such as a
+> desktop music player or a desktop AI assistant. That's a limit of Chrome, not a setting.
 
 The "What it does not do" paragraph used to say "none of it is ever collected" and "never
 the text itself". Both went before submission: the data declaration ticks four categories,
