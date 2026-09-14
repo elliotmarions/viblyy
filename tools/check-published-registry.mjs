@@ -35,9 +35,21 @@
  * against the real module in tools/verify-registry-guard.mjs, which is where they live.
  *
  * NOT part of the `verify-*` suite, same reason as the privacy check: those run offline
- * against stubs and gate the artifact, and a gate that depends on GitHub Pages being up
+ * against stubs and gate the artifact, and a gate that depends on the site being up
  * withholds the download that exists to survive a bad day. In CI this runs after the
  * upload — the run goes red, the artifact is still there.
+ *
+ * THE ADDRESS IS NOT WRITTEN HERE. It is read out of `registry.js`, which is the only place
+ * it is declared and the address every installation actually asks. Writing it out again
+ * would make this tool capable of checking a file nobody receives — which is the failure
+ * it exists to prevent, arrived at from the other side.
+ *
+ * Since 2026-09-14 that address is on viblyy.com, served by the same Cloudflare Worker as
+ * the website, from `site/providers.json`. Publishing a fix is therefore a push to main
+ * rather than a commit in another repository — still no store release, which is the whole
+ * point of the registry — and the two copies are now in one diff. This check does not
+ * become redundant: it measures what the address answers, and a deploy that never ran
+ * leaves the repository right and the internet wrong.
  *
  * Exit codes, and the third is the point:
  *   0  agreed, or a valid fix is in flight
@@ -54,7 +66,18 @@ import { fileURLToPath } from 'node:url';
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SOURCE = join(ROOT, 'extension', 'src', 'registry', 'providers.json');
 const MANIFEST = join(ROOT, 'extension', 'manifest.json');
-const PUBLISHED = 'https://elliotmarions.github.io/vibly-registry/providers.json';
+const REGISTRY_JS = join(ROOT, 'extension', 'src', 'background', 'registry.js');
+
+/** The address the extension itself asks, read from the constant rather than repeated. */
+const PUBLISHED = readFileSync(REGISTRY_JS, 'utf8')
+  .match(/^const REGISTRY_URL = '([^']+)';$/m)?.[1];
+
+if (!PUBLISHED) {
+  console.error('FAIL: registry.js has no `const REGISTRY_URL = \'…\';` this tool can read.');
+  console.error('      It is the address every installation fetches; nothing below can run');
+  console.error('      without knowing it.');
+  process.exitCode = 1;
+}
 
 const bundled = JSON.parse(readFileSync(SOURCE, 'utf8'));
 const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
@@ -136,7 +159,7 @@ if (selfTest) {
 */
 let published;
 
-if (!selfTest) {
+if (!selfTest && PUBLISHED) {
   try {
     const res = await fetch(PUBLISHED, { cache: 'no-store' });
     if (!res.ok) {
@@ -209,7 +232,8 @@ if (published !== undefined) {
     console.error('      so no user is affected today. The damage is to the next edit: a bump made on');
     console.error('      top of the published copy ships these differences to everyone.');
     for (const line of diff) console.error(`      ${line}`);
-    console.error('      Fix: copy extension/src/registry/providers.json into the registry repo.');
+    console.error('      Fix: copy extension/src/registry/providers.json over site/providers.json,');
+    console.error('      or bump the version in site/providers.json if the fix belongs there first.');
     process.exitCode = 1;
   } else {
     console.error(`FAIL: the published registry is a DOWNGRADE — v${published.version} against bundled v${bundled.version}.`);

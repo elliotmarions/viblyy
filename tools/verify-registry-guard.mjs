@@ -171,11 +171,21 @@ const good = (version, extra = {}) => ({
   if its version is at least as high as whatever has been published — equal is enough,
   since the remote is applied only when strictly greater.
 
-  LAST_PUBLISHED is bookkeeping and has to be raised BY HAND when vibly-registry is
-  published. That is the point: publishing is a deliberate act, so recording it is one
-  too, and the alternative is a test that reaches the network and cannot run in CI.
+  LAST_PUBLISHED used to be bookkeeping, raised BY HAND whenever vibly-registry was
+  published, on the reasoning that publishing is a deliberate act and the alternative was a
+  test reaching the network. The reasoning was sound and the number still rotted: it sat at
+  28 while the bundle moved to 34, so for six versions this compared against a fact nobody
+  had refreshed. A hand-maintained copy of something that already exists is the same bug
+  this whole block is about, one level up.
+
+  Since the registry moved to viblyy.com on 2026-09-14 the published file is `site/providers.json`
+  in this repository, so the number can be READ rather than remembered — offline, with no
+  network, which is what made the hand-maintained version necessary in the first place.
+
+  What is deployed can still lag what is committed; that gap is measured over the network by
+  `check-published-registry.mjs`, which is the right place for it.
 */
-const LAST_PUBLISHED = 28;
+const LAST_PUBLISHED = JSON.parse(readFileSync(url('../site/providers.json'), 'utf8')).version;
 
 if (BUNDLED.version < LAST_PUBLISHED) {
   problems.push(

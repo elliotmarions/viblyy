@@ -4,10 +4,22 @@
 // way to know the site is only site/, and would publish the whole repository — source,
 // docs and all — the moment a URL is switched on. Only site/ is uploaded.
 //
-// One route is not a static file: POST /api/notify, the Windows page's "Tell me" form. The
-// Worker in worker/ answers it and keeps each address in the NOTIFY namespace; every other
-// request goes straight to the assets without running it. worker/ sits outside site/ so
-// its source is never served as a file.
+// Two routes are not plain static files, and both are listed in run_worker_first:
+//
+//   POST /api/notify      the Windows page's "Tell me" form. The Worker in worker/ answers
+//                         it and keeps each address in the NOTIFY namespace.
+//   GET  /providers.json  the provider registry the extension fetches twice a day. It is a
+//                         static file, but it needs one header the assets do not send —
+//                         see the reason written out in worker/index.js.
+//
+// Every other request goes straight to the assets without running the Worker. worker/ sits
+// outside site/ so its source is never served as a file.
+//
+// THE NAME STAYS `vibly`. It is the name of the Worker in the Cloudflare account, not
+// anything a person reads, and renaming it there does not rename it here — a changed name
+// deploys a SECOND Worker beside the running one and leaves the first serving the site. It
+// belongs with the other internal identifiers the rename of 2026-09-14 deliberately left
+// alone: message names, the storage key, build artifact names.
 {
   "name": "vibly",
   "compatibility_date": "2026-09-13",
@@ -15,8 +27,24 @@
   "assets": {
     "directory": "./site",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/providers.json"]
   },
+
+  // THE DOMAIN IS BOUGHT AND NOT YET CONNECTED, which is why this is commented out rather
+  // than configured. `wrangler deploy` fails outright on a route whose zone is not in the
+  // account — and Cloudflare deploys this file on every push to main, so writing the routes
+  // in before the zone exists would take the running site down rather than move it.
+  //
+  // To switch the domain on: add viblyy.com as a zone in the Cloudflare account, point the
+  // registrar's nameservers at it, then uncomment this block and push. Nothing else in the
+  // repository needs to change — every address in the extension, the tools and the policy
+  // already says viblyy.com.
+  //
+  // "routes": [
+  //   { "pattern": "viblyy.com", "custom_domain": true },
+  //   { "pattern": "www.viblyy.com", "custom_domain": true }
+  // ],
+
   "kv_namespaces": [
     {
       "binding": "NOTIFY",

@@ -37,8 +37,24 @@ const REFRESH_MINUTES = 12 * 60;
  * As a constant it is also reviewable. The address is in the diff, in git history, and
  * in the packaged folder anyone can read — not in a storage key whose value nobody can
  * see after the fact.
+ *
+ * It moved here from `elliotmarions.github.io/vibly-registry` on 2026-09-14, with the
+ * product's own domain. Two things about the address are worth knowing before changing it
+ * again:
+ *
+ * viblyy.com is NOT in `host_permissions`, and that is on purpose — the thirteen granted
+ * domains are the services Viblyy reaches into, and the settings page shows them as the
+ * whole of its reach. So this fetch is an ordinary cross-origin request from the service
+ * worker, and it works only because the site answers it with
+ * `Access-Control-Allow-Origin: *`. GitHub Pages sent that header on everything; Cloudflare
+ * does not, so the site's Worker sets it on this one path. Move the file to a host that
+ * omits it and every installation silently stops updating — the failure is harmless by
+ * design, which is exactly why nothing would say so.
+ *
+ * An installed copy keeps asking the address compiled into it, so the old one has to go on
+ * answering until the version carrying this line has reached everyone.
  */
-const REGISTRY_URL = 'https://elliotmarions.github.io/vibly-registry/providers.json';
+const REGISTRY_URL = 'https://viblyy.com/providers.json';
 
 let memo = null;
 
