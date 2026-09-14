@@ -91,10 +91,16 @@ must(OPTIONS_JS, 'The drop tells you the answer is ready',
   for. The address is asserted too: a link to the wrong place is the same failure with
   more steps.
 
-  It points at the copy on the registry site rather than at the source in the extension's
+  It points at the copy on Viblyy's own website rather than at the source in the extension's
   repository, because that repository is private and a policy behind a login is not one.
+
+  This is the ONE place the address is pinned. `check-published-privacy.mjs` reads it back
+  out of options.html instead of repeating it, so the assertion below is what keeps the
+  link, the published page and the store listing's Privacy policy field pointing at the
+  same thing. Changing the literal here is therefore also a dashboard edit — the field is
+  not in this repository, and a reviewer opens whichever one was forgotten.
 */
-must(OPTIONS_HTML, 'https://elliotmarions.github.io/vibly-registry/privacy.html',
+must(OPTIONS_HTML, 'https://viblyy.com/privacy',
      'options.html, the privacy policy address');
 must(OPTIONS_HTML, 'Read the privacy policy', 'options.html, the privacy policy link');
 

@@ -102,7 +102,7 @@
 <article class="policy">
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 10 September 2026</p>
+<p class="meta">Chrome extension &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 14 September 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
@@ -233,21 +233,25 @@ content. That rule is enforced in the code that writes the log, not merely by co
 
 <h3>The service list</h3>
 <p>About twice a day, Viblyy requests a single file from
-<code>https://elliotmarions.github.io/vibly-registry/providers.json</code>. This is how
+<code>https://viblyy.com/providers.json</code>. This is how
 Viblyy learns that a site has changed its layout without you having to install an update.
 The request carries no parameters, no body, no identifier, and no information about your
 browsing, your settings, or your use of Viblyy.</p>
 <p>Stated plainly for completeness: like any request to any website, this one reveals your
-IP address and browser user-agent string to the server that answers it, which is GitHub
-Pages, operated by GitHub, Inc. Viblyy neither reads nor records that; it is a property of
-making an HTTP request at all. GitHub&rsquo;s handling of it is covered by
-<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub&rsquo;s
-privacy statement</a>. If you would rather not have Viblyy make this request, the extension
-works without it, using the list bundled with the installed version.</p>
+IP address and browser user-agent string to the server that answers it. Since 14 September
+2026 that server is Viblyy&rsquo;s own website, delivered by Cloudflare, Inc.; before that
+date it was GitHub Pages. The change is worth stating because it makes the address
+Viblyy&rsquo;s rather than a third party&rsquo;s — what is sent does not change, and is
+still nothing but the request itself. Viblyy neither reads nor records it, and no profile,
+log or count of these requests is assembled from it; the traffic Cloudflare carries is
+covered by <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare&rsquo;s privacy
+policy</a>. If you would rather not have Viblyy make this request, the extension works
+without it, using the list bundled with the installed version.</p>
 
 <p><strong>There is nothing else.</strong> Viblyy contacts no analytics service, no error
-reporting service, no advertising network, and no server belonging to the developer. There
-is no account to create and no identifier assigned to you or your installation.</p>
+reporting service and no advertising network. The one address above is the only server it
+contacts at all, and it is asked for a file rather than told anything. There is no account
+to create and no identifier assigned to you or your installation.</p>
 
 <h2>The support report</h2>
 <p>Viblyy&rsquo;s settings page has a button that writes a short diagnostic report and copies

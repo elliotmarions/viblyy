@@ -458,14 +458,19 @@
         want the long form. A link to it from a page nobody has open would be a link
         nobody follows.
 
-        The address is the published copy on the registry site, which is the one that
-        stays reachable: the extension's own repository is private, and a policy behind
-        a login is not a policy. `docs/privacy.html` in that repository is the source,
-        and the two have to be updated together.
+        The address is the copy on Viblyy's own site, which is the one that stays
+        reachable: the extension's repository is private, and a policy behind a login is
+        not a policy. `docs/privacy.html` in that repository is the source, `site/privacy.html`
+        is the same words in the site's design, and the two have to be updated together —
+        `tools/verify-site-privacy.mjs` fails the build when only one of them moved.
+
+        The same address is the Privacy policy URL on the store listing, so changing it
+        here is half a change: the dashboard field has to follow, or a reviewer opens the
+        one nobody updated.
       -->
       <p class="privacy">
         Everything above stays on this computer.
-        <a href="https://elliotmarions.github.io/vibly-registry/privacy.html"
+        <a href="https://viblyy.com/privacy"
            target="_blank" rel="noopener noreferrer">Read the privacy policy</a>
       </p>
     </div>

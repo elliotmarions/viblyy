@@ -161,10 +161,10 @@ Three sources, the highest version number wins:
 2. **cache** — the most recently fetched remote version, in `storage.local`
 3. **remote** — fetched every twelve hours
 
-To publish a change: raise `version`, push the file to
-[`elliotmarions/vibly-registry`](https://github.com/elliotmarions/vibly-registry) — which
-is served at `https://elliotmarions.github.io/vibly-registry/providers.json` — done.
-Users get it within twelve hours without reinstalling. Don't forget the version bump: a
+To publish a change: raise `version`, copy the file over `site/providers.json`, and push to
+main — Cloudflare deploys the site, and it is served at
+`https://viblyy.com/providers.json`. Done, and still no store release, which is the whole
+point. Users get it within twelve hours without reinstalling. Don't forget the version bump: a
 remote file with the same or a lower version than the bundled one counts as already
 known and is ignored without looking like an error.
 

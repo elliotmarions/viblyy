@@ -149,8 +149,10 @@ What the extension holds, all of it on the user's own machine:
 | Live turn state (tab ids, request ids) | `chrome.storage.session`, cleared on restart | No |
 
 **Outbound network traffic:** exactly one request — a parameterless GET for
-`https://elliotmarions.github.io/vibly-registry/providers.json`. No query string, no body,
-no identifier, nothing about the user.
+`https://viblyy.com/providers.json`. No query string, no body, no identifier, nothing about
+the user. It moved there from GitHub Pages on 2026-09-14; the address is now Viblyy's own,
+which the privacy policy states rather than glosses over, because "no server belonging to
+the developer" was a sentence in it and stopped being true.
 
 **The support report** is the only path by which anything can leave, and it is entirely
 manual: the user presses a button, a plain-text report is written to their clipboard, and
@@ -187,8 +189,11 @@ the single purpose, no use for creditworthiness or lending. All three were certi
 because no data reaches any server. The privacy policy states this and links from the
 settings page.
 
-**Privacy policy URL:** `https://elliotmarions.github.io/vibly-registry/privacy.html` —
-`tools/check-published-privacy.mjs` holds it against `docs/privacy.html`.
+**Privacy policy URL:** `https://viblyy.com/privacy` — `tools/check-published-privacy.mjs`
+holds what that address serves against `docs/privacy.html`. **It is a dashboard field, so it
+does not move with a release**: changing the link in `options.html` without changing this
+leaves a reviewer opening the old one, and the old one is on a domain that will eventually
+stop being renewed.
 
 ---
 

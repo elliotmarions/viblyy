@@ -1779,12 +1779,37 @@ All site-specific knowledge in one JSON structure, never scattered through the c
 bundled version as fallback, cached in the app, fetched every 12 hours from remote. When a
 site changes its markup a new JSON is pushed — no reinstall.
 
-The remote address is `https://elliotmarions.github.io/vibly-registry/providers.json`, and it
-sits in its own public repo (`elliotmarions/vibly-registry`) since 2026-08-03. Until then it
-answered 404 — the target had never been created. Its own repo rather than Pages on this
-repo, because `vibly` is private and Pages from a private repo requires Pro. The split is the
-sensible one anyway: the registry contains data by definition, so it is the only thing that
-needs to be public.
+The remote address is `https://viblyy.com/providers.json`, served from `site/providers.json`
+by the same Cloudflare Worker as the website.
+
+It lived at `https://elliotmarions.github.io/vibly-registry/providers.json` from 2026-08-03
+until 2026-09-14, in its own public repo. Until then it answered 404 — the target had never
+been created. The separate repo was never the design, only what a private repository allowed:
+Pages from a private repo requires Pro, so the one thing that had to be public got a public
+repo of its own. Cloudflare has served the site since 2026-09-13 and that constraint is gone,
+so the registry moved to the product's own domain with the name.
+
+Three things the move changes, and one it does not:
+
+- **The published copy is in this repository.** `site/providers.json` beside
+  `extension/src/registry/providers.json`, so drift between them is a diff rather than a
+  thing only a network check could see. `check-published-registry.mjs` still runs, because a
+  correct commit that Cloudflare never built is exactly what a diff cannot show — and on
+  2026-09-13 that happened.
+- **Publishing a fix is a push to main**, not a commit in another repository. Still not a
+  store release, which is the property the registry exists for.
+- **The fetch needs a header it used to get for free.** `viblyy.com` is not in
+  `host_permissions` and deliberately stays out of it — the granted domains are the services
+  Viblyy reaches into, and the settings page shows them as the whole of its reach. So the
+  service worker's request is an ordinary cross-origin one. GitHub Pages answered everything
+  with `Access-Control-Allow-Origin: *`; Cloudflare does not, so the Worker sets it on that
+  one path. Without it every installation stops updating, harmlessly and silently, which is
+  the worst shape a failure can take — so `tools/verify-registry-cors.mjs` runs the real
+  Worker against a stubbed assets binding on every build, and fails if the header goes
+  missing or if the path stops being listed in `run_worker_first`.
+- **What it does not change: the old address has to go on answering** until the version
+  carrying the new one has reached every installation. An installed copy asks the address
+  compiled into it, and the registry repo is what those copies still hold.
 
 That the fetch fails is deliberately harmless — `refreshNow()` returns a result object
 instead of throwing, and what is already there stays. The registry is an update route, never
