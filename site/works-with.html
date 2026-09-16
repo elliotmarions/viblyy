@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="The music services and AI assistants Viblyy turns the volume down for, each with the address it watches, and what it does not reach yet.">
+<title>What Viblyy works with</title>
+<!--
+  The address of this page, said once. Three hostnames answer for the site — the
+  domain, www, and the workers.dev address the deploy is checked on — and every page
+  answers on two paths, with the extension and without. That is six addresses for one
+  page; this is the one of them that is the page. tools/verify-site-seo.mjs holds it
+  against where the file is actually served.
+-->
+<link rel="canonical" href="https://viblyy.com/works-with">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/works-with">
+<meta property="og:title" content="What Viblyy works with">
+<meta property="og:description" content="The music services and AI assistants Viblyy turns the volume down for, each with the address it watches, and what it does not reach yet.">
+<!-- summary, not summary_large_image: there is no share image yet, and a large card
+     with nothing in it is a worse card than a small one. -->
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .doc h2 {
+    margin: 52px 0 6px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  .doc > p { margin: 0 0 14px; font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc a { color: var(--brand-ink); text-underline-offset: 2px; }
+  .doc a:hover { color: var(--text); }
+
+  /*
+    One row per service: the name, the address Viblyy watches, and a line only where
+    there is something true to say about that service in particular. The address is not
+    decoration — it is the difference between the tab that is watched and the tab that
+    is not, and on two of these services that difference is the whole support question.
+  */
+  .svc-list {
+    list-style: none;
+    margin: 18px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .svc-list li {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 4px 18px;
+    align-items: baseline;
+    padding: 14px 18px;
+    background: var(--bg);
+  }
+  .svc-list b { font-size: 16px; font-weight: 600; color: var(--text); }
+  .svc-list span { font: 13px/1.5 var(--mono); color: var(--text-3); }
+  .svc-list em {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    font-style: normal;
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--text-2);
+  }
+
+  .note {
+    margin: 18px 0 0;
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    font-size: 15.5px;
+    line-height: 1.65;
+    color: var(--text-2);
+  }
+  .note b { color: var(--text); font-weight: 600; }
+  .note p { margin: 0 0 10px; }
+  .note p:last-child { margin-bottom: 0; }
+
+  @media (max-width: 620px) {
+    .svc-list li { grid-template-columns: 1fr; }
+    .svc-list span { grid-row: 2; }
+  }
+</style>
+</head>
+<body>
+<!--
+  The list, written for a person deciding whether this works for them before they install
+  anything. It exists here because it cannot exist in the store: naming the services in
+  the store description was read as keyword spam and the submission was refused
+  (docs/store-listing.md), so the listing points at viblyy.com and this is where it points.
+
+  The source is extension/src/registry/providers.json and nothing else — the same file the
+  sensor matches against and the settings page prints. tools/verify-works-with.mjs holds
+  the page against it in both directions, names and addresses, so a service added to the
+  registry and forgotten here fails the gate rather than quietly making this page a lie.
+
+  No count anywhere on the page, deliberately. Fifteen product names, thirteen services,
+  fourteen origins — all three true of the same list, and the noun decides which is meant.
+  A page that prints no number cannot print the wrong one.
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main class="doc">
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+    </svg>
+    <h1>What Viblyy works with</h1>
+    <p class="lede">Music in one Chrome tab, an AI assistant in another. Viblyy turns the
+    music down when the answer lands and brings it back the moment you send.</p>
+  </section>
+
+  <h2>Music</h2>
+  <p>The tab that is playing. Viblyy changes its volume and nothing else — it never skips,
+  never starts anything, and never touches a tab that is already quiet.</p>
+
+  <ul class="svc-list" data-kind="music">
+    <li><b>Spotify</b> <span>open.spotify.com</span>
+      <em>The web player. If Spotify Connect is driving your phone or the desktop app, the
+      tab itself is silent — there is nothing in it to turn down, and Viblyy leaves it
+      alone.</em></li>
+    <li><b>YouTube Music</b> <span>music.youtube.com</span></li>
+    <li><b>YouTube</b> <span>www.youtube.com</span>
+      <em>Any tab that is playing, not only music — a video in the background is turned
+      down the same way.</em></li>
+    <li><b>SoundCloud</b> <span>soundcloud.com</span></li>
+    <li><b>Tidal</b> <span>listen.tidal.com</span></li>
+    <li><b>Apple Music</b> <span>music.apple.com</span></li>
+    <li><b>Deezer</b> <span>www.deezer.com</span></li>
+    <li><b>Bandcamp</b> <span>bandcamp.com</span>
+      <em>Artist pages too — an album playing on a band&rsquo;s own subdomain is the same
+      tab to Viblyy.</em></li>
+  </ul>
+
+  <h2>AI assistants</h2>
+  <p>The tab that answers. Viblyy watches it for one thing: whether an answer is arriving
+  or has landed. It reads no conversation and keeps no text — the
+  <a href="privacy.html">privacy policy</a> says exactly what it looks at.</p>
+
+  <ul class="svc-list" data-kind="ai">
+    <li><b>Claude</b> <span>claude.ai</span></li>
+    <li><b>Claude Code</b> <span>claude.ai/code</span>
+      <em>The one in the browser. The desktop app is not a Chrome tab, so nothing there
+      reaches Viblyy.</em></li>
+    <li><b>Cowork</b> <span>claude.ai/cowork</span></li>
+    <li><b>ChatGPT</b> <span>chatgpt.com</span></li>
+    <li><b>Gemini</b> <span>gemini.google.com</span></li>
+    <li><b>Perplexity</b> <span>www.perplexity.ai</span></li>
+    <li><b>Copilot</b> <span>copilot.microsoft.com</span></li>
+  </ul>
+
+  <h2>What it does not reach</h2>
+  <div class="note">
+    <p><b>Music playing in an app.</b> The Spotify desktop app, Tidal&rsquo;s app, foobar2000,
+    VLC — a browser extension cannot change the volume of a program outside the browser.
+    That is what <a href="windows.html">Viblyy for Windows</a> is for, and it is not
+    finished.</p>
+    <p><b>AI assistants outside Chrome.</b> A desktop app answers where Viblyy cannot see
+    it, so nothing is turned down.</p>
+    <p><b>Anything else.</b> Viblyy only ever looks at the sites listed above. Every one of
+    them is declared in the extension&rsquo;s permissions, which Chrome shows you before you
+    install — there is no wildcard and nothing it can reach that is not on this page.</p>
+  </div>
+
+  <h2>Missing a service?</h2>
+  <p>Adding one means measuring it: a service is only supported once the signal that says
+  &ldquo;the answer is done&rdquo; has been found and tested there, because a guess that fires late
+  is worse than nothing. <a href="support.html">Write and name the service</a> — it is the
+  fastest way onto this page.</p>
+</main>
+
+<footer class="site-foot">
+  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <nav aria-label="Footer">
+    <a href="works-with.html" aria-current="page">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app — get notified</a>
+  </nav>
+</footer>
+</body>
+</html>
