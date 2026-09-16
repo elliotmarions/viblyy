@@ -264,16 +264,24 @@ if (/is writing/i.test(held.sub)) {
     'finished, and the music is down only because it finished');
 }
 
-if (!/cowork/i.test(held.sub)) {
-  problems.push(
-    `the sub-line says "${held.sub}" — Cowork ended the turn that ducked the music, and ` +
-    'the line has to name the cause rather than whichever tab is driving now');
-}
+/*
+  THE LINE NAMES NOBODY, since 2026-09-16 — and that is this fault's answer rather than a
+  retreat from it.
 
-if (/copilot/i.test(held.sub)) {
+  It used to have to name the CAUSE, Cowork, the turn that ended and took the music down,
+  because it was naming somebody and the somebody it picked was whichever tab happened to
+  be driving by the time you opened the popup. The card names no service at all now, so
+  the wrong name cannot be printed: the assertion that Copilot must not appear is the half
+  that survives, and it survives for both of them.
+
+  What is still measured below is the other half of the original fault — that the sentence
+  follows the phase of the turn that ducked the music, and is not a claim about a turn that
+  has barely begun. tools/verify-status-names.mjs holds the absence in every other state.
+*/
+if (/cowork|copilot/i.test(held.sub)) {
   problems.push(
-    `the sub-line says "${held.sub}" — Copilot is merely the controlling tab and did not ` +
-    'end this turn');
+    `while a duck is held the sub-line says "${held.sub}" — the card names no service, ` +
+    'and naming one is how it came to credit the wrong one');
 }
 
 // ============================================================ the same duck, other mode
@@ -298,14 +306,16 @@ if (/finished writing/i.test(atStart.sub)) {
     'answer starting, so the answer is being written right now, not over');
 }
 
-if (!/is writing/i.test(atStart.sub)) {
+// The wording moved with the names — "Cowork is writing the answer." became "The answer
+// is being written." — but the claim it has to make is the one it always had to make.
+if (!/being written/i.test(atStart.sub)) {
   problems.push(
     `under on-response-start the sub-line says "${atStart.sub}" — it has to name the ` +
     'phase, which is the answer arriving');
 }
 
-if (!/cowork/i.test(atStart.sub)) {
-  problems.push(`the mode changed and the cause was lost: "${atStart.sub}"`);
+if (/cowork|copilot/i.test(atStart.sub)) {
+  problems.push(`the mode changed and a service name came back: "${atStart.sub}"`);
 }
 
 await toWorker({ channel: 'vibly/control', cmd: 'settings', patch: { duckAt: 'on-response-end' } });

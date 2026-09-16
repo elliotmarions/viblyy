@@ -9,70 +9,24 @@
 const send = (cmd, extra = {}) =>
   chrome.runtime.sendMessage({ channel: 'vibly/control', cmd, ...extra });
 
-let registry = { music: [], ai: [] };
 let settings = null;
 
 // ------------------------------------------------------------ status
 
-function labelFor(origin, kind) {
-  const entry = (registry[kind] ?? []).find(p =>
-    (p.match ?? []).some(m => {
-      try { return new RegExp('^' + m.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$').test(origin + '/'); }
-      catch { return false; }
-    }));
-  return entry?.label ?? origin.replace(/^https?:\/\//, '');
-}
+/*
+  THE CARD NAMES NO SERVICE, since 2026-09-16.
 
-/**
- * An AI service by id rather than by origin.
- *
- * The worker records who ended a turn as a provider id, not a label — a label is a
- * derived fact and would go stale in storage the day the registry renames one. The id
- * is resolved here instead, the same way `serviceChip` already takes one.
- */
-function aiLabelFor(providerId) {
-  return (registry.ai ?? []).find(p => p.id === providerId)?.label ?? providerId;
-}
+  It named two: the music service on the line, the AI in the sub-line, and a chip for
+  each beside them. All of it true, and none of it the question the card answers — which
+  is what Viblyy is doing right now. Which brands are involved is the one thing the reader
+  can already see, in the two tabs they have just come from.
 
-const SVG = 'http://www.w3.org/2000/svg';
+  The picker below keeps its names, because telling two tabs apart is the whole of its
+  job. tools/verify-status-names.mjs holds both halves: the card quiet, the picker not.
 
-function icon(href) {
-  const svg = document.createElementNS(SVG, 'svg');
-  svg.setAttribute('class', 'icon');
-  svg.setAttribute('aria-hidden', 'true');
-  const use = document.createElementNS(SVG, 'use');
-  use.setAttribute('href', href);
-  svg.append(use);
-  return svg;
-}
-
-/** A music service as a chip. */
-function musicChip(label) {
-  const el = document.createElement('span');
-  el.className = 'chip';
-  el.dataset.kind = 'music';
-  el.append(icon('#i-music'), document.createTextNode(label));
-  return el;
-}
-
-/**
- * The AI service controlling the music, in that service's own brand colour.
- *
- * The chip used to show how many services were allowed — but they all sit in the
- * manifest and are allowed from install, so that number never changed. What varies
- * is who is driving, and that is also the answer to the question you ask when you
- * open the popup in the middle of something: why did it turn down just now?
- *
- * The colour carries nothing on its own. The name sits next to it, and the chip
- * has the same shape whatever the service — see `.chip` in popup.html.
- */
-function serviceChip(providerId, label) {
-  const el = document.createElement('span');
-  el.className = 'chip';
-  el.dataset.svc = providerId;
-  el.append(icon('#i-ai'), document.createTextNode(label));
-  return el;
-}
+  With the labels went the popup's own copy of the registry — naming services was all it
+  was ever fetched for here. The picker's labels arrive from the worker with the tabs.
+*/
 
 /**
  * One state at a time.
@@ -82,7 +36,7 @@ function serviceChip(providerId, label) {
  * everything it said could be read off the controls just below. Now it only speaks
  * about what cannot be read anywhere else.
  */
-function showStatus({ line, sub = null, state = '', chips = [], fix = null, level = 0 }) {
+function showStatus({ line, sub = null, state = '', fix = null, level = 0 }) {
   document.getElementById('status').className = state ? `status ${state}` : 'status';
   document.getElementById('status-line').textContent = line;
 
@@ -114,7 +68,6 @@ function showStatus({ line, sub = null, state = '', chips = [], fix = null, leve
     slot.replaceChildren();
   }
 
-  document.getElementById('status-chips').replaceChildren(...chips);
 }
 
 /**
@@ -152,19 +105,15 @@ async function renderStatus() {
     return;
   }
 
-  const music = [...new Set(
-    (s.audibleTabs ?? []).filter(t => t.origin).map(t => labelFor(t.origin, 'music')),
-  )];
+  // Origins rather than labels: nothing is named any more, and the only question this
+  // list is asked is whether anything is playing at all.
+  const music = [...new Set((s.audibleTabs ?? []).filter(t => t.origin).map(t => t.origin))];
   const blocked = (s.blockedTabs ?? []).length;
 
   // Who is driving? From the same list the picker is drawn from, so the two can
   // never say different things about the same situation.
   const ai = s.aiTabs ?? {};
   const driving = (ai.tabs ?? []).find(t => t.id === ai.controllingTabId) ?? null;
-  const chips = [
-    ...music.map(musicChip),
-    ...(driving ? [serviceChip(driving.providerId, driving.label)] : []),
-  ];
 
   // Is Viblyy holding a duck right now? That is the only state you cannot read off
   // the controls, and therefore the only one that earns a sub-line.
@@ -196,9 +145,8 @@ async function renderStatus() {
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
       sub: by
-        ? `${aiLabelFor(by)} ${atStart ? 'is writing the answer.' : 'finished writing.'}`
+        ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
         : null,
-      chips,
     });
     return;
   }
@@ -212,23 +160,21 @@ async function renderStatus() {
       level: 100,
       line: "Something is playing, but Viblyy can't reach the tab",
       sub: 'Allow the service and Viblyy can control the volume.',
-      chips,
       fix: { label: 'Grant access', onClick: () => chrome.runtime.openOptionsPage() },
     });
     return;
   }
 
   if (!music.length) {
-    showStatus({ line: 'No music playing', chips: driving ? [chips.at(-1)] : [] });
+    showStatus({ line: 'No music playing' });
     return;
   }
 
   if (!driving) {
     showStatus({
       level: 100,
-      line: `${music[0]} is playing`,
+      line: 'Music is playing',
       sub: 'No AI tab is open yet.',
-      chips,
     });
     return;
   }
@@ -254,7 +200,7 @@ async function renderStatus() {
   showStatus({
     state: 'live',
     level: 100,
-    line: `${music[0]} is playing`,
+    line: 'Music is playing',
     /*
       THREE PHASES, THREE WORDS, AND NO MECHANISM.
 
@@ -276,11 +222,10 @@ async function renderStatus() {
       setting that decides it is two rows below on the same screen.
     */
     sub: {
-      idle: `Waiting for ${driving.label}.`,
-      working: `${driving.label} is working.`,
-      answering: `${driving.label} is writing.`,
+      idle: 'Waiting for the answer.',
+      working: 'Working on the answer.',
+      answering: 'Writing the answer.',
     }[phase],
-    chips,
   });
 }
 
@@ -599,10 +544,6 @@ chrome.storage.onChanged.addListener((_changes, area) => {
 // ------------------------------------------------------------ start
 
 (async () => {
-  try {
-    registry = await fetch(chrome.runtime.getURL('src/registry/providers.json')).then(r => r.json());
-  } catch { /* labels fall back to the domain name */ }
-
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
 
