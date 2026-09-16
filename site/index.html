@@ -6,11 +6,57 @@
 <meta name="theme-color" content="#0b0f17">
 <meta name="description" content="Viblyy turns your music down when an AI answer lands, and brings it back when you send.">
 <title>Viblyy — never touch the volume again</title>
+<!--
+  The address of this page, said once. Three hostnames answer for the site — the
+  domain, www, and the workers.dev address the deploy is checked on — and every page
+  answers on two paths, with the extension and without. That is six addresses for one
+  page; this is the one of them that is the page. tools/verify-site-seo.mjs holds it
+  against where the file is actually served.
+-->
+<link rel="canonical" href="https://viblyy.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/">
+<meta property="og:title" content="Viblyy — never touch the volume again">
+<meta property="og:description" content="Viblyy turns your music down when an AI answer lands, and brings it back when you send.">
+<!-- summary, not summary_large_image: there is no share image yet, and a large card
+     with nothing in it is a worse card than a small one. -->
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="site.css">
+<!--
+  What the page is, in the one vocabulary a search engine reads without guessing. Kept to
+  what can be checked against the product: the name, the address, what it runs in, where
+  it is installed from, and that it costs nothing.
+
+  NO RATINGS AND NO REVIEWS. Viblyy has none yet, and a star claimed here would be a
+  review nobody wrote — which is a fabrication whatever the intent, and Google drops both
+  the rich result and the trust when it finds one. tools/verify-site-seo.mjs fails if the
+  fields appear.
+-->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Viblyy",
+  "url": "https://viblyy.com/",
+  "description": "Viblyy turns your music down when an AI answer lands, and brings it back when you send.",
+  "applicationCategory": "BrowserApplication",
+  "operatingSystem": "Chrome",
+  "browserRequirements": "Requires Google Chrome",
+  "installUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
+  "downloadUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
 <style>
   :root { --svc: var(--svc-claude); }
 

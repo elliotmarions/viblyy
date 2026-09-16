@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The four pages of the site, at the addresses the canonical links name. No <lastmod>:
+  a date that is written by hand is a date that goes stale, and a stale one is worse than
+  none. tools/verify-site-seo.mjs compares this list against site/ on every run.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://viblyy.com/</loc></url>
+  <url><loc>https://viblyy.com/privacy</loc></url>
+  <url><loc>https://viblyy.com/support</loc></url>
+  <url><loc>https://viblyy.com/windows</loc></url>
+</urlset>
