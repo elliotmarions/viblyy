@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
 <meta name="description" content="Viblyy for Windows: the same quiet for music that plays in an app. Not ready yet — get a mail when it is.">
 <title>Viblyy for Windows</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -154,6 +155,14 @@
   @media (max-width: 560px) {
     .row { grid-template-columns: 1fr 44px; gap: 8px 12px; }
     .row .meter { grid-column: 1 / -1; grid-row: 2; }
+  }
+
+  /* The address field and its button are the only things on the site a phone is asked to
+     type into: 46px tall for a thumb, and the 17px text is what keeps iOS from zooming
+     the page in on focus. */
+  @media (hover: none) and (pointer: coarse) {
+    .notify-form input[type="email"] { padding-block: 13px; }
+    .notify-form button { padding-block: 13px; }
   }
 </style>
 </head>

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
 <meta name="description" content="What Viblyy looks at, what it keeps, and what it sends: no account, no server, no analytics.">
 <title>Privacy — Viblyy</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -61,7 +62,7 @@
 
   /* A table cannot reflow; below this width it scrolls inside itself instead of the page. */
   @media (max-width: 620px) {
-    .policy table { display: block; overflow-x: auto; }
+    .policy table { display: block; overflow-x: auto; overscroll-behavior-x: contain; }
     .policy th, .policy td { min-width: 150px; }
   }
 </style>
