@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
 <meta name="description" content="Viblyy turns your music down when an AI answer lands, and brings it back when you send.">
 <title>Viblyy — never touch the volume again</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -304,7 +305,11 @@
 
   @media (max-width: 760px) {
     .hero { padding-top: 40px; }
+    .switch { gap: 0 26px; }
     .switch button { font-size: 17px; }
+    /* Stacked, the two buttons look ragged at their own widths. One width, one column. */
+    .cta-row { flex-direction: column; align-items: center; }
+    .cta { width: 100%; max-width: 330px; justify-content: center; }
     .stage { margin-top: 44px; padding: 0 12px; }
     .address { font-size: 12px; }
     .pane { grid-template-columns: 1fr; }
@@ -314,6 +319,13 @@
     .bars { min-height: 90px; }
     .tune { margin-top: 72px; }
     .tune-grid { grid-template-columns: 1fr; }
+  }
+
+  /* The service tabs are the one thing on this page a thumb has to hit. 48px tall on a
+     touch screen; the row gap above closes by the same amount, so the block does not grow
+     where it is stacked two rows deep. */
+  @media (hover: none) and (pointer: coarse) {
+    .switch button { padding: 12px 8px 16px; }
   }
 </style>
 </head>
@@ -499,7 +511,12 @@
       b.style.transform = `scaleY(${Math.max(0.04, h).toFixed(3)})`;
     });
   }
-  setInterval(() => { if (!reduced) paintBars(); }, 210);
+  // The bars are the one thing on the page that never stops, so they stop when nobody is
+  // looking: off the screen, or the tab in the background. It is a phone's battery that
+  // pays for five repaints a second, and the meter reads the same when it comes back.
+  let onScreen = true;
+  new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(win);
+  setInterval(() => { if (!reduced && onScreen && !document.hidden) paintBars(); }, 210);
 
   function setMusic(up) {
     win.classList.add('ducking');

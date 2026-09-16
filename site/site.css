@@ -47,6 +47,9 @@ body {
   font-size: 16px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  /* A rotated iPhone inflates text on its own unless it is told not to. */
+  -webkit-text-size-adjust: 100%;
+          text-size-adjust: 100%;
 }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--svc); outline-offset: 3px; border-radius: 6px; }
@@ -156,6 +159,17 @@ a { color: inherit; }
 @media (max-width: 760px) {
   .nav-links { gap: 18px; }
   .page-head { padding-top: 36px; }
+}
+
+/* Finger-sized hit areas wherever the pointer is a thumb — a phone held sideways is still
+   a phone, so this asks about the pointer and not about the width. The padding grows each
+   target to 44px and the negative margin hands the space straight back, so the header and
+   the footer keep the height they had; only the area that answers a tap changes. */
+@media (hover: none) and (pointer: coarse) {
+  .brand { padding-block: 7px; margin-block: -7px; }
+  .nav-links a { display: inline-block; padding-block: 11px; margin-block: -11px; }
+  .site-foot nav { gap: 26px 24px; }
+  .site-foot nav a { display: inline-block; padding-block: 12px; margin-block: -12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
