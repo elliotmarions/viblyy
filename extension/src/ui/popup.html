@@ -67,56 +67,6 @@
     .status-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--text-2); }
     .status-sub[hidden] { display: none; }
 
-    .chips { display: flex; flex-wrap: wrap; gap: 5px 8px; margin-top: 10px; }
-    .chips:empty { display: none; }
-
-    /*
-      Who is playing and who is driving, in the iOS "tinted" style: the service's own tone
-      as text on a 10 % fill of the same tone, and no border. The shape is the footer's
-      kbd — 5 px radius, 3px 6px padding — rather than a capsule, which nothing else in
-      the popup is. 8 px between the pairs, the base step of the grid the style comes from.
-
-      The tone is not what identifies the service: the name sits next to it and every
-      chip has the same shape, so someone who cannot tell orange from green loses nothing.
-
-      CONTRAST IS BELOW 4.5:1 IN LIGHT, and the style was chosen with that number on the
-      table. Measured 2026-09-10 on the ducking card, where the fill sits on --brand-soft:
-      3.96:1 for Spotify (--ok) and 3.79:1 for Cowork (--svc-claude); dark is 6.37 and
-      4.15. The pill this replaced was already at 3.79 for Cowork — its note said every
-      tone was above 5:1, which held against white and not against the card. A darker
-      tone per service is the fix if the number has to move.
-    */
-    .chip {
-      --tint: var(--brand-ink);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--tint);
-      background: color-mix(in srgb, var(--tint) 10%, transparent);
-      border-radius: 5px;
-      padding: 3px 6px;
-      white-space: nowrap;
-    }
-    /*
-      Centred on the line box, the icon sits high: the box centre is above the middle of
-      the x-height by (ascent − descent − x-height) / 2. Measured 2026-09-10 in Segoe UI
-      Variable Text at 12 px, the face the stack resolves to on Windows: 1.98 px, which
-      is 0.16em — in em so it follows the text if Chrome's font size is raised.
-    */
-    .chip .icon { translate: 0 0.16em; }
-
-    .chip[data-kind="music"]         { --tint: var(--ok); }
-    /* `claude`, `claude-code` and `cowork` are separate providers but one brand, so one tone. */
-    .chip[data-svc="claude"],
-    .chip[data-svc="claude-code"],
-    .chip[data-svc="cowork"]         { --tint: var(--svc-claude); }
-    .chip[data-svc="chatgpt"]        { --tint: var(--svc-chatgpt); }
-    .chip[data-svc="gemini"]         { --tint: var(--svc-gemini); }
-    .chip[data-svc="perplexity"]     { --tint: var(--svc-perplexity); }
-    .chip[data-svc="copilot"]        { --tint: var(--svc-copilot); }
-
     /* A warning without a way out is a dead end — hence the button. */
     .fix-btn {
       font: inherit;
@@ -204,15 +154,6 @@
     with the rest of the page, and `<use>` can be created without innerHTML.
   -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <!-- Music: the same three bars as the brand mark, but as strokes. -->
-    <symbol id="i-music" viewBox="0 0 16 16">
-      <path d="M3 6.5v3M6.5 3.5v9M10 5.5v5M13.5 7v2"/>
-    </symbol>
-    <!-- AI: a spark. Not a robot — the robot is a cliché and turns to mush at 12 px. -->
-    <symbol id="i-ai" viewBox="0 0 16 16">
-      <path d="M8 2.2 9.3 5.9 13 7.2 9.3 8.5 8 12.2 6.7 8.5 3 7.2 6.7 5.9Z"/>
-      <path d="M12.6 11.4v2.4M11.4 12.6h2.4"/>
-    </symbol>
     <symbol id="i-arrow" viewBox="0 0 16 16">
       <path d="M6 3.5 10.5 8 6 12.5"/>
     </symbol>
@@ -254,7 +195,6 @@
            than searched out of the parent, so the state change never has to guess where
            an earlier button ended up. -->
       <div id="status-fix"></div>
-      <div class="chips" id="status-chips"></div>
     </div>
     <!--
       The level strip. Eighteen bars, sized from `--lvl` — which popup.js writes out of
