@@ -425,7 +425,7 @@
             <div><strong>Late Night Focus</strong><span>Playlist</span></div>
           </div>
           <div class="bars" id="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="readout"><span id="state">Turned down while you read</span><output id="vol">15 %</output></div>
+          <div class="readout"><span id="state">Turned down while you read</span><output id="vol">15%</output></div>
         </div>
       </div>
     </div>
@@ -439,16 +439,16 @@
       <div class="tune-item">
         <svg viewBox="0 0 46 16" aria-hidden="true"><path d="M 2 8 L 7 8 C 10 8 10 3 13 3 C 18 3 18 13 23 13 C 27 13 27 8 31 8 L 44 8" fill="none" stroke="var(--brand-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <h3>When it gets quiet</h3>
-        <p><b>When it&rsquo;s done</b>, so the drop tells you the answer is ready. Or <b>as it arrives</b>, if you read along.</p>
+        <p>When it&rsquo;s done, so the drop tells you the answer is ready. Or as it arrives, if you read along.</p>
       </div>
       <div class="tune-item">
         <svg viewBox="0 0 46 16" aria-hidden="true"><g fill="var(--play)"><rect x="1" y="0" width="6" height="16" rx="2"/><rect x="10" y="3" width="6" height="13" rx="2"/></g><g fill="var(--hush)"><rect x="19" y="7" width="6" height="9" rx="2"/><rect x="28" y="10" width="6" height="6" rx="2"/><rect x="37" y="12" width="6" height="4" rx="2"/></g></svg>
         <h3>How quiet</h3>
-        <p>Anywhere from 1 to 60&nbsp;% of what was playing. Or <b>pause</b> instead.</p>
+        <p>Anywhere from 1 to 60% of what was playing. Or pause instead.</p>
       </div>
       <div class="tune-item">
         <svg viewBox="0 0 46 16" aria-hidden="true"><g fill="var(--brand-ink)"><rect x="2" y="1" width="5" height="14" rx="1.6"/><rect x="11" y="1" width="5" height="14" rx="1.6"/></g></svg>
-        <h3>You always win</h3>
+        <h3>You&rsquo;re in charge</h3>
         <p>Pause the music yourself and Viblyy leaves it alone. Turn it up mid-answer and Viblyy goes along.</p>
       </div>
     </div>
@@ -505,7 +505,7 @@
     win.classList.add('ducking');
     win.classList.toggle('ducked', !up);
     level = up ? 1 : 0.15;
-    $('vol').textContent = up ? '100 %' : '15 %';
+    $('vol').textContent = up ? '100%' : '15%';
     $('state').textContent = up ? 'Playing' : 'Turned down while you read';
     paintBars();
     setTimeout(() => win.classList.remove('ducking'), 1200);
