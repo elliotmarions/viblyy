@@ -82,9 +82,21 @@ function serviceChip(providerId, label) {
  * everything it said could be read off the controls just below. Now it only speaks
  * about what cannot be read anywhere else.
  */
-function showStatus({ line, sub = null, state = '', chips = [], fix = null }) {
+function showStatus({ line, sub = null, state = '', chips = [], fix = null, level = 0 }) {
   document.getElementById('status').className = state ? `status ${state}` : 'status';
   document.getElementById('status-line').textContent = line;
+
+  /*
+    The strip's ceiling, written here and nowhere else.
+
+    Every caller states its level, including the ones where it is zero, because a rule in
+    the stylesheet cannot know what the slider says and an inline property that is only
+    written sometimes is a property left over from the state before. Clamped because it
+    comes from settings, and settings are storage: a number out of range would size the
+    card rather than fail.
+  */
+  const pct = Math.min(100, Math.max(0, Math.round(level)));
+  document.getElementById('status-strip').style.setProperty('--lvl', `${pct}%`);
 
   const subEl = document.getElementById('status-sub');
   subEl.hidden = !sub;
@@ -136,7 +148,7 @@ async function renderStatus() {
   if (!s.settings?.enabled) {
     // No sub-line: the switch next to it is visibly off already, and a sentence
     // explaining what "off" means is one more line, not help.
-    showStatus({ line: 'Viblyy is off' });
+    showStatus({ line: 'Viblyy is off' });  // level 0: nothing is being held down
     return;
   }
 
@@ -174,7 +186,12 @@ async function renderStatus() {
     const by = s.session?.duckedBy ?? null;
     const atStart = s.settings.duckAt === 'on-response-start';
     showStatus({
-      state: 'ducking',
+      // Paused is a state of its own in the picture even though it shares the card's
+      // tint: the strip stands flat and still rather than low and moving.
+      state: s.settings.mode === 'pause' ? 'ducking paused' : 'ducking',
+      // The one number the strip exists to show — and zero under pause, where there is
+      // no level, only silence.
+      level: s.settings.mode === 'pause' ? 0 : level,
       line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
@@ -192,6 +209,7 @@ async function renderStatus() {
     // without a way out is a dead end, hence the button.
     showStatus({
       state: 'warn',
+      level: 100,
       line: "Something is playing, but Viblyy can't reach the tab",
       sub: 'Allow the service and Viblyy can control the volume.',
       chips,
@@ -207,6 +225,7 @@ async function renderStatus() {
 
   if (!driving) {
     showStatus({
+      level: 100,
       line: `${music[0]} is playing`,
       sub: 'No AI tab is open yet.',
       chips,
@@ -234,6 +253,7 @@ async function renderStatus() {
 
   showStatus({
     state: 'live',
+    level: 100,
     line: `${music[0]} is playing`,
     /*
       THREE PHASES, THREE WORDS, AND NO MECHANISM.
