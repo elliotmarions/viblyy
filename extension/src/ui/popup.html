@@ -41,6 +41,7 @@
 
     .status {
       display: flex;
+      flex-direction: column;
       gap: 11px;
       padding: 13px 14px;
       margin-bottom: 14px;
@@ -53,7 +54,7 @@
     .status.ducking { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 34%, transparent); }
     .status.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 34%, transparent); }
 
-    .status-body { min-width: 0; flex: 1; }
+    .status-body { min-width: 0; }
     .status-line { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--text); }
 
     /*
@@ -243,10 +244,9 @@
   <!--
     `role="status"` with `aria-live="polite"`: the box is swapped by JS, and without
     this line anyone navigating by ear never learns that Viblyy went from "no music" to
-    "ducking now". The meter is `aria-hidden` — it says the same thing as the text.
+    "ducking now". The strip is `aria-hidden` — it says the same thing as the text.
   -->
   <div class="status" id="status" role="status" aria-live="polite">
-    <span class="meter" id="status-meter" aria-hidden="true"><i></i><i></i><i></i></span>
     <div class="status-body">
       <p class="status-line" id="status-line">Loading…</p>
       <p class="status-sub" id="status-sub" hidden></p>
@@ -256,6 +256,12 @@
       <div id="status-fix"></div>
       <div class="chips" id="status-chips"></div>
     </div>
+    <!--
+      The level strip. Eighteen bars, sized from `--lvl` — which popup.js writes out of
+      the level Viblyy actually set, never from the stylesheet. The shares and the reason
+      they are uneven are in theme.css.
+    -->
+    <span class="strip" id="status-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
   </div>
 
   <!--

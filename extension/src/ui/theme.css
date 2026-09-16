@@ -540,38 +540,92 @@ body {
   where the three shapes live. Nothing else shared `.row-state`, so it went with them.
 */
 
-/* ------------------------------------------------------------ the level meter */
+/* ------------------------------------------------------------ the level strip */
 
 /*
-  The brand mark is three bars — a frozen level meter. Here it is alive, and it replaces
-  the single-colour dot. It still carries no meaning on its own: the status line next to
-  it says the same thing in plain words.
+  The brand mark is three bars — a frozen level meter. Here it is alive, across the foot
+  of the status card, and it is the only picture in the popup of the one thing Viblyy
+  does. It replaced three 3 px bars that moved in two speeds and stood at the same height
+  at 15 % as at 55 %.
+
+  THE CEILING IS THE LEVEL. Each bar takes a share (`--f`) of `--lvl`, and `--lvl` is
+  written by popup.js out of `duckVolume`, in every state. Never from a rule in here: a
+  constant would be right on the day it was written, at the 15 % default, and wrong for
+  everyone who has moved the slider. tools/verify-status-strip.mjs fails if one comes
+  back, and fails if the picture and the sentence beside it can disagree.
+
+  WHAT THE BARS ARE NOT IS THE SOUND. Viblyy never sees the audio — it sets a volume — so
+  a waveform would be a drawing of something nobody measured. The uneven shares are
+  texture: hand-picked rather than random, so that the shape is the same every time the
+  popup opens and can be recognised, and two of them reach the ceiling so the level can be
+  read off the top edge. The strip is `aria-hidden`; the line above it says the same thing
+  in words.
 */
-.meter { flex: none; display: flex; align-items: center; gap: 2.5px; height: 20px; margin-top: 1px; }
-.meter i {
+.strip {
+  --lvl: 0%;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+.strip i {
+  --f: 1;
   display: block;
-  width: 3px;
+  flex: 1;
+  /* At rest — off, no music, unreachable — the strip is a flat line and not a meter. */
+  height: 2px;
   border-radius: 2px;
   background: var(--text-3);
-  transition: height var(--t), background var(--t);
+  transform-origin: bottom;
+  transition: height 700ms cubic-bezier(.45, 0, .2, 1), background 700ms;
 }
-.meter i:nth-child(1) { height: 8px; }
-.meter i:nth-child(2) { height: 14px; }
-.meter i:nth-child(3) { height: 6px; }
 
-.status.live .meter i { background: var(--ok); animation: vibly-level 1.1s ease-in-out infinite; }
-.status.live .meter i:nth-child(2) { animation-delay: .18s; }
-.status.live .meter i:nth-child(3) { animation-delay: .36s; }
+/*
+  THE LOW END IS LIFTED, and this is the one place the picture is not the number.
 
-.status.ducking .meter i { background: var(--brand-ink); animation: vibly-level-low 1.6s ease-in-out infinite; }
-.status.ducking .meter i:nth-child(2) { animation-delay: .2s; }
-.status.ducking .meter i:nth-child(3) { animation-delay: .4s; }
+  Drawn straight, a 15 % duck is 3.9 px of a 26 px strip and a 5 % duck is 1.3 px: both
+  arrive as the same flat dotted line, which is the picture of silence, and the state this
+  strip exists to tell apart from silence is exactly that one. A fifth of the box is
+  therefore given to any level at all and the remaining four fifths are proportional, so
+  the order the reader can see — 5 % shorter than 15 % shorter than 60 % — is the order the
+  slider is in. The sentence above the strip carries the number itself.
+*/
+.status.live .strip i,
+.status.warn .strip i,
+.status.ducking .strip i { height: calc((20% + var(--lvl) * 0.8) * var(--f)); }
+.strip i:nth-child(1)   { --f: .52; animation-delay: -0.05s; }
+.strip i:nth-child(2)   { --f: .74; animation-delay: -0.31s; }
+.strip i:nth-child(3)   { --f: .61; animation-delay: -0.18s; }
+.strip i:nth-child(4)   { --f: .95; animation-delay: -0.42s; }
+.strip i:nth-child(5)   { --f: .68; animation-delay: -0.09s; }
+.strip i:nth-child(6)   { --f: .5; animation-delay: -0.27s; }
+.strip i:nth-child(7)   { --f: .84; animation-delay: -0.36s; }
+.strip i:nth-child(8)   { --f: 1; animation-delay: -0.14s; }
+.strip i:nth-child(9)   { --f: .7; animation-delay: -0.48s; }
+.strip i:nth-child(10)  { --f: .58; animation-delay: -0.22s; }
+.strip i:nth-child(11)  { --f: .9; animation-delay: -0.39s; }
+.strip i:nth-child(12)  { --f: .64; animation-delay: -0.07s; }
+.strip i:nth-child(13)  { --f: 1; animation-delay: -0.33s; }
+.strip i:nth-child(14)  { --f: .56; animation-delay: -0.16s; }
+.strip i:nth-child(15)  { --f: .8; animation-delay: -0.45s; }
+.strip i:nth-child(16)  { --f: .62; animation-delay: -0.25s; }
+.strip i:nth-child(17)  { --f: .72; animation-delay: -0.11s; }
+.strip i:nth-child(18)  { --f: .54; animation-delay: -0.29s; }
 
-.status.warn .meter i { background: var(--warn); }
-.status.err .meter i { background: var(--danger); }
+.status.live .strip i { background: var(--ok); animation: vibly-level 1.15s ease-in-out infinite; }
+.status.ducking .strip i { background: var(--brand-ink); animation: vibly-level 2s ease-in-out infinite; }
 
-@keyframes vibly-level     { 0%, 100% { height: 6px; } 50% { height: 17px; } }
-@keyframes vibly-level-low { 0%, 100% { height: 4px; } 50% { height: 8px; } }
+/*
+  Paused is not a low level. It is no level: the strip lies flat, keeps the brand tone so
+  the card still reads as Viblyy holding something, and nothing moves. Written after the
+  ducking rule because pause carries both classes.
+*/
+.status.paused .strip i { height: 2px; animation: none; background: var(--brand-ink); opacity: 0.55; }
+
+.status.warn .strip i { background: var(--warn); }
+.status.err .strip i { background: var(--danger); }
+
+@keyframes vibly-level { 0%, 100% { transform: scaleY(0.66); } 50% { transform: scaleY(1); } }
 
 /* ------------------------------------------------------------ fields */
 
