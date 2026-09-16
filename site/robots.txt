@@ -1,0 +1,6 @@
+# Everything here is meant to be found. The pages are four, they are listed in the
+# sitemap, and nothing on this site is private — the policy is a page like the rest.
+User-agent: *
+Allow: /
+
+Sitemap: https://viblyy.com/sitemap.xml
