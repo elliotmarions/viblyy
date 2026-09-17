@@ -218,6 +218,59 @@ if (manifest.description.length > 132) {
   problems.push(`the manifest description is ${manifest.description.length} characters, over the 132 the store allows`);
 }
 
+// ------------------------------------------------------------ the name
+
+/**
+ * The name is in two places and only one of them is the product.
+ *
+ * `manifest.name` is what the store prints, at the top of the listing and in every search
+ * result it appears in; the row in docs/store-listing.md is what gets reviewed before it
+ * is submitted. Nothing held them together until the name stopped being the bare word
+ * "Viblyy", and a document describing a different name than the one being shipped is the
+ * exact failure this whole file exists for.
+ *
+ * Two limits come with it. Forty-five characters is what the store shows before it cuts,
+ * and a name that is cut mid-word is worse than a shorter one. And the keyword-spam rule
+ * that refused 1.0.4 applies to the name at least as hard as to the description: a
+ * descriptor is a name saying what the thing does; a run of brands is a list.
+ *
+ * `short_name` is the other half. Chrome falls back to it where the full name will not
+ * fit — the extensions page, the toolbar — so a descriptive name without one puts the
+ * descriptor in places built for a word.
+ */
+const nameRow = listing.match(/\|\s*\*\*Name\*\*\s*\|\s*(.+?)\s*\|/);
+if (!nameRow) {
+  problems.push('docs/store-listing.md has no "Name" row this file can read');
+} else if (nameRow[1] !== manifest.name) {
+  problems.push(
+    'the name in the listing is not the name in the manifest:\n' +
+    `        listing:  ${nameRow[1]}\n` +
+    `        manifest: ${manifest.name}`);
+}
+
+if (manifest.name.length > 45) {
+  problems.push(`the name is ${manifest.name.length} characters; the store shows 45 before it cuts`);
+}
+
+const namedInName = [...new Set(labels)].filter(
+  // Doubled on purpose: a single backslash-b inside a template literal is the backspace
+  // character, and a regex built out of one matches nothing at all. Same as line 191.
+  l => new RegExp(`\\b${escape(l)}\\b`).test(manifest.name));
+if (namedInName.length > 1) {
+  problems.push(
+    `the name lists ${namedInName.length} services (${namedInName.join(', ')}) — the store ` +
+    'refused 1.0.4 for a list of brands, and the name is the most visible place to repeat that');
+}
+
+if (manifest.name.length > 12 && !manifest.short_name) {
+  problems.push(
+    `the name is ${manifest.name.length} characters and there is no short_name; Chrome needs ` +
+    'one where the full name does not fit');
+}
+if (manifest.short_name && manifest.short_name.length > 12) {
+  problems.push(`short_name is ${manifest.short_name.length} characters, over the 12 Chrome allows`);
+}
+
 // ------------------------------------------------------------
 
 if (problems.length) {

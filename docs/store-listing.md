@@ -20,10 +20,26 @@ Assets — the screenshots and the two generated tiles — are tracked separatel
 
 | Field | Value |
 |---|---|
-| **Name** | Viblyy |
+| **Name** | Viblyy — Turn music down while AI answers |
 | **Short description** | Never touch the volume again. Music drops when an answer lands, back when you send. |
 | **Category** | Productivity |
 | **Language** | English (the extension ships no `_locales`; it is single-locale by construction) |
+
+The name is the `name` field in `extension/manifest.json`, 41 characters against the 45
+the store shows before it cuts. It was the bare word "Viblyy" until 2026-09-17, which is
+the right name and the wrong listing: the store's own search weights the name field above
+everything else, and nobody searches for a word they have not heard yet. What follows the
+name is a description of what the extension does, which is what the field is for, and not
+a run of brands — that is the list the store refused 1.0.4 for, and the name is the most
+visible place it could have been repeated.
+
+"Turn down" and not "mute", because Viblyy does not mute. The default leaves the music
+playing at a share of its volume, and a name promising silence would be a claim the
+product does not keep.
+
+`short_name` is "Viblyy", six characters against Chrome's limit of twelve. Chrome falls
+back to it wherever the full name will not fit, so the descriptor stays in the store and
+out of the toolbar. `action.default_title` is the same word, for the same reason.
 
 The short description is the `description` field in `extension/manifest.json`, 83
 characters against a limit of 132. Keep the two identical — the manifest one is what
