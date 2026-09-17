@@ -120,6 +120,52 @@ if (!existsSync(new URL('sitemap.xml', SITE))) {
   }
 }
 
+// ------------------------------------------------------------ the questions people search for
+
+/*
+  The support page is twelve questions, and each one is a sentence somebody types into
+  Google — "my music plays in the spotify app", "it gets quiet at the wrong moment". A
+  <summary> is not a heading, so until now the page offered one h1, one h2 and twelve
+  passages of unmarked text; a heading each is what lets the answer be found on its own
+  rather than as part of a page about support in general.
+
+  The ids are the other half of the same thing: an answer that cannot be linked to cannot
+  be sent to anyone, and the page already relies on one of them — the script opens
+  whichever question the hash names.
+*/
+const support = read('support.html');
+const questions = [...support.matchAll(/<details class="qa"([^>]*)>\s*<summary>([\s\S]*?)<\/summary>/g)];
+
+if (!questions.length) problems.push('support.html: no questions found');
+
+const ids = new Set();
+for (const [, attrs, summary] of questions) {
+  const id = attrs.match(/id="([^"]+)"/)?.[1];
+  const heading = summary.match(/<h3[^>]*>([\s\S]*?)<\/h3>/);
+  const asked = (heading?.[1] ?? summary).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+
+  if (!id) {
+    problems.push(`support.html: "${asked}" has no id, so nothing can link to it`);
+  } else if (ids.has(id)) {
+    problems.push(`support.html: two questions share the id "${id}"`);
+  } else {
+    ids.add(id);
+  }
+
+  if (!heading) {
+    problems.push(`support.html: "${asked}" is not a heading — a <summary> on its own is not one`);
+  }
+}
+
+// An anchor that points at nothing is a dead link on the page and a dead end for a crawler.
+for (const page of pages) {
+  const html = read(page);
+  const targets = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+  for (const [, href] of html.matchAll(/href="#([^"]+)"/g)) {
+    if (!targets.has(href)) problems.push(`${page}: links to #${href}, which is nowhere on the page`);
+  }
+}
+
 // ------------------------------------------------------------ the structured data
 
 const index = read('index.html');

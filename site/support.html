@@ -79,6 +79,12 @@
     font-weight: 600;
   }
   .qa summary::-webkit-details-marker { display: none; }
+  /*
+    The question is a heading now — a <summary> is not one, and twelve unmarked passages
+    were twelve answers a search engine could only read as part of a page about support.
+    It inherits everything so that nothing moved: same size, same weight, same line.
+  */
+  .qa summary h3 { margin: 0; font: inherit; }
   .qa summary:hover { color: var(--brand-ink); }
   .qa summary svg {
     flex: none;
@@ -172,11 +178,11 @@
 
     <h2 class="faq-title">Common questions</h2>
 
-    <details class="qa">
-      <summary>The music doesn&rsquo;t turn down at all<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="nothing-happens">
+      <summary><h3>The music doesn&rsquo;t turn down at all</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Three things to check. The music has to play in a Chrome tab on one of the
-        <a href="#services">services Viblyy works with</a> — a desktop app is out of the
+        <a href="works-with.html">services Viblyy works with</a> — a desktop app is out of the
         browser&rsquo;s reach, and so out of Viblyy&rsquo;s. Viblyy has to be on: the switch at
         the top of its popup. And if the tabs were already open when Viblyy was installed,
         reload them once.</p>
@@ -185,8 +191,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>It gets quiet at the wrong moment<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="when-it-quiets">
+      <summary><h3>It gets quiet at the wrong moment</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>There are two ways to have it, under <b>Quiet the music</b> in the settings.</p>
         <p><b>When it&rsquo;s done</b> is the default. The music plays through the answer and
@@ -196,8 +202,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>It&rsquo;s too quiet, or not quiet enough<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="how-quiet">
+      <summary><h3>It&rsquo;s too quiet, or not quiet enough</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p><b>Turn down to</b> in the popup sets how far: anywhere from 1 to 60&nbsp;% of the
         volume that was playing. It is a share of your volume rather than a fixed level, so it
@@ -206,16 +212,16 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>Why won&rsquo;t the slider go below 1&nbsp;%?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="below-one-percent">
+      <summary><h3>Why won&rsquo;t the slider go below 1&nbsp;%?</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Zero isn&rsquo;t quieter, it&rsquo;s silence — and for silence <b>Pause</b> is the
         better tool: the player stops where it is instead of playing on to nobody.</p>
       </div>
     </details>
 
-    <details class="qa">
-      <summary>I paused my music, and Viblyy didn&rsquo;t start it again<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="my-own-pause">
+      <summary><h3>I paused my music, and Viblyy didn&rsquo;t start it again</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>That&rsquo;s on purpose. A pause you made is yours, and Viblyy leaves it alone. If you
         would rather it started the music anyway, turn on <b>Resume music I paused myself</b>
@@ -223,8 +229,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>I turned the volume up in the middle of an answer<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="volume-i-set">
+      <summary><h3>I turned the volume up in the middle of an answer</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Viblyy takes that as you wanting it louder overall. Turn the lowered music up to twice
         as loud, and it comes back at twice the volume when you send — and the next drop is
@@ -232,8 +238,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>I have more than one AI tab open<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="two-ai-tabs">
+      <summary><h3>I have more than one AI tab open</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Viblyy follows the one you used last; the others can finish writing without touching
         the music. To keep one tab in charge whichever tab you&rsquo;re in, choose it under
@@ -241,8 +247,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>The music came back up although I didn&rsquo;t send anything<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="came-back-early">
+      <summary><h3>The music came back up although I didn&rsquo;t send anything</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Pressing Enter in a message box with text in it counts as sending, straight away —
         waiting to be sure would cost the very seconds Viblyy is there to save. If nothing is
@@ -250,8 +256,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>My music plays in the Spotify app, not in the browser<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="desktop-app">
+      <summary><h3>My music plays in the Spotify app, not in the browser</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Then Viblyy can&rsquo;t reach it: a Chrome extension controls sound in Chrome&rsquo;s
         tabs and nowhere else. Spotify also plays in the browser — at open.spotify.com, or
@@ -260,8 +266,8 @@
       </div>
     </details>
 
-    <details class="qa">
-      <summary>Can I switch it off for a while?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="switch-off">
+      <summary><h3>Can I switch it off for a while?</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>The switch at the top of the popup stops Viblyy without removing it. To do the same
         from the keyboard, give it a shortcut at <code>chrome://extensions/shortcuts</code>.</p>
@@ -269,18 +275,22 @@
     </details>
 
     <details class="qa" id="services">
-      <summary>Which services does it work with?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <summary><h3>Which services does it work with?</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
-        <p><b>AI:</b> Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity and Microsoft
-        Copilot.</p>
-        <p><b>Music:</b> Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer
-        and Bandcamp.</p>
+        <!--
+          The list itself is on works-with.html and nowhere else. It stood here too until
+          2026-09-17, in a third copy that had already drifted — this one said "Microsoft
+          Copilot" where the registry says "Copilot" — and a list in two places is a list
+          that is wrong in one of them. tools/verify-works-with.mjs keeps it to one.
+        -->
+        <p>Every music service and AI assistant Viblyy knows, with the address it watches for
+        each, is on <a href="works-with.html">the page that lists them</a>.</p>
         <p>Missing one you use? <a href="mailto:elliotmarions@gmail.com?subject=Viblyy%20%E2%80%94%20a%20service%20to%20add">Write and say which</a>.</p>
       </div>
     </details>
 
-    <details class="qa">
-      <summary>How do I remove it?<svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+    <details class="qa" id="remove">
+      <summary><h3>How do I remove it?</h3><svg viewBox="0 0 34 12" aria-hidden="true"><path d="M 1 6 L 5 6 C 7.5 6 7.5 2 10 2 C 14 2 14 10 18 10 C 21 10 21 6 24 6 L 33 6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
       <div class="ans">
         <p>Open <code>chrome://extensions</code> and press <b>Remove</b> on the Viblyy card. That
         deletes everything Viblyy kept. There is no copy anywhere else, because none was ever
@@ -304,7 +314,8 @@
 </footer>
 
 <script>
-  // A link to #services opens the answer it points at, rather than landing on a closed one.
+  // A link to a question — #services, #desktop-app — opens the answer it points at, rather
+  // than landing on a closed one. Every question has an id for exactly that reason.
   const openTarget = () => {
     const el = location.hash && document.querySelector(location.hash);
     if (el && el.tagName === 'DETAILS') el.open = true;
