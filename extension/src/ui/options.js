@@ -518,7 +518,7 @@ document.getElementById('copy-diag').addEventListener('click', async ev => {
 function renderContact() {
   const version = chrome.runtime.getManifest().version;
   const link = document.getElementById('contact');
-  link.href = `mailto:elliotmarions@gmail.com?subject=${encodeURIComponent(`Viblyy – ${version}`)}`;
+  link.href = `mailto:support@viblyy.com?subject=${encodeURIComponent(`Viblyy – ${version}`)}`;
 }
 
 /**
