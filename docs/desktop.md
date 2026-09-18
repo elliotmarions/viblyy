@@ -49,8 +49,9 @@ what step 6's state machine grows from.
 **No installer and no signature.** The exe is copied by hand, needs the .NET 8 runtime, and
 meets SmartScreen. That is D7b in [the build order](#build-order).
 
-**Only one kind of AI.** Claude Code, in any of its surfaces. AI in its own program waits on
-[`desktop-measurement.md`](desktop-measurement.md).
+**Two kinds of AI.** Claude Code, in any of its surfaces, through its hooks. Claude
+Desktop's chat through its stop button (D6a), except while the window is minimised: that
+case waits for Claude's own notification (D6b). The ChatGPT app and Copilot are not measured.
 
 ## Viblyy Desktop — the plan
 
@@ -236,8 +237,13 @@ In short:
 - Claude Desktop does notify when an answer is done. That notification is the end signal left
   for a minimised window.
 
-D6 is therefore UIA plus the notification, or it is UIA only for a visible window. That is a
-decision still to be made.
+Decided 2026-09-19: both. **D6a**, the stop button, is built. `ClaudeDesktopWatcher` looks
+for "Stop response" in Claude Desktop's window every half second and posts turn-start and
+turn-end as the session `claude-desktop/chat`. Nothing counts while the window is minimised,
+and a button that goes away within 2 s of a restore is the tree catching up, not an answer
+ending (`StopButtonTurns`). The Code tab's button is called "Stop" and is left to the hooks.
+Verified the same night: three chat turns ducked 1.2 s after the answer, and a minimised one
+left the music where it was. **D6b**, the notification for a minimised window, is next.
 
 The questions the run was built on:
 
@@ -268,7 +274,8 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D3b | Rule 1 through the event-context GUID, replacing the value comparison | D3, and hardware to verify it on |
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
-| D6 | The UIA watcher, and for a minimised window the notification (`UserNotificationListener`, needs package identity) | D3, and a decision on D5's result |
+| D6a | The UIA watcher: the stop button while the window is visible — built | D3, D5 |
+| D6b | The notification for a minimised window (`UserNotificationListener`, needs package identity) | D6a; Developer Mode for testing, D7b for customers |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 

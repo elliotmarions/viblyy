@@ -87,7 +87,7 @@ public sealed class TrayApp : ApplicationContext
         sessions.DropDownItems.Add(all);
         if (view.Sessions.Count == 0)
         {
-            sessions.DropDownItems.Add(new ToolStripMenuItem("No Claude Code session yet") { Enabled = false });
+            sessions.DropDownItems.Add(new ToolStripMenuItem("No Claude session yet") { Enabled = false });
         }
         else
         {

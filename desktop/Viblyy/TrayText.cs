@@ -15,11 +15,11 @@ public static class TrayText
         var status = view.Ducked
             ? Down(view)
             : view.Sessions.Count == 0
-                ? "Music playing — no Claude Code session yet"
+                ? "Music playing — no Claude session yet"
                 : $"Music playing — following {Count(view.Sessions.Count)}";
 
         var locked = view.LockedTo is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.LockedTo);
-        if (locked is not null) status += $" · only {Folder(locked.Cwd)}";
+        if (locked is not null) status += $" · only {Name(locked)}";
         return status;
     }
 
@@ -38,9 +38,18 @@ public static class TrayText
             SessionPhase.Waiting => "waiting for approval",
             _ => "answered",
         };
-        var id = string.IsNullOrEmpty(s.Session) ? "" : $"  ({Short(s.Session)})";
-        return $"{Folder(s.Cwd)} — {doing}{id}";
+        var id = string.IsNullOrEmpty(s.Session) || s.Source == ClaudeDesktopWatcher.Source ? "" : $"  ({Short(s.Session)})";
+        return $"{Name(s)} — {doing}{id}";
     }
+
+    /// <summary>
+    /// What a person calls the session: its folder for a terminal agent, and the program's
+    /// name for the Claude Desktop chat, which has no folder to show.
+    /// </summary>
+    public static string Name(SessionInfo s) =>
+        s.Cwd is not null ? Folder(s.Cwd)
+        : s.Source == ClaudeDesktopWatcher.Source ? "Claude Desktop"
+        : s.Source;
 
     public static string Short(string? session) =>
         string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
@@ -53,8 +62,8 @@ public static class TrayText
         var who = view.DuckedFor is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
         if (who is null) return "Music down";
         return who.Phase == SessionPhase.Waiting
-            ? $"Music down — {Folder(who.Cwd)} is waiting for your approval"
-            : $"Music down — {Folder(who.Cwd)} answered";
+            ? $"Music down — {Name(who)} is waiting for your approval"
+            : $"Music down — {Name(who)} answered";
     }
 
     private static string Count(int n) => n == 1 ? "1 session" : $"{n} sessions";

@@ -42,11 +42,18 @@ public sealed class AppHost(
         var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); loop.Post(s); },
             message => log($"[viblyy/inbox] {message}"));
 
+        // Claude Desktop's chat, which no hook reaches (D6a). It posts into the same loop as
+        // the inbox, so to the tracker it is one more session.
+        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+            message => log($"[viblyy/claude-desktop] {message}"));
+        var watching = claudeDesktop.RunAsync(ct);
+
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
         var carrying = executor.RunAsync(CancellationToken.None);
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
+        try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which
