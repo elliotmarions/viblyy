@@ -353,4 +353,4 @@ Three projects since 2026-09-18, sharing their settings through
 |---|---|---|
 | `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
 | `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
-| `Viblyy` | `viblyy.exe` | the app; built on every run, not yet published |
+| `Viblyy` | `viblyy.exe` | the app; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |

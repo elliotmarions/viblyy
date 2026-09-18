@@ -27,7 +27,8 @@ public class SignalTests
     [InlineData("turn-end")]
     [InlineData("waiting")]
     [InlineData("resumed")]
-    public void Each_of_the_four_words_is_accepted(string ev) =>
+    [InlineData("session-end")]
+    public void Each_of_the_five_words_is_accepted(string ev) =>
         Assert.True(Signal.TryParse(new Signal("claude-code", ev).ToLine(), out _, out _));
 
     [Theory]

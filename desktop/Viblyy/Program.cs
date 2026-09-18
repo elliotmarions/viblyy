@@ -1,11 +1,11 @@
 using System.Text;
 using System.Text.Json;
 using Viblyy;
+using Viblyy.Audio;
 
 // Viblyy Desktop. The plan and its order are in docs/desktop.md, under "Viblyy Desktop -
-// the plan". D2 is the inbox and the client: `run` listens and prints what arrives, and
-// `signal` is what a hook calls. Nothing is ducked yet — the state machine that decides
-// when is D3, and until it exists a signal is only something to see arrive.
+// the plan". `run` is the app: the inbox (D2) feeds the state machine (D3), which ducks
+// and restores through Viblyy.Audio. `signal` is what a hook calls.
 
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "";
 
@@ -32,9 +32,34 @@ async Task<int> RunAsync()
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
+    using var audio = new AudioSessionController();
+    using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
+    var hands = new OrchestratorHands(orchestrator);
+    var executor = new HandsExecutor(hands, message => Console.Error.WriteLine($"[viblyy/hands] {message}"));
+
+    var loop = new TurnLoop(new TurnTracker(), decided =>
+    {
+        Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  -> {decided.Kind.ToString().ToLowerInvariant()} ({decided.Reason})");
+        executor.Post(decided);
+    });
+    var inbox = new Inbox(pipeName, s => { Print(s); loop.Post(s); },
+        message => Console.Error.WriteLine($"[viblyy/inbox] {message}"));
+
     Console.Error.WriteLine($@"viblyy: listening on \\.\pipe\{pipeName}. Ctrl+C stops.");
-    var inbox = new Inbox(pipeName, Print, message => Console.Error.WriteLine($"[viblyy/inbox] {message}"));
-    await inbox.RunAsync(cts.Token);
+
+    // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
+    // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
+    var watch = audio.WatchAsync(ct: cts.Token);
+    var carrying = executor.RunAsync(CancellationToken.None);
+    await Task.WhenAll(inbox.RunAsync(cts.Token), loop.RunAsync(cts.Token));
+
+    // Stopping must not leave the music down. The extension once did exactly that — turning
+    // Viblyy off left the duck standing — and a closed app is the one state from which
+    // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
+    executor.Complete();
+    await carrying;
+    await hands.RestoreAsync(CancellationToken.None);
+    try { await watch; } catch (OperationCanceledException) { }
     return 0;
 }
 
@@ -124,13 +149,10 @@ static int Usage()
 {
     Console.Error.WriteLine("""
         Usage:
-          viblyy run                     Listen for signals and print each one as it arrives
+          viblyy run                     Duck the music when an answer is done, bring it back at the next send
           viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
-                                         Send one; <event> is turn-start, turn-end, waiting or resumed.
-                                         A hook's JSON on stdin supplies session and cwd.
-
-        Nothing is ducked yet: the inbox is step D2, and the state machine that acts on
-        what arrives is D3. vibly-probe is the tool that ducks and restores by hand.
+                                         Send one; <event> is turn-start, turn-end, waiting, resumed
+                                         or session-end. A hook's JSON on stdin supplies session and cwd.
         """);
     return 1;
 }

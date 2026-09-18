@@ -1,0 +1,188 @@
+namespace Viblyy;
+
+public enum SessionPhase { Working, Waiting, Answered }
+
+/// <summary>What the app knows about one agent conversation. <c>Cwd</c> is how a person tells them apart.</summary>
+public sealed record SessionInfo(string Key, string Source, string? Session, string? Cwd, SessionPhase Phase, DateTimeOffset LastSeen);
+
+public enum CommandKind { Duck, Restore, Notice }
+
+public sealed record TurnCommand(CommandKind Kind, string Reason);
+
+/// <summary>
+/// Step 6: when the music goes down and when it comes back, decided from the signals alone.
+///
+/// Pure on purpose. Signals and a clock go in, commands come out, and nothing here touches
+/// audio, a pipe or a timer — the host asks <see cref="NextDue"/> when to call
+/// <see cref="Tick"/> again. That is what lets every rule below be tested in CI, which is
+/// the only place this compiles.
+///
+/// The rules are the extension's, with a session where the extension has a tab, so the two
+/// products behave alike to someone who has both:
+///
+/// <list type="bullet">
+/// <item>A send restores at once — <c>duckAt: on-response-end</c>, the only mode the
+/// terminal can offer, since no hook fires at the first byte of an answer.</item>
+/// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
+/// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
+/// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
+/// </list>
+///
+/// The hand (rule 1) is not here. It belongs to the audio layer, which already rebases on a
+/// moved slider during the re-duck and again at the restore — the state machine decides
+/// <em>whether</em> the music is down, never <em>how loud</em> it is.
+/// </summary>
+public sealed class TurnTracker
+{
+    /// <summary>The extension's <c>GRACE_MS</c> (ai-detector.js). Kept equal on purpose.</summary>
+    public const int GraceMs = 1200;
+
+    /// <summary>
+    /// A session that has said nothing for this long is forgotten. <c>session-end</c> is the
+    /// normal way out; this is for the terminal that was closed with the window, where no
+    /// hook got to run. Without it the tray would list conversations from last week.
+    /// </summary>
+    public static readonly TimeSpan ForgetAfter = TimeSpan.FromHours(24);
+
+    private readonly TimeSpan _grace;
+    private readonly Dictionary<string, SessionInfo> _sessions = new(StringComparer.Ordinal);
+    private DateTimeOffset? _duckDue;
+    private string _duckReason = "";
+
+    public TurnTracker(TimeSpan? grace = null) => _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
+
+    /// <summary>What the last command said: true after a Duck, false after a Restore.</summary>
+    public bool Ducked { get; private set; }
+
+    /// <summary>
+    /// Null is <c>sessions: any</c> — the default. A key is <c>sessions: locked</c>, and then
+    /// only that session moves the music.
+    ///
+    /// Any is the default because three Claude Code sessions in parallel is common, and under
+    /// the extension's rule 5 — the most recent send owns the music — two of them would
+    /// finish unheard.
+    /// </summary>
+    public string? LockedTo { get; private set; }
+
+    /// <summary>When <see cref="Tick"/> has something to do, or null for nothing pending.</summary>
+    public DateTimeOffset? NextDue => _duckDue;
+
+    public IReadOnlyCollection<SessionInfo> Sessions => _sessions.Values;
+
+    public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
+
+    public IReadOnlyList<TurnCommand> Handle(Signal signal, DateTimeOffset now)
+    {
+        Forget(now);
+
+        var key = KeyOf(signal);
+        var reason = $"{key} {signal.Event}";
+        _sessions.TryGetValue(key, out var known);
+
+        switch (signal.Event)
+        {
+            case "turn-start":
+                Remember(signal, key, SessionPhase.Working, now);
+                return Counts(key) ? Present(reason) : [];
+
+            case "turn-end":
+                Remember(signal, key, SessionPhase.Answered, now);
+                return Counts(key) ? Away(reason, now) : [];
+
+            // Claude Code waiting for approval is a turn that has stopped on you, the same
+            // as a finished answer.
+            case "waiting":
+                Remember(signal, key, SessionPhase.Waiting, now);
+                return Counts(key) ? Away(reason, now) : [];
+
+            // Arrives after every tool call. Only a session that was waiting has anything to
+            // take back: the tool ran, so the approval was given. Approving is not a prompt,
+            // so without this no turn-start would come and the music would stay down through
+            // the rest of the turn.
+            case "resumed":
+                if (known?.Phase != SessionPhase.Waiting)
+                {
+                    if (known is not null) _sessions[key] = known with { LastSeen = now };
+                    return [];
+                }
+                Remember(signal, key, SessionPhase.Working, now);
+                return Counts(key) ? Present(reason) : [];
+
+            // The conversation was closed, cleared or exited. Someone did that at the
+            // keyboard, so it counts as a send: they are here.
+            case "session-end":
+            {
+                _sessions.Remove(key);
+                var counted = Counts(key);
+                var commands = new List<TurnCommand>();
+                if (LockedTo == key)
+                {
+                    // A lock on a session that no longer exists would be a Viblyy that has
+                    // silently stopped working. Fall back, and say so.
+                    LockedTo = null;
+                    commands.Add(new TurnCommand(CommandKind.Notice, $"{key} ended - no longer locked, every session counts again"));
+                }
+                if (counted) commands.AddRange(Present(reason));
+                return commands;
+            }
+
+            default:
+                return [];
+        }
+    }
+
+    /// <summary>Carries out a duck whose grace has run out. Call it at <see cref="NextDue"/>.</summary>
+    public IReadOnlyList<TurnCommand> Tick(DateTimeOffset now)
+    {
+        if (_duckDue is null || now < _duckDue) return [];
+
+        _duckDue = null;
+        Ducked = true;
+        return [new TurnCommand(CommandKind.Duck, _duckReason)];
+    }
+
+    /// <summary>
+    /// Only a session the app has heard from can be locked to. Locking moves nothing by
+    /// itself: the music stays where it is until the locked session next says something.
+    /// </summary>
+    public bool Lock(string key)
+    {
+        if (!_sessions.ContainsKey(key)) return false;
+        LockedTo = key;
+        return true;
+    }
+
+    public void Unlock() => LockedTo = null;
+
+    private bool Counts(string key) => LockedTo is null || LockedTo == key;
+
+    private IReadOnlyList<TurnCommand> Present(string reason)
+    {
+        _duckDue = null;
+        if (!Ducked) return [];
+        Ducked = false;
+        return [new TurnCommand(CommandKind.Restore, reason)];
+    }
+
+    private IReadOnlyList<TurnCommand> Away(string reason, DateTimeOffset now)
+    {
+        // A second end inside the grace does not push the duck further out: the first one
+        // already said that something is waiting.
+        if (Ducked || _duckDue is not null) return [];
+        _duckDue = now + _grace;
+        _duckReason = reason;
+        return [];
+    }
+
+    private void Remember(Signal s, string key, SessionPhase phase, DateTimeOffset now)
+    {
+        _sessions.TryGetValue(key, out var known);
+        _sessions[key] = new SessionInfo(key, s.Source, s.Session, s.Cwd ?? known?.Cwd, phase, now);
+    }
+
+    private void Forget(DateTimeOffset now)
+    {
+        foreach (var stale in _sessions.Values.Where(s => now - s.LastSeen > ForgetAfter && s.Key != LockedTo).ToList())
+            _sessions.Remove(stale.Key);
+    }
+}
