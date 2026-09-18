@@ -70,7 +70,7 @@ UIA watcher ───────┘   (one line of      (step 6)            ▲
                                              └── volume events from WASAPI (rule 1)
 ```
 
-Every source says the same three words — `turn-start`, `turn-end`, and later `working` — and
+Every source says the same few words — `turn-start`, `turn-end`, `waiting`, `resumed` — and
 knows nothing about audio. Everything after the inbox knows nothing about where the words
 came from. That is what lets the terminal source be built and dogfooded before the harder
 one is even measured.
@@ -113,8 +113,8 @@ rules, same numbers, so the two products behave alike to someone who has both:
 - **Turn-end ducks after a 1200 ms grace** (rule 3), and a turn-start inside the grace
   cancels it. An agent that ends a turn and starts a tool call immediately is one turn, not
   two.
-- **The most recent turn-start owns the music** — rule 5, with a session where the
-  extension has a tab. A turn-end from any other session is ignored while the owner works.
+- **Which session owns the music is a setting**, see
+  [Several sessions at once](#several-sessions-at-once).
 - **The hand wins** (rule 1). A volume change the app did not make, on a source it has
   ducked, moves the baseline rather than ending the duck: `volumeBeforeDuck = v / duckFactor`,
   clipped to 1 — see [The hand moves the baseline](architecture.md#the-hand-moves-the-baseline-not-the-duck).
@@ -136,16 +136,24 @@ tested without audio, in CI, which is the only place this compiles.
 
 ### Source 1 — Claude Code hooks
 
-Two hooks in `~/.claude/settings.json`:
+Four hooks in `~/.claude/settings.json` — two for the turn, two for
+[the permission prompt](#the-permission-prompt):
 
 ```json
 {
   "hooks": {
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-start --source claude-code" }] }],
-    "Stop":             [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-end --source claude-code" }] }]
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-end --source claude-code" }] }],
+    "Notification":     [{ "matcher": "permission_prompt",
+                           "hooks": [{ "type": "command", "command": "viblyy signal waiting --source claude-code" }] }],
+    "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "viblyy signal resumed --source claude-code" }] }]
   }
 }
 ```
+
+`waiting` and `resumed` are their own words rather than a second `turn-end` and
+`turn-start`: `resumed` arrives after every tool call, and only the state machine knows
+whether this session was waiting. The matcher value is unverified.
 
 The hook gets the session id as JSON on stdin; `viblyy signal` reads it from there rather
 than from an argument.
@@ -201,17 +209,56 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 Code signing is last in the order and first in importance for selling it: an unsigned exe
 meets SmartScreen on every machine, and on a managed one it may not run at all.
 
-### Open questions
+### Several sessions at once
 
-- **Several sessions at once.** Rule 5 fits tabs, where you look at one at a time.
-  Three Claude Code sessions in parallel is common, and "the most recent send owns the
-  music" means the other two can finish unheard. Duck when *any* session finishes, and
-  restore only when you write in that one? Undecided.
-- **The permission prompt.** Claude Code's `Notification` hook fires when it waits for
-  your approval — also a moment to come back. But approving is not a prompt, so no
-  `UserPromptSubmit` follows, and the music would stay down through the rest of the turn.
-- **Music that starts while ducked.** A player started mid-duck plays at full volume. The
-  extension's behaviour in the same case should be looked up before this is decided.
+Decided 2026-09-18. Rule 5 — the most recent send owns the music — fits tabs, where you
+look at one at a time. Three Claude Code sessions in parallel is common, and under rule 5
+two of them would finish unheard. So it is a setting with two values:
+
+| `sessions` | duck | restore |
+|---|---|---|
+| `any` (default) | when any session ends a turn | when you send in any session |
+| `locked` | when the locked session ends a turn; the others are ignored | when you send in the locked session |
+
+`locked` is the desktop counterpart of the extension's
+[locked tab](architecture.md#a-locked-tab--when-rule-5-isnt-enough). You choose the session
+from the tray menu, which lists the live ones by folder — the hook's stdin carries `cwd`
+next to `session_id`, so the app knows both without asking. When the locked session ends
+(Claude Code's `SessionEnd` hook) the setting falls back to `any` and says so; a lock on a
+session that no longer exists would be a Viblyy that has silently stopped working.
+
+Under `any`, a turn-end while another session still works ducks anyway. The one that
+finished is waiting for you, and that is what the duck says.
+
+### The permission prompt
+
+Decided 2026-09-18: it ducks. Claude Code waiting for your approval is a turn that has
+stopped on you, the same as a finished answer.
+
+- **Duck** on the `Notification` hook, with the grace of rule 3 like any turn-end.
+  Only the notification for a permission prompt, not the one for sitting idle: the idle
+  one follows a `Stop` that has already ducked. Whether the hook's matcher can tell the
+  two apart is unverified.
+- **Restore** on `PostToolUse` in the same session — the tool has run, so you approved it.
+  Approving is not a prompt, so `UserPromptSubmit` never fires, and without this the music
+  would stay down through the rest of the turn.
+
+`PostToolUse` fires after every tool call, not only approved ones. The app ignores it
+unless that session is waiting for approval, but the client still starts once per tool
+call. That makes the start-up time above a harder requirement, and the NativeAOT client
+more likely than not.
+
+A denied tool has no `PostToolUse`. The music then stays down until the session's next
+`Stop` or your next prompt — acceptable, since a denial usually means you are about to
+write something anyway.
+
+### Music that starts while ducked
+
+Decided 2026-09-18: it plays at full volume, as in the extension. Starting a player is the
+hand (rule 1), and the extension reads `play` exactly that way (`media-tap.js`, the
+`pause`/`play` listeners). The new source is ducked at the next turn-end, not the current
+one — the app and the extension behave alike, and a play button that seems not to work is
+worse than music that is briefly too loud.
 
 ## The fallback when the duck doesn't bite
 
