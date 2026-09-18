@@ -324,6 +324,49 @@ mechanism above holds either way; only this instance is unaccounted for. The tra
 quoted as it was printed in August 2026; it has since been translated and now reads
 `music back`, which is what to grep for in a fresh log.
 
+### Claude Desktop's chat, read from outside — measured 2026-09-19
+
+The run in [`desktop-measurement.md`](desktop-measurement.md), step D5 of the desktop plan.
+It decides whether Viblyy Desktop can follow the chat in Claude Desktop, where no hook runs.
+
+**Setup.** Windows 11 (build 26100), Claude Desktop 2.2553.1 with its interface in English,
+one laptop. Instead of Accessibility Insights: a PowerShell poller on the managed UIA
+client. Every ~0.4 s it read the main window's whole tree and logged a line whenever
+something changed:
+- a Button whose name starts with "Stop"
+- the number of elements whose `ClassName` contains `standard-markdown`, and the length of
+  their text
+- the number of `StatusBar` elements, which is how Chromium exposes `role="status"`
+
+It logged lengths and times, never text. Four turns with web search, each over a minute: one
+focused, two minimised, one behind another window.
+
+| Question | Answer |
+|---|---|
+| 0: a notification when the answer is done | **Yes.** It arrived while the window was minimised. Do not disturb was on, so it went straight to the notification centre without a banner. |
+| 1a: the stop button | **Yes.** In the chat it is named "Stop response"; in the Code tab it is named "Stop". It appeared when the turn started and went away when it ended. The Swedish label was not measured. |
+| 1b: `standard-markdown` | **Not found**, in any poll, in any mode, although HTML classes are otherwise exposed (`ProseMirror` on the composer, for example). Either Desktop's build names it differently or that element is not exposed. The tree was not dumped during an answer to find out. |
+| 1c: the working signal | `role="status"` elements exist (8–22 of them), but their name was empty in every poll. |
+| 2, minimised | **Falls.** Both turns kept "Stop response" in the tree for as long as the window was minimised (2 min 8 s and 1 min 35 s). It disappeared within 0.6 s of the window being restored. The answer had finished long before, because the notification had already come. |
+| 2, behind another window | **Holds.** The button went away while the window was still covered. |
+| 2, focused | Holds. |
+| 3: the cost | Not measured. Each read of the tree took 40–570 ms and grew with the conversation (up to 546 nodes), so a product would need UIA events rather than polling. |
+
+**What it means.** Read from outside, a minimised Claude Desktop reports the end of an answer
+only when you come back to it. That is the outcome `desktop-measurement.md` calls worse than
+no signal, because the music would drop just as you return. Covered or focused, the stop button
+works as both the start and the end. Minimising is the typical "walk away" case, and there the
+only end signal left is the notification from question 0. An app with package identity can read
+it through `UserNotificationListener`, with the user's consent.
+
+**Not answered here.**
+- whether UIA *events* also stop while minimised; this was a poller
+- the Swedish label
+- where the answer container went (1b)
+- latency against the truth
+- the cost of keeping the tree switched on
+- whether the ChatGPT app and Copilot behave the same way
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed

@@ -1,5 +1,10 @@
 # Claude Desktop — a measurement on the machine
 
+**Run 2026-09-19.** The result is in
+[`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19).
+It was done with a PowerShell poller over UIA rather than Accessibility Insights. Questions
+1b, 1c and 3 are still open, and the steps below still apply to them.
+
 The question is whether Viblyy Desktop can get a trigger at all. The audio half exists and
 is verified (see [`desktop.md`](desktop.md)); what is missing is the word that an answer has
 begun and has ended. This file is the run that decides whether that word can be read from

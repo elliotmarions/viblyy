@@ -226,8 +226,20 @@ supported until something stands in for the other.
 
 ### Source 2 — AI in its own program
 
-Blocked on [`desktop-measurement.md`](desktop-measurement.md). The run takes about an hour,
-needs no code, and answers whether this source exists at all:
+**Measured 2026-09-19 for Claude Desktop.** The full result is in
+[`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19).
+In short:
+- The stop button ("Stop response") gives the start and the end while the window is focused
+  or covered.
+- While it is minimised, the tree stands still until the window is shown again, so UIA alone
+  cannot serve the walk-away case.
+- Claude Desktop does notify when an answer is done. That notification is the end signal left
+  for a minimised window.
+
+D6 is therefore UIA plus the notification, or it is UIA only for a visible window. That is a
+decision still to be made.
+
+The questions the run was built on:
 
 - **Question 0** — does Claude Desktop already notify when an answer is done? If it does,
   it is both a competitor to the feature and a possible signal: an app with package
@@ -255,8 +267,8 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D3 | TurnTracker with its tests, wired to `DuckOrchestrator` | D2 |
 | D3b | Rule 1 through the event-context GUID, replacing the value comparison | D3, and hardware to verify it on |
 | D4 | Claude Code hooks, dogfooded for real | D3 |
-| D5 | The Claude Desktop measurement run, questions 0–3 | — (can run in parallel) |
-| D6 | The UIA watcher | D3, and D5 passing |
+| D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
+| D6 | The UIA watcher, and for a minimised window the notification (`UserNotificationListener`, needs package identity) | D3, and a decision on D5's result |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 
