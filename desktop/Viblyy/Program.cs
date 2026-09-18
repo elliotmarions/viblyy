@@ -1,12 +1,141 @@
-// Viblyy Desktop. D1 gives it a place to live and nothing else: the project builds
-// against Viblyy.Audio, so D2 — the inbox and `viblyy signal` — starts from a program
-// that compiles rather than from an empty folder. The plan and its order are in
-// docs/desktop.md.
+using System.Text;
+using System.Text.Json;
+using Viblyy;
 
-Console.Error.WriteLine("""
-    viblyy: nothing here yet.
+// Viblyy Desktop. The plan and its order are in docs/desktop.md, under "Viblyy Desktop -
+// the plan". D2 is the inbox and the client: `run` listens and prints what arrives, and
+// `signal` is what a hook calls. Nothing is ducked yet — the state machine that decides
+// when is D3, and until it exists a signal is only something to see arrive.
 
-    The app is being built in steps - see docs/desktop.md, "Viblyy Desktop - the plan".
-    Until then, vibly-probe is the tool that ducks and restores by hand.
-    """);
-return 1;
+var command = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+
+return command switch
+{
+    "run" => await RunAsync(),
+    "signal" => SendSignal(args[1..]),
+    _ => Usage(),
+};
+
+async Task<int> RunAsync()
+{
+    var pipeName = Inbox.PipeNameForCurrentUser();
+
+    // One app per user. A second one would add instances to the same pipe, and every hook
+    // would reach one of the two at random — each with half a picture of the turns.
+    using var single = new Mutex(initiallyOwned: true, $@"Local\{pipeName}", out var first);
+    if (!first)
+    {
+        Console.Error.WriteLine("viblyy is already running.");
+        return 1;
+    }
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
+
+    Console.Error.WriteLine($@"viblyy: listening on \\.\pipe\{pipeName}. Ctrl+C stops.");
+    var inbox = new Inbox(pipeName, Print, message => Console.Error.WriteLine($"[viblyy/inbox] {message}"));
+    await inbox.RunAsync(cts.Token);
+    return 0;
+}
+
+static void Print(Signal s) =>
+    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {s.Source,-12} {Short(s.Session),-8}  {Folder(s.Cwd),-24} {s.Event}");
+
+// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]`
+//
+// Never fails a hook over the app being closed: that exits 0 without a word. Only a
+// malformed command line exits non-zero, because that is a mistake in the hook's
+// configuration and the only moment anyone will see it.
+int SendSignal(string[] rest)
+{
+    if (rest.Length == 0 || !Signal.Events.Contains(rest[0]))
+    {
+        Console.Error.WriteLine($"viblyy signal: the first argument must be one of {string.Join(", ", Signal.Events)}.");
+        return 2;
+    }
+
+    var ev = rest[0];
+    string? source = null, session = null, cwd = null;
+    for (var i = 1; i < rest.Length; i++)
+    {
+        var value = i + 1 < rest.Length ? rest[i + 1] : null;
+        switch (rest[i])
+        {
+            case "--source" when value is not null: source = value; i++; break;
+            case "--session" when value is not null: session = value; i++; break;
+            case "--cwd" when value is not null: cwd = value; i++; break;
+            default:
+                Console.Error.WriteLine($"viblyy signal: did not understand '{rest[i]}'.");
+                return 2;
+        }
+    }
+
+    if (string.IsNullOrWhiteSpace(source))
+    {
+        Console.Error.WriteLine("viblyy signal: --source is required, e.g. --source claude-code.");
+        return 2;
+    }
+
+    // A hook hands its context over stdin. Arguments win over it, so the command can be
+    // tried by hand with a made-up session.
+    var interactive = !Console.IsInputRedirected;
+    if (!interactive)
+    {
+        var (hookSession, hookCwd) = ReadHookInput();
+        session ??= hookSession;
+        cwd ??= hookCwd;
+    }
+
+    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd));
+
+    // Said only to a person at a terminal. From a hook it would be noise in someone
+    // else's transcript.
+    if (interactive)
+        Console.Error.WriteLine(delivered ? $"viblyy: {ev} delivered." : "viblyy: the app is not running - nothing was sent.");
+    return 0;
+}
+
+// Claude Code writes one JSON object to the hook's stdin and closes it. The wait is bounded
+// anyway: a caller that leaves stdin open would otherwise hang the user's terminal on a
+// read that never ends, and a signal without a session is better than a stuck prompt.
+static (string? Session, string? Cwd) ReadHookInput()
+{
+    var read = Task.Run(() =>
+    {
+        using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+        return reader.ReadToEnd();
+    });
+    if (!read.Wait(TimeSpan.FromMilliseconds(300)) || string.IsNullOrWhiteSpace(read.Result))
+        return (null, null);
+
+    try
+    {
+        using var doc = JsonDocument.Parse(read.Result);
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
+        return (Signal.Text(doc.RootElement, "session_id"), Signal.Text(doc.RootElement, "cwd"));
+    }
+    catch (JsonException)
+    {
+        return (null, null);
+    }
+}
+
+static int Usage()
+{
+    Console.Error.WriteLine("""
+        Usage:
+          viblyy run                     Listen for signals and print each one as it arrives
+          viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
+                                         Send one; <event> is turn-start, turn-end, waiting or resumed.
+                                         A hook's JSON on stdin supplies session and cwd.
+
+        Nothing is ducked yet: the inbox is step D2, and the state machine that acts on
+        what arrives is D3. vibly-probe is the tool that ducks and restores by hand.
+        """);
+    return 1;
+}
+
+static string Short(string? session) => string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
+
+static string Folder(string? cwd) =>
+    string.IsNullOrEmpty(cwd) ? "-" : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : cwd;
