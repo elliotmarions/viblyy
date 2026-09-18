@@ -1,7 +1,8 @@
-using Vibly.Probe;
+using Viblyy.Audio;
 
 // Test harness for step 2. No UI, no WebSocket, no AI detection — just the WASAPI
-// layer, so that desktop music control can be verified on its own.
+// layer, so that desktop music control can be verified on its own. The layer itself
+// lives in Viblyy.Audio since D1, shared with the app; this stays the measurement tool.
 
 using var controller = new AudioSessionController();
 var media = new MediaControls();

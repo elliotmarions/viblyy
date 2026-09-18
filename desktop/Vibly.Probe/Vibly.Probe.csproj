@@ -1,25 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The measurement tool. Everything it measures lives in Viblyy.Audio; what is here is
+       the command line around it. The target framework and the rest are shared, in
+       desktop/Directory.Build.props. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- The version number is needed for the WinRT projections: SMTC lives in
-         Windows.Media.Control and is not reachable from net8.0-windows without a version.
-         17763 is enough for the API; 19041 is the one that can be trusted in practice. -->
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>Vibly.Probe</RootNamespace>
     <AssemblyName>vibly-probe</AssemblyName>
-    <InvariantGlobalization>true</InvariantGlobalization>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Raw COM interop against IAudioSessionManager2 would have been possible, but it
-         cannot be iterated on without being able to run .NET locally. NAudio is MIT and
-         does exactly what we need: sessions per process, volume and peak measurement. -->
-    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
   </ItemGroup>
 
 </Project>

@@ -28,11 +28,18 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      # Both programs are built on every run; each pulls in Viblyy.Audio through its
+      # reference. Only the probe is published below — the app has nothing to hand out
+      # yet, and a second 89 MB artefact would cost the quota it once ran out of.
       - name: Restore
-        run: dotnet restore desktop/Vibly.Probe/Vibly.Probe.csproj
+        run: |
+          dotnet restore desktop/Vibly.Probe/Vibly.Probe.csproj
+          dotnet restore desktop/Viblyy/Viblyy.csproj
 
       - name: Build
-        run: dotnet build desktop/Vibly.Probe/Vibly.Probe.csproj -c Release --no-restore
+        run: |
+          dotnet build desktop/Vibly.Probe/Vibly.Probe.csproj -c Release --no-restore
+          dotnet build desktop/Viblyy/Viblyy.csproj -c Release --no-restore
 
       # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish

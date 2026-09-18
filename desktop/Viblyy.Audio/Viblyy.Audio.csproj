@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The hands: WASAPI per process, SMTC play/pause, and the orchestration that chains
+       them. No signal, no state machine, no console of its own beyond the log lines —
+       both vibly-probe and viblyy are built on it, and neither owns it. -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Viblyy.Audio</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Raw COM interop against IAudioSessionManager2 would have been possible, but it
+         cannot be iterated on without being able to run .NET locally. NAudio is MIT and
+         does exactly what we need: sessions per process, volume and peak measurement. -->
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+</Project>
