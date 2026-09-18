@@ -1,21 +1,47 @@
 using System.Text;
 using System.Text.Json;
 using Viblyy;
-using Viblyy.Audio;
 
 // Viblyy Desktop. The plan and its order are in docs/desktop.md, under "Viblyy Desktop -
-// the plan". `run` is the app: the inbox (D2) feeds the state machine (D3), which ducks
-// and restores through Viblyy.Audio. `signal` is what a hook calls.
+// the plan". The tray is the app (D7): the inbox (D2) feeds the state machine (D3), which
+// ducks and restores through Viblyy.Audio. `run` is the same app in a console, for
+// watching the signals arrive. `signal` is what a hook calls.
+//
+// A Windows program rather than a console one, so that neither a start with Windows nor a
+// hook opens a console window. The commands that print attach to the console they were
+// started from; see Terminal.
 
-var command = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+// No arguments at all is the common case — a double-click, or Windows at login — so the
+// rest is taken with Skip rather than args[1..], which throws on an empty array.
+var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
+var rest = args.Skip(1).ToArray();
+if (command != "tray") Terminal.Attach();
 
 return command switch
 {
+    "tray" => Tray(rest),
     "run" => await RunAsync(),
-    "signal" => SendSignal(args[1..]),
+    "signal" => SendSignal(rest),
     "hooks" => PrintHooks(),
     _ => Usage(),
 };
+
+static int Tray(string[] rest)
+{
+    var fromAutostart = rest.Contains("--autostart");
+    var pipeName = Inbox.PipeNameForCurrentUser();
+    using var single = AppHost.TryBeTheOnlyOne(pipeName);
+    if (single is null)
+    {
+        // Started by hand while it already runs: say where it is. From the Run key, a second
+        // start is a leftover and says nothing.
+        if (!fromAutostart)
+            MessageBox.Show("Viblyy is already running. It is in the notification area, by the clock.",
+                "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return 0;
+    }
+    return TrayApp.Run(Environment.ProcessPath ?? "viblyy.exe", pipeName, greet: !fromAutostart);
+}
 
 // The JSON on stdout, alone, so it can be redirected into a file; the advice on stderr.
 static int PrintHooks()
@@ -34,62 +60,41 @@ static int PrintHooks()
     return 0;
 }
 
-async Task<int> RunAsync()
+// The tray's app in a console, printing every signal and every decision. For watching the
+// app work, not for living with: it holds the same pipe as the tray, so only one of the two
+// can run.
+static async Task<int> RunAsync()
 {
     var pipeName = Inbox.PipeNameForCurrentUser();
-
-    // One app per user. A second one would add instances to the same pipe, and every hook
-    // would reach one of the two at random — each with half a picture of the turns.
-    using var single = new Mutex(initiallyOwned: true, $@"Local\{pipeName}", out var first);
-    if (!first)
+    using var single = AppHost.TryBeTheOnlyOne(pipeName);
+    if (single is null)
     {
-        Console.Error.WriteLine("viblyy is already running.");
+        Console.Error.WriteLine("viblyy is already running - quit the one in the notification area first.");
         return 1;
     }
 
     using var cts = new CancellationTokenSource();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; cts.Cancel(); };
 
-    using var audio = new AudioSessionController();
-    using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
-    var hands = new OrchestratorHands(orchestrator);
-    var executor = new HandsExecutor(hands, message => Console.Error.WriteLine($"[viblyy/hands] {message}"));
-
-    var loop = new TurnLoop(new TurnTracker(), decided =>
-    {
-        Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  -> {decided.Kind.ToString().ToLowerInvariant()} ({decided.Reason})");
-        executor.Post(decided);
-    });
-    var inbox = new Inbox(pipeName, s => { Print(s); loop.Post(s); },
-        message => Console.Error.WriteLine($"[viblyy/inbox] {message}"));
+    var host = new AppHost(
+        log: Console.Error.WriteLine,
+        onSignal: Print,
+        onCommand: decided => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  -> {decided.Kind.ToString().ToLowerInvariant()} ({decided.Reason})"));
 
     Console.Error.WriteLine($@"viblyy: listening on \\.\pipe\{pipeName}. Ctrl+C stops.");
-
-    // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
-    // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
-    var watch = audio.WatchAsync(ct: cts.Token);
-    var carrying = executor.RunAsync(CancellationToken.None);
-    await Task.WhenAll(inbox.RunAsync(cts.Token), loop.RunAsync(cts.Token));
-
-    // Stopping must not leave the music down. The extension once did exactly that — turning
-    // Viblyy off left the duck standing — and a closed app is the one state from which
-    // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
-    executor.Complete();
-    await carrying;
-    await hands.RestoreAsync(CancellationToken.None);
-    try { await watch; } catch (OperationCanceledException) { }
+    await host.RunAsync(pipeName, cts.Token);
     return 0;
 }
 
 static void Print(Signal s) =>
-    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {s.Source,-12} {Short(s.Session),-8}  {Folder(s.Cwd),-24} {s.Event}");
+    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {s.Source,-12} {TrayText.Short(s.Session),-8}  {TrayText.Folder(s.Cwd),-24} {s.Event}");
 
 // `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]`
 //
 // Never fails a hook over the app being closed: that exits 0 without a word. Only a
 // malformed command line exits non-zero, because that is a mistake in the hook's
 // configuration and the only moment anyone will see it.
-int SendSignal(string[] rest)
+static int SendSignal(string[] rest)
 {
     if (rest.Length == 0 || !Signal.Events.Contains(rest[0]))
     {
@@ -167,7 +172,8 @@ static int Usage()
 {
     Console.Error.WriteLine("""
         Usage:
-          viblyy run                     Duck the music when an answer is done, bring it back at the next send
+          viblyy                         The app, in the notification area (the same as `viblyy tray`)
+          viblyy run                     The same app in this console, printing every signal
           viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
@@ -175,8 +181,3 @@ static int Usage()
         """);
     return 1;
 }
-
-static string Short(string? session) => string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
-
-static string Folder(string? cwd) =>
-    string.IsNullOrEmpty(cwd) ? "-" : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : cwd;

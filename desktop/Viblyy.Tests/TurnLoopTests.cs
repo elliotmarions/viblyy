@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Viblyy.Tests;
 
@@ -33,17 +34,30 @@ public class TurnLoopTests
     [Fact]
     public async Task A_send_that_arrives_during_the_grace_wakes_the_loop_and_cancels_the_duck()
     {
+        // A clock that moves only when told. With the real one, the 100 ms below could outlast
+        // the whole 400 ms grace on a busy machine — it did, on every full run of the suite on
+        // a laptop, 2026-09-19 — and the test failed the right behaviour. The loop reports
+        // each pass through onChanged, which is how the test knows a signal has been read.
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
         var commands = new ConcurrentQueue<TurnCommand>();
+        var passes = new SemaphoreSlim(0);
         using var cts = new CancellationTokenSource();
-        var loop = new TurnLoop(new TurnTracker(TimeSpan.FromMilliseconds(400)), commands.Enqueue);
+        var loop = new TurnLoop(new TurnTracker(TimeSpan.FromMilliseconds(400)), commands.Enqueue, clock, _ => passes.Release());
         var running = loop.RunAsync(cts.Token);
+        await passes.WaitAsync(Patience); // the view it starts with
 
         loop.Post(new Signal("claude-code", "turn-end", "a"));
-        await Task.Delay(100);
-        loop.Post(new Signal("claude-code", "turn-start", "a"));
+        await passes.WaitAsync(Patience);
+        clock.Advance(TimeSpan.FromMilliseconds(100));
 
-        // Well past the grace: had the send not been read, the duck would be here.
-        await Task.Delay(800);
+        // Inside the grace, so only the signal can wake the loop. Had it slept through it,
+        // this wait would time out.
+        loop.Post(new Signal("claude-code", "turn-start", "a"));
+        await passes.WaitAsync(Patience);
+
+        // Well past the grace: had the send not cancelled it, the duck would be here.
+        clock.Advance(TimeSpan.FromSeconds(1));
+        Assert.False(await passes.WaitAsync(TimeSpan.FromMilliseconds(200)), "the loop woke for a duck that should be gone");
         Assert.Empty(commands);
 
         await cts.CancelAsync();

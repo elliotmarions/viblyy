@@ -1,7 +1,7 @@
 name: desktop
 
-# Builds the Windows side. The development machine has no .NET toolchain, so CI is the
-# only place the code is compiled — the artifact here is the one tested by hand.
+# Builds the Windows side. The artifact here is the one tested by hand. One development
+# machine has had the .NET 8 SDK since 2026-09-19; CI is still the build that counts.
 
 on:
   push:
@@ -79,7 +79,7 @@ jobs:
       # 6.9 MB against the probe's 37 MB, both zipped, on 2026-09-18. Most of what is left
       # is the Windows SDK projection that SMTC needs, and it cannot be dropped. The price
       # is that the machine needs the .NET 8 runtime. That is fine for testing by hand and wrong for a
-      # product — the installer (D7) decides what customers get, and this is not it.
+      # product — the installer (D7b) decides what customers get, and this is not it.
       - name: Publish the app
         run: >
           dotnet publish desktop/Viblyy/Viblyy.csproj
@@ -99,3 +99,14 @@ jobs:
       # the time is reported, not judged, because a runner is not a customer's laptop.
       - name: Measure viblyy signal
         run: pwsh tools/measure-signal.ps1 -Exe publish-app/viblyy.exe
+
+      # The exe with no arguments, the way a double-click and the Run key start it. The first
+      # D7 build crashed right here — args[1..] on an empty array — while every check above
+      # passed arguments and was green. Alive after five seconds is all this asks.
+      - name: Start the tray
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath publish-app/viblyy.exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) { throw "viblyy.exe with no arguments exited with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force

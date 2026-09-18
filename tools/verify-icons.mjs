@@ -40,7 +40,7 @@
 
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, TILES } from './build-icons.mjs';
+import { parseSvg, render, encodePng, encodeIco, SIZES, SVG, OUT, LISTING, TILES, ICO } from './build-icons.mjs';
 const STORE = join(dirname(OUT), '..', 'store');
 
 const problems = [];
@@ -359,6 +359,20 @@ if (!source) {
   }
 }
 
+// ============================================ the Windows app's icon
+
+/*
+  desktop/Viblyy/viblyy.ico is the exe's icon and the one in the notification area. It is
+  generated like everything above, so it is held to the vector the same way: byte for
+  byte. A redrawn mark that reached the extension and not the app would give one product
+  two faces, and nobody looks at both on the same day.
+*/
+if (!existsSync(ICO.file)) {
+  problems.push('desktop/Viblyy/viblyy.ico does not exist — run: node tools/build-icons.mjs');
+} else if (!readFileSync(ICO.file).equals(encodeIco(side, shapes))) {
+  problems.push('desktop/Viblyy/viblyy.ico is not what vibly.svg renders to — run: node tools/build-icons.mjs');
+}
+
 // ============================================ outcome
 
 if (problems.length) {
@@ -370,6 +384,6 @@ console.log(
   `OK — ${SIZES.length} icons match vibly.svg byte for byte, the store's listing icon ` +
   `matches it at a ${LISTING.pad} px inset, the ${TILES.length} promotional tiles ` +
   `(${TILES.map((t) => `${t.w}x${t.h}`).join(', ')}) match it on an opaque ground with no ` +
-  'alpha channel, both inline copies match it, the manifest agrees, and the mark renders ' +
+  'alpha channel, both inline copies match it, the Windows app icon matches it, the manifest agrees, and the mark renders ' +
   'at every size');
 process.exit(0);

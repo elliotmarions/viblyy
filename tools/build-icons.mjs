@@ -104,6 +104,24 @@ const SVG = join(ROOT, "tools", "vibly.svg");
 const OUT = join(ROOT, "extension", "icons");
 const STORE = join(ROOT, "store");
 
+/**
+ * The Windows app's icon: the exe's own icon and the one in the notification area.
+ *
+ * Every size Windows asks for at the common scale factors, each rasterised from the vector
+ * like the toolbar icons. The tray is 16 px at 100 %, 20 at 125 %, 24 at 150 % and 32 at
+ * 200 %; Explorer and the taskbar take 32, 48 and 256. A size missing here is one Windows
+ * scales from its neighbour, and that is the blur this file exists to avoid.
+ *
+ * The small sizes are stored as uncompressed bitmaps and only 256 as PNG. Windows reads
+ * PNG at any size, but System.Drawing's Icon — which the tray loads through — does not
+ * read a PNG frame reliably, and the tray is the size that is looked at all day.
+ */
+const ICO = {
+  sizes: [16, 20, 24, 32, 40, 48, 64, 256],
+  png: 256,
+  file: join(ROOT, "desktop", "Viblyy", "viblyy.ico"),
+};
+
 function die(message) {
   console.error(message);
   process.exit(1);
@@ -438,11 +456,67 @@ function encodePng(width, height, rows, { alpha = true } = {}) {
   ]);
 }
 
+/**
+ * An .ico with one frame per size: a PNG for `ICO.png`, a 32-bit bitmap for the rest.
+ *
+ * The bitmap frame is what the format has always been: a BITMAPINFOHEADER whose height is
+ * doubled (the colour rows and the mask rows are counted together), the pixels bottom-up
+ * in BGRA, and then a 1-bit AND mask. With 32-bit colour the alpha channel decides and the
+ * mask is ignored, but it must still be there and the right length, or some readers
+ * reject the frame.
+ */
+function encodeIco(side, shapes) {
+  const frames = ICO.sizes.map((size) => {
+    const rows = render(size, size, side, shapes);
+    if (size === ICO.png) return { size, data: encodePng(size, size, rows) };
+
+    const header = Buffer.alloc(40);
+    header.writeUInt32LE(40, 0);
+    header.writeInt32LE(size, 4);
+    header.writeInt32LE(size * 2, 8);
+    header.writeUInt16LE(1, 12); // planes
+    header.writeUInt16LE(32, 14); // bits per pixel
+    // compression 0 (BI_RGB); the image size may be 0 for it, the rest stays 0
+
+    const pixels = Buffer.alloc(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      const row = rows[size - 1 - y];
+      for (let x = 0; x < size; x++) {
+        const at = (y * size + x) * 4;
+        pixels[at] = row[x * 4 + 2];
+        pixels[at + 1] = row[x * 4 + 1];
+        pixels[at + 2] = row[x * 4];
+        pixels[at + 3] = row[x * 4 + 3];
+      }
+    }
+    const maskStride = Math.ceil(size / 32) * 4; // each mask row is padded to 4 bytes
+    const mask = Buffer.alloc(maskStride * size);
+    return { size, data: Buffer.concat([header, pixels, mask]) };
+  });
+
+  const directory = Buffer.alloc(6 + 16 * frames.length);
+  directory.writeUInt16LE(0, 0);
+  directory.writeUInt16LE(1, 2); // 1 = icon
+  directory.writeUInt16LE(frames.length, 4);
+  let offset = directory.length;
+  frames.forEach(({ size, data }, i) => {
+    const at = 6 + 16 * i;
+    directory[at] = size >= 256 ? 0 : size; // 0 means 256
+    directory[at + 1] = size >= 256 ? 0 : size;
+    directory.writeUInt16LE(1, at + 4); // planes
+    directory.writeUInt16LE(32, at + 6); // bits per pixel
+    directory.writeUInt32LE(data.length, at + 8);
+    directory.writeUInt32LE(offset, at + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([directory, ...frames.map((f) => f.data)]);
+}
+
 // Exported so verify-icons.mjs can render the SVG in memory and compare the result with
 // the tracked PNGs. That test is the reason encodePng returns a buffer rather than
 // writing one: a check that had to write first could only ever confirm what it had just
 // overwritten, which is not a check.
-export { parseSvg, render, encodePng, SIZES, SVG, OUT, LISTING, TILES };
+export { parseSvg, render, encodePng, encodeIco, SIZES, SVG, OUT, LISTING, TILES, ICO };
 
 function main() {
   if (!existsSync(SVG)) die(`missing ${SVG}`);
@@ -533,8 +607,12 @@ function main() {
 
     console.log(`${tile.file} ${tile.w}x${tile.h} ${curvePct.toFixed(1)}% curve, opaque, no alpha channel`);
   }
+  writeFileSync(ICO.file, encodeIco(side, shapes));
+  console.log(`viblyy.ico     ${ICO.sizes.join(", ")} px, ${ICO.png} as PNG`);
+
   console.log(`done — ${OUT}`);
   console.log(`     — ${STORE}`);
+  console.log(`     — ${dirname(ICO.file)}`);
 }
 
 // Only when run, not when imported: verify-icons.mjs imports this file, and a build that

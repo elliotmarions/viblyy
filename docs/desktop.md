@@ -11,6 +11,23 @@ what a standalone Viblyy Desktop gets built on.
 
 ## What it can do today
 
+`viblyy.exe` is the app. Started with no arguments — a double-click, or Windows at login —
+it sits in the notification area:
+
+```
+viblyy               The app, in the notification area (the same as `viblyy tray`)
+viblyy run           The same app in a console, printing every signal and decision
+viblyy signal <event> --source <name>   What a hook calls
+viblyy hooks         The Claude Code hooks, with this exe's path in them
+```
+
+The tray's menu says whether the music is down and for which folder, chooses which
+sessions move the music (every one, or one — see
+[Several sessions at once](#several-sessions-at-once)), turns *Start with Windows* on and
+off, copies the hooks, and quits. Quitting puts the music back first.
+
+`vibly-probe` is the measurement tool beside it:
+
 ```
 vibly-probe list     Audio sources and which are actually playing
 vibly-probe watch    The same list, refreshed every second
@@ -29,17 +46,15 @@ what step 6's state machine grows from.
 
 ## What is *not* here
 
-**No state machine.** Commands are carried out as they come and the app has no memory of
-why it ducked — only of what it did itself. Rule 1, the user always wins, is not enforced
-here. That is step 6, planned below.
+**No installer and no signature.** The exe is copied by hand, needs the .NET 8 runtime, and
+meets SmartScreen. That is D7b in [the build order](#build-order).
 
-**No trigger.** Nothing tells this app that an AI answer has landed. Which AI the app is
-for, and where each of its signals comes from, was decided 2026-09-18 — see
-[the plan](#viblyy-desktop--the-plan).
+**Only one kind of AI.** Claude Code, in any of its surfaces. AI in its own program waits on
+[`desktop-measurement.md`](desktop-measurement.md).
 
 ## Viblyy Desktop — the plan
 
-Decided 2026-09-18. D1–D3 are built (#63, #64, #65); the rest is not.
+Decided 2026-09-18. D1–D4 are built (#63–#66), and D7 without the installer; the rest is not.
 
 ### Scope
 
@@ -123,10 +138,18 @@ closed — 287 ms per call, paid on every tool call. It now lists `\\.\pipe\` fi
 gives up at once when the name is not there. Listing, not `File.Exists`: opening a pipe
 path is a connection, and it would take an instance the app then reads nothing from.
 
-**Not settled.** The delivered median sits on the target and moved 34 ms between two runs
-on the same runner. Most of it is .NET starting up, which NativeAOT would remove. A
-runner is not a customer's laptop either — antivirus scanning each start is the unmeasured
-part. Measure on a real machine before deciding.
+**On a real machine it is under the target.** Measured 2026-09-19 on a Windows 11 laptop
+with Defender on, same script, 20 calls per case:
+
+| Case | Median | Max |
+|---|---|---|
+| app running, signal delivered | 94 ms | 106 ms |
+| app closed | 74 ms | 77 ms |
+| the very first start | 90 ms | — |
+
+Faster than the runner, antivirus included. NativeAOT is not needed for now. One laptop is
+still one laptop, so the script keeps running in CI, and the question comes back if a
+customer's machine says otherwise. The Windows-program build of D7 measured the same: 98 ms.
 
 ### TurnTracker — step 6
 
@@ -186,8 +209,10 @@ The hook gets the session id as JSON on stdin; `viblyy signal` reads it from the
 than from an argument.
 
 The same settings file is read by Claude Code in the terminal, in the IDE extensions and in
-the desktop app's Code tab. If the hooks fire in all three, one source covers all three —
-expected, not yet verified.
+the desktop app's Code tab. If the hooks fire in all three, one source covers all three.
+The Code tab is verified (2026-09-19): the hooks fired without a restart, and the first
+real duck — Spotify to 15 % 1.2 s after `Stop`, back at `UserPromptSubmit` — came from
+there. The terminal and the IDE extensions are expected to work too, but not yet verified.
 
 **Installation starts as a snippet, not an installer.** Writing into someone's
 `settings.json` means merging with hooks they already have, and a merge that goes wrong
@@ -232,7 +257,8 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 | — (can run in parallel) |
 | D6 | The UIA watcher | D3, and D5 passing |
-| D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), settings, installer, code signing | D4 |
+| D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
+| D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 
 Code signing is last in the order and first in importance for selling it: an unsigned exe
 meets SmartScreen on every machine, and on a managed one it may not run at all.
@@ -342,9 +368,10 @@ was never the connections — it was the process.
 
 ## Building it
 
-There is no local .NET toolchain on the development machine. CI is the only place this
-compiles: `.github/workflows/desktop.yml`, which runs on every pull request touching
-`desktop/`. The artifact it produces is the one tested by hand.
+CI builds and tests every pull request touching `desktop/`
+(`.github/workflows/desktop.yml`), and its artifact is the one tested by hand. Since
+2026-09-19 one development machine also has the .NET 8 SDK, so
+`dotnet test desktop/Viblyy.Tests` runs locally as well.
 
 Three projects since 2026-09-18, sharing their settings through
 `desktop/Directory.Build.props`:
@@ -353,4 +380,4 @@ Three projects since 2026-09-18, sharing their settings through
 |---|---|---|
 | `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
 | `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
-| `Viblyy` | `viblyy.exe` | the app; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |
+| `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |

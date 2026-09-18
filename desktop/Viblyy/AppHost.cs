@@ -1,0 +1,72 @@
+using Viblyy.Audio;
+
+namespace Viblyy;
+
+/// <summary>
+/// The app without a face: the inbox feeds the state machine, which ducks and restores
+/// through <see cref="DuckOrchestrator"/>. <c>viblyy run</c> puts it in a console and the
+/// tray puts it behind an icon; both run exactly this.
+/// </summary>
+public sealed class AppHost(
+    Action<string> log,
+    Action<Signal>? onSignal = null,
+    Action<TurnCommand>? onCommand = null,
+    Action<TrackerView>? onChanged = null)
+{
+    private TurnLoop? _loop;
+
+    /// <summary>
+    /// Only this session moves the music from now on. Posted to the loop like a signal, so
+    /// the tracker is still touched from one place. A session that ended in the meantime is
+    /// not locked to; the next view shows that.
+    /// </summary>
+    public void Lock(string key) => _loop?.Post(t => t.Lock(key));
+
+    public void Unlock() => _loop?.Post(t => t.Unlock());
+
+    /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
+    public async Task RunAsync(string pipeName, CancellationToken ct)
+    {
+        using var audio = new AudioSessionController();
+        using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
+        var hands = new OrchestratorHands(orchestrator);
+        var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
+
+        var loop = new TurnLoop(new TurnTracker(), decided =>
+        {
+            onCommand?.Invoke(decided);
+            executor.Post(decided);
+        }, onChanged: onChanged);
+        _loop = loop;
+
+        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); loop.Post(s); },
+            message => log($"[viblyy/inbox] {message}"));
+
+        // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
+        // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
+        var watch = audio.WatchAsync(ct: ct);
+        var carrying = executor.RunAsync(CancellationToken.None);
+        await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
+
+        // Stopping must not leave the music down. The extension once did exactly that — turning
+        // Viblyy off left the duck standing — and a closed app is the one state from which
+        // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
+        executor.Complete();
+        await carrying.ConfigureAwait(false);
+        await hands.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
+        try { await watch.ConfigureAwait(false); } catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// One app per user. A second one would add instances to the same pipe, and every hook
+    /// would reach one of the two at random — each with half a picture of the turns. Null
+    /// when another one already runs; the caller keeps the mutex for as long as it runs.
+    /// </summary>
+    public static Mutex? TryBeTheOnlyOne(string pipeName)
+    {
+        var single = new Mutex(initiallyOwned: true, $@"Local\{pipeName}", out var first);
+        if (first) return single;
+        single.Dispose();
+        return null;
+    }
+}

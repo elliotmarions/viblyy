@@ -1,13 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Viblyy Desktop: the long-running app and its `viblyy signal` client. The plan is
-       in docs/desktop.md, under "Viblyy Desktop - the plan". The shared settings are in
-       desktop/Directory.Build.props. -->
+  <!-- Viblyy Desktop: the tray app and its `viblyy signal` client. The plan is in
+       docs/desktop.md, under "Viblyy Desktop - the plan". The shared settings are in
+       desktop/Directory.Build.props.
+
+       WinExe, so that a start with Windows and every hook run without a console window;
+       Terminal.cs gives the commands that print a console to print in. -->
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>Viblyy</RootNamespace>
     <AssemblyName>viblyy</AssemblyName>
+    <!-- Generated from tools/vibly.svg by tools/build-icons.mjs; never edit it by hand. -->
+    <ApplicationIcon>viblyy.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="viblyy.ico" LogicalName="viblyy.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
