@@ -250,20 +250,45 @@ swapped afterwards — moving a published extension to another account is a tran
 an edit. That is the sticky half, and it is deliberately being accepted: the account
 address is not what users see.
 
-The **support email on the listing** is what users see, and it can be changed in the
-dashboard whenever. So can the four places the address is written into the product
-itself: `extension/src/ui/options.html` and `options.js` (the Contact button and the
+The **published address** is what users see, and it can be changed whenever — but not
+where an earlier version of this section implied. There is no support-email field on the
+item. Store listing has no such box, which is why looking for one there wastes an
+afternoon. What a listing shows is the account's **Contact email**, on the dashboard's
+Account page, and it is account-wide: every item published from this account shows the
+same address. It has to be verified before it takes effect, and for `support@viblyy.com`
+that means the Email Routing rule has to be live first — the verification link arrives
+through it.
+
+What *is* a field on the item is the **Support URL**, under Store listing → Additional
+fields. `https://viblyy.com/support` answers "where do I get help" better than an address
+alone, and carries the address anyway. Official URL and Homepage URL sit beside it and
+both take `https://viblyy.com`.
+
+The four places the address is written into the product itself move on their own
+schedule: `extension/src/ui/options.html` and `options.js` (the Contact button and the
 support report's `mailto:`), `docs/privacy.html` twice, and `LICENSE`. Those four ship in
 a version, so changing them is a release rather than a dashboard edit — worth doing in
-the same pass as the dashboard field so the two never disagree. The website carries it
+the same pass as the account field so the two never disagree. The website carries it
 too — the mail links in `site/support.html` and `site/windows.html`, and the policy copy
-in `site/privacy.html` — but ships in no version, so it changes whenever the dashboard
+in `site/privacy.html` — but ships in no version, so it changes whenever the account
 field does. The policy copy has to follow `docs/privacy.html` rather than the dashboard;
 `tools/verify-site-privacy.mjs` fails the gate until it does.
 
-Until that pass, `elliotmarions@gmail.com` is the published address. It is a working
-address rather than a placeholder, so nothing breaks if the change is late; what is at
-stake is only whether the listing reads as personal.
+That pass was made 2026-09-17. `support@viblyy.com` is the published address in all
+seven places. It is a Cloudflare Email Routing address on the zone: a routing rule for
+`support@viblyy.com` forwards to the personal Google account, which stays the developer
+account. Receiving is the whole of what Cloudflare does here — replies are sent from
+Gmail under *Send mail as*, relayed through `smtp.gmail.com`.
+
+That relay is why **`_dmarc.viblyy.com` must stay unpublished, or stay at `p=none`.**
+The SPF record on the zone is Cloudflare's own, `v=spf1 include:_spf.mx.cloudflare.net
+~all`, and it does not cover Gmail's outbound servers. Under `p=quarantine` or
+`p=reject` the support replies would be the mail that gets caught. A DMARC policy is
+worth having eventually; the prerequisite is a sending path that aligns, not a record
+added on its own.
+
+The Chrome Web Store listing's support-email field is the one place outside this
+repository, and has to be changed in the dashboard by hand.
 
 ---
 
