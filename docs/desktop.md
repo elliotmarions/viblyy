@@ -103,10 +103,30 @@ the terminal waits for it. So `viblyy signal` writes its line and exits; if noth
 listens on the pipe it exits 0 at once and says nothing. A hook that fails or hangs because
 the music app is closed would be a worse product than no hook.
 
-**Its start-up time is unmeasured, and it may decide the packaging.** The binary is
-self-contained and about 89 MB, and it will start once per prompt and once per answer. The
-target is under 150 ms from a cold start. If it misses, the client becomes its own small
-executable (NativeAOT) — the pipe protocol is what makes that swap free.
+**Its start-up time decides the packaging.** The client starts once per prompt, once per
+answer, and — through `PostToolUse` — once per tool call. The target is under 150 ms. If it
+misses, the client becomes its own small executable (NativeAOT); the pipe protocol is what
+makes that swap free.
+
+Measured in CI on 2026-09-18 by `tools/measure-signal.ps1`, which runs on every build and
+writes its table to the run's summary. The published, framework-dependent `viblyy.exe`,
+wall time per call with the hook's JSON on stdin, 20 calls per case, two runs:
+
+| Case | Median | Max |
+|---|---|---|
+| app running, signal delivered | 126 / 160 ms | 182 / 315 ms |
+| app closed | 101 ms | 159 ms |
+| the very first start | 114 ms | — |
+
+The first version of the client waited out its 200 ms connect timeout when the app was
+closed — 287 ms per call, paid on every tool call. It now lists `\\.\pipe\` first and
+gives up at once when the name is not there. Listing, not `File.Exists`: opening a pipe
+path is a connection, and it would take an instance the app then reads nothing from.
+
+**Not settled.** The delivered median sits on the target and moved 34 ms between two runs
+on the same runner. Most of it is .NET starting up, which NativeAOT would remove. A
+runner is not a customer's laptop either — antivirus scanning each start is the unmeasured
+part. Measure on a real machine before deciding.
 
 ### TurnTracker — step 6
 
