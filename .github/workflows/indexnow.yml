@@ -1,0 +1,41 @@
+name: indexnow
+
+# Tells Bing — and through it ChatGPT's search — that a page on viblyy.com changed, so it
+# is fetched within a day rather than at the next crawl. tools/indexnow.mjs waits until
+# Cloudflare has deployed the push before it says anything; see the note there.
+#
+# Only pushes to main, because only main is deployed. Only the pages, because a change to
+# the stylesheet or the registry is not a change to anything a search engine indexes.
+# Run it by hand from the Actions tab to send every page in the sitemap.
+on:
+  push:
+    branches: [main]
+    paths: ['site/*.html']
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      # A push can carry several commits; `before` is the tip main had until now, so the
+      # diff covers all of them. On a hand-started run there is no push, so every page.
+      - name: Send the changed pages
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            node tools/indexnow.mjs --all
+          else
+            git fetch --depth=1 origin "$BEFORE" 2>/dev/null || true
+            changed=$(git diff --name-only --diff-filter=AM "$BEFORE" HEAD -- 'site/*.html' 2>/dev/null || git diff --name-only --diff-filter=AM HEAD~1 HEAD -- 'site/*.html')
+            node tools/indexnow.mjs $changed
+          fi
