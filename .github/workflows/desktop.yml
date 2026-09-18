@@ -29,8 +29,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       # Both programs are built on every run; each pulls in Viblyy.Audio through its
-      # reference. Only the probe is published below — the app has nothing to hand out
-      # yet, and a second 89 MB artefact would cost the quota it once ran out of.
+      # reference.
       - name: Restore
         run: |
           dotnet restore desktop/Vibly.Probe/Vibly.Probe.csproj
@@ -71,5 +70,23 @@ jobs:
         with:
           name: vibly-probe
           path: publish/vibly-probe.exe
+          retention-days: 7
+          if-no-files-found: error
+
+      # The app, framework-dependent rather than self-contained: about a megabyte instead
+      # of 89, so a second artefact costs the quota next to nothing. The price is that the
+      # machine needs the .NET 8 runtime. That is fine for testing by hand and wrong for a
+      # product — the installer (D7) decides what customers get, and this is not it.
+      - name: Publish the app
+        run: >
+          dotnet publish desktop/Viblyy/Viblyy.csproj
+          -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true
+          -o publish-app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viblyy
+          path: publish-app/viblyy.exe
           retention-days: 7
           if-no-files-found: error
