@@ -39,7 +39,7 @@ for, and where each of its signals comes from, was decided 2026-09-18 — see
 
 ## Viblyy Desktop — the plan
 
-Decided 2026-09-18. Nothing in this section is built yet.
+Decided 2026-09-18. D1–D3 are built (#63, #64, #65); the rest is not.
 
 ### Scope
 
@@ -70,20 +70,24 @@ UIA watcher ───────┘   (one line of      (step 6)            ▲
                                              └── volume events from WASAPI (rule 1)
 ```
 
-Every source says the same few words — `turn-start`, `turn-end`, `waiting`, `resumed` — and
+Every source says the same five words — `turn-start`, `turn-end`, `waiting`, `resumed`,
+`session-end` — and
 knows nothing about audio. Everything after the inbox knows nothing about where the words
 came from. That is what lets the terminal source be built and dogfooded before the harder
 one is even measured.
 
 ### The inbox — a named pipe, not a socket
 
-`\\.\pipe\viblyy-<user SID>`, created with an ACL that admits the current user only.
+`\\.\pipe\viblyy-<user SID>`, opened with `PipeOptions.CurrentUserOnly` on both ends.
 
 The WebSocket was removed because any web page can open a connection to `127.0.0.1`; the
 token existed to stop exactly that. A named pipe cannot be reached from a browser at all,
 and the ACL keeps other accounts on the machine out, so there is no token and no pairing.
-On .NET 8 the ACL needs `NamedPipeServerStreamAcl.Create` from
-`System.IO.Pipes.AccessControl`; the plain constructor gives the default DACL, which is wider.
+
+`CurrentUserOnly` does both halves. On the server it sets the pipe's ACL to the current
+user. On the client it checks that the pipe's owner is the current user, so another account
+cannot create the pipe first and collect what the hooks say. The plan named
+`NamedPipeServerStreamAcl.Create` until D2; that gives the server half only.
 
 One JSON object per line, one line per message:
 
@@ -115,10 +119,11 @@ rules, same numbers, so the two products behave alike to someone who has both:
   two.
 - **Which session owns the music is a setting**, see
   [Several sessions at once](#several-sessions-at-once).
-- **The hand wins** (rule 1). A volume change the app did not make, on a source it has
-  ducked, moves the baseline rather than ending the duck: `volumeBeforeDuck = v / duckFactor`,
-  clipped to 1 — see [The hand moves the baseline](architecture.md#the-hand-moves-the-baseline-not-the-duck).
-  A pause the app did not make releases the source entirely.
+- **The hand wins** (rule 1), and not in the state machine. A volume change the app did
+  not make, on a source it has ducked, moves the baseline rather than ending the duck — see
+  [The hand moves the baseline](architecture.md#the-hand-moves-the-baseline-not-the-duck).
+  `AudioSessionController` already does this, during the re-duck and again at the restore.
+  The state machine decides *whether* the music is down, never *how loud* it is.
 
 `on-response-start` is not offered for the terminal. It needs the first byte of the answer,
 and no hook fires then — `UserPromptSubmit` is the send and `Stop` is the end.
@@ -136,8 +141,9 @@ tested without audio, in CI, which is the only place this compiles.
 
 ### Source 1 — Claude Code hooks
 
-Four hooks in `~/.claude/settings.json` — two for the turn, two for
-[the permission prompt](#the-permission-prompt):
+Five hooks in `~/.claude/settings.json` — two for the turn, two for
+[the permission prompt](#the-permission-prompt), and one that releases a
+[lock](#several-sessions-at-once) when its session ends:
 
 ```json
 {
@@ -146,7 +152,8 @@ Four hooks in `~/.claude/settings.json` — two for the turn, two for
     "Stop":             [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-end --source claude-code" }] }],
     "Notification":     [{ "matcher": "permission_prompt",
                            "hooks": [{ "type": "command", "command": "viblyy signal waiting --source claude-code" }] }],
-    "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "viblyy signal resumed --source claude-code" }] }]
+    "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "viblyy signal resumed --source claude-code" }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "viblyy signal session-end --source claude-code" }] }]
   }
 }
 ```
@@ -200,7 +207,8 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 |---|---|---|
 | D1 | Split `desktop/` into a library (`AudioSessionController`, `MediaControls`, `DuckOrchestrator`) and two programs: `vibly-probe` stays the measurement tool, `viblyy` becomes the app | — |
 | D2 | The inbox and `viblyy signal`; verified by hand, a terminal sending lines to a running app | D1 |
-| D3 | TurnTracker with its tests; rule 1 through the event-context GUID | D2 |
+| D3 | TurnTracker with its tests, wired to `DuckOrchestrator` | D2 |
+| D3b | Rule 1 through the event-context GUID, replacing the value comparison | D3, and hardware to verify it on |
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 | — (can run in parallel) |
 | D6 | The UIA watcher | D3, and D5 passing |
