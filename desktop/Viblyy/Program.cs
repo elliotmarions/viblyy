@@ -11,14 +11,17 @@ using Viblyy;
 // hook opens a console window. The commands that print attach to the console they were
 // started from; see Terminal.
 
+// No arguments at all is the common case — a double-click, or Windows at login — so the
+// rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
+var rest = args.Skip(1).ToArray();
 if (command != "tray") Terminal.Attach();
 
 return command switch
 {
-    "tray" => Tray(args[1..]),
+    "tray" => Tray(rest),
     "run" => await RunAsync(),
-    "signal" => SendSignal(args[1..]),
+    "signal" => SendSignal(rest),
     "hooks" => PrintHooks(),
     _ => Usage(),
 };

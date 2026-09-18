@@ -99,3 +99,14 @@ jobs:
       # the time is reported, not judged, because a runner is not a customer's laptop.
       - name: Measure viblyy signal
         run: pwsh tools/measure-signal.ps1 -Exe publish-app/viblyy.exe
+
+      # The exe with no arguments, the way a double-click and the Run key start it. The first
+      # D7 build crashed right here — args[1..] on an empty array — while every check above
+      # passed arguments and was green. Alive after five seconds is all this asks.
+      - name: Start the tray
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath publish-app/viblyy.exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) { throw "viblyy.exe with no arguments exited with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
