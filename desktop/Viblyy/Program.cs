@@ -13,8 +13,26 @@ return command switch
 {
     "run" => await RunAsync(),
     "signal" => SendSignal(args[1..]),
+    "hooks" => PrintHooks(),
     _ => Usage(),
 };
+
+// The JSON on stdout, alone, so it can be redirected into a file; the advice on stderr.
+static int PrintHooks()
+{
+    var exe = Environment.ProcessPath ?? "viblyy.exe";
+    Console.WriteLine(ClaudeCodeHooks.Settings(exe));
+    Console.Error.WriteLine($"""
+
+        Put the "hooks" block above into ~/.claude/settings.json. If the file already has a
+        "hooks" object, add these five entries to it rather than replacing it.
+
+        The path is this exe's own location: {exe}
+        Move the exe and the hooks point nowhere - they fail silently, the music simply stops
+        following. Run `viblyy hooks` again from the new place.
+        """);
+    return 0;
+}
 
 async Task<int> RunAsync()
 {
@@ -153,6 +171,7 @@ static int Usage()
           viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
+          viblyy hooks                   Print the Claude Code hooks, with this exe's path in them
         """);
     return 1;
 }

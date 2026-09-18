@@ -8,10 +8,12 @@ on:
     branches: [main]
     paths:
       - 'desktop/**'
+      - 'tools/measure-signal.ps1'
       - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
+      - 'tools/measure-signal.ps1'
   workflow_dispatch:
 
 jobs:
@@ -91,3 +93,9 @@ jobs:
           path: publish-app/viblyy.exe
           retention-days: 7
           if-no-files-found: error
+
+      # What a Claude Code hook costs, measured on the exe that was just published. The
+      # table lands in the run's summary. It fails the run only if signals went missing;
+      # the time is reported, not judged, because a runner is not a customer's laptop.
+      - name: Measure viblyy signal
+        run: pwsh tools/measure-signal.ps1 -Exe publish-app/viblyy.exe
