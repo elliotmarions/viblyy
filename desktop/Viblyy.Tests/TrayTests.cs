@@ -52,7 +52,7 @@ public class TrayTests
     [Fact]
     public void The_status_before_any_session_says_so()
     {
-        Assert.Equal("Music playing — no Claude Code session yet", TrayText.Status(TrackerView.Empty));
+        Assert.Equal("Music playing — no Claude session yet", TrayText.Status(TrackerView.Empty));
     }
 
     [Fact]
