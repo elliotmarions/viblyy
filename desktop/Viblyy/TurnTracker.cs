@@ -48,11 +48,15 @@ public sealed class TurnTracker
     private readonly Dictionary<string, SessionInfo> _sessions = new(StringComparer.Ordinal);
     private DateTimeOffset? _duckDue;
     private string _duckReason = "";
+    private string? _duckKey;
 
     public TurnTracker(TimeSpan? grace = null) => _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
 
     /// <summary>What the last command said: true after a Duck, false after a Restore.</summary>
     public bool Ducked { get; private set; }
+
+    /// <summary>The session whose end put the music down, while it is down. For the tray to name.</summary>
+    public string? DuckedFor { get; private set; }
 
     /// <summary>
     /// Null is <c>sessions: any</c> — the default. A key is <c>sessions: locked</c>, and then
@@ -87,13 +91,13 @@ public sealed class TurnTracker
 
             case "turn-end":
                 Remember(signal, key, SessionPhase.Answered, now);
-                return Counts(key) ? Away(reason, now) : [];
+                return Counts(key) ? Away(key, reason, now) : [];
 
             // Claude Code waiting for approval is a turn that has stopped on you, the same
             // as a finished answer.
             case "waiting":
                 Remember(signal, key, SessionPhase.Waiting, now);
-                return Counts(key) ? Away(reason, now) : [];
+                return Counts(key) ? Away(key, reason, now) : [];
 
             // Arrives after every tool call. Only a session that was waiting has anything to
             // take back: the tool ran, so the approval was given. Approving is not a prompt,
@@ -138,6 +142,7 @@ public sealed class TurnTracker
 
         _duckDue = null;
         Ducked = true;
+        DuckedFor = _duckKey;
         return [new TurnCommand(CommandKind.Duck, _duckReason)];
     }
 
@@ -161,16 +166,18 @@ public sealed class TurnTracker
         _duckDue = null;
         if (!Ducked) return [];
         Ducked = false;
+        DuckedFor = null;
         return [new TurnCommand(CommandKind.Restore, reason)];
     }
 
-    private IReadOnlyList<TurnCommand> Away(string reason, DateTimeOffset now)
+    private IReadOnlyList<TurnCommand> Away(string key, string reason, DateTimeOffset now)
     {
         // A second end inside the grace does not push the duck further out: the first one
         // already said that something is waiting.
         if (Ducked || _duckDue is not null) return [];
         _duckDue = now + _grace;
         _duckReason = reason;
+        _duckKey = key;
         return [];
     }
 

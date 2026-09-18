@@ -1,0 +1,61 @@
+namespace Viblyy;
+
+/// <summary>
+/// Every word the tray shows, kept apart from the tray itself so it can be tested without a
+/// desktop. A session is named by its folder: that is what a person recognises, and three
+/// Claude Code sessions are three folders far more often than they are three of the same.
+/// </summary>
+public static class TrayText
+{
+    /// <summary>What Windows allows in a notification-area tooltip.</summary>
+    public const int TooltipMax = 127;
+
+    public static string Status(TrackerView view)
+    {
+        var status = view.Ducked
+            ? Down(view)
+            : view.Sessions.Count == 0
+                ? "Music playing — no Claude Code session yet"
+                : $"Music playing — following {Count(view.Sessions.Count)}";
+
+        var locked = view.LockedTo is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.LockedTo);
+        if (locked is not null) status += $" · only {Folder(locked.Cwd)}";
+        return status;
+    }
+
+    public static string Tooltip(TrackerView view)
+    {
+        var text = $"Viblyy\n{Status(view)}";
+        return text.Length <= TooltipMax ? text : text[..(TooltipMax - 1)] + "…";
+    }
+
+    /// <summary>One line in the session menu: the folder, what it is doing, and enough of the id to tell two in one folder apart.</summary>
+    public static string Label(SessionInfo s)
+    {
+        var doing = s.Phase switch
+        {
+            SessionPhase.Working => "working",
+            SessionPhase.Waiting => "waiting for approval",
+            _ => "answered",
+        };
+        var id = string.IsNullOrEmpty(s.Session) ? "" : $"  ({Short(s.Session)})";
+        return $"{Folder(s.Cwd)} — {doing}{id}";
+    }
+
+    public static string Short(string? session) =>
+        string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
+
+    public static string Folder(string? cwd) =>
+        string.IsNullOrEmpty(cwd) ? "-" : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : cwd;
+
+    private static string Down(TrackerView view)
+    {
+        var who = view.DuckedFor is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
+        if (who is null) return "Music down";
+        return who.Phase == SessionPhase.Waiting
+            ? $"Music down — {Folder(who.Cwd)} is waiting for your approval"
+            : $"Music down — {Folder(who.Cwd)} answered";
+    }
+
+    private static string Count(int n) => n == 1 ? "1 session" : $"{n} sessions";
+}
