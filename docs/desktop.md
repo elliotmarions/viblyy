@@ -31,12 +31,262 @@ what step 6's state machine grows from.
 
 **No state machine.** Commands are carried out as they come and the app has no memory of
 why it ducked — only of what it did itself. Rule 1, the user always wins, is not enforced
-here. That is step 6.
+here. That is step 6, planned below.
 
-**No trigger.** Nothing tells this app that an AI answer has landed. Detection is a
-browser problem and the extension is where it is solved; an app that reaches everything
-needs an answer to this question that does not exist yet. It is the open end of the
-product, not an oversight.
+**No trigger.** Nothing tells this app that an AI answer has landed. Which AI the app is
+for, and where each of its signals comes from, was decided 2026-09-18 — see
+[the plan](#viblyy-desktop--the-plan).
+
+## Viblyy Desktop — the plan
+
+Decided 2026-09-18. D1–D3 are built (#63, #64, #65); the rest is not.
+
+### Scope
+
+The app is for AI that does **not** run in a browser tab:
+
+| Where the AI runs | Examples | Signal | Status |
+|---|---|---|---|
+| a terminal | Claude Code | the agent's own hooks | first-party, deterministic — built first |
+| its own program | Claude Desktop, the ChatGPT app, Copilot | UI Automation, or the app's own toast | unknown until [`desktop-measurement.md`](desktop-measurement.md) is run |
+| a browser tab | claude.ai, chatgpt.com | — | the extension's job; a bonus here, not a goal |
+
+The browser row is not a gap. The extension already covers it, and a way for the app to
+see a tab again would reopen [the boundary](architecture.md#two-products-one-boundary). If
+it is ever wanted, Chrome's Native Messaging is the route that does not bring back the
+loopback socket, and it is a separate decision.
+
+### Shape
+
+One long-running process per user, and a short-lived client that talks to it:
+
+```
+signal sources                 inbox                 state                 hands
+──────────────                 ─────                 ─────                 ─────
+Claude Code hooks ─┐
+  (viblyy signal)  ├──► named pipe ──► TurnTracker ──► DuckOrchestrator ──► WASAPI / SMTC
+UIA watcher ───────┘   (one line of      (step 6)            ▲
+  (in-process)          JSON each)           ▲               │
+                                             └── volume events from WASAPI (rule 1)
+```
+
+Every source says the same five words — `turn-start`, `turn-end`, `waiting`, `resumed`,
+`session-end` — and
+knows nothing about audio. Everything after the inbox knows nothing about where the words
+came from. That is what lets the terminal source be built and dogfooded before the harder
+one is even measured.
+
+### The inbox — a named pipe, not a socket
+
+`\\.\pipe\viblyy-<user SID>`, opened with `PipeOptions.CurrentUserOnly` on both ends.
+
+The WebSocket was removed because any web page can open a connection to `127.0.0.1`; the
+token existed to stop exactly that. A named pipe cannot be reached from a browser at all,
+and the ACL keeps other accounts on the machine out, so there is no token and no pairing.
+
+`CurrentUserOnly` does both halves. On the server it sets the pipe's ACL to the current
+user. On the client it checks that the pipe's owner is the current user, so another account
+cannot create the pipe first and collect what the hooks say. The plan named
+`NamedPipeServerStreamAcl.Create` until D2; that gives the server half only.
+
+One JSON object per line, one line per message:
+
+```json
+{"v":1,"source":"claude-code","session":"<id>","event":"turn-end"}
+```
+
+`session` is the agent's own id for the conversation. Two terminals are two sessions, and
+without the id a `turn-end` in one would be read as the end of the other.
+
+**The client must never cost the user anything.** A hook runs in the user's terminal, and
+the terminal waits for it. So `viblyy signal` writes its line and exits; if nothing
+listens on the pipe it exits 0 at once and says nothing. A hook that fails or hangs because
+the music app is closed would be a worse product than no hook.
+
+**Its start-up time decides the packaging.** The client starts once per prompt, once per
+answer, and — through `PostToolUse` — once per tool call. The target is under 150 ms. If it
+misses, the client becomes its own small executable (NativeAOT); the pipe protocol is what
+makes that swap free.
+
+Measured in CI on 2026-09-18 by `tools/measure-signal.ps1`, which runs on every build and
+writes its table to the run's summary. The published, framework-dependent `viblyy.exe`,
+wall time per call with the hook's JSON on stdin, 20 calls per case, two runs:
+
+| Case | Median | Max |
+|---|---|---|
+| app running, signal delivered | 126 / 160 ms | 182 / 315 ms |
+| app closed | 101 ms | 159 ms |
+| the very first start | 114 ms | — |
+
+The first version of the client waited out its 200 ms connect timeout when the app was
+closed — 287 ms per call, paid on every tool call. It now lists `\\.\pipe\` first and
+gives up at once when the name is not there. Listing, not `File.Exists`: opening a pipe
+path is a connection, and it would take an instance the app then reads nothing from.
+
+**Not settled.** The delivered median sits on the target and moved 34 ms between two runs
+on the same runner. Most of it is .NET starting up, which NativeAOT would remove. A
+runner is not a customer's laptop either — antivirus scanning each start is the unmeasured
+part. Measure on a real machine before deciding.
+
+### TurnTracker — step 6
+
+The state machine the extension already has, rebuilt for sessions instead of tabs. Same
+rules, same numbers, so the two products behave alike to someone who has both:
+
+- **Turn-start restores at once** under `duckAt: on-response-end`, the default.
+- **Turn-end ducks after a 1200 ms grace** (rule 3), and a turn-start inside the grace
+  cancels it. An agent that ends a turn and starts a tool call immediately is one turn, not
+  two.
+- **Which session owns the music is a setting**, see
+  [Several sessions at once](#several-sessions-at-once).
+- **The hand wins** (rule 1), and not in the state machine. A volume change the app did
+  not make, on a source it has ducked, moves the baseline rather than ending the duck — see
+  [The hand moves the baseline](architecture.md#the-hand-moves-the-baseline-not-the-duck).
+  `AudioSessionController` already does this, during the re-duck and again at the restore.
+  The state machine decides *whether* the music is down, never *how loud* it is.
+
+`on-response-start` is not offered for the terminal. It needs the first byte of the answer,
+and no hook fires then — `UserPromptSubmit` is the send and `Stop` is the end.
+
+**Recognising our own volume changes can be exact here, and in the browser it cannot.**
+The extension tells its own writes from the user's with a ~500 ms echo window and a value
+comparison, because an `HTMLMediaElement` gives no author. WASAPI does:
+`ISimpleAudioVolume::SetMasterVolume` takes an event-context GUID, and
+`IAudioSessionEvents::OnSimpleVolumeChanged` hands it back. A write carrying our GUID is
+ours; anything else is the hand. Unverified: NAudio's wrapper passes `Guid.Empty` and does
+not surface the context in its event handler, so this may need the raw COM call.
+
+The state machine is pure — sessions, events and a clock in, commands out — so it is
+tested without audio, in CI, which is the only place this compiles.
+
+### Source 1 — Claude Code hooks
+
+Five hooks in `~/.claude/settings.json` — two for the turn, two for
+[the permission prompt](#the-permission-prompt), and one that releases a
+[lock](#several-sessions-at-once) when its session ends:
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-start --source claude-code" }] }],
+    "Stop":             [{ "hooks": [{ "type": "command", "command": "viblyy signal turn-end --source claude-code" }] }],
+    "Notification":     [{ "matcher": "permission_prompt",
+                           "hooks": [{ "type": "command", "command": "viblyy signal waiting --source claude-code" }] }],
+    "PostToolUse":      [{ "hooks": [{ "type": "command", "command": "viblyy signal resumed --source claude-code" }] }],
+    "SessionEnd":       [{ "hooks": [{ "type": "command", "command": "viblyy signal session-end --source claude-code" }] }]
+  }
+}
+```
+
+`waiting` and `resumed` are their own words rather than a second `turn-end` and
+`turn-start`: `resumed` arrives after every tool call, and only the state machine knows
+whether this session was waiting. The matcher value is unverified.
+
+The hook gets the session id as JSON on stdin; `viblyy signal` reads it from there rather
+than from an argument.
+
+The same settings file is read by Claude Code in the terminal, in the IDE extensions and in
+the desktop app's Code tab. If the hooks fire in all three, one source covers all three —
+expected, not yet verified.
+
+**Installation starts as a snippet, not an installer.** Writing into someone's
+`settings.json` means merging with hooks they already have, and a merge that goes wrong
+breaks their agent rather than our app. `viblyy hooks` prints the block above; a
+`viblyy hooks install` that merges and shows the diff comes after the first version works.
+
+Other terminal agents are later, one at a time, and each is measured before it is listed —
+the same rule as the provider registry. Some only signal the end of a turn; then the send
+has no source and the music would stay down, so an agent with only one hook is not
+supported until something stands in for the other.
+
+### Source 2 — AI in its own program
+
+Blocked on [`desktop-measurement.md`](desktop-measurement.md). The run takes about an hour,
+needs no code, and answers whether this source exists at all:
+
+- **Question 0** — does Claude Desktop already notify when an answer is done? If it does,
+  it is both a competitor to the feature and a possible signal: an app with package
+  identity can read other apps' toasts through `UserNotificationListener`, with the user's
+  consent. It gives the end only.
+- **Question 2** — do UIA events keep coming while the window is minimised? If not, the
+  signal works only while the user is looking, which is exactly when it is not needed.
+
+If both fall, the app does not support Claude Desktop, and the site says so. The silence
+heuristic is not a fallback here: at ~15 seconds it is the same thing as no product.
+
+If UIA holds, the watcher runs inside the app, not as a hook, and reads the stop button:
+appears is `turn-start`, disappears is `turn-end`. Its labels are per language — the
+registry already has "Stoppa svar" from another service — so they belong in data next to
+the providers, not in code.
+
+The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
+
+### Build order
+
+| Step | Contents | Depends on |
+|---|---|---|
+| D1 | Split `desktop/` into a library (`AudioSessionController`, `MediaControls`, `DuckOrchestrator`) and two programs: `vibly-probe` stays the measurement tool, `viblyy` becomes the app | — |
+| D2 | The inbox and `viblyy signal`; verified by hand, a terminal sending lines to a running app | D1 |
+| D3 | TurnTracker with its tests, wired to `DuckOrchestrator` | D2 |
+| D3b | Rule 1 through the event-context GUID, replacing the value comparison | D3, and hardware to verify it on |
+| D4 | Claude Code hooks, dogfooded for real | D3 |
+| D5 | The Claude Desktop measurement run, questions 0–3 | — (can run in parallel) |
+| D6 | The UIA watcher | D3, and D5 passing |
+| D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), settings, installer, code signing | D4 |
+
+Code signing is last in the order and first in importance for selling it: an unsigned exe
+meets SmartScreen on every machine, and on a managed one it may not run at all.
+
+### Several sessions at once
+
+Decided 2026-09-18. Rule 5 — the most recent send owns the music — fits tabs, where you
+look at one at a time. Three Claude Code sessions in parallel is common, and under rule 5
+two of them would finish unheard. So it is a setting with two values:
+
+| `sessions` | duck | restore |
+|---|---|---|
+| `any` (default) | when any session ends a turn | when you send in any session |
+| `locked` | when the locked session ends a turn; the others are ignored | when you send in the locked session |
+
+`locked` is the desktop counterpart of the extension's
+[locked tab](architecture.md#a-locked-tab--when-rule-5-isnt-enough). You choose the session
+from the tray menu, which lists the live ones by folder — the hook's stdin carries `cwd`
+next to `session_id`, so the app knows both without asking. When the locked session ends
+(Claude Code's `SessionEnd` hook) the setting falls back to `any` and says so; a lock on a
+session that no longer exists would be a Viblyy that has silently stopped working.
+
+Under `any`, a turn-end while another session still works ducks anyway. The one that
+finished is waiting for you, and that is what the duck says.
+
+### The permission prompt
+
+Decided 2026-09-18: it ducks. Claude Code waiting for your approval is a turn that has
+stopped on you, the same as a finished answer.
+
+- **Duck** on the `Notification` hook, with the grace of rule 3 like any turn-end.
+  Only the notification for a permission prompt, not the one for sitting idle: the idle
+  one follows a `Stop` that has already ducked. Whether the hook's matcher can tell the
+  two apart is unverified.
+- **Restore** on `PostToolUse` in the same session — the tool has run, so you approved it.
+  Approving is not a prompt, so `UserPromptSubmit` never fires, and without this the music
+  would stay down through the rest of the turn.
+
+`PostToolUse` fires after every tool call, not only approved ones. The app ignores it
+unless that session is waiting for approval, but the client still starts once per tool
+call. That makes the start-up time above a harder requirement, and the NativeAOT client
+more likely than not.
+
+A denied tool has no `PostToolUse`. The music then stays down until the session's next
+`Stop` or your next prompt — acceptable, since a denial usually means you are about to
+write something anyway.
+
+### Music that starts while ducked
+
+Decided 2026-09-18: it plays at full volume, as in the extension. Starting a player is the
+hand (rule 1), and the extension reads `play` exactly that way (`media-tap.js`, the
+`pause`/`play` listeners). The new source is ducked at the next turn-end, not the current
+one — the app and the extension behave alike, and a play button that seems not to work is
+worse than music that is briefly too loud.
 
 ## The fallback when the duck doesn't bite
 
