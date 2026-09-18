@@ -41,6 +41,12 @@ jobs:
           dotnet build desktop/Vibly.Probe/Vibly.Probe.csproj -c Release --no-restore
           dotnet build desktop/Viblyy/Viblyy.csproj -c Release --no-restore
 
+      # No audio is needed: the inbox and the client meet over a real named pipe on the
+      # runner. A failure here stops the publish below, so a broken inbox never becomes
+      # an artefact someone tests by hand.
+      - name: Test
+        run: dotnet test desktop/Viblyy.Tests/Viblyy.Tests.csproj -c Release
+
       # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
         run: >
