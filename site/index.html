@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="Viblyy turns your music down when an AI answer lands, and brings it back when you send.">
+<meta name="description" content="Free Chrome extension that turns your music down when Claude, ChatGPT or Gemini finishes an answer, and brings it back when you send.">
 <title>Turn the music down while AI answers — Viblyy for Chrome</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/">
 <meta property="og:title" content="Turn the music down while AI answers — Viblyy for Chrome">
-<meta property="og:description" content="Viblyy turns your music down when an AI answer lands, and brings it back when you send.">
+<meta property="og:description" content="Free Chrome extension that turns your music down when Claude, ChatGPT or Gemini finishes an answer, and brings it back when you send.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -40,21 +40,90 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Viblyy",
-  "url": "https://viblyy.com/",
-  "description": "Viblyy turns your music down when an AI answer lands, and brings it back when you send.",
-  "applicationCategory": "BrowserApplication",
-  "operatingSystem": "Chrome",
-  "browserRequirements": "Requires Google Chrome",
-  "installUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
-  "downloadUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
-  "isAccessibleForFree": true,
-  "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "USD"
-  }
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://viblyy.com/#app",
+      "name": "Viblyy",
+      "alternateName": "Vibly",
+      "url": "https://viblyy.com/",
+      "description": "Viblyy is a free Chrome extension that turns your music down when an AI answer lands in Claude, ChatGPT, Gemini, Perplexity or Copilot, and brings it back when you send.",
+      "applicationCategory": "BrowserApplication",
+      "applicationSubCategory": "Productivity",
+      "operatingSystem": "Chrome",
+      "browserRequirements": "Requires Google Chrome",
+      "installUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
+      "downloadUrl": "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof",
+      "featureList": [
+        "Turns music down automatically when an AI answer is ready",
+        "Brings the music back when you send the next message",
+        "Turns down to 1–60% of the volume, or pauses",
+        "Works with Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity and Copilot",
+        "Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp in the browser",
+        "No account, no ads, no analytics"
+      ],
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://viblyy.com/#questions",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Is there an extension that turns my music down while an AI answers?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Viblyy is a free Chrome extension that turns down the music playing in another tab when Claude, ChatGPT, Gemini, Perplexity or Copilot finishes an answer, and brings it back up when you send your next message. You never touch the volume."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work with Claude and Claude Code?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Viblyy works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, as long as they run in a Chrome tab. The desktop apps are not in a browser tab, so Viblyy cannot see them."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which music services does it turn down?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. A video playing in a YouTube tab is turned down the same way."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does it work with the Spotify desktop app?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Not yet. A browser extension cannot change the volume of a program outside the browser. Play Spotify in the web player at open.spotify.com and Viblyy handles it. A Windows app that reaches desktop players is in progress."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can it pause the music instead of turning it down?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Choose how low the music goes, from 1 to 60% of what was playing, or have it pause. You also choose whether it gets quiet as the answer starts arriving or when it is done."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Is it free, and what does it collect?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Viblyy is free, with no account, no ads and no analytics. It looks at the AI page only to tell when an answer starts and ends, and nothing you read or type leaves your computer."
+          }
+        }
+      ]
+    }
+  ]
 }
 </script>
 <style>
@@ -349,6 +418,21 @@
   .tune-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
   .tune-item b { font-weight: 600; color: var(--text); }
 
+  /* ---------- questions ---------- */
+  .ask { max-width: 760px; margin: 104px auto 0; padding: 0 24px; }
+  .ask h2 {
+    margin: 0 0 26px;
+    text-align: center;
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+  .ask-item { padding: 20px 0; border-top: 1px solid var(--line); }
+  .ask-item:last-child { border-bottom: 1px solid var(--line); }
+  .ask-item h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .ask-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
+
   @media (max-width: 760px) {
     .hero { padding-top: 40px; }
     .switch { gap: 0 26px; }
@@ -365,6 +449,7 @@
     .bars { min-height: 90px; }
     .tune { margin-top: 72px; }
     .tune-grid { grid-template-columns: 1fr; }
+    .ask { margin-top: 72px; }
   }
 
   /* The service tabs are the one thing on this page a thumb has to hit. 48px tall on a
@@ -511,6 +596,36 @@
         <h3>You&rsquo;re in charge</h3>
         <p>Pause the music yourself and Viblyy leaves it alone. Turn it up mid-answer and Viblyy goes along.</p>
       </div>
+    </div>
+  </section>
+
+  <!-- The questions as people put them, to a search box or to an assistant. The same six
+       are in the FAQPage above, and the two have to say the same thing word for word. -->
+  <section class="ask" id="questions" aria-labelledby="ask-title">
+    <h2 id="ask-title">Questions</h2>
+    <div class="ask-item">
+      <h3>Is there an extension that turns my music down while an AI answers?</h3>
+      <p>Yes. Viblyy is a free Chrome extension that turns down the music playing in another tab when Claude, ChatGPT, Gemini, Perplexity or Copilot finishes an answer, and brings it back up when you send your next message. You never touch the volume.</p>
+    </div>
+    <div class="ask-item">
+      <h3>Does it work with Claude and Claude Code?</h3>
+      <p>Yes. Viblyy works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, as long as they run in a Chrome tab. The desktop apps are not in a browser tab, so Viblyy cannot see them.</p>
+    </div>
+    <div class="ask-item">
+      <h3>Which music services does it turn down?</h3>
+      <p>The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. A video playing in a YouTube tab is turned down the same way.</p>
+    </div>
+    <div class="ask-item">
+      <h3>Does it work with the Spotify desktop app?</h3>
+      <p>Not yet. A browser extension cannot change the volume of a program outside the browser. Play Spotify in the web player at <a href="https://open.spotify.com">open.spotify.com</a> and Viblyy handles it. A Windows app that reaches desktop players is in progress.</p>
+    </div>
+    <div class="ask-item">
+      <h3>Can it pause the music instead of turning it down?</h3>
+      <p>Yes. Choose how low the music goes, from 1 to 60% of what was playing, or have it pause. You also choose whether it gets quiet as the answer starts arriving or when it is done.</p>
+    </div>
+    <div class="ask-item">
+      <h3>Is it free, and what does it collect?</h3>
+      <p>Viblyy is free, with no account, no ads and no analytics. It looks at the AI page only to tell when an answer starts and ends, and nothing you read or type leaves your computer.</p>
     </div>
   </section>
 </main>
