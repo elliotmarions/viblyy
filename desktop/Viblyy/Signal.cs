@@ -29,13 +29,14 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     public const int MaxLineLength = 4096;
 
     /// <summary>
-    /// The four words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
+    /// The five words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
     /// from <c>turn-end</c> and <c>turn-start</c> because <c>resumed</c> arrives after every tool
-    /// call and only the state machine knows whether that session was waiting. Anything else
-    /// is refused at the door rather than carried inward.
+    /// call and only the state machine knows whether that session was waiting.
+    /// <c>session-end</c> is what releases a lock on a conversation that no longer exists.
+    /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed" };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end" };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {

@@ -1,0 +1,237 @@
+namespace Viblyy.Tests;
+
+/// <summary>
+/// The state machine with a clock of its own: no timers, no audio, and every rule from
+/// docs/desktop.md as a test that says it in its name.
+/// </summary>
+public class TurnTrackerTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 9, 18, 12, 0, 0, TimeSpan.Zero);
+    private static readonly TimeSpan Grace = TimeSpan.FromMilliseconds(TurnTracker.GraceMs);
+
+    private readonly TurnTracker _tracker = new();
+
+    private static Signal S(string ev, string session = "a", string? cwd = null) => new("claude-code", ev, session, cwd);
+    private static string Key(string session) => $"claude-code/{session}";
+    private static DateTimeOffset At(double ms) => T0.AddMilliseconds(ms);
+
+    private IReadOnlyList<TurnCommand> Send(Signal s, double atMs) => _tracker.Handle(s, At(atMs));
+    private IReadOnlyList<TurnCommand> Tick(double atMs) => _tracker.Tick(At(atMs));
+
+    private static void IsOnly(CommandKind kind, IReadOnlyList<TurnCommand> commands) =>
+        Assert.Equal(kind, Assert.Single(commands).Kind);
+
+    private void DuckedAfter(double endAtMs)
+    {
+        Assert.Empty(Send(S("turn-end"), endAtMs));
+        IsOnly(CommandKind.Duck, Tick(endAtMs + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void An_end_ducks_once_the_grace_has_run_out_and_not_before()
+    {
+        Assert.Empty(Send(S("turn-start"), 0));
+        Assert.Empty(Send(S("turn-end"), 5000));
+
+        Assert.Equal(At(5000) + Grace, _tracker.NextDue);
+        Assert.Empty(Tick(5000 + TurnTracker.GraceMs - 1));
+        IsOnly(CommandKind.Duck, Tick(5000 + TurnTracker.GraceMs));
+        Assert.True(_tracker.Ducked);
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void A_send_inside_the_grace_cancels_the_duck_and_nothing_moves()
+    {
+        Send(S("turn-end"), 0);
+
+        Assert.Empty(Send(S("turn-start"), 500));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Tick(10_000));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void A_send_after_the_duck_restores_once()
+    {
+        DuckedAfter(0);
+
+        IsOnly(CommandKind.Restore, Send(S("turn-start"), 60_000));
+        Assert.Empty(Send(S("turn-start"), 61_000));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void A_second_end_inside_the_grace_does_not_push_the_duck_further_out()
+    {
+        Send(S("turn-end", "a"), 0);
+        Send(S("turn-end", "b"), 800);
+
+        Assert.Equal(At(0) + Grace, _tracker.NextDue);
+    }
+
+    [Fact]
+    public void An_end_while_already_ducked_changes_nothing()
+    {
+        DuckedAfter(0);
+
+        Assert.Empty(Send(S("turn-end", "b"), 5000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void Under_any_one_session_finishing_ducks_while_another_still_works()
+    {
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-start", "b"), 100);
+
+        Send(S("turn-end", "a"), 5000);
+        IsOnly(CommandKind.Duck, Tick(5000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void Under_any_a_send_in_any_session_restores()
+    {
+        Send(S("turn-start", "b"), 0);
+        DuckedAfter(1000);
+
+        IsOnly(CommandKind.Restore, Send(S("turn-start", "b"), 30_000));
+    }
+
+    [Fact]
+    public void Locked_the_other_sessions_neither_duck_nor_restore()
+    {
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-start", "b"), 0);
+        Assert.True(_tracker.Lock(Key("a")));
+
+        Assert.Empty(Send(S("turn-end", "b"), 1000));
+        Assert.Null(_tracker.NextDue);
+
+        Send(S("turn-end", "a"), 2000);
+        IsOnly(CommandKind.Duck, Tick(2000 + TurnTracker.GraceMs));
+
+        Assert.Empty(Send(S("turn-start", "b"), 9000));
+        IsOnly(CommandKind.Restore, Send(S("turn-start", "a"), 10_000));
+    }
+
+    [Fact]
+    public void Only_a_session_that_has_been_heard_from_can_be_locked()
+    {
+        Assert.False(_tracker.Lock(Key("nobody")));
+        Assert.Null(_tracker.LockedTo);
+    }
+
+    [Fact]
+    public void Waiting_for_approval_ducks_like_a_finished_answer()
+    {
+        Send(S("turn-start"), 0);
+        Assert.Empty(Send(S("waiting"), 3000));
+
+        IsOnly(CommandKind.Duck, Tick(3000 + TurnTracker.GraceMs));
+        Assert.Equal(SessionPhase.Waiting, Assert.Single(_tracker.Sessions).Phase);
+    }
+
+    [Fact]
+    public void The_tool_running_after_approval_restores()
+    {
+        Send(S("waiting"), 0);
+        Tick(TurnTracker.GraceMs);
+
+        IsOnly(CommandKind.Restore, Send(S("resumed"), 20_000));
+        Assert.Equal(SessionPhase.Working, Assert.Single(_tracker.Sessions).Phase);
+    }
+
+    [Fact]
+    public void A_tool_call_that_nobody_waited_for_moves_nothing()
+    {
+        // resumed arrives after every tool call. After a finished answer it must not bring
+        // the music back — nobody approved anything, the answer is still waiting to be read.
+        DuckedAfter(0);
+
+        Assert.Empty(Send(S("resumed"), 5000));
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Approving_inside_the_grace_cancels_the_duck()
+    {
+        Send(S("waiting"), 0);
+
+        Assert.Empty(Send(S("resumed"), 400));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void Ending_a_session_counts_as_being_at_the_keyboard()
+    {
+        DuckedAfter(0);
+
+        IsOnly(CommandKind.Restore, Send(S("session-end"), 5000));
+        Assert.Empty(_tracker.Sessions);
+    }
+
+    [Fact]
+    public void Ending_the_locked_session_releases_the_lock_and_says_so()
+    {
+        Send(S("turn-start", "a"), 0);
+        _tracker.Lock(Key("a"));
+        DuckedAfter(1000);
+
+        var commands = Send(S("session-end", "a"), 5000);
+
+        Assert.Null(_tracker.LockedTo);
+        Assert.Equal(new[] { CommandKind.Notice, CommandKind.Restore }, commands.Select(c => c.Kind));
+    }
+
+    [Fact]
+    public void Ending_another_session_while_locked_moves_nothing()
+    {
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-start", "b"), 0);
+        _tracker.Lock(Key("a"));
+        DuckedAfter(1000);
+
+        Assert.Empty(Send(S("session-end", "b"), 5000));
+        Assert.Equal(Key("a"), _tracker.LockedTo);
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Two_terminals_are_two_sessions()
+    {
+        Send(S("turn-start", "a", @"C:\work\flow"), 0);
+        Send(S("turn-start", "b", @"C:\work\site"), 0);
+
+        Assert.Equal(2, _tracker.Sessions.Count);
+    }
+
+    [Fact]
+    public void The_folder_is_kept_when_a_later_signal_does_not_carry_it()
+    {
+        Send(S("turn-start", "a", @"C:\work\flow"), 0);
+        Send(S("turn-end", "a"), 1000);
+
+        Assert.Equal(@"C:\work\flow", Assert.Single(_tracker.Sessions).Cwd);
+    }
+
+    [Fact]
+    public void A_session_silent_for_a_day_is_forgotten_unless_it_is_locked()
+    {
+        Send(S("turn-start", "old"), 0);
+        Send(S("turn-start", "locked"), 0);
+        _tracker.Lock(Key("locked"));
+
+        Send(S("turn-start", "new"), TurnTracker.ForgetAfter.TotalMilliseconds + 1);
+
+        Assert.Equal(new[] { Key("locked"), Key("new") }, _tracker.Sessions.Select(s => s.Key).Order());
+    }
+
+    [Fact]
+    public void The_reason_names_the_session_and_the_event()
+    {
+        Send(S("turn-end", "a"), 0);
+
+        Assert.Equal("claude-code/a turn-end", Assert.Single(Tick(TurnTracker.GraceMs)).Reason);
+    }
+}
