@@ -1863,7 +1863,7 @@ being the same site is the proof it sits in the right place.
 | 4 | WebSocket server + token handshake | built and verified 2026-07-31, **removed 2026-09-03** with the seam — its orchestration survives as `DuckOrchestrator.cs` |
 | 3 | SMTC: play/pause and now-playing | **pause mode verified 2026-08-01 in both products** — desktop app via SMTC, tab via media-tap; now-playing readable via `vibly-probe smtc` |
 | — | macOS: measure whether process taps suffice for per-application ducking | the tap can be created (measured 2026-08-04), but TCC and audio flow require hardware — see [Platform](#platform) |
-| 6 | Full state machine in the app | |
+| 6 | Full state machine in the app | planned 2026-09-18 — see [`desktop.md`](desktop.md#viblyy-desktop--the-plan) |
 | 9 | Broaden the registry | |
 
 The order is reversed from the original plan. Step 5 came before 2–4 because the developer's
@@ -1875,6 +1875,11 @@ cannot be dogfooded here.
 from the app being the product. With the turn on 2026-08-12 the extension owns the state
 machine, and the step needs deciding afresh before it is started — it is no longer obvious
 that it should exist.
+
+Decided afresh 2026-09-18: it exists, and it is the app's own. The app is for AI outside the
+browser — the terminal and the AI's own program — where the extension sees nothing, so
+there is no second state machine to disagree with. The plan, its signal sources and its own
+build order (D1–D7) are in [`desktop.md`](desktop.md#viblyy-desktop--the-plan).
 
 **Verified in a live run 2026-07-30:** claude.ai → service worker → MAIN world tap →
 detached `<video>` in Spotify → dB ramp. The music is ducked when the answer has finished
