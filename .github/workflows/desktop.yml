@@ -73,9 +73,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      # The app, framework-dependent rather than self-contained: about a megabyte instead
-      # of 89, so a second artefact costs the quota next to nothing. The price is that the
-      # machine needs the .NET 8 runtime. That is fine for testing by hand and wrong for a
+      # The app, framework-dependent rather than self-contained: the artefact measured
+      # 6.9 MB against the probe's 37 MB, both zipped, on 2026-09-18. Most of what is left
+      # is the Windows SDK projection that SMTC needs, and it cannot be dropped. The price
+      # is that the machine needs the .NET 8 runtime. That is fine for testing by hand and wrong for a
       # product — the installer (D7) decides what customers get, and this is not it.
       - name: Publish the app
         run: >
