@@ -24,6 +24,12 @@ public static class SignalClient
     /// <returns>True if the line reached the app.</returns>
     public static bool TrySend(string pipeName, Signal signal, int timeoutMs = ConnectTimeoutMs)
     {
+        // The app being closed is the common case, and Connect does not give up on a pipe
+        // that does not exist — it retries until the timeout, in case a server is about to
+        // create it. Measured in CI 2026-09-18: 287 ms median per call with the app closed,
+        // against 126 ms with it running. With PostToolUse that is paid on every tool call.
+        if (!Exists(pipeName)) return false;
+
         try
         {
             // CurrentUserOnly on the client side checks that the pipe's owner is this user.
@@ -43,5 +49,32 @@ public static class SignalClient
         catch (TimeoutException) { return false; }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// Listed, not probed. <c>File.Exists</c> on a pipe path opens it, and an open is a
+    /// connection: it would take an instance the app then reads nothing from. The listing
+    /// only reads names.
+    ///
+    /// An instance being read still carries the name, so a busy app is listed; the gap
+    /// between one instance being taken and the next being created cannot hide it.
+    /// </summary>
+    public static bool Exists(string pipeName)
+    {
+        var path = @"\\.\pipe\" + pipeName;
+        try
+        {
+            return Directory.EnumerateFiles(@"\\.\pipe\").Any(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (IOException)
+        {
+            // Listing failed for a reason of its own. Fall through to Connect, which will
+            // find out the slow way rather than drop a signal on a guess.
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
     }
 }

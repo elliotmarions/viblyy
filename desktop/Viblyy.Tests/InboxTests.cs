@@ -132,6 +132,35 @@ public sealed class InboxTests : IAsyncLifetime
         Assert.InRange(clock.ElapsedMilliseconds, 0, SignalClient.ConnectTimeoutMs + 1000);
     }
 
+    /// <summary>
+    /// With no pipe at all the client must not wait out its timeout: the listing says there
+    /// is nothing to connect to. The bound is the timeout itself — a client that waited
+    /// would land just above it.
+    /// </summary>
+    [Fact]
+    public void Nobody_listening_does_not_wait_out_the_timeout()
+    {
+        Assert.False(SignalClient.Exists(_pipe));
+
+        var clock = Stopwatch.StartNew();
+        Assert.False(SignalClient.TrySend(_pipe, new Signal("claude-code", "turn-end")));
+
+        Assert.InRange(clock.ElapsedMilliseconds, 0, SignalClient.ConnectTimeoutMs - 1);
+    }
+
+    [Fact]
+    public async Task A_listening_inbox_is_found_by_its_name()
+    {
+        Start();
+
+        var deadline = DateTime.UtcNow + Patience;
+        while (!SignalClient.Exists(_pipe))
+        {
+            Assert.True(DateTime.UtcNow < deadline, "the pipe never showed up in the listing");
+            await Task.Delay(20);
+        }
+    }
+
     [Fact]
     public async Task Cancelling_stops_the_inbox()
     {
