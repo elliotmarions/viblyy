@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Windows.Media.Control;
 
-namespace Vibly.Probe;
+namespace Viblyy.Audio;
 
 /// <summary>
 /// One SMTC session - what Windows shows in the media popup by the volume key.
@@ -80,7 +80,7 @@ public sealed record MediaSession
         || (packageFamily is not null
             && appId.StartsWith(packageFamily + "!", StringComparison.OrdinalIgnoreCase));
 
-    internal bool MatchesSource(AudioSource source) =>
+    public bool MatchesSource(AudioSource source) =>
         MatchesSource(AppId, source.ProcessName, source.PackageFamily);
 
     internal static bool IsBrowserHostedId(string appId)

@@ -95,3 +95,12 @@ was never the connections — it was the process.
 There is no local .NET toolchain on the development machine. CI is the only place this
 compiles: `.github/workflows/desktop.yml`, which runs on every pull request touching
 `desktop/`. The artifact it produces is the one tested by hand.
+
+Three projects since 2026-09-18, sharing their settings through
+`desktop/Directory.Build.props`:
+
+| Project | Output | What it is |
+|---|---|---|
+| `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
+| `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
+| `Viblyy` | `viblyy.exe` | the app; built on every run, not yet published |

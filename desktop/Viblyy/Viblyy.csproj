@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Viblyy Desktop: the long-running app and its `viblyy signal` client. See
+       docs/desktop.md#viblyy-desktop--the-plan. The shared settings are in
+       desktop/Directory.Build.props. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Viblyy</RootNamespace>
+    <AssemblyName>viblyy</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
+  </ItemGroup>
+
+</Project>

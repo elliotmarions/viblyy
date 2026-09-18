@@ -1,4 +1,4 @@
-namespace Vibly.Probe;
+namespace Viblyy.Audio;
 
 /// <summary>What a duck actually managed: what went down, and what had to be paused instead.</summary>
 public sealed record DuckOutcome(IReadOnlyList<AudioSource> Ducked, IReadOnlyList<string> PausedInstead);

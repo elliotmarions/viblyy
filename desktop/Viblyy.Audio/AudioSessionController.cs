@@ -4,7 +4,7 @@ using NAudio.CoreAudioApi;
 // AudioSessionState lives in the Interfaces namespace, not in CoreAudioApi.
 using NAudio.CoreAudioApi.Interfaces;
 
-namespace Vibly.Probe;
+namespace Viblyy.Audio;
 
 /// <summary>
 /// An audio source on the machine - a process that has a session on some output device.
