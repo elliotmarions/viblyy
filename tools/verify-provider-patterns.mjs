@@ -80,14 +80,17 @@ const suites = [
   {
     id: 'claude',
     tabUrl: 'https://claude.ai/chat/66666666-7777-8888-9999-000000000000',
+    // No network and no abort since 2026-09-19: the chat left chat_conversations for an
+    // RPC stream that stays open for the whole conversation, and the stop button is the
+    // completion signal, as on cowork. Its old endpoints stay here as cases that must
+    // match nobody, and its new ones join them — a pattern on the open stream would read
+    // as a turn that never ends.
     cases: [
-      ['stream (completion)',            `${CONV}/completion`,                                        { net: true }],
-      ['stream with query',              `${CONV}/completion?rendering_mode=messages`,                 { net: true }],
-      ['ABORT (stop_response)',        `${CONV}/stop_response`,                                     { abort: true }],
-      // The trap: a POST under the same prefix as completion, firing ~1.4 s after send.
-      // Without networkExclude it reads as a new generation and the music comes back at
-      // the very moment it should be ducked.
-      ['TRAP title generation',          `${CONV}/title`,                                             {}],
+      ['old stream (completion)',        `${CONV}/completion`,                                        {}],
+      ['old abort (stop_response)',      `${CONV}/stop_response`,                                     {}],
+      ['RPC send (PerformAction)',       'https://claude.ai/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction', {}],
+      ['RPC stream (StreamTimeline)',    'https://claude.ai/claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/StreamTimeline', {}],
+      ['title generation',               `${CONV}/title`,                                             {}],
       ['refetching the thread',          `${CONV}?tree=True&rendering_mode=messages`,                 {}],
       ['bootstrap the organisation',      A,                                                           {}],
       ['bootstrap memory',               `${A}/memory/settings`,                                      {}],
@@ -108,9 +111,9 @@ const suites = [
     tabUrl: 'https://claude.ai/code/66666666-7777-8888-9999-000000000000',
     cases: [
       ['stream (not visible to webRequest)', 'wss://claude.ai/v1/sessions/ws/66666666/subscribe',      {}],
-      // Claude's completion belongs to claude, not to claude-code. If it lands here,
-      // someone has given claude-code a network pattern, and tier 2 stops applying.
-      ["claude's completion belongs to claude", `${CONV}/completion`,                                 { net: 'claude' }],
+      // Claude's old completion endpoint belongs to nobody now. If it lands here, someone
+      // has given claude-code a network pattern, and tier 2 stops applying.
+      ["claude's old completion",         `${CONV}/completion`,                                        {}],
     ],
   },
   {

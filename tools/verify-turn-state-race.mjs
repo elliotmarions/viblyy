@@ -47,9 +47,9 @@ const problems = [];
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Viblyy — Claude', active: true };
+const AI = { id: 11, url: 'https://chatgpt.com/c/abc', title: 'Viblyy — ChatGPT', active: true };
 const MUSIC = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
-const COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
+const COMPLETION = 'https://chatgpt.com/backend-api/f/conversation';
 
 const openTabs = [AI, MUSIC];
 const commands = [];

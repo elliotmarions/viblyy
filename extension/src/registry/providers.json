@@ -1,6 +1,6 @@
 {
-  "version": 34,
-  "updated": "2026-09-10",
+  "version": 35,
+  "updated": "2026-09-19",
   "note": "Bundled fallback. The remote version is fetched every 12 hours and replaces this one if it has a higher version. Everything site-specific lives here — never in the code.",
 
   "ai": [
@@ -18,7 +18,8 @@
       "dom": {
         "stopButton": "button[aria-label=\"Stop\"]",
         "input": "div[aria-label=\"Prompt\"]",
-        "answerText": ".prose > .contents"
+        "answerText": ".prose > .contents",
+        "waitingForYou": ".epitaxy-approval-card"
       },
 
       "heuristic": { "enabled": false },
@@ -45,7 +46,8 @@
       "dom": {
         "stopButton": "button[aria-label=\"Stop response\"]",
         "input": "div[data-testid=\"chat-input\"]",
-        "answerText": ".standard-markdown"
+        "answerText": ".standard-markdown",
+        "waitingForYou": "[data-testid=\"hub-ask-user-question-card\"]"
       },
 
       "heuristic": { "enabled": false },
@@ -63,27 +65,18 @@
       "label": "Claude",
       "match": ["*://claude.ai/*"],
 
-      "network": [
-        "*://claude.ai/api/organizations/*/chat_conversations/*/completion*"
-      ],
-      "networkExclude": [
-        "*://claude.ai/api/organizations/*/chat_conversations/*/title*",
-        "*://claude.ai/api/organizations/*/chat_conversations/*/stop_response*"
-      ],
+      "note": "THE STOP BUTTON IS THE COMPLETION SIGNAL, changed 2026-09-19. The chat now runs on the same interface Cowork did (data-testid chat-input, chat-input-stop, hub-ask-user-question-card; claude.ai/cowork itself redirects away) and it no longer calls chat_conversations/*/completion: a turn is a POST to claudeai-rpc/…/ConversationService/PerformAction and the answer arrives on a StreamTimeline stream that stays open. The network pattern matched nothing, and the undo timer hid it — confirmWithinMs 10000 ducked ten seconds after every send whether or not the answer was done. Measured the same day over a plain turn and two question turns: the stop button stands from the send to the end of the answer, so completion is dom and confirmWithinMs 0, as cowork has had since 2026-08-26. waitingForYou is the question card: a turn that asks with options writes no answer text at all, and the stop button goes about 600 ms after the card appears.",
 
-      "abort": [
-        "*://claude.ai/api/organizations/*/chat_conversations/*/stop_response*"
-      ],
+      "completion": "dom",
 
-      "send": { "source": "dom", "confirmWithinMs": 10000 },
+      "send": { "source": "dom", "confirmWithinMs": 0 },
 
       "dom": {
         "stopButton": "button[aria-label=\"Stop response\"]",
         "input": "div[data-testid=\"chat-input\"]",
-        "answerText": ".standard-markdown"
+        "answerText": ".standard-markdown",
+        "waitingForYou": "[data-testid=\"hub-ask-user-question-card\"]"
       },
-
-      "tap": { "enabled": false, "sentinel": "message_stop" },
 
       "heuristic": { "enabled": false },
 
