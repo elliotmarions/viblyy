@@ -50,8 +50,8 @@ what step 6's state machine grows from.
 meets SmartScreen. That is D7b in [the build order](#build-order).
 
 **Two kinds of AI.** Claude Code, in any of its surfaces, through its hooks. Claude
-Desktop's chat through its stop button (D6a), except while the window is minimised: that
-case waits for Claude's own notification (D6b). The ChatGPT app and Copilot are not measured.
+Desktop's chat through its stop button (D6a) while the window is shown, and through its CPU
+while it is minimised (D6b, a heuristic). The ChatGPT app and Copilot are not measured.
 
 ## Viblyy Desktop — the plan
 
@@ -247,7 +247,19 @@ Verified the same night: three chat turns ducked 1.2 s after the answer, and a m
 left the music where it was. **D6b**, the notification, was measured and does not carry the
 signal. The listener works, but the answer is announced on the phone, not on Windows (see
 [`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19)).
-The minimised case is open.
+Neither does the taskbar or the title: four turns, no flash and no change.
+
+What moved was Claude Desktop's CPU, and D6b reads the end of a minimised answer from it
+(`MinimisedAnswer`). A steady 0.3–0.9 % means the answer is streaming, and 0.0–0.1 %
+before and after it. The end is five seconds in the streaming band, then three at or below
+0.15 %. It is counted only after the stop button was seen in the turn, and only while the
+window is minimised. Replayed over the four measured turns, it ended each of them once,
+2–5 s after the answer did (`MinimisedAnswerTests`). Every end taken this way is logged.
+
+Not measured, and the way it will go wrong:
+- An answer that pauses mid-stream for a search looks like an end.
+- A Code session working in the same window holds the plateau up.
+- A send followed by a minimise within half a second is never seen as a turn.
 
 The questions the run was built on:
 
@@ -279,7 +291,7 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
 | D6a | The UIA watcher: the stop button while the window is visible — built | D3, D5 |
-| D6b | A signal for a minimised window. The notification is measured and falls: Claude announces the answer on the phone. Next candidates are the taskbar flash and the window title | D6a |
+| D6b | A signal for a minimised window. The notification, the taskbar flash and the title all fall; Claude Desktop's CPU carries it, as a heuristic — built | D6a |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 

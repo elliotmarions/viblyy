@@ -1,0 +1,92 @@
+namespace Viblyy;
+
+/// <summary>
+/// The end of an answer in a minimised Claude Desktop, read off its CPU — step D6b. Pure,
+/// like <see cref="StopButtonTurns"/>: a sample and a clock in, a yes or a no out.
+///
+/// A minimised Claude Desktop does not update its accessibility tree, flashes nothing and
+/// changes no title, and it announces the answer on the phone rather than on Windows. What
+/// does move is its CPU. Measured 2026-09-19 over four chat turns (architecture.md, "The
+/// taskbar and the title"): 0.0–0.1 % while the model thinks, a steady 0.3–0.9 % while the
+/// answer streams, and 0.0–0.1 % again once it is done. The step down came before the person
+/// knew in all four.
+///
+/// So an answer has ended when a stretch of <see cref="Plateau"/> has been seen in this turn
+/// and is followed by <see cref="Quiet"/> seconds in a row at or below <see cref="QuietAt"/>.
+/// Quiet before any plateau is the model thinking, not an end. The seconds just after a
+/// minimise are ignored, because minimising itself costs a few percent for a second or two,
+/// and a naive rule read the decay after it as a plateau.
+///
+/// A heuristic, and n=4 on one machine. An answer that pauses mid-stream for a search looks
+/// like an end, and nothing here can tell. The caller logs every end it takes from here.
+/// </summary>
+public sealed class MinimisedAnswer
+{
+    /// <summary>Seconds in a row inside the streaming band before the answer counts as streaming.</summary>
+    public const int Plateau = 5;
+
+    /// <summary>Seconds in a row at or below <see cref="QuietAt"/> that end an answer.</summary>
+    public const int Quiet = 3;
+
+    /// <summary>The streaming band, measured at 0.3–0.9 %. Above it is a spike: a minimise, a restore, a repaint.</summary>
+    public const double StreamingFrom = 0.25;
+    public const double StreamingTo = 3.0;
+
+    /// <summary>Measured at 0.0–0.1 % before and after the answer.</summary>
+    public const double QuietAt = 0.15;
+
+    /// <summary>Minimising costs 3–12 % for a second or two; this is how long that is left to settle.</summary>
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
+
+    private bool _streamed;
+    private int _run;
+    private int _quiet;
+    private DateTimeOffset? _minimisedAt;
+
+    /// <summary>
+    /// One second of Claude Desktop's CPU while it is minimised, in percent of the whole
+    /// machine. True when the answer has ended; the turn is then over and this starts again.
+    /// </summary>
+    public bool Sample(double cpu, DateTimeOffset now)
+    {
+        _minimisedAt ??= now;
+        if (now - _minimisedAt < Settle) return false;
+
+        if (cpu > StreamingFrom && cpu < StreamingTo)
+        {
+            _quiet = 0;
+            if (++_run >= Plateau) _streamed = true;
+            return false;
+        }
+
+        _run = 0;
+        if (cpu >= StreamingTo) return false;   // a spike says nothing either way
+        if (cpu > QuietAt || !_streamed)
+        {
+            _quiet = 0;
+            return false;
+        }
+
+        if (++_quiet < Quiet) return false;
+        Reset();
+        return true;
+    }
+
+    /// <summary>
+    /// The window is shown again. The runs start over at the next minimise, but a plateau
+    /// already seen still stands: the answer was streaming, whatever the window did since.
+    /// </summary>
+    public void Restored()
+    {
+        _run = 0;
+        _quiet = 0;
+        _minimisedAt = null;
+    }
+
+    /// <summary>A turn began or ended. Nothing seen in the last one says anything about the next.</summary>
+    public void Reset()
+    {
+        Restored();
+        _streamed = false;
+    }
+}
