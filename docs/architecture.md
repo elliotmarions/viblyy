@@ -381,6 +381,49 @@ A minimised chat is therefore not followed, and the candidates left to measure a
 - whether it changes its window title
 - whether a Claude Desktop setting sends the notification to Windows as well
 
+**The taskbar and the title, measured 2026-09-19 at 13:18** with
+`tools/measure-minimised.ps1`: four chat turns, sent and then minimised, eight minutes in
+all.
+- **Taskbar flash: none.** Not one `HSHELL_FLASH` in four turns. The probe had caught three of
+  three from a `FlashWindowEx` sent from outside earlier the same day, so the silence is
+  Claude's, not the probe's.
+- **Title: no change.** Six characters with the same hash from start to finish.
+- **Other shell messages:** only `activated`, and every one was the person restoring the
+  window.
+
+Both candidates are closed.
+
+**What did move is the CPU.** The probe logged Claude Desktop's own processes each second.
+Claude Code, which is `claude.exe` from another folder, was excluded. While minimised, the
+series has three levels:
+
+| Phase, while minimised | CPU, summed |
+|---|---|
+| thinking, before any text | 0.0–0.1 % |
+| the answer streaming | a steady 0.3–0.9 % |
+| after the answer | 0.0–0.1 % again |
+
+Read by eye against the marks, the step down came:
+
+| Turn | Sent | Step down | Marked done |
+|---|---|---|---|
+| 1 | 13:19:41 | ≈13:21:40 | 13:21:40, amid several restores |
+| 2 | 13:22:14 | 13:23:26 | 13:23:44, from the phone |
+| 3 | 13:24:10 | 13:26:34 | 13:27:04, after a restore at 13:26:51 |
+| 4 | 13:27:11 | 13:27:42 | 13:27:49 |
+
+In all four turns, the step down came before the person knew.
+
+It is a heuristic and should be read as one:
+- n=4, on one machine.
+- Minimising and restoring each spike to 3–12 % for a second or two, so a rule has to let
+  those settle.
+- Not measured:
+  - an answer that pauses mid-stream for a search or a tool. That would look like an end.
+  - a Code session streaming in the same window, which would hold the plateau up.
+- A naive rule, 5 s of plateau then 3 s at or below 0.15 %, got turn 3 wrong. It read the
+  decay after a minimise as a plateau, and the thinking phase after it as the end.
+
 **Not answered here.**
 - whether UIA *events* also stop while minimised; this was a poller
 - the Swedish label
