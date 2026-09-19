@@ -54,7 +54,7 @@ const registry = JSON.parse(readFileSync(url('../extension/src/registry/provider
 
 // ------------------------------------------------------------ the browser
 
-const AI = { id: 11, url: 'https://claude.ai/chat/x', active: true, audible: false };
+const AI = { id: 11, url: 'https://chatgpt.com/c/x', active: true, audible: false };
 /*
   The control for case 3 is a provider that has a network pattern and NO measured answer
   container, so the headers are still the best signal it has. It is chosen from the
@@ -83,7 +83,7 @@ const headersOnly = CONTROL_CANDIDATES.find(c => {
 const GPT = { id: 13, url: headersOnly?.url ?? 'https://www.perplexity.ai/search/x', active: false, audible: false };
 const MUSIC = { id: 21, url: 'https://open.spotify.com/x', active: false, audible: true };
 
-const CLAUDE_COMPLETION = 'https://claude.ai/api/organizations/o/chat_conversations/c/completion';
+const AI_COMPLETION = 'https://chatgpt.com/backend-api/f/conversation';
 const GPT_COMPLETION = headersOnly?.completion ?? 'https://www.perplexity.ai/rest/sse/perplexity_ask';
 
 const openTabs = [AI, GPT, MUSIC];
@@ -200,13 +200,15 @@ await wait(60);
 // ============================================================ 0: the premise
 
 /*
-  claude is the first provider to carry both. If that ever stops being true the rule
+  claude was the first provider to carry both, and stopped on 2026-09-19 when its chat
+  left the completion endpoint for the stop button. chatgpt has carried both since
+  2026-09-01 and stands in. If that ever stops being true the rule
   under test has nothing to bite on, and this file would go on passing while doing
   nothing — so the premise is asserted rather than assumed.
 */
-const claude = registry.ai.find(p => p.id === 'claude');
-if (!(claude?.network?.length && claude?.dom?.answerText)) {
-  problems.push('claude no longer carries both a network pattern and a measured dom.answerText — this file tests nothing');
+const subject = registry.ai.find(p => p.id === 'chatgpt');
+if (!(subject?.network?.length && subject?.dom?.answerText)) {
+  problems.push('chatgpt no longer carries both a network pattern and a measured dom.answerText — this file tests nothing');
 }
 
 // ============================================================ 1: the headers stay quiet
@@ -216,13 +218,13 @@ if (!(claude?.network?.length && claude?.dom?.answerText)) {
   for the web search. Nothing may go down in it.
 */
 reset();
-const t1 = requestOut(AI, CLAUDE_COMPLETION);
+const t1 = requestOut(AI, AI_COMPLETION);
 await wait(120);
 responseBegins(t1);
 await wait(400);
 
 if (shape() !== 'restore') {
-  problems.push(`the headers still moved the music on claude: expected restore alone, got ${shape()}`);
+  problems.push(`the headers still moved the music on chatgpt: expected restore alone, got ${shape()}`);
 }
 
 // ============================================================ 2: the text takes it down
@@ -231,7 +233,7 @@ if (shape() !== 'restore') {
   The answer container finally speaks, six seconds in on the real page. This is the moment
   the duck belongs to, and reaching it at all is what `responded` decides.
 */
-await detector.noteDomWriting(AI.id, 'claude');
+await detector.noteDomWriting(AI.id, 'chatgpt');
 await wait(200);
 
 if (shape() !== 'restore → duck') {
@@ -292,7 +294,7 @@ GPT.active = false;
   than never, so the mode degrades to `on-response-end` instead of to silence.
 */
 reset();
-const t4 = requestOut(AI, CLAUDE_COMPLETION);
+const t4 = requestOut(AI, AI_COMPLETION);
 await wait(120);
 responseBegins(t4);
 await wait(300);

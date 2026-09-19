@@ -382,3 +382,40 @@ The handle and the paths it was measured on stay documented above and in the fix
 `tools/verify-stop-selectors.mjs`, for whoever needs it again.
 `tools/verify-answer-block.mjs` now fails if either a floor or a `workingText` returns to
 this entry.
+
+## The network is gone, and a question never ducked — measured 2026-09-19
+
+Reported the same day: when Claude asks a question with options, the music does not go
+down, on the chat, on Code and on Cowork, and in both modes. Measured in a real session
+with a poller that read presence and timings only, never text.
+
+**The chat left the completion endpoint.** It now runs on the interface Cowork had
+(`chat-input`, `chat-input-stop`), and `claude.ai/cowork` redirects to a page saying
+Cowork is now just Claude. A turn is a POST to
+`claudeai-rpc/anthropic.bard.api.v1alpha.ConversationService/PerformAction`, and the answer
+arrives on `…/StreamTimeline`, a stream that stays open for the conversation. Nothing
+under `chat_conversations/` was requested at all, so the network pattern matched nothing.
+
+That had been hidden. `confirmWithinMs: 10000` gave every send an undo, and with no
+request to confirm it the undo fired ten seconds after every send and ducked — which on a
+short answer sounds almost like working. The entry is now what cowork's has been since
+2026-08-26: `completion: "dom"` and `confirmWithinMs: 0`. On a plain turn the stop button
+stood from the send until the answer's text was on screen.
+
+**A question writes no answer.** The card is `[data-testid="hub-ask-user-question-card"]`.
+No `.standard-markdown` appears in the turn, so *as it arrives* had nothing to act on. The
+stop button went about 600 ms after the card. Minimising the card keeps it mounted, so a
+minimised question is still a question. Answering it removes the card in the same frame
+the stop button comes back.
+
+**On Code the stop button stands through the question.** The card is
+`.epitaxy-approval-card` inside the approval dock, and the "Stop" button stayed up for as
+long as it waited. So *when it's done* never heard the turn end either. The dock is where
+permission prompts go too, and one of those is also a turn waiting for you.
+
+**The fix is a field and a signal.** `dom.waitingForYou` holds the card per provider. The
+sensor announces a card that appears as `vibly/ai-waiting`, and the worker ducks on it in
+both modes and ends the turn there, so the stop button going a moment later cannot duck a
+second time. A card that goes away is you answering it, and counts as a send. A card that
+was already on the page when the sensor started, or left with its conversation, is neither.
+`tools/verify-question-card.mjs` holds both halves, and fails against the code before it.

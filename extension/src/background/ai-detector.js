@@ -756,6 +756,40 @@ export async function noteDomIdle(tabId, providerId) {
   handlers.onIdle({ providerId, tabId, signal: 'dom-stopbutton' });
 }
 
+/**
+ * Tier 2: a question card is up, and the turn is waiting for you.
+ *
+ * It ends the turn, because to the person at the keyboard that is what it is: the model
+ * has stopped and it is their move. Measured 2026-09-19, a turn that asks with options
+ * writes no answer text, and on Code the stop button stands for as long as the card
+ * waits — so neither the answer signal nor the stop button ever said so.
+ *
+ * `pending` is emptied, so the stop button going a moment later on the chat finds no turn
+ * to end and cannot duck a second time — a second duck would take a share of the volume
+ * already taken. `responded` is set, so nothing written before the next send announces
+ * again. Answering the card is a send, reported by the sensor, and that opens the next
+ * turn in the ordinary way.
+ *
+ * Only a turn that is running. A card on a page nobody has sent from is an old question
+ * in a conversation opened again, and the sensor holds that back too.
+ */
+export async function noteDomWaiting(tabId, providerId) {
+  const key = String(tabId);
+
+  const allowed = await update(state => {
+    if (!(state.tabs[key]?.pending ?? []).length && !state.pendingSend?.[key]) return false;
+
+    state.tabs[key] = { providerId, pending: [], responded: true };
+    delete state.pendingSend?.[key];
+    return mayAct(state, tabId, providerId, 'done');
+  });
+
+  if (!allowed) return;
+
+  log(`${providerId}: WAITING FOR YOU (tab ${tabId}, question card)`);
+  handlers.onIdle({ providerId, tabId, signal: 'dom-question' });
+}
+
 // ------------------------------------------------------------ registration
 
 function addListeners(urls) {

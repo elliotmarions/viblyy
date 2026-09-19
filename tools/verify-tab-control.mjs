@@ -22,14 +22,14 @@ const url = p => new URL(p, import.meta.url);
 const manifest = JSON.parse(readFileSync(url('../extension/manifest.json'), 'utf8'));
 const problems = [];
 
-// A is the Claude tab you are sitting in. B is the other one — another AI tab writing
+// A is the Perplexity tab you are sitting in. B is the other one — another AI tab writing
 // to itself. M is the music.
-const A = { id: 11, url: 'https://claude.ai/chat/abc', title: 'Vibly-arkitektur', active: true };
+const A = { id: 11, url: 'https://www.perplexity.ai/search/abc', title: 'Vibly-arkitektur', active: true };
 const B = { id: 22, url: 'https://chatgpt.com/c/def', title: 'Side thread', active: false };
 const M = { id: 33, url: 'https://open.spotify.com/', title: 'Spotify', audible: true, active: false };
 
 const COMPLETION = {
-  [A.id]: 'https://claude.ai/api/organizations/o/chat_conversations/c/completion',
+  [A.id]: 'https://www.perplexity.ai/rest/sse/perplexity_ask',
   [B.id]: 'https://chatgpt.com/backend-api/f/conversation',
 };
 

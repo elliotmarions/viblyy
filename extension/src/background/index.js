@@ -10,7 +10,7 @@
 
 import {
   initAiDetection, forgetTab, detectionStatus, noteUserSent, noteAborted, providerForTabUrl,
-  noteDomGenerating, noteDomWriting, noteDomWorking, noteDomIdle, listAiTabs, setPinnedAiTab,
+  noteDomGenerating, noteDomWriting, noteDomWorking, noteDomIdle, noteDomWaiting, listAiTabs, setPinnedAiTab,
   aiTabsForPicker,
 } from './ai-detector.js';
 import {
@@ -1262,7 +1262,20 @@ initAiDetection({
     */
     const missedTheAnswer = atStart && deferredToText && !answerAnnounced;
 
-    if (atStart && signal !== 'dom-send-rollback' && !aborted && !missedTheAnswer) return;
+    /*
+      A FOURTH, added 2026-09-19: a question card. Under both modes it is the answer
+      arriving and the turn ending at once — the model has stopped, and what is on screen
+      is for you to read and answer. It writes no answer text, so under this mode nothing
+      else would ever bring the music down for it. Reported on the chat, Code and Cowork
+      alike, in both modes.
+    */
+    const question = signal === 'dom-question';
+    // Prose before the card has already brought it down under this mode. The media tap
+    // would not duck a held duck again, but the report would count two.
+    if (question && atStart && answerAnnounced) return;
+    if (question) answerAnnounced = true;
+
+    if (atStart && signal !== 'dom-send-rollback' && !aborted && !missedTheAnswer && !question) return;
     if (missedTheAnswer) trace(`${providerId} → the answer never announced itself; ducking at the end of the turn`);
 
     if (atStart) await cancelScheduledRestore();
@@ -1561,6 +1574,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (tabId != null) {
       providerForTabUrl(sender.tab?.url ?? '').then(p => {
         if (p) noteDomWriting(tabId, p.id);
+      });
+    }
+    return;
+  }
+
+  // A question card is up. Not gated on the completion tier: it is a fact about the page
+  // whichever signal ends the turn, and the detector holds it to a turn that is running.
+  if (msg?.channel === 'vibly/ai-waiting') {
+    const tabId = sender.tab?.id;
+    if (tabId != null) {
+      providerForTabUrl(sender.tab?.url ?? '').then(p => {
+        if (p) noteDomWaiting(tabId, p.id);
       });
     }
     return;

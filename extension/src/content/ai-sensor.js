@@ -28,10 +28,33 @@
   // including tool calls, so the window doesn't need to be long.
   const STOP_SETTLE_MS = 800;
 
+  // The question card mounts whole, in one callback, so its window only has to outlast a
+  // swap. Shorter than the stop button's on purpose: when the card goes and the stop
+  // button comes up in the same frame, the answer has to reach the worker as a send
+  // before the button reaches it as a turn starting.
+  const WAITING_SETTLE_MS = 300;
+
   let lastSentAt = 0;
   let config = null;
   let stopObserver = null;
   let stopTimer = null;
+  // What the stop button watcher last settled on. Module-level rather than inside
+  // `watchStopButton` because the question card below needs to know it: on Code the
+  // button stands through the question, and the watcher then never says the turn
+  // resumed after the answer to it.
+  let stopVisible = false;
+
+  /*
+    The question card: a turn that stops to ask you something, with options. Measured
+    2026-09-19 on the chat and on Code, and on neither does it write answer text or end
+    the turn the way an answer does. On the chat the stop button goes about 600 ms after
+    the card; on Code it stays up for as long as the card waits. Without this watcher a
+    question never brought the music down in either mode.
+  */
+  let waitingObserver = null;
+  let waitingTimer = null;
+  let waitingVisible = false;
+  let waitingPath = null;
 
   /*
     The writing watcher. Separate from the stop button because they answer different
@@ -157,6 +180,7 @@
     document.removeEventListener('keydown', onKeydown, true);
     document.removeEventListener('click', onClick, true);
     unwatchStopButton();
+    unwatchWaiting();
   }
 
   /**
@@ -389,11 +413,11 @@
    */
   function watchStopButton() {
     if (stopObserver) return;                 // already running, don't replace it
-    let visible = !!document.querySelector(config.stopButton);
+    stopVisible = !!document.querySelector(config.stopButton);
 
     function check() {
       const now = !!document.querySelector(config.stopButton);
-      if (now === visible) return;
+      if (now === stopVisible) return;
 
       // ONE re-read per change, not one per mutation. `clearTimeout` here read like
       // the same thing and was not: `check` is the MutationObserver's callback, and
@@ -415,8 +439,8 @@
         // Read again: if it swung back during the window it was a swap in the DOM,
         // not the turn starting or ending.
         const settled = !!document.querySelector(config.stopButton);
-        if (settled === visible) return;
-        visible = settled;
+        if (settled === stopVisible) return;
+        stopVisible = settled;
 
         // Arming here as well as on the send: a turn can start without an Enter this
         // sensor saw — the send button, a queued message, a session resumed from
@@ -452,6 +476,79 @@
 
     stopObserver = new MutationObserver(check);
     stopObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  /**
+   * A question card: the turn has stopped to ask you something, and it is your move.
+   *
+   * That is what the duck is for — the moment you stop listening for the answer and start
+   * reading — so the card is announced as `vibly/ai-waiting`, and the worker ducks on it in
+   * both modes. Measured 2026-09-19: a turn that asks with options writes no answer text,
+   * so "as it arrives" had nothing to act on; and on Code the stop button stands for as
+   * long as the card waits, so "when it's done" never heard the turn end either.
+   *
+   * The card going away is you answering it, and counts as a send — the option buttons
+   * carry no label the click matcher could read, and on the chat the card IS the whole
+   * of what is clicked. Two exceptions. A card that was already on the page when the
+   * watcher started is an old question in a conversation opened again, not a turn that
+   * just stopped, so it is never announced. And a card that goes because the tab moved to
+   * another conversation was not answered, so that is not a send.
+   *
+   * On Code the stop button never went away, so the stop button watcher will not say the
+   * turn resumed. It is said here instead, or the end of the turn after the answer would
+   * find no turn to end.
+   */
+  function watchWaiting() {
+    if (waitingObserver) return;
+    waitingVisible = !!document.querySelector(config.waitingForYou);
+    waitingPath = location.pathname;
+
+    function check() {
+      const now = !!document.querySelector(config.waitingForYou);
+      if (now === waitingVisible || waitingTimer) return;
+
+      waitingTimer = setTimeout(() => {
+        waitingTimer = null;
+        const settled = !!document.querySelector(config.waitingForYou);
+        if (settled === waitingVisible) return;
+        waitingVisible = settled;
+
+        if (settled) {
+          waitingPath = location.pathname;
+          // The question is this turn's answer. Nothing written after it in the same
+          // turn may announce a second one.
+          answerArmed = false;
+          announcedThisTurn = true;
+          console.log('[Vibly/sensor] a question is waiting for you');
+          post({ channel: 'vibly/ai-waiting' });
+          return;
+        }
+
+        if (location.pathname !== waitingPath) {
+          console.log('[Vibly/sensor] the question went with the conversation — not an answer');
+          return;
+        }
+
+        turnActive = true;
+        answerArmed = true;
+        workingSeen = false;
+        toolsSeenThisTurn = false;
+        answerChars = 0;
+        report('question answered');
+        if (stopVisible) post({ channel: 'vibly/ai-generating', signal: 'dom-stopbutton' });
+      }, WAITING_SETTLE_MS);
+    }
+
+    waitingObserver = new MutationObserver(check);
+    waitingObserver.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function unwatchWaiting() {
+    if (!waitingObserver) return;
+    waitingObserver.disconnect();
+    waitingObserver = null;
+    clearTimeout(waitingTimer);
+    waitingTimer = null;
   }
 
   /**
@@ -796,6 +893,14 @@
       console.log('[Vibly/sensor] the stop button is the completion signal here (tier 2)');
     } else {
       unwatchStopButton();
+    }
+
+    // Off first for the same reason as the stop button: the card it remembers belongs
+    // to the service the tab has just left.
+    unwatchWaiting();
+    if (providerId && config?.waitingForYou) {
+      watchWaiting();
+      console.log('[Vibly/sensor] a question card is watched here:', config.waitingForYou);
     }
 
     // Independent of the tier. It says when the answer starts, which the stop button
