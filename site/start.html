@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="Install Viblyy in Chrome and check, step by step, that it works: what the popup should say at each moment, and what to do if it says something else.">
+<title>Get started with Viblyy — install it and see it work</title>
+<link rel="canonical" href="https://viblyy.com/start">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/start">
+<meta property="og:title" content="Get started with Viblyy — install it and see it work">
+<meta property="og:description" content="Install Viblyy in Chrome and check, step by step, that it works: what the popup should say at each moment, and what to do if it says something else.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .doc h2 {
+    margin: 60px 0 8px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  .doc > p { margin: 0 0 14px; font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc b { color: var(--text); font-weight: 600; }
+  .doc code {
+    font: 0.88em var(--mono);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 1px 5px;
+    color: var(--text);
+  }
+
+  /* ---------- the steps ---------- */
+  .steps { list-style: none; margin: 22px 0 0; padding: 0; counter-reset: step; }
+  .step {
+    counter-increment: step;
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 0 18px;
+    padding: 20px 0;
+    border-top: 1px solid var(--line);
+  }
+  .step:last-child { border-bottom: 1px solid var(--line); }
+  .step::before {
+    content: counter(step);
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text);
+  }
+  .step h3 { margin: 4px 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .step p { margin: 0 0 10px; font-size: 16px; line-height: 1.65; color: var(--text-2); max-width: 62ch; }
+  .step p:last-child { margin-bottom: 0; }
+
+  /*
+    What the popup should say, written the way the popup writes it: the line in bold, the
+    sub-line under it. A reader holding the popup next to this page should find the same
+    two lines in both places — the words are the ones popup.js prints, not paraphrases.
+  */
+  .popup {
+    margin: 12px 0 4px;
+    padding: 12px 16px;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--text-3);
+    border-radius: 10px;
+  }
+  .popup.live { border-left-color: var(--play); }
+  .popup.hush { border-left-color: var(--hush); }
+  .popup .k { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); margin-bottom: 2px; }
+  .popup strong { display: block; font-size: 15.5px; color: var(--text); }
+  .popup span.sub { display: block; font-size: 14.5px; color: var(--text-2); }
+  .popup + .popup { margin-top: 8px; }
+
+  /* ---------- the checklist ---------- */
+  .check {
+    margin: 18px 0 0;
+    padding: 20px 24px;
+    list-style: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .check li {
+    position: relative;
+    padding: 6px 0 6px 30px;
+    font-size: 16px;
+    color: var(--text-2);
+  }
+  .check li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 11px;
+    width: 12px;
+    height: 7px;
+    border-left: 2px solid var(--play);
+    border-bottom: 2px solid var(--play);
+    transform: rotate(-45deg);
+  }
+
+  /* ---------- when the popup says something else ---------- */
+  .fixes {
+    margin: 18px 0 0;
+    display: grid;
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  .fix {
+    display: grid;
+    grid-template-columns: minmax(180px, 38%) 1fr;
+    gap: 6px 20px;
+    padding: 16px 18px;
+    background: var(--bg);
+  }
+  .fix strong { font-size: 15.5px; color: var(--text); }
+  .fix p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
+
+  .still { margin: 44px 0 0; font-size: 16px; color: var(--text-2); }
+
+  @media (max-width: 760px) {
+    .step { grid-template-columns: 1fr; gap: 10px; }
+    .fix { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<!--
+  The installation guide, for the person who has just found Viblyy and wants to know when
+  it is working. It walks one full turn — music on, AI open, a message sent, the answer
+  landing — and says at each step what the popup prints. Those lines are copied from
+  extension/src/ui/popup.js (renderStatus); if that wording changes, this page has to
+  change with it, or it tells a new user that a working extension is broken.
+
+  The defaults it quotes — "Turned down to 15 %", quiet when the answer is done — are the
+  ones in extension/src/background/index.js. Someone who has changed them sees their own
+  number, and the page says so rather than pretending there is only one.
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main>
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+    </svg>
+    <h1>Get started</h1>
+    <p class="lead lede">Two minutes from installing to hearing it work. The popup tells you
+    what Viblyy sees at every step, so you know it&rsquo;s right before you rely on it.</p>
+  </section>
+
+  <div class="doc">
+    <h2>Install</h2>
+    <ol class="steps">
+      <li class="step">
+        <div>
+          <h3>Add it to Chrome</h3>
+          <p>Open <a href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Viblyy
+          in the Chrome Web Store</a> and press <b>Add to Chrome</b>. Chrome lists the sites
+          Viblyy may read and change — those are the AI and music services it works with, and
+          nothing else. Press <b>Add extension</b>.</p>
+          <p>There is no account and nothing to switch on afterwards. Viblyy works as soon as
+          it is installed.</p>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>Pin the icon</h3>
+          <p>Click the puzzle piece in Chrome&rsquo;s toolbar and the pin next to
+          <b>Viblyy</b>. The popup behind that icon is how you check the steps below.</p>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>Reload tabs that were already open</h3>
+          <p>A music or AI tab that was open before you installed Viblyy hasn&rsquo;t met it
+          yet. Reload it once. Tabs you open from now on need nothing.</p>
+        </div>
+      </li>
+    </ol>
+
+    <h2>Check that it works</h2>
+    <p>One full round: music on, a question asked, the answer landing. Use a short question
+    so you don&rsquo;t have to wait long.</p>
+
+    <ol class="steps">
+      <li class="step">
+        <div>
+          <h3>Start your music in a Chrome tab</h3>
+          <p>On any of the <a href="works-with.html">music services Viblyy works with</a> —
+          Spotify&rsquo;s web player, YouTube Music, SoundCloud and the rest. Open the popup:</p>
+          <div class="popup live">
+            <span class="k">The popup says</span>
+            <strong>Music is playing</strong>
+            <span class="sub">No AI tab is open yet.</span>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>Open your AI assistant in another tab</h3>
+          <p>Claude, ChatGPT, Gemini, Perplexity or Copilot. The popup now names the tab under
+          <b>Watch this AI tab</b>, and says:</p>
+          <div class="popup live">
+            <span class="k">The popup says</span>
+            <strong>Music is playing</strong>
+            <span class="sub">Waiting for the answer.</span>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>Ask something</h3>
+          <p>The music keeps playing while the answer is worked on and written — that is on
+          purpose. If you open the popup meanwhile, you see it follow along:</p>
+          <div class="popup live">
+            <span class="k">While it thinks</span>
+            <strong>Music is playing</strong>
+            <span class="sub">Working on the answer.</span>
+          </div>
+          <div class="popup live">
+            <span class="k">While it writes</span>
+            <strong>Music is playing</strong>
+            <span class="sub">Writing the answer.</span>
+          </div>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>The answer lands — the music steps back</h3>
+          <p>When the answer is finished, the music fades down. That drop is the sign that
+          it&rsquo;s ready to read.</p>
+          <div class="popup hush">
+            <span class="k">The popup says</span>
+            <strong>Turned down to 15 %</strong>
+            <span class="sub">The answer is finished.</span>
+          </div>
+          <p>15&nbsp;% is the starting level. If you have moved <b>Turn down to</b>, you see
+          your own number; if you chose <b>Pause</b>, it says <b>Music is paused</b>.</p>
+        </div>
+      </li>
+      <li class="step">
+        <div>
+          <h3>Send your next message — the music comes back</h3>
+          <p>The moment you send, the music returns to the volume it had. The popup is back at
+          <b>Music is playing</b>.</p>
+        </div>
+      </li>
+    </ol>
+
+    <h2>Everything works when</h2>
+    <ul class="check">
+      <li>the popup said <b>Music is playing</b> with your music on,</li>
+      <li>it followed the answer from waiting to working to writing,</li>
+      <li>the music went down when the answer was finished,</li>
+      <li>and came back up when you sent the next message.</li>
+    </ul>
+    <p style="margin-top:18px">From here on there is nothing to do. The settings —
+    <b>Settings and diagnostics</b> at the bottom of the popup — are for changing how it
+    behaves, for instance quieting the music as the answer starts instead of when it is
+    done.</p>
+
+    <h2>If the popup says something else</h2>
+    <div class="fixes">
+      <div class="fix">
+        <strong>Viblyy is off</strong>
+        <p>Turn on the switch at the top of the popup.</p>
+      </div>
+      <div class="fix">
+        <strong>No music playing</strong>
+        <p>Viblyy sees no sound in a tab it knows. Check that the music plays in Chrome on one
+        of the <a href="works-with.html">listed services</a>, not in a desktop app — and
+        reload the tab if it was open before you installed.</p>
+      </div>
+      <div class="fix">
+        <strong>Something is playing, but Viblyy can&rsquo;t reach the tab</strong>
+        <p>Press <b>Grant access</b> in the popup and allow the service on the page that
+        opens.</p>
+      </div>
+      <div class="fix">
+        <strong>No AI tab is open yet — with your AI tab open</strong>
+        <p>Reload the AI tab. If it still isn&rsquo;t found, check that the assistant is one of
+        the <a href="works-with.html">ones Viblyy works with</a>, in the browser rather than
+        its desktop app.</p>
+      </div>
+      <div class="fix">
+        <strong>The answer finished, and the music stayed up</strong>
+        <p>If you have several AI tabs open, Viblyy follows the one you used last. Choose the
+        right one under <b>Watch this AI tab</b>, and try again.</p>
+      </div>
+      <div class="fix">
+        <strong>Couldn&rsquo;t reach Viblyy.</strong>
+        <p>Close the popup and open it again. If it keeps saying so, restart Chrome.</p>
+      </div>
+    </div>
+
+    <p class="still">Still not right? The <a href="support.html">support page</a> has more
+    answers, and how to send a diagnostic report with your mail.</p>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <nav aria-label="Footer">
+    <a href="start.html" aria-current="page">Get started</a>
+    <a href="works-with.html">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app — get notified</a>
+  </nav>
+</footer>
+</body>
+</html>
