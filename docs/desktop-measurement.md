@@ -163,3 +163,42 @@ which machine and which Claude Desktop version, and what it does not answer.
 If no answer came — the turn went too fast, the tool did not find the window, the event log
 was empty — write **that** down too. Knowing that a measurement failed and why is cheaper
 for the next session than finding the same wall again.
+
+---
+
+## D6b — a minimised window, the candidates after the notification
+
+The notification fell (see [`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19)):
+Claude announces a finished answer on the phone, not on Windows. What is left to look at
+from outside is the taskbar and the window itself. This run has a probe:
+[`tools/measure-minimised.ps1`](../tools/measure-minimised.ps1).
+
+It logs, with a timestamp each:
+- **flash**: `HSHELL_FLASH` through a shell hook, meaning the taskbar button asks for
+  attention
+- **shell**: any other shell message about Claude's window
+- **title**: the window title changed. Only its length and a hash are logged, because the
+  title can carry the conversation's name
+- **state**: minimised and restored
+- **cpu**: Claude Desktop's own processes, not Claude Code's. It is a rough clock for when
+  an answer streams, not a candidate
+
+The probe was checked on 2026-09-19 against a `FlashWindowEx` sent from outside. All three
+flashes were logged within a second, each followed by a redraw.
+
+**The run.** Four turns, the same as D6b's notification run:
+
+1. `powershell -ExecutionPolicy Bypass -File tools/measure-minimised.ps1`
+2. In Claude Desktop, send a prompt that takes a while to answer. Type `s` + Enter in the
+   probe at once.
+3. Minimise Claude Desktop straight away.
+4. Wait for the phone, or a generous minute. Restore the window, and type `d` + Enter when
+   the answer is visibly done.
+5. Repeat: minimised with Do not disturb on, minimised with it off, then once with Claude's
+   Windows notifications on.
+6. `q` + Enter. The log's path is printed.
+
+**What decides it.** A `flash` or a `title` change between `sent` and `restored` that comes
+every time, and does not come while the answer is still streaming (the cpu column shows
+when it streams). One turn with nothing proves little. Three turns with nothing closes
+these two candidates.
