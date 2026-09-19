@@ -234,8 +234,9 @@ In short:
   or covered.
 - While it is minimised, the tree stands still until the window is shown again, so UIA alone
   cannot serve the walk-away case.
-- Claude Desktop does notify when an answer is done. That notification is the end signal left
-  for a minimised window.
+- Claude Desktop did not send a Windows notification for any chat answer; with its
+  notifications on, it went to the phone instead (D6b, same night). A minimised chat has
+  no end signal yet.
 
 Decided 2026-09-19: both. **D6a**, the stop button, is built. `ClaudeDesktopWatcher` looks
 for "Stop response" in Claude Desktop's window every half second and posts turn-start and
@@ -243,7 +244,10 @@ turn-end as the session `claude-desktop/chat`. Nothing counts while the window i
 and a button that goes away within 2 s of a restore is the tree catching up, not an answer
 ending (`StopButtonTurns`). The Code tab's button is called "Stop" and is left to the hooks.
 Verified the same night: three chat turns ducked 1.2 s after the answer, and a minimised one
-left the music where it was. **D6b**, the notification for a minimised window, is next.
+left the music where it was. **D6b**, the notification, was measured and does not carry the
+signal. The listener works, but the answer is announced on the phone, not on Windows (see
+[`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19)).
+The minimised case is open.
 
 The questions the run was built on:
 
@@ -275,7 +279,7 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
 | D6a | The UIA watcher: the stop button while the window is visible — built | D3, D5 |
-| D6b | The notification for a minimised window (`UserNotificationListener`, needs package identity) | D6a; Developer Mode for testing, D7b for customers |
+| D6b | A signal for a minimised window. The notification is measured and falls: Claude announces the answer on the phone. Next candidates are the taskbar flash and the window title | D6a |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 

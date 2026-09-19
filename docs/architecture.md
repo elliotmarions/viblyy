@@ -343,7 +343,7 @@ focused, two minimised, one behind another window.
 
 | Question | Answer |
 |---|---|
-| 0: a notification when the answer is done | **Yes.** It arrived while the window was minimised. Do not disturb was on, so it went straight to the notification centre without a banner. |
+| 0: a notification when the answer is done | **Probably not; corrected the same night (see D6b below).** A Claude notification did arrive, but it was created at 00:51:10, 5 s after the next turn was sent and after the window had been restored from the previous one. It does not line up with an answer ending. |
 | 1a: the stop button | **Yes.** In the chat it is named "Stop response"; in the Code tab it is named "Stop". It appeared when the turn started and went away when it ended. The Swedish label was not measured. |
 | 1b: `standard-markdown` | **Not found**, in any poll, in any mode, although HTML classes are otherwise exposed (`ProseMirror` on the composer, for example). Either Desktop's build names it differently or that element is not exposed. The tree was not dumped during an answer to find out. |
 | 1c: the working signal | `role="status"` elements exist (8–22 of them), but their name was empty in every poll. |
@@ -358,6 +358,28 @@ no signal, because the music would drop just as you return. Covered or focused, 
 works as both the start and the end. Minimising is the typical "walk away" case, and there the
 only end signal left is the notification from question 0. An app with package identity can read
 it through `UserNotificationListener`, with the user's consent.
+
+**D6b, the notification, measured later the same night.** A probe with package identity
+(a sparse package registered with an external location, which needs Developer Mode) got
+`UserNotificationListener` access at once, with no consent dialog. It could subscribe to
+`NotificationChanged`, and it could see Claude's toasts: 6 of the 9 in the notification
+centre came from `Claude_pzs8sxrjxfjjc!Claude`. It logged the sending app only, never the
+text.
+
+But no chat answer produced a Windows toast:
+- 0 of 3 turns with Windows notifications for Claude switched off (minimised with Do not
+  disturb on, minimised with it off, and focused)
+- 0 of 1 turn after they were switched on (minimised, Do not disturb off)
+
+That last answer notified the person's *phone* instead. On this machine, Claude Desktop
+reports a finished chat answer as a mobile push, not a Windows notification, so the
+notification is not the end signal for a minimised window. The older Claude toasts most
+likely came from Code sessions waiting for input.
+
+A minimised chat is therefore not followed, and the candidates left to measure are:
+- whether Claude flashes its taskbar button (`HSHELL_FLASH`)
+- whether it changes its window title
+- whether a Claude Desktop setting sends the notification to Windows as well
 
 **Not answered here.**
 - whether UIA *events* also stop while minimised; this was a poller
