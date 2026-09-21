@@ -79,15 +79,14 @@ static async Task<int> RunAsync()
     var host = new AppHost(
         log: Console.Error.WriteLine,
         onSignal: Print,
-        onCommand: decided => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  -> {decided.Kind.ToString().ToLowerInvariant()} ({decided.Reason})"));
+        onCommand: decided => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {LogFile.Line(decided)}"));
 
     Console.Error.WriteLine($@"viblyy: listening on \\.\pipe\{pipeName}. Ctrl+C stops.");
     await host.RunAsync(pipeName, cts.Token);
     return 0;
 }
 
-static void Print(Signal s) =>
-    Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {s.Source,-12} {TrayText.Short(s.Session),-8}  {TrayText.Folder(s.Cwd),-24} {s.Event}");
+static void Print(Signal s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {LogFile.Line(s)}");
 
 // `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]`
 //

@@ -37,9 +37,16 @@ public sealed class TrayApp : ApplicationContext
             Visible = true,
         };
 
+        var file = new LogFile();
+        file.Write($"viblyy started from {exe}");
         _host = new AppHost(
-            log: _ => { },
-            onCommand: c => { if (c.Kind == CommandKind.Notice) OnUi(() => Tell(c.Reason)); },
+            log: file.Write,
+            onSignal: s => file.Write(LogFile.Line(s)),
+            onCommand: c =>
+            {
+                file.Write(LogFile.Line(c));
+                if (c.Kind == CommandKind.Notice) OnUi(() => Tell(c.Reason));
+            },
             onChanged: v => { _view = v; OnUi(() => _icon.Text = TrayText.Tooltip(v)); });
 
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));

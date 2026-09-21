@@ -67,6 +67,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         var claudeCpu = new ClaudeCpu();
         IUIAutomationElement? window = null;
         nint handle = 0;
+        bool? wasPresent = null, wasMinimised = null;
 
         while (!ct.IsCancellationRequested)
         {
@@ -93,9 +94,20 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 // an answer that is known to be stale.
                 var present = !minimised && window.FindFirst(TreeScope.TreeScope_Descendants, stopCondition) is not null;
 
+                // What the watcher sees, as it changes, so a live test can be read afterwards:
+                // a turn that never started is a button that never showed.
+                if (minimised != wasMinimised) log(minimised ? "window minimised" : "window shown");
+                if (!minimised && present != wasPresent) log(present ? "stop button showed" : "stop button gone");
+                wasMinimised = minimised;
+                if (!minimised) wasPresent = present;
+
                 var now = DateTimeOffset.UtcNow;
                 double? cpu = null;
-                if (minimised && turns.InTurn) cpu = claudeCpu.Sample(handle, now);
+                if (minimised && turns.InTurn)
+                {
+                    cpu = claudeCpu.Sample(handle, now);
+                    if (cpu is { } sampled) log($"cpu {sampled:F2} %");
+                }
                 else claudeCpu.Pause();
 
                 if (turns.Observe(present, minimised, now, cpu) is { } ev)
