@@ -13,16 +13,17 @@ public class ClaudeCodeHooksTests
         hooks.GetProperty(hook)[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
 
     [Fact]
-    public void The_block_has_the_five_hooks_the_plan_names()
+    public void The_block_has_the_six_hooks_the_plan_names()
     {
         var names = Hooks().EnumerateObject().Select(p => p.Name).Order();
 
-        Assert.Equal(new[] { "Notification", "PostToolUse", "SessionEnd", "Stop", "UserPromptSubmit" }, names);
+        Assert.Equal(new[] { "Notification", "PermissionRequest", "PostToolUse", "SessionEnd", "Stop", "UserPromptSubmit" }, names);
     }
 
     [Theory]
     [InlineData("UserPromptSubmit", "turn-start")]
     [InlineData("Stop", "turn-end")]
+    [InlineData("PermissionRequest", "waiting")]
     [InlineData("Notification", "waiting")]
     [InlineData("PostToolUse", "resumed")]
     [InlineData("SessionEnd", "session-end")]

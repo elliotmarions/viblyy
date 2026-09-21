@@ -135,9 +135,12 @@ wall time per call with the hook's JSON on stdin, 20 calls per case, two runs:
 | the very first start | 114 ms | — |
 
 The first version of the client waited out its 200 ms connect timeout when the app was
-closed — 287 ms per call, paid on every tool call. It now lists `\\.\pipe\` first and
-gives up at once when the name is not there. Listing, not `File.Exists`: opening a pipe
-path is a connection, and it would take an instance the app then reads nothing from.
+closed — 287 ms per call, paid on every tool call. It then listed `\\.\pipe\` first and
+gave up at once when the name was not there, but the listing skips names while pipes
+come and go, and missed a running app 24–38 % of the time when two hooks fired together
+(#78). It now asks `WaitNamedPipe` with a 1 ms timeout, and asks a "no" once more after
+10 ms. Not `File.Exists`: opening a pipe path is a connection, and it would take an
+instance the app then reads nothing from.
 
 **On a real machine it is under the target.** Measured 2026-09-19 on a Windows 11 laptop
 with Defender on, same script, 20 calls per case:
@@ -324,7 +327,10 @@ finished is waiting for you, and that is what the duck says.
 Decided 2026-09-18: it ducks. Claude Code waiting for your approval is a turn that has
 stopped on you, the same as a finished answer.
 
-- **Duck** on the `Notification` hook, after a grace of 5 s rather than rule 3's 1.2 s.
+- **Duck** on the `PermissionRequest` hook, which runs the moment the dialog shows, after a
+  grace of 5 s rather than rule 3's 1.2 s. `Notification` stays behind it: in the Code tab
+  it came 6.4 s after the dialog, and not at all for one approved within 15 s.
+- The `Notification` hook, the first way:
   Only the notification for a permission prompt, not the one for sitting idle: the idle
   one follows a `Stop` that has already ducked. The `permission_prompt` matcher was
   verified live on 2026-09-21, in Claude Desktop's Code tab. The prompt arrived about 3 s
