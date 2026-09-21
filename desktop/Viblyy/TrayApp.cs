@@ -18,6 +18,7 @@ public sealed class TrayApp : ApplicationContext
     private readonly CancellationTokenSource _stop = new();
     private readonly AppHost _host;
     private readonly Task _running;
+    private readonly LogFile _log = new();
     private volatile TrackerView _view = TrackerView.Empty;
     private bool _quitting;
 
@@ -37,8 +38,8 @@ public sealed class TrayApp : ApplicationContext
             Visible = true,
         };
 
-        var file = new LogFile();
-        file.Write($"viblyy started from {exe}");
+        var file = _log;
+        file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
         _host = new AppHost(
             log: file.Write,
             onSignal: s => file.Write(LogFile.Line(s)),
@@ -112,7 +113,7 @@ public sealed class TrayApp : ApplicationContext
         var autostart = new ToolStripMenuItem("Start with Windows") { Checked = Autostart.IsOn(_exe) };
         autostart.Click += (_, _) =>
         {
-            try { Autostart.Set(!autostart.Checked, _exe); }
+            try { if (Autostart.Set(!autostart.Checked, _exe) is { } refused) Tell(refused); }
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         };
         menu.Items.Add(autostart);
@@ -120,10 +121,18 @@ public sealed class TrayApp : ApplicationContext
         var hooks = new ToolStripMenuItem("Copy the Claude Code hooks");
         hooks.Click += (_, _) =>
         {
-            Clipboard.SetText(ClaudeCodeHooks.Settings(_exe));
+            Clipboard.SetText(ClaudeCodeHooks.Settings(Packaged.HookCommandPath(_exe)));
             Tell("Copied. Add the \"hooks\" block to ~/.claude/settings.json, next to any hooks already there.");
         };
         menu.Items.Add(hooks);
+
+        var log = new ToolStripMenuItem("Open the log");
+        log.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_log.FilePath) { UseShellExecute = true }); }
+            catch (Exception e) { Tell($"Could not open the log: {e.Message}"); }
+        };
+        menu.Items.Add(log);
 
         menu.Items.Add(new ToolStripSeparator());
         var quit = new ToolStripMenuItem("Quit Viblyy");

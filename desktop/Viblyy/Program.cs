@@ -28,7 +28,7 @@ return command switch
 
 static int Tray(string[] rest)
 {
-    var fromAutostart = rest.Contains("--autostart");
+    var fromAutostart = rest.Contains("--autostart") || Autostart.StartedByStartupTask();
     var pipeName = Inbox.PipeNameForCurrentUser();
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
     if (single is null)
@@ -46,14 +46,15 @@ static int Tray(string[] rest)
 // The JSON on stdout, alone, so it can be redirected into a file; the advice on stderr.
 static int PrintHooks()
 {
-    var exe = Environment.ProcessPath ?? "viblyy.exe";
+    var exe = Packaged.HookCommandPath(Environment.ProcessPath ?? "viblyy.exe");
     Console.WriteLine(ClaudeCodeHooks.Settings(exe));
     Console.Error.WriteLine($"""
 
         Put the "hooks" block above into ~/.claude/settings.json. If the file already has a
         "hooks" object, add these six entries to it rather than replacing it.
 
-        The path is this exe's own location: {exe}
+        The path is this exe's own location, or the app's alias when it is installed from
+        the Microsoft Store: {exe}
         Move the exe and the hooks point nowhere - they fail silently, the music simply stops
         following. Run `viblyy hooks` again from the new place.
         """);

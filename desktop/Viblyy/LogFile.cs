@@ -1,7 +1,8 @@
 namespace Viblyy;
 
 /// <summary>
-/// What the tray app saw and decided, in a file: %LOCALAPPDATA%\Viblyy\viblyy.log. The tray
+/// What the tray app saw and decided, in a file: %LOCALAPPDATA%\Viblyy\viblyy.log, or the
+/// package's LocalState folder for the Microsoft Store build. The tray
 /// has no console, and without this a live test says only that the music did or did not
 /// move, never why. At <see cref="Limit"/> the file becomes viblyy.old.log and a new one
 /// starts, so the two together never pass twice that.
@@ -18,7 +19,11 @@ public sealed class LogFile
 
     public LogFile(string? folder = null)
     {
-        folder ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
+        // Packaged, writes to %LOCALAPPDATA% are redirected into the package anyway; the
+        // package's own folder is where they land, said outright so "Open the log" finds it.
+        folder ??= Packaged.IsPackaged
+            ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
         _path = Path.Combine(folder, "viblyy.log");
         _old = Path.Combine(folder, "viblyy.old.log");
     }
