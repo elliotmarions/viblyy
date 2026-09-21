@@ -14,8 +14,9 @@ namespace Viblyy;
 /// a button that goes away within <see cref="AfterRestore"/> of the window coming back is the
 /// tree catching up, not an answer ending.
 ///
-/// The minimised case gets its end from Claude Desktop's CPU instead (D6b,
-/// <see cref="MinimisedAnswer"/>). An end taken from there leaves the stale button standing
+/// The minimised case gets its end from Claude Desktop's cache instead (D6b,
+/// <see cref="AnswerSaved"/>), and from its CPU if the cache says nothing
+/// (<see cref="MinimisedAnswer"/>). An end taken from either leaves the stale button standing
 /// in the tree when the window comes back, so the catch-up window is quiet in both
 /// directions: whatever the tree says in it is adopted, not announced.
 /// </summary>
@@ -25,6 +26,7 @@ public sealed class StopButtonTurns
     public static readonly TimeSpan AfterRestore = TimeSpan.FromSeconds(2);
 
     private readonly MinimisedAnswer _answer = new();
+    private bool _saved;
     private bool _present;
     private bool _minimised;
     private DateTimeOffset? _restoredAt;
@@ -39,8 +41,11 @@ public sealed class StopButtonTurns
         if (minimised)
         {
             _minimised = true;
-            if (!_present || cpu is not { } sample || !_answer.Sample(sample, now)) return null;
-            _present = false;
+            if (!_present) return null;
+            // Saved while the window was up and the screen still typing: minimising now
+            // leaves nothing to wait for.
+            if (!_saved && (cpu is not { } sample || !_answer.Sample(sample, now))) return null;
+            End();
             return "turn-end";
         }
         if (_minimised)
@@ -53,9 +58,36 @@ public sealed class StopButtonTurns
         if (present == _present) return null;
         _present = present;
         _answer.Reset();
+        _saved = false;
 
         if (_restoredAt is { } restored && now - restored < AfterRestore) return null;
         return present ? "turn-start" : "turn-end";
+    }
+
+    /// <summary>
+    /// Claude Desktop saved a finished answer to its cache (<see cref="ChatCache"/>): the
+    /// server is done. Minimised, that is the end, exact to half a second. With the window up
+    /// the screen is still typing it out, so it is only remembered: the button stays the end
+    /// there, and a minimise from here on ends the turn at once.
+    /// </summary>
+    public string? AnswerSaved()
+    {
+        if (!_present) return null;
+        if (!_minimised)
+        {
+            _saved = true;
+            return null;
+        }
+        End();
+        return "turn-end";
+    }
+
+    // An end taken while minimised leaves the stale button in the tree; see the class summary.
+    private void End()
+    {
+        _present = false;
+        _saved = false;
+        _answer.Reset();
     }
 
     /// <summary>Whether a turn is open — the one question the caller asks before it measures anything.</summary>
@@ -67,6 +99,7 @@ public sealed class StopButtonTurns
         _present = false;
         _minimised = false;
         _restoredAt = null;
+        _saved = false;
         _answer.Reset();
     }
 }
