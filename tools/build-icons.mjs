@@ -95,6 +95,10 @@ const LISTING = { size: 128, art: 96, pad: 16, file: 'listing-icon-128.png' };
 const TILES = [
   { w: 440, h: 280, art: 300, file: 'promo-tile-440x280.png' },
   { w: 1400, h: 560, art: 720, file: 'marquee-tile-1400x560.png' },
+  // The Microsoft Store's own: 1:1 box art (its main logo on Windows 10/11 when there is
+  // no poster) and 9:16 poster art, both at the larger of the sizes it lists.
+  { w: 2160, h: 2160, art: 1500, file: 'msstore-box-art-2160.png' },
+  { w: 1440, h: 2160, art: 1100, file: 'msstore-poster-art-1440x2160.png' },
 ].map((t) => ({ ...t, padX: (t.w - t.art) / 2, padY: (t.h - t.art) / 2 }));
 const SAMPLES = 8; // per axis, i.e. 64 points per pixel
 const FLATTEN = 24; // line segments per cubic
