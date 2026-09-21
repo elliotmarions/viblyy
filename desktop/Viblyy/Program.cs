@@ -51,7 +51,7 @@ static int PrintHooks()
     Console.Error.WriteLine($"""
 
         Put the "hooks" block above into ~/.claude/settings.json. If the file already has a
-        "hooks" object, add these five entries to it rather than replacing it.
+        "hooks" object, add these six entries to it rather than replacing it.
 
         The path is this exe's own location: {exe}
         Move the exe and the hooks point nowhere - they fail silently, the music simply stops

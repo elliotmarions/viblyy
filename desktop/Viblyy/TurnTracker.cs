@@ -38,6 +38,14 @@ public sealed class TurnTracker
     public const int GraceMs = 1200;
 
     /// <summary>
+    /// The grace for a permission prompt. Decided 2026-09-21 after the first live one: the
+    /// music went down 1.2 s after the prompt and came back 2.8 s later, when Elliot approved
+    /// it while looking at it. An approval inside this changes nothing; someone who is away
+    /// still hears the music go down.
+    /// </summary>
+    public const int WaitingGraceMs = 5000;
+
+    /// <summary>
     /// A session that has said nothing for this long is forgotten. <c>session-end</c> is the
     /// normal way out; this is for the terminal that was closed with the window, where no
     /// hook got to run. Without it the tray would list conversations from last week.
@@ -45,12 +53,17 @@ public sealed class TurnTracker
     public static readonly TimeSpan ForgetAfter = TimeSpan.FromHours(24);
 
     private readonly TimeSpan _grace;
+    private readonly TimeSpan _waitingGrace;
     private readonly Dictionary<string, SessionInfo> _sessions = new(StringComparer.Ordinal);
     private DateTimeOffset? _duckDue;
     private string _duckReason = "";
     private string? _duckKey;
 
-    public TurnTracker(TimeSpan? grace = null) => _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
+    public TurnTracker(TimeSpan? grace = null, TimeSpan? waitingGrace = null)
+    {
+        _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
+        _waitingGrace = waitingGrace ?? TimeSpan.FromMilliseconds(WaitingGraceMs);
+    }
 
     /// <summary>What the last command said: true after a Duck, false after a Restore.</summary>
     public bool Ducked { get; private set; }
@@ -91,13 +104,14 @@ public sealed class TurnTracker
 
             case "turn-end":
                 Remember(signal, key, SessionPhase.Answered, now);
-                return Counts(key) ? Away(key, reason, now) : [];
+                return Counts(key) ? Away(key, reason, now, _grace) : [];
 
             // Claude Code waiting for approval is a turn that has stopped on you, the same
-            // as a finished answer.
+            // as a finished answer — with a longer grace, so an approval given at once moves
+            // nothing.
             case "waiting":
                 Remember(signal, key, SessionPhase.Waiting, now);
-                return Counts(key) ? Away(key, reason, now) : [];
+                return Counts(key) ? Away(key, reason, now, _waitingGrace) : [];
 
             // Arrives after every tool call. Only a session that was waiting has anything to
             // take back: the tool ran, so the approval was given. Approving is not a prompt,
@@ -170,12 +184,15 @@ public sealed class TurnTracker
         return [new TurnCommand(CommandKind.Restore, reason)];
     }
 
-    private IReadOnlyList<TurnCommand> Away(string key, string reason, DateTimeOffset now)
+    private IReadOnlyList<TurnCommand> Away(string key, string reason, DateTimeOffset now, TimeSpan grace)
     {
         // A second end inside the grace does not push the duck further out: the first one
-        // already said that something is waiting.
-        if (Ducked || _duckDue is not null) return [];
-        _duckDue = now + _grace;
+        // already said that something is waiting. It can bring it closer — an answer that
+        // ends while a permission prompt waits out its longer grace ducks on its own.
+        if (Ducked) return [];
+        var due = now + grace;
+        if (_duckDue is { } pending && pending <= due) return [];
+        _duckDue = due;
         _duckReason = reason;
         _duckKey = key;
         return [];

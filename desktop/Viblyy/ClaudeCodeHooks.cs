@@ -23,8 +23,14 @@ public static class ClaudeCodeHooks
     [
         ("UserPromptSubmit", "turn-start", null),
         ("Stop", "turn-end", null),
-        // Only the prompt for approval. The idle notification follows a Stop that has
-        // already ducked. The matcher value is unverified against a live Claude Code.
+        // The permission dialog, the moment it shows. Measured 2026-09-21 in Claude Desktop's
+        // Code tab: the Notification below came 6.4 s after the dialog, and not at all for
+        // one approved within 15 s with the window focused. The hook prints nothing, so the
+        // dialog goes on as usual.
+        ("PermissionRequest", "waiting", null),
+        // Kept behind it, in case a surface runs one and not the other; a second waiting
+        // inside the grace changes nothing. Only the prompt for approval: the idle
+        // notification follows a Stop that has already ducked. Verified live 2026-09-21.
         ("Notification", "waiting", "permission_prompt"),
         ("PostToolUse", "resumed", null),
         ("SessionEnd", "session-end", null),
