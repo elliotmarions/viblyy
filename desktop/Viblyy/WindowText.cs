@@ -1,0 +1,144 @@
+namespace Viblyy;
+
+/// <summary>A sentence with one name in it set in bold, the way the window writes who answered.</summary>
+public sealed record Sentence(string? Bold, string Rest);
+
+/// <summary>
+/// Every word the window shows, kept apart from the window so it can be tested without a
+/// desktop — the same split as <see cref="TrayText"/>, which names sessions the same way.
+/// </summary>
+public static class WindowText
+{
+    public const string ClaudeCode = "Claude Code";
+    public const string ClaudeDesktop = "Claude Desktop";
+
+    public static string Title(TrackerView view) =>
+        view.Ducked ? "Music down"
+        : view.Sessions.Count == 0 ? "Waiting for Claude"
+        : "Music playing";
+
+    /// <summary>How long the music has been down: "for 38 s", "for 4 min", "for 1 h 5 min".</summary>
+    public static string Since(TimeSpan down) => $"for {Duration(down, seconds: true)}";
+
+    public static Sentence Why(TrackerView view)
+    {
+        if (view.Ducked)
+        {
+            var who = view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
+            if (who is null) return new(null, "Claude answered. The music comes back when you send your next message.");
+            var where = IsDesktop(who) ? "" : $" in {ClaudeCode}";
+            return who.Phase == SessionPhase.Waiting
+                ? new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you answer it.")
+                : new(TrayText.Name(who), $" answered{where}. The music comes back when you send your next message.");
+        }
+
+        var working = view.Sessions.FirstOrDefault(s => s.Phase == SessionPhase.Working && Counts(view, s));
+        if (working is not null)
+        {
+            var where = IsDesktop(working) ? "" : $" in {ClaudeCode}";
+            return new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
+        }
+
+        return view.Sessions.Count == 0
+            ? new(null, "The music goes down when Claude has answered, and comes back the moment you send.")
+            : new(null, "The music goes down when the next answer is ready.");
+    }
+
+    /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>
+    public static string Who(TrackerView view) =>
+        view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor) is { } who ? TrayText.Name(who) : "Claude";
+
+    public static string Surface(SessionInfo s) => IsDesktop(s) ? ClaudeDesktop : ClaudeCode;
+
+    /// <summary>
+    /// The second line of a session row: where it runs and which folder. The last two parts
+    /// of the path, because "vibly" alone is ambiguous and the whole path does not fit. Two
+    /// sessions in one folder are told apart by the start of their id.
+    /// </summary>
+    public static string Detail(SessionInfo s, IReadOnlyList<SessionInfo> all)
+    {
+        if (IsDesktop(s)) return "Chat window";
+        var folder = ShortPath(s.Cwd);
+        var twin = all.Any(o => o.Key != s.Key && o.Cwd is not null && SamePath(o.Cwd, s.Cwd));
+        var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
+        return folder is null ? $"{ClaudeCode}{id}" : $"{ClaudeCode} · {folder}{id}";
+    }
+
+    public static string Phase(SessionPhase phase) => phase switch
+    {
+        SessionPhase.Working => "Working",
+        SessionPhase.Waiting => "Waiting for your approval",
+        _ => "Answered",
+    };
+
+    public static string FollowHint(TrackerView view)
+    {
+        if (view.LockedTo is null) return "Every session moves the music";
+        var locked = view.Sessions.FirstOrDefault(s => s.Key == view.LockedTo);
+        return locked is null ? "Every session moves the music" : $"Only {TrayText.Name(locked)} moves the music";
+    }
+
+    /// <summary>"Today 23 answers · 41 min of quiet reading", as parts so the numbers can be set in bold.</summary>
+    public static IReadOnlyList<(string Text, bool Bold)> Today(TodayStats today)
+    {
+        if (today.Answers == 0 && today.Quiet < TimeSpan.FromSeconds(1))
+            return [("Nothing has turned the music down today", false)];
+        return
+        [
+            ("Today ", false),
+            (today.Answers.ToString(System.Globalization.CultureInfo.InvariantCulture), true),
+            (today.Answers == 1 ? " answer · " : " answers · ", false),
+            (Duration(today.Quiet, seconds: false), true),
+            (" of quiet reading", false),
+        ];
+    }
+
+    public static string Hooks(bool installed, DateTimeOffset? lastSignal, DateTimeOffset now) =>
+        !installed ? "Not connected"
+        : lastSignal is { } at ? $"Connected · last signal {Duration(now - at, seconds: true)} ago"
+        : "Connected · no signal yet since Viblyy started";
+
+    /// <summary>
+    /// What to call the program that plays: its own description (Spotify writes "Spotify"),
+    /// then the name its audio session gives, then the process name with a capital.
+    /// </summary>
+    public static string PlayerName(string? description, string? displayName, string processName)
+    {
+        if (!string.IsNullOrWhiteSpace(description)) return description.Trim();
+        if (!string.IsNullOrWhiteSpace(displayName) && !displayName.StartsWith('@')) return displayName.Trim();
+        return processName.Length == 0 ? "Music" : char.ToUpperInvariant(processName[0]) + processName[1..];
+    }
+
+    public static string Level(bool ducked) => ducked
+        ? $"{Math.Round(OrchestratorHands.DuckFactor * 100):0} %"
+        : "100 %";
+
+    internal static string Duration(TimeSpan t, bool seconds)
+    {
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        if (t < TimeSpan.FromMinutes(1))
+            return seconds ? $"{(int)t.TotalSeconds} s" : "under a minute";
+        if (t < TimeSpan.FromHours(1)) return $"{(int)t.TotalMinutes} min";
+        var minutes = t.Minutes;
+        return minutes == 0 ? $"{(int)t.TotalHours} h" : $"{(int)t.TotalHours} h {minutes} min";
+    }
+
+    private static bool IsDesktop(SessionInfo s) => s.Source == ClaudeDesktopWatcher.Source;
+
+    private static bool Counts(TrackerView view, SessionInfo s) => view.LockedTo is null || view.LockedTo == s.Key;
+
+    private static string? ShortPath(string? cwd)
+    {
+        if (string.IsNullOrEmpty(cwd)) return null;
+        var parts = cwd.Replace('/', '\\').TrimEnd('\\').Split('\\', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            0 => null,
+            1 => parts[0],
+            _ => $@"{parts[^2]}\{parts[^1]}",
+        };
+    }
+
+    private static bool SamePath(string a, string? b) =>
+        b is not null && string.Equals(a.Replace('/', '\\').TrimEnd('\\'), b.Replace('/', '\\').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+}

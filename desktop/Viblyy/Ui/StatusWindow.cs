@@ -1,0 +1,524 @@
+using Microsoft.Win32;
+
+namespace Viblyy.Ui;
+
+/// <summary>Everything the window shows, taken from the app in one piece each time it is drawn.</summary>
+internal sealed record WindowState(
+    TrackerView View,
+    IReadOnlyList<Dip> Dips,
+    TodayStats Today,
+    PlayerInfo? Player,
+    bool HooksInstalled,
+    DateTimeOffset? LastHookSignal,
+    bool AutostartOn,
+    bool NothingYet,
+    DateTimeOffset Now);
+
+/// <summary>What the window can ask the app to do. The window decides nothing itself.</summary>
+internal sealed record WindowActions(
+    Action BringMusicBack,
+    Action<string> Lock,
+    Action Unlock,
+    Action<bool> SetAutostart,
+    Action CopyHooks,
+    Action OpenLog,
+    Action OpenPrivacy,
+    Action Quit);
+
+/// <summary>
+/// Viblyy's window: Now, with the music's level and the sessions it follows, and Settings.
+/// The design and the reasons for it are in docs/desktop.md, under "The window".
+///
+/// Closing it hides it — the app lives in the notification area and the window is one way
+/// in. Every size goes through <see cref="Look.S"/>, so the window is sharp at any scale, and
+/// the colours follow Windows' light or dark setting while it is open.
+/// </summary>
+internal sealed class StatusWindow : Form
+{
+    private const string WelcomeClosedValue = "WelcomeClosed";
+    private const string PrefsKey = @"Software\Viblyy";
+
+    private readonly Look _look = new();
+    private readonly Func<WindowState> _state;
+    private readonly WindowActions _do;
+    private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
+    private WindowState? _last;
+
+    private readonly SelectorBar _tabs;
+    private readonly Panel _now;
+    private readonly Panel _settings;
+
+    // Now
+    private readonly HeaderView _header;
+    private readonly FluentButton _bringBack;
+    private readonly PlayerCard _player;
+    private readonly IntroCard _intro;
+    private readonly InfoBar _connect;
+    private readonly SectionHeader _listenHeader;
+    private readonly SettingRow _listenCode;
+    private readonly SettingRow _listenDesktop;
+    private readonly CurveView _curve;
+    private readonly SectionHeader _following;
+    private readonly SettingRow _noSession;
+    private readonly Dictionary<string, SessionRow> _rows = new(StringComparer.Ordinal);
+
+    // Settings
+    private readonly TextBlock _settingsTitle;
+    private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
+    private readonly SettingRow _hooks, _desktop, _sessions, _autostart, _log, _privacy;
+    private readonly FluentButton _copyHooks;
+    private readonly ToggleSwitch _autostartSwitch;
+    private readonly TextBlock _footer;
+    private readonly FluentButton _quit;
+
+    public StatusWindow(Func<WindowState> state, WindowActions actions, Icon icon)
+    {
+        _state = state;
+        _do = actions;
+        Text = "Viblyy";
+        Icon = icon;
+        AutoScaleMode = AutoScaleMode.None;
+        StartPosition = FormStartPosition.CenterScreen;
+        KeyPreview = true;
+        DoubleBuffered = true;
+
+        _tabs = new SelectorBar(_look, "Now", "Settings");
+        _tabs.SelectionChanged += (_, _) => ShowPage();
+        _now = Page("Now");
+        _settings = Page("Settings");
+        Controls.AddRange([_tabs, _now, _settings]);
+
+        _header = new HeaderView(_look);
+        _bringBack = new FluentButton(_look, "Music back up now");
+        _bringBack.Click += (_, _) => _do.BringMusicBack();
+        _player = new PlayerCard(_look);
+        _intro = new IntroCard(_look, CloseWelcome);
+        var copyFromBar = new FluentButton(_look, "Copy the hooks", ButtonKind.Primary);
+        copyFromBar.Click += (_, _) => _do.CopyHooks();
+        _connect = new InfoBar(_look, () =>
+        [
+            new Run("Claude Code isn't connected yet. ", _look.T.BodyStrong, _look.P.Text),
+            new Run("Until it is, Viblyy only follows Claude Desktop.", _look.T.Body, _look.P.Text),
+        ], copyFromBar);
+        _listenHeader = new SectionHeader(_look, "Where Viblyy listens", () => "Nothing is sent over the network");
+        _listenCode = new SettingRow(_look, Glyph.Terminal, WindowText.ClaudeCode,
+            () => _last?.HooksInstalled == true
+                ? (WindowText.Hooks(true, _last.LastHookSignal, _last.Now), false)
+                : ("Paste the hooks into ~/.claude/settings.json, next to any hooks already there, then start a new session.", false),
+            new TextBlock(_look, () => [new Run(_last?.HooksInstalled == true ? "Connected" : "Not connected", _look.T.Body,
+                _last?.HooksInstalled == true ? _look.P.Ok : _look.P.Text2)]));
+        _listenDesktop = new SettingRow(_look, Glyph.Chat, WindowText.ClaudeDesktop,
+            () => ("Nothing to set up. Viblyy notices when an answer in the chat starts and ends.", false),
+            new TextBlock(_look, () => [new Run("Followed automatically", _look.T.Body, _look.P.Ok)]));
+        _curve = new CurveView(_look);
+        _following = new SectionHeader(_look, "Following", () => _last is null ? "" : WindowText.FollowHint(_last.View));
+        _noSession = new SettingRow(_look, Glyph.Info, "No session yet",
+            () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
+        _now.Controls.AddRange([_header, _bringBack, _player, _intro, _connect, _listenHeader, _listenCode, _listenDesktop, _curve, _following, _noSession]);
+
+        _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
+        _whereHeader = new SectionHeader(_look, "Where Viblyy listens", () => "");
+        _copyHooks = new FluentButton(_look, "Copy the hooks");
+        _copyHooks.Click += (_, _) => _do.CopyHooks();
+        _hooks = new SettingRow(_look, Glyph.Terminal, "Claude Code hooks",
+            () => _last is null ? ("", false) : (WindowText.Hooks(_last.HooksInstalled, _last.LastHookSignal, _last.Now), _last.HooksInstalled),
+            _copyHooks);
+        _desktop = new SettingRow(_look, Glyph.Chat, WindowText.ClaudeDesktop,
+            () => ("Followed automatically, whether its window is open or minimised", false), null);
+        _behaviourHeader = new SectionHeader(_look, "Behaviour", () => "");
+        _sessions = new SettingRow(_look, Glyph.Filter, "Sessions that move the music",
+            () => ("Every session, or only one you pick on the Now page", false),
+            new TextBlock(_look, () => [new Run(_last?.View.LockedTo is null ? "Every session" : WindowText.FollowHint(_last.View), _look.T.Body, _look.P.Text2)]));
+        _autostartSwitch = new ToggleSwitch(_look, "Start with Windows");
+        _autostartSwitch.Toggled += (_, _) => _do.SetAutostart(_autostartSwitch.Checked);
+        _autostart = new SettingRow(_look, Glyph.Power, "Start with Windows",
+            () => ("Viblyy waits in the notification area from sign-in", false), _autostartSwitch);
+        _aboutHeader = new SectionHeader(_look, "About", () => "");
+        var openLog = new FluentButton(_look, "Open");
+        openLog.Click += (_, _) => _do.OpenLog();
+        _log = new SettingRow(_look, Glyph.Document, "Log",
+            () => ("Every signal and what Viblyy did with it, kept on this PC", false), openLog);
+        var privacy = new FluentButton(_look, "viblyy.com/privacy");
+        privacy.Click += (_, _) => _do.OpenPrivacy();
+        _privacy = new SettingRow(_look, Glyph.Shield, "Privacy",
+            () => ("No account, no analytics, nothing sent over the network", false), privacy);
+        _footer = new TextBlock(_look, () =>
+            [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
+        _quit = new FluentButton(_look, "Quit Viblyy");
+        _quit.Click += (_, _) => _do.Quit();
+        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _behaviourHeader, _sessions, _autostart,
+            _aboutHeader, _log, _privacy, _footer, _quit]);
+
+        _tick.Tick += (_, _) => Refresh(_state());
+        SystemEvents.UserPreferenceChanged += OnSystemTheme;
+        ShowPage();
+    }
+
+    /// <summary>Set when the app is quitting, so closing really closes.</summary>
+    public bool Quitting { get; set; }
+
+    public static string Version =>
+        typeof(StatusWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+
+    public void ShowNow()
+    {
+        _tabs.Selected = 0;
+        Bring();
+    }
+
+    public void ShowSettings()
+    {
+        _tabs.Selected = 1;
+        Bring();
+    }
+
+    private void Bring()
+    {
+        Refresh(_state());
+        if (!Visible) Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
+    public void Refresh(WindowState state)
+    {
+        _last = state;
+        if (!Visible) return;
+
+        var v = state.View;
+        _header.Title = WindowText.Title(v);
+        _header.Since = v.Ducked && v.DuckedSince is { } since ? WindowText.Since(state.Now - since) : null;
+        _header.Why = WindowText.Why(v);
+        _bringBack.Visible = v.Ducked && !state.NothingYet;
+        _player.Player = state.Player;
+        _player.Ducked = v.Ducked;
+        _player.Visible = state.Player is not null && !state.NothingYet;
+
+        var welcome = state.NothingYet && !(WelcomeClosed() && state.HooksInstalled);
+        _intro.Visible = welcome && !WelcomeClosed();
+        _connect.Visible = welcome && !state.HooksInstalled;
+        _listenHeader.Visible = _listenCode.Visible = _listenDesktop.Visible = welcome;
+        _curve.Visible = _following.Visible = !welcome;
+        _header.Visible = !(welcome && _intro.Visible);
+
+        _curve.Dips = state.Dips;
+        _curve.Now = state.Now;
+        _curve.Ducked = v.Ducked;
+        _curve.Today = WindowText.Today(state.Today);
+
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in welcome ? [] : v.Sessions)
+        {
+            keys.Add(s.Key);
+            if (!_rows.TryGetValue(s.Key, out var row))
+            {
+                row = new SessionRow(_look, r =>
+                {
+                    if (r.Session is not { } session) return;
+                    if (r.Locked) _do.Unlock(); else _do.Lock(session.Key);
+                });
+                _rows[s.Key] = row;
+                _now.Controls.Add(row);
+            }
+            row.Show(s, WindowText.Detail(s, v.Sessions), v.LockedTo == s.Key);
+        }
+        foreach (var gone in _rows.Keys.Where(k => !keys.Contains(k)).ToList())
+        {
+            _rows[gone].Dispose();
+            _rows.Remove(gone);
+        }
+        _noSession.Visible = !welcome && v.Sessions.Count == 0;
+
+        _copyHooks.Text = state.HooksInstalled ? "Copy again" : "Copy the hooks";
+        _autostartSwitch.Checked = state.AutostartOn;
+
+        LayoutPages();
+        InvalidateAll(this);
+    }
+
+    private static Panel Page(string name) => new DoubleBufferedPanel { AutoScroll = true, AccessibleName = name, AccessibleRole = AccessibleRole.PropertyPage };
+
+    private void ShowPage()
+    {
+        _now.Visible = _tabs.Selected == 0;
+        _settings.Visible = _tabs.Selected == 1;
+        LayoutPages();
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Rescale(DeviceDpi);
+        ApplyTheme();
+        // Tall enough for Settings without a scroll bar; Now grows with the sessions and scrolls.
+        ClientSize = new Size(_look.S(960), _look.S(760));
+        MinimumSize = SizeFromClientSize(new Size(_look.S(720), _look.S(520)));
+    }
+
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        Rescale(e.DeviceDpiNew);
+        LayoutPages();
+    }
+
+    private void Rescale(int dpi)
+    {
+        var old = _look.T;
+        _look.T = new TypeRamp(dpi / 96f);
+        if (!ReferenceEquals(old, _look.T)) old.Dispose();
+    }
+
+    private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
+        var now = Palette.System;
+        if (now.IsDark == _look.P.IsDark) return;
+        BeginInvoke(() => { _look.P = now; ApplyTheme(); });
+    }
+
+    private void ApplyTheme()
+    {
+        BackColor = _look.P.Page;
+        foreach (var page in new[] { _now, _settings })
+        {
+            page.BackColor = _look.P.Page;
+            Dwm.ScrollBars(page, _look.P);
+        }
+        _tabs.BackColor = _look.P.Page;
+        if (IsHandleCreated) Dwm.Apply(Handle, _look.P);
+        LayoutPages();
+        InvalidateAll(this);
+    }
+
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e);
+        LayoutPages();
+    }
+
+    protected override void OnVisibleChanged(EventArgs e)
+    {
+        base.OnVisibleChanged(e);
+        _tick.Enabled = Visible;
+        if (Visible && _last is not null) Refresh(_last);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!Quitting && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+        base.OnFormClosing(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Escape) { Hide(); e.Handled = true; }
+        base.OnKeyDown(e);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            SystemEvents.UserPreferenceChanged -= OnSystemTheme;
+            _tick.Dispose();
+            _look.T.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private void LayoutPages()
+    {
+        if (!IsHandleCreated) return;
+        var S = _look.S;
+        _tabs.Bounds = new Rectangle(S(20), S(4), ClientSize.Width - S(40), S(44));
+        var pageBounds = new Rectangle(0, S(48), ClientSize.Width, ClientSize.Height - S(48));
+        _now.Bounds = _settings.Bounds = pageBounds;
+        if (_now.Visible) LayoutNow();
+        if (_settings.Visible) LayoutSettings();
+    }
+
+    private void LayoutNow()
+    {
+        var S = _look.S;
+        var stack = new Stack(_now, S(32), S(12), S(24));
+
+        if (_intro.Visible) stack.Put(_intro, _intro.HeightFor(stack.Width), gap: S(20));
+        else if (_header.Visible)
+        {
+            // The title and its sentence on the left; the hand and the player on the right.
+            var right = 0;
+            if (_player.Visible) right += _player.Natural.Width;
+            if (_bringBack.Visible) right += _bringBack.Natural.Width + S(12);
+            var headerW = stack.Width - (right > 0 ? right + S(24) : 0);
+            var headerH = Math.Max(_header.HeightFor(headerW), _player.Visible ? _player.Natural.Height : 0);
+            var top = stack.Take(headerH, gap: S(20));
+            _header.Bounds = new Rectangle(stack.X, top, headerW, headerH);
+            var x = stack.X + stack.Width;
+            if (_player.Visible)
+            {
+                var size = _player.Natural;
+                x -= size.Width;
+                _player.Bounds = new Rectangle(x, top + (headerH - size.Height) / 2, size.Width, size.Height);
+                x -= S(12);
+            }
+            if (_bringBack.Visible)
+            {
+                var size = _bringBack.Natural;
+                x -= size.Width;
+                _bringBack.Bounds = new Rectangle(x, top + (headerH - size.Height) / 2, size.Width, size.Height);
+            }
+        }
+
+        if (_connect.Visible) stack.Put(_connect, S(56), gap: S(24));
+        if (_listenHeader.Visible)
+        {
+            stack.Put(_listenHeader, _listenHeader.Natural, gap: S(8));
+            stack.Put(_listenCode, S(60), gap: S(4));
+            stack.Put(_listenDesktop, S(60), gap: S(24));
+        }
+        if (_curve.Visible) stack.Put(_curve, _curve.Natural, gap: S(24));
+        if (_following.Visible) stack.Put(_following, _following.Natural, gap: S(8));
+        if (_noSession.Visible) stack.Put(_noSession, S(60), gap: S(4));
+        foreach (var row in _rows.Values) stack.Put(row, S(60), gap: S(4));
+        stack.Finish();
+    }
+
+    private void LayoutSettings()
+    {
+        var S = _look.S;
+        var stack = new Stack(_settings, S(32), S(12), S(24));
+        stack.Put(_settingsTitle, _look.T.Title.Height, gap: S(16));
+        stack.Put(_whereHeader, _whereHeader.Natural, gap: S(8));
+        stack.Put(_hooks, S(64), gap: S(4));
+        stack.Put(_desktop, S(64), gap: S(24));
+        stack.Put(_behaviourHeader, _behaviourHeader.Natural, gap: S(8));
+        stack.Put(_sessions, S(64), gap: S(4));
+        stack.Put(_autostart, S(64), gap: S(24));
+        stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
+        stack.Put(_log, S(64), gap: S(4));
+        stack.Put(_privacy, S(64), gap: S(16));
+        var quit = _quit.Natural;
+        var row = stack.Take(quit.Height, gap: 0);
+        _quit.Bounds = new Rectangle(stack.X + stack.Width - quit.Width, row, quit.Width, quit.Height);
+        var footW = stack.Width - quit.Width - S(16);
+        var footH = _footer.HeightFor(footW);
+        _footer.Bounds = new Rectangle(stack.X, row + (quit.Height - footH) / 2, footW, footH);
+        stack.Finish();
+    }
+
+    private bool WelcomeClosed()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(PrefsKey);
+        return key?.GetValue(WelcomeClosedValue) is int closed && closed == 1;
+    }
+
+    private void CloseWelcome()
+    {
+        using (var key = Registry.CurrentUser.CreateSubKey(PrefsKey)) key.SetValue(WelcomeClosedValue, 1, RegistryValueKind.DWord);
+        if (_last is not null) Refresh(_last);
+    }
+
+    private static void InvalidateAll(Control c)
+    {
+        c.Invalidate();
+        foreach (Control child in c.Controls) InvalidateAll(child);
+    }
+
+    /// <summary>Top to bottom down a scrolling page, with the page's margins.</summary>
+    private sealed class Stack(Panel page, int margin, int top, int bottom)
+    {
+        private int _y = top;
+
+        public int X => margin;
+        public int Width => page.ClientSize.Width - margin * 2;
+
+        public int Take(int height, int gap)
+        {
+            var at = _y + page.AutoScrollPosition.Y;
+            _y += height + gap;
+            return at;
+        }
+
+        public void Put(Control c, int height, int gap)
+        {
+            c.Bounds = new Rectangle(X, Take(height, gap), Width, height);
+            if (c is Surface s) s.Tint();
+            else c.BackColor = page.BackColor;
+        }
+
+        public void Finish() => page.AutoScrollMinSize = new Size(0, _y + bottom);
+    }
+
+    private sealed class DoubleBufferedPanel : Panel
+    {
+        public DoubleBufferedPanel() => DoubleBuffered = true;
+    }
+}
+
+/// <summary>"Music down  for 38 s" over the sentence that says who and what brings it back.</summary>
+internal sealed class HeaderView : Painted
+{
+    public HeaderView(Look look) : base(look)
+    {
+        AccessibleRole = AccessibleRole.StaticText;
+    }
+
+    public string Title { get; set; } = "";
+    public string? Since { get; set; }
+    public Sentence Why { get; set; } = new(null, "");
+
+    private IReadOnlyList<Run> WhyRuns() => Why.Bold is null
+        ? [new Run(Why.Rest, L.T.Body, L.P.Text2)]
+        : [new Run(Why.Bold, L.T.BodyStrong, L.P.Text), new Run(Why.Rest, L.T.Body, L.P.Text2)];
+
+    public int HeightFor(int width) => L.T.Title.Height + L.S(4) + Rich.Measure(WhyRuns(), width).Height;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var textH = HeightFor(Width);
+        var y = (Height - textH) / 2;
+        TextRenderer.DrawText(g, Title, L.T.Title, new Point(0, y), L.P.Text, TextFormatFlags.NoPadding);
+        if (Since is not null)
+        {
+            var tw = TextRenderer.MeasureText(Title, L.T.Title, Size.Empty, TextFormatFlags.NoPadding).Width;
+            // On the title's baseline, not its top.
+            var baseline = y + (int)(L.T.Title.Height * 0.78f) - (int)(L.T.Caption.Height * 0.78f);
+            TextRenderer.DrawText(g, Since, L.T.Caption, new Point(tw + L.S(12), baseline), L.P.Text3, TextFormatFlags.NoPadding);
+        }
+        Rich.Draw(g, WhyRuns(), Width, new Point(0, y + L.T.Title.Height + L.S(4)));
+        AccessibleName = $"{Title} {Since} {Why.Bold}{Why.Rest}";
+    }
+}
+
+/// <summary>A section's name in semibold, with a hint on the right in small type.</summary>
+internal sealed class SectionHeader : Painted
+{
+    private readonly string _title;
+    private readonly Func<string> _hint;
+
+    public SectionHeader(Look look, string title, Func<string> hint) : base(look)
+    {
+        _title = title;
+        _hint = hint;
+        AccessibleRole = AccessibleRole.StaticText;
+        AccessibleName = title;
+    }
+
+    public int Natural => L.T.BodyStrong.Height;
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        TextRenderer.DrawText(e.Graphics, _title, L.T.BodyStrong, new Point(0, 0), L.P.Text, TextFormatFlags.NoPadding);
+        var hint = _hint();
+        if (hint.Length == 0) return;
+        var w = TextRenderer.MeasureText(hint, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
+        TextRenderer.DrawText(e.Graphics, hint, L.T.Caption, new Point(Width - w, Height - L.T.Caption.Height - L.S(1)), L.P.Text3, TextFormatFlags.NoPadding);
+    }
+}

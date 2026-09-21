@@ -16,15 +16,42 @@ it sits in the notification area:
 
 ```
 viblyy               The app, in the notification area (the same as `viblyy tray`)
+viblyy settings      The same, opening on Settings
 viblyy run           The same app in a console, printing every signal and decision
 viblyy signal <event> --source <name>   What a hook calls
 viblyy hooks         The Claude Code hooks, with this exe's path in them
 ```
 
-The tray's menu says whether the music is down and for which folder, chooses which
-sessions move the music (every one, or one — see
+The tray's menu says whether the music is down and for which folder, brings it back up by
+hand, chooses which sessions move the music (every one, or one — see
 [Several sessions at once](#several-sessions-at-once)), turns *Start with Windows* on and
 off, copies the hooks, and quits. Quitting puts the music back first.
+
+### The window
+
+A left click on the icon, *Open Viblyy* at the top of the menu, or starting the app again
+from the Start menu opens the window (D8). A start by hand opens it; a start with Windows
+does not — the icon, nothing more. It has two pages:
+
+- **Now** — whether the music is down, for how long and who answered; *Music back up now*;
+  the program that was turned down, with its own icon; the music's level over the last
+  fifteen minutes, one dip per answer, named after the session; today's answers and the
+  minutes of quiet they gave; the sessions it follows, each with *Follow only this* on hover.
+  Before anything has happened it is a welcome instead: what Viblyy does, whether Claude
+  Code's hooks are in, and that Claude Desktop needs nothing.
+- **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
+  which sessions move the music, *Start with Windows*, the log, the privacy policy, quit.
+
+It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
+4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own
+colour, light or dark after Windows' own setting, sharp at any scale. The colours are the
+extension's tokens, so the two products look like one. Every word is in `WindowText`, tested
+without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
+tracker's views and kept in memory only. `VIBLYY_THEME=dark` or `light` overrides the system
+setting, for screenshots.
+
+Closing the window hides it. The app still lives in the notification area, as it did
+before the window existed.
 
 `vibly-probe` is the measurement tool beside it:
 
@@ -300,6 +327,7 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D6b | A signal for a minimised window. The notification, the taskbar flash, the title and the network all fall. The chat's own cache on disk carries it, exact to half a second, with the CPU behind it as a safety net. Built and measured live 2026-09-21 | D6a |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
+| D8 | [The window](#the-window): Now and Settings, light and dark, the curve and today's line, the music back up by hand, a second start opening the running app — built. The flyout by the clock, pausing and the icon's two states come next | D7 |
 
 Code signing is last in the order and first in importance for selling it: an unsigned exe
 meets SmartScreen on every machine, and on a managed one it may not run at all.

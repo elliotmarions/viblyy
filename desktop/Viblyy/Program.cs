@@ -15,11 +15,12 @@ using Viblyy;
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
 var rest = args.Skip(1).ToArray();
-if (command != "tray") Terminal.Attach();
+if (command is not ("tray" or "settings")) Terminal.Attach();
 
 return command switch
 {
     "tray" => Tray(rest),
+    "settings" => Tray([.. rest, "--settings"]),
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
     "hooks" => PrintHooks(),
@@ -31,16 +32,16 @@ static int Tray(string[] rest)
     var fromAutostart = rest.Contains("--autostart") || Autostart.StartedByStartupTask();
     var pipeName = Inbox.PipeNameForCurrentUser();
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
+    var page = rest.Contains("--settings") ? OpenRequest.Page.Settings : OpenRequest.Page.Now;
     if (single is null)
     {
-        // Started by hand while it already runs: say where it is. From the Run key, a second
-        // start is a leftover and says nothing.
-        if (!fromAutostart)
-            MessageBox.Show("Viblyy is already running. It is in the notification area, by the clock.",
-                "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        // Started by hand while it already runs: the running one opens its window, the way
+        // any app does when it is started again from the Start menu. From the Run key, a
+        // second start is a leftover and does nothing.
+        if (!fromAutostart) OpenRequest.Send(pipeName, page);
         return 0;
     }
-    return TrayApp.Run(Environment.ProcessPath ?? "viblyy.exe", pipeName, greet: !fromAutostart);
+    return TrayApp.Run(Environment.ProcessPath ?? "viblyy.exe", pipeName, greet: !fromAutostart, page);
 }
 
 // The JSON on stdout, alone, so it can be redirected into a file; the advice on stderr.

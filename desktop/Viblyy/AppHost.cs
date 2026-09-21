@@ -11,7 +11,8 @@ public sealed class AppHost(
     Action<string> log,
     Action<Signal>? onSignal = null,
     Action<TurnCommand>? onCommand = null,
-    Action<TrackerView>? onChanged = null)
+    Action<TrackerView>? onChanged = null,
+    Action<DuckOutcome>? onDucked = null)
 {
     private TurnLoop? _loop;
 
@@ -24,12 +25,15 @@ public sealed class AppHost(
 
     public void Unlock() => _loop?.Post(t => t.Unlock());
 
+    /// <summary>The music back up now, whoever put it down. The next answer ducks as usual.</summary>
+    public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
+
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
         using var audio = new AudioSessionController();
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
-        var hands = new OrchestratorHands(orchestrator);
+        var hands = new OrchestratorHands(orchestrator, onDucked);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
         var loop = new TurnLoop(new TurnTracker(), decided =>
