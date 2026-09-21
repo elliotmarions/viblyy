@@ -324,10 +324,14 @@ finished is waiting for you, and that is what the duck says.
 Decided 2026-09-18: it ducks. Claude Code waiting for your approval is a turn that has
 stopped on you, the same as a finished answer.
 
-- **Duck** on the `Notification` hook, with the grace of rule 3 like any turn-end.
+- **Duck** on the `Notification` hook, after a grace of 5 s rather than rule 3's 1.2 s.
   Only the notification for a permission prompt, not the one for sitting idle: the idle
-  one follows a `Stop` that has already ducked. Whether the hook's matcher can tell the
-  two apart is unverified.
+  one follows a `Stop` that has already ducked. The `permission_prompt` matcher was
+  verified live on 2026-09-21, in Claude Desktop's Code tab. The prompt arrived about 3 s
+  after it showed, and with the old grace the music went down and came back 2.8 s later,
+  when the prompt was approved while being looked at. An approval inside the 5 s now
+  moves nothing, and someone who is away still hears the music go down. An answer ending
+  in another session meanwhile ducks on its own 1.2 s.
 - **Restore** on `PostToolUse` in the same session — the tool has run, so you approved it.
   Approving is not a prompt, so `UserPromptSubmit` never fires, and without this the music
   would stay down through the rest of the turn.

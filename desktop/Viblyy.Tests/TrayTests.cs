@@ -29,7 +29,7 @@ public class TrayTests
     [Fact]
     public void The_status_says_when_the_music_is_down_for_an_approval()
     {
-        var tracker = new TurnTracker(TimeSpan.Zero);
+        var tracker = new TurnTracker(TimeSpan.Zero, TimeSpan.Zero);
         tracker.Handle(new Signal("claude-code", "waiting", "a", "C:/work/site/"), T0);
         tracker.Tick(T0);
 

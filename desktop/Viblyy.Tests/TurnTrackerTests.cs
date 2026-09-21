@@ -128,15 +128,38 @@ public class TurnTrackerTests
         Send(S("turn-start"), 0);
         Assert.Empty(Send(S("waiting"), 3000));
 
-        IsOnly(CommandKind.Duck, Tick(3000 + TurnTracker.GraceMs));
+        Assert.Empty(Tick(3000 + TurnTracker.GraceMs));
+        IsOnly(CommandKind.Duck, Tick(3000 + TurnTracker.WaitingGraceMs));
         Assert.Equal(SessionPhase.Waiting, Assert.Single(_tracker.Sessions).Phase);
+    }
+
+    [Fact]
+    public void An_approval_given_while_looking_moves_nothing()
+    {
+        // The first live prompt, 2026-09-21: approved 4 s after it came. Under the 1.2 s grace
+        // the music went down and up again for nothing.
+        Send(S("turn-start"), 0);
+        Send(S("waiting"), 9700);
+        Assert.Empty(Tick(9700 + TurnTracker.GraceMs));
+        Assert.Empty(Send(S("resumed"), 9700 + 4000));
+        Assert.Null(_tracker.NextDue);
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void An_answer_ending_while_a_prompt_waits_ducks_on_its_own_grace()
+    {
+        Send(new Signal("claude-code", "waiting", "a"), 0);
+        Send(new Signal("claude-code", "turn-end", "b"), 1000);
+        Assert.Equal(T0.AddMilliseconds(1000 + TurnTracker.GraceMs), _tracker.NextDue);
+        IsOnly(CommandKind.Duck, Tick(1000 + TurnTracker.GraceMs));
     }
 
     [Fact]
     public void The_tool_running_after_approval_restores()
     {
         Send(S("waiting"), 0);
-        Tick(TurnTracker.GraceMs);
+        Tick(TurnTracker.WaitingGraceMs);
 
         IsOnly(CommandKind.Restore, Send(S("resumed"), 20_000));
         Assert.Equal(SessionPhase.Working, Assert.Single(_tracker.Sessions).Phase);
