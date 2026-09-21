@@ -12,16 +12,49 @@ public static class WindowText
     public const string ClaudeCode = "Claude Code";
     public const string ClaudeDesktop = "Claude Desktop";
 
-    public static string Title(TrackerView view) =>
-        view.Ducked ? "Music down"
+    /// <summary>The choices for pausing, in the order the menu offers them.</summary>
+    public enum PauseChoice { OneHour, UntilTomorrow, UntilResumed }
+
+    public static string Label(PauseChoice c) => c switch
+    {
+        PauseChoice.OneHour => "For 1 hour",
+        PauseChoice.UntilTomorrow => "Until tomorrow",
+        _ => "Until I resume",
+    };
+
+    /// <summary>When a pause chosen now ends: an hour on, the coming midnight, or never.</summary>
+    public static DateTimeOffset PauseUntil(PauseChoice c, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        if (c == PauseChoice.OneHour) return now.AddHours(1);
+        if (c == PauseChoice.UntilResumed) return DateTimeOffset.MaxValue;
+        var local = TimeZoneInfo.ConvertTime(now, zone);
+        var midnight = local.Date.AddDays(1);
+        return new DateTimeOffset(midnight, zone.GetUtcOffset(midnight));
+    }
+
+    /// <summary>"until 22:14", "until tomorrow", "until you resume it".</summary>
+    public static string PausedFor(DateTimeOffset until, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        if (until == DateTimeOffset.MaxValue) return "until you resume it";
+        var end = TimeZoneInfo.ConvertTime(until, zone);
+        var today = TimeZoneInfo.ConvertTime(now, zone).Date;
+        return end.Date == today ? $"until {end:HH:mm}" : "until tomorrow";
+    }
+
+    public static string Title(TrackerView view, DateTimeOffset? now = null) =>
+        (now is { } n ? view.IsPaused(n) : view.PausedUntil is not null) ? "Paused"
+        : view.Ducked ? "Music down"
         : view.Sessions.Count == 0 ? "Waiting for Claude"
         : "Music playing";
 
     /// <summary>How long the music has been down: "for 38 s", "for 4 min", "for 1 h 5 min".</summary>
     public static string Since(TimeSpan down) => $"for {Duration(down, seconds: true)}";
 
-    public static Sentence Why(TrackerView view)
+    public static Sentence Why(TrackerView view, DateTimeOffset? now = null, TimeZoneInfo? zone = null)
     {
+        if (now is { } n && view.IsPaused(n))
+            return new(null, $"Viblyy is paused {PausedFor(view.PausedUntil!.Value, n, zone ?? TimeZoneInfo.Local)}. Answers do not move the music until then.");
+
         if (view.Ducked)
         {
             var who = view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);

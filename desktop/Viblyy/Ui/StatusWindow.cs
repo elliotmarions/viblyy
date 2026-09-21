@@ -17,6 +17,10 @@ internal sealed record WindowState(
 /// <summary>What the window can ask the app to do. The window decides nothing itself.</summary>
 internal sealed record WindowActions(
     Action BringMusicBack,
+    Action<WindowText.PauseChoice> Pause,
+    Action Resume,
+    Action OpenWindow,
+    Action OpenSettings,
     Action<string> Lock,
     Action Unlock,
     Action<bool> SetAutostart,
@@ -90,7 +94,10 @@ internal sealed class StatusWindow : Form
 
         _header = new HeaderView(_look);
         _bringBack = new FluentButton(_look, "Music back up now");
-        _bringBack.Click += (_, _) => _do.BringMusicBack();
+        _bringBack.Click += (_, _) =>
+        {
+            if (_last?.View.IsPaused(DateTimeOffset.Now) == true) _do.Resume(); else _do.BringMusicBack();
+        };
         _player = new PlayerCard(_look);
         _intro = new IntroCard(_look, CloseWelcome);
         var copyFromBar = new FluentButton(_look, "Copy the hooks", ButtonKind.Primary);
@@ -186,10 +193,12 @@ internal sealed class StatusWindow : Form
         if (!Visible) return;
 
         var v = state.View;
-        _header.Title = WindowText.Title(v);
-        _header.Since = v.Ducked && v.DuckedSince is { } since ? WindowText.Since(state.Now - since) : null;
-        _header.Why = WindowText.Why(v);
-        _bringBack.Visible = v.Ducked && !state.NothingYet;
+        var paused = v.IsPaused(state.Now);
+        _header.Title = WindowText.Title(v, state.Now);
+        _header.Since = !paused && v.Ducked && v.DuckedSince is { } since ? WindowText.Since(state.Now - since) : null;
+        _header.Why = WindowText.Why(v, state.Now);
+        _bringBack.Text = paused ? "Resume" : "Music back up now";
+        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet;
         _player.Player = state.Player;
         _player.Ducked = v.Ducked;
         _player.Visible = state.Player is not null && !state.NothingYet;

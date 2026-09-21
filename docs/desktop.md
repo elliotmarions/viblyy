@@ -17,20 +17,26 @@ it sits in the notification area:
 ```
 viblyy               The app, in the notification area (the same as `viblyy tray`)
 viblyy settings      The same, opening on Settings
+viblyy flyout        The same, opening the flyout by the clock
 viblyy run           The same app in a console, printing every signal and decision
 viblyy signal <event> --source <name>   What a hook calls
 viblyy hooks         The Claude Code hooks, with this exe's path in them
 ```
 
-The tray's menu says whether the music is down and for which folder, brings it back up by
-hand, chooses which sessions move the music (every one, or one — see
+The icon says what the music is doing without a click: the mark while it plays, the curve
+dropped and low while it is down, the mark on a muted plate while Viblyy is paused. A left
+click opens the flyout by the clock; a double click opens the window.
+
+The tray's menu opens the window (*Open Viblyy*, first and bold), says whether the music is
+down and for which folder, brings it back up by hand, pauses Viblyy for an hour, until
+tomorrow or until resumed, chooses which sessions move the music (every one, or one — see
 [Several sessions at once](#several-sessions-at-once)), turns *Start with Windows* on and
 off, copies the hooks, and quits. Quitting puts the music back first.
 
 ### The window
 
-A left click on the icon, *Open Viblyy* at the top of the menu, or starting the app again
-from the Start menu opens the window (D8). A start by hand opens it; a start with Windows
+A double click on the icon, *Open Viblyy* at the top of the menu, *Open Viblyy* in the
+flyout, or starting the app again from the Start menu opens the window (D8). A start by hand opens it; a start with Windows
 does not — the icon, nothing more. It has two pages:
 
 - **Now** — whether the music is down, for how long and who answered; *Music back up now*;
@@ -49,6 +55,13 @@ extension's tokens, so the two products look like one. Every word is in `WindowT
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
 tracker's views and kept in memory only. `VIBLYY_THEME=dark` or `light` overrides the system
 setting, for screenshots.
+
+The flyout is the two-second version: the state, a mini curve with the player and its level,
+*Music back up now* (or *Resume* while paused), up to four sessions, *Pause for 1 hour* and
+*Open Viblyy*. It closes when it loses focus, like Windows' own flyouts.
+
+A pause brings the music back up and keeps answers from moving it until it runs out.
+Sessions are still followed while paused, so the window stays true.
 
 Closing the window hides it. The app still lives in the notification area, as it did
 before the window existed.
@@ -327,7 +340,7 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D6b | A signal for a minimised window. The notification, the taskbar flash, the title and the network all fall. The chat's own cache on disk carries it, exact to half a second, with the CPU behind it as a safety net. Built and measured live 2026-09-21 | D6a |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
-| D8 | [The window](#the-window): Now and Settings, light and dark, the curve and today's line, the music back up by hand, a second start opening the running app — built. The flyout by the clock, pausing and the icon's two states come next | D7 |
+| D8 | [The window](#the-window): Now and Settings, light and dark, the curve and today's line, the music back up by hand, a second start opening the running app — the flyout by the clock, pausing, and the icon's states — built | D7 |
 
 Code signing is last in the order and first in importance for selling it: an unsigned exe
 meets SmartScreen on every machine, and on a managed one it may not run at all.

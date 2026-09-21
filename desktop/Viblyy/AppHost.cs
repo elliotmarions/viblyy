@@ -28,6 +28,11 @@ public sealed class AppHost(
     /// <summary>The music back up now, whoever put it down. The next answer ducks as usual.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
 
+    /// <summary>Nothing moves the music until then; the music comes back up now if it was down.</summary>
+    public void Pause(DateTimeOffset until) => _loop?.Decide(t => t.Pause(until, DateTimeOffset.Now, "paused, by hand"));
+
+    public void Resume() => _loop?.Post(t => t.Resume());
+
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {

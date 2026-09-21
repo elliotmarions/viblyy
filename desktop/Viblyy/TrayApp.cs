@@ -29,6 +29,9 @@ public sealed class TrayApp : ApplicationContext
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
+    private Ui.Flyout? _flyout;
+    private Ui.TrayState _shown = Ui.TrayState.Playing;
+    private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
 
     private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page)
@@ -48,7 +51,14 @@ public sealed class TrayApp : ApplicationContext
         };
         // A left click shows what a person most likely wants: the window. Nothing happening
         // on a left click reads as an icon that has frozen (Windows' notification area guidelines).
-        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
+        // A left click shows what a person most likely wants: the flyout by the clock. A
+        // double click is the menu's default command, Open Viblyy. Nothing happening on a
+        // left click reads as an icon that has frozen (Windows' notification area guidelines).
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Flyout().Toggle(); };
+        _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
+        // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
+        _pauseClock.Tick += (_, _) => ShowState();
+        _pauseClock.Start();
 
         var file = _log;
         file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
@@ -70,9 +80,11 @@ public sealed class TrayApp : ApplicationContext
                 OnUi(() =>
                 {
                     _icon.Text = TrayText.Tooltip(v);
+                    ShowState();
                     _history.Observe(v, DateTimeOffset.Now);
                     _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
                     _window?.Refresh(State());
+                    if (_flyout?.Visible == true) _flyout.Refresh(State());
                 });
             },
             onDucked: outcome =>
@@ -92,11 +104,37 @@ public sealed class TrayApp : ApplicationContext
 
     private void Open(OpenRequest.Page page)
     {
-        if (page == OpenRequest.Page.Settings) Window().ShowSettings(); else Window().ShowNow();
+        switch (page)
+        {
+            case OpenRequest.Page.Settings: Window().ShowSettings(); break;
+            case OpenRequest.Page.Flyout: Flyout().Toggle(); break;
+            default: Window().ShowNow(); break;
+        }
     }
 
-    private Ui.StatusWindow Window() => _window ??= new Ui.StatusWindow(State, new Ui.WindowActions(
+    private Ui.StatusWindow Window() => _window ??= new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+
+    private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
+
+    /// <summary>The icon says what the music is doing: playing, down, or Viblyy paused.</summary>
+    private void ShowState()
+    {
+        var state = Ui.TrayIcons.Of(_view, DateTimeOffset.Now);
+        if (state == _shown) return;
+        _shown = state;
+        var old = _icon.Icon;
+        _icon.Icon = state == Ui.TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
+        old?.Dispose();
+    }
+
+    private void Pause(WindowText.PauseChoice choice) => _host.Pause(WindowText.PauseUntil(choice, DateTimeOffset.Now, TimeZoneInfo.Local));
+
+    private Ui.WindowActions Actions() => new(
         BringMusicBack: _host.BringMusicBack,
+        Pause: Pause,
+        Resume: _host.Resume,
+        OpenWindow: () => Window().ShowNow(),
+        OpenSettings: () => Window().ShowSettings(),
         Lock: _host.Lock,
         Unlock: _host.Unlock,
         SetAutostart: on =>
@@ -107,7 +145,7 @@ public sealed class TrayApp : ApplicationContext
         CopyHooks: CopyHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
-        Quit: Quit), LoadIcon(new Size(256, 256)));
+        Quit: Quit);
 
     private Ui.WindowState State()
     {
@@ -174,11 +212,30 @@ public sealed class TrayApp : ApplicationContext
         open.Click += (_, _) => Window().ShowNow();
         menu.Items.Add(open);
         menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view)) { Enabled = false });
-        if (view.Ducked)
+        var paused = view.IsPaused(DateTimeOffset.Now);
+        if (view.Ducked && !paused)
         {
             var back = new ToolStripMenuItem("Music back up now");
             back.Click += (_, _) => _host.BringMusicBack();
             menu.Items.Add(back);
+        }
+        if (paused)
+        {
+            var resume = new ToolStripMenuItem("Resume Viblyy");
+            resume.Click += (_, _) => _host.Resume();
+            menu.Items.Add(resume);
+        }
+        else
+        {
+            // Background tasks in the notification area can be suspended (Windows' guidelines).
+            var pause = new ToolStripMenuItem("Pause Viblyy");
+            foreach (var choice in Enum.GetValues<WindowText.PauseChoice>())
+            {
+                var item = new ToolStripMenuItem(WindowText.Label(choice));
+                item.Click += (_, _) => Pause(choice);
+                pause.DropDownItems.Add(item);
+            }
+            menu.Items.Add(pause);
         }
         menu.Items.Add(new ToolStripSeparator());
 
@@ -239,6 +296,7 @@ public sealed class TrayApp : ApplicationContext
             _window.Quitting = true;
             _window.Close();
         }
+        _flyout?.Hide();
         _stop.Cancel();
     }
 
@@ -276,6 +334,8 @@ public sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             _opens.Dispose();
+            _pauseClock.Dispose();
+            _flyout?.Dispose();
             _window?.Dispose();
             _icon.Dispose();
             _stop.Dispose();

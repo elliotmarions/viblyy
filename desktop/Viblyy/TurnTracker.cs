@@ -91,9 +91,19 @@ public sealed class TurnTracker
 
     public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
 
+    /// <summary>
+    /// Until when nothing moves the music, set from the window or the menu. Sessions are
+    /// still followed while paused, so the window stays true; they just do not count.
+    /// </summary>
+    public DateTimeOffset? PausedUntil { get; private set; }
+
+    private bool _paused;
+
     public IReadOnlyList<TurnCommand> Handle(Signal signal, DateTimeOffset now)
     {
         Forget(now);
+        _paused = PausedUntil is { } until && now < until;
+        if (!_paused) PausedUntil = null;
 
         var key = KeyOf(signal);
         var reason = $"{key} {signal.Event}";
@@ -184,7 +194,26 @@ public sealed class TurnTracker
     /// </summary>
     public IReadOnlyList<TurnCommand> Release(string reason) => Present(reason);
 
-    private bool Counts(string key) => LockedTo is null || LockedTo == key;
+    /// <summary>
+    /// Viblyy stands aside until <paramref name="until"/>: the music comes back up if it was
+    /// down, and no answer puts it down again before then. Background tasks in the
+    /// notification area must be able to be suspended (Windows' guidelines), and a meeting
+    /// or a video is when someone wants it.
+    /// </summary>
+    public IReadOnlyList<TurnCommand> Pause(DateTimeOffset until, DateTimeOffset now, string reason)
+    {
+        PausedUntil = until;
+        _paused = now < until;
+        return Present(reason);
+    }
+
+    public void Resume()
+    {
+        PausedUntil = null;
+        _paused = false;
+    }
+
+    private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);
 
     private IReadOnlyList<TurnCommand> Present(string reason)
     {

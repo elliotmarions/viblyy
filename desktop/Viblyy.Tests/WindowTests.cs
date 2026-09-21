@@ -192,6 +192,68 @@ public class WindowTests
     }
 
     [Fact]
+    public void A_pause_brings_the_music_back_and_keeps_answers_from_moving_it()
+    {
+        var tracker = new TurnTracker(TimeSpan.Zero);
+        tracker.Handle(new Signal("claude-code", "turn-end", "a", "C:/w/a"), T0);
+        tracker.Tick(T0);
+        Assert.True(tracker.Ducked);
+
+        Assert.Equal([CommandKind.Restore], tracker.Pause(T0.AddHours(1), T0, "paused").Select(c => c.Kind));
+
+        // Still followed, so the window stays true; it just does not count.
+        tracker.Handle(new Signal("claude-code", "turn-end", "b", "C:/w/b"), T0.AddMinutes(5));
+        Assert.Empty(tracker.Tick(T0.AddMinutes(6)));
+        Assert.Contains(tracker.Sessions, s => s.Key == "claude-code/b" && s.Phase == SessionPhase.Answered);
+        Assert.True(TrackerView.Of(tracker).IsPaused(T0.AddMinutes(6)));
+    }
+
+    [Fact]
+    public void A_pause_runs_out_on_its_own()
+    {
+        var tracker = new TurnTracker(TimeSpan.Zero);
+        tracker.Pause(T0.AddHours(1), T0, "paused");
+
+        tracker.Handle(new Signal("claude-code", "turn-end", "a", "C:/w/a"), T0.AddHours(2));
+        Assert.Equal([CommandKind.Duck], tracker.Tick(T0.AddHours(2)).Select(c => c.Kind));
+        Assert.Null(tracker.PausedUntil);
+    }
+
+    [Fact]
+    public void Resume_lets_the_next_answer_through()
+    {
+        var tracker = new TurnTracker(TimeSpan.Zero);
+        tracker.Pause(DateTimeOffset.MaxValue, T0, "paused");
+        tracker.Resume();
+
+        tracker.Handle(new Signal("claude-code", "turn-end", "a", "C:/w/a"), T0);
+        Assert.Equal([CommandKind.Duck], tracker.Tick(T0).Select(c => c.Kind));
+    }
+
+    [Fact]
+    public void The_pause_choices_end_when_they_say()
+    {
+        var zone = TimeZoneInfo.Utc;
+        var evening = new DateTimeOffset(2026, 9, 21, 21, 14, 0, TimeSpan.Zero);
+        Assert.Equal(evening.AddHours(1), WindowText.PauseUntil(WindowText.PauseChoice.OneHour, evening, zone));
+        Assert.Equal(new DateTimeOffset(2026, 9, 22, 0, 0, 0, TimeSpan.Zero), WindowText.PauseUntil(WindowText.PauseChoice.UntilTomorrow, evening, zone));
+        Assert.Equal(DateTimeOffset.MaxValue, WindowText.PauseUntil(WindowText.PauseChoice.UntilResumed, evening, zone));
+
+        Assert.Equal("until 22:14", WindowText.PausedFor(evening.AddHours(1), evening, zone));
+        Assert.Equal("until tomorrow", WindowText.PausedFor(new DateTimeOffset(2026, 9, 22, 0, 0, 0, TimeSpan.Zero), evening, zone));
+        Assert.Equal("until you resume it", WindowText.PausedFor(DateTimeOffset.MaxValue, evening, zone));
+    }
+
+    [Fact]
+    public void While_paused_the_window_says_so()
+    {
+        var view = new TrackerView(false, null, null, [], PausedUntil: T0.AddHours(1));
+        Assert.Equal("Paused", WindowText.Title(view, T0));
+        Assert.Equal("Waiting for Claude", WindowText.Title(view, T0.AddHours(2)));
+        Assert.StartsWith("Viblyy is paused until ", WindowText.Why(view, T0, TimeZoneInfo.Utc).Rest);
+    }
+
+    [Fact]
     public void Our_hooks_are_found_among_other_hooks()
     {
         var ours = ClaudeCodeHooks.Settings(@"C:\Program Files\Viblyy\viblyy.exe");

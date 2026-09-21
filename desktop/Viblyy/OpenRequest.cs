@@ -1,14 +1,14 @@
 namespace Viblyy;
 
 /// <summary>
-/// A second start asking the running app to open its window. Two named events, one per page,
+/// A second start asking the running app to open its window. One named event per page,
 /// in the session's own namespace like the mutex that makes the app single. An event carries
 /// nothing but "now", which is all there is to say — no pipe message, so the inbox stays the
 /// five words of the signal protocol and nothing else.
 /// </summary>
 public static class OpenRequest
 {
-    public enum Page { Now, Settings }
+    public enum Page { Now, Settings, Flyout }
 
     private static string Name(string pipeName, Page page) => $@"Local\{pipeName}-open-{page.ToString().ToLowerInvariant()}";
 

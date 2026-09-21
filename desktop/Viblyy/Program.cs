@@ -15,12 +15,13 @@ using Viblyy;
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
 var rest = args.Skip(1).ToArray();
-if (command is not ("tray" or "settings")) Terminal.Attach();
+if (command is not ("tray" or "settings" or "flyout")) Terminal.Attach();
 
 return command switch
 {
     "tray" => Tray(rest),
     "settings" => Tray([.. rest, "--settings"]),
+    "flyout" => Tray([.. rest, "--flyout"]),
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
     "hooks" => PrintHooks(),
@@ -32,7 +33,9 @@ static int Tray(string[] rest)
     var fromAutostart = rest.Contains("--autostart") || Autostart.StartedByStartupTask();
     var pipeName = Inbox.PipeNameForCurrentUser();
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
-    var page = rest.Contains("--settings") ? OpenRequest.Page.Settings : OpenRequest.Page.Now;
+    var page = rest.Contains("--settings") ? OpenRequest.Page.Settings
+        : rest.Contains("--flyout") ? OpenRequest.Page.Flyout
+        : OpenRequest.Page.Now;
     if (single is null)
     {
         // Started by hand while it already runs: the running one opens its window, the way

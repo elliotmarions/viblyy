@@ -111,6 +111,7 @@ internal static class Glyph
     public const string Close = "\uE711";
     public const string Check = "\uE73E";
     public const string Music = "\uE8D6";
+    public const string Settings = "\uE713";
 }
 
 /// <summary>What the window and every control in it draw with. One instance, swapped in place when the theme or the DPI changes.</summary>
