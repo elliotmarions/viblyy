@@ -269,9 +269,12 @@ internal sealed class FlyoutView : Painted
         foreach (var d in state.Dips)
         {
             var x0 = X(d.Start);
-            if (d.Start > from) { points.Add(new PointF(x0, up)); points.Add(new PointF(x0 + ramp, down)); }
+            var x1 = X(d.End ?? state.Now);
+            // A dip narrower than its two ramps would draw a line that crosses itself.
+            var rr = Math.Min(ramp, Math.Max(0, (x1 - x0) / 2));
+            if (d.Start > from) { points.Add(new PointF(x0, up)); points.Add(new PointF(x0 + rr, down)); }
             else points[^1] = new PointF(r.X, down);
-            if (d.End is { } end) { var x1 = X(end); points.Add(new PointF(x1 - ramp, down)); points.Add(new PointF(x1, up)); }
+            if (d.End is not null) { points.Add(new PointF(x1 - rr, down)); points.Add(new PointF(x1, up)); }
         }
         var nowX = X(state.Now);
         if (points[^1].X < nowX) points.Add(new PointF(nowX, points[^1].Y));

@@ -92,7 +92,10 @@ public static class WindowText
     {
         if (IsDesktop(s)) return "Chat window";
         var folder = ShortPath(s.Cwd);
-        var twin = all.Any(o => o.Key != s.Key && o.Cwd is not null && SamePath(o.Cwd, s.Cwd));
+        // Twins are rows that would read the same, not only sessions in the same folder:
+        // C:\a\Documents\vibly and D:\b\Documents\vibly both show as Documents\vibly.
+        var twin = all.Any(o => o.Key != s.Key && !IsDesktop(o) &&
+            string.Equals(ShortPath(o.Cwd), folder, StringComparison.OrdinalIgnoreCase));
         var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
         return folder is null ? $"{ClaudeCode}{id}" : $"{ClaudeCode} · {folder}{id}";
     }
@@ -171,7 +174,4 @@ public static class WindowText
             _ => $@"{parts[^2]}\{parts[^1]}",
         };
     }
-
-    private static bool SamePath(string a, string? b) =>
-        b is not null && string.Equals(a.Replace('/', '\\').TrimEnd('\\'), b.Replace('/', '\\').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 }

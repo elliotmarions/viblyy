@@ -103,6 +103,10 @@ public class WindowTests
 
         Assert.Equal(@"Claude Code · Documents\site", WindowText.Detail(c, [a, b, c]));
         Assert.Equal(@"Claude Code · Documents\vibly · a1b2c3d4", WindowText.Detail(a, [a, b, c]));
+
+        // Two users' folders that end alike read alike, so they are twins too.
+        var d = Code("dddd0000ee", @"D:\Other\Documents\vibly", SessionPhase.Answered);
+        Assert.Equal(@"Claude Code · Documents\vibly · dddd0000", WindowText.Detail(d, [c, d, a]));
     }
 
     [Theory]

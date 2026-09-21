@@ -49,8 +49,6 @@ public sealed class TrayApp : ApplicationContext
             ContextMenuStrip = menu,
             Visible = true,
         };
-        // A left click shows what a person most likely wants: the window. Nothing happening
-        // on a left click reads as an icon that has frozen (Windows' notification area guidelines).
         // A left click shows what a person most likely wants: the flyout by the clock. A
         // double click is the menu's default command, Open Viblyy. Nothing happening on a
         // left click reads as an icon that has frozen (Windows' notification area guidelines).
@@ -108,6 +106,7 @@ public sealed class TrayApp : ApplicationContext
         {
             case OpenRequest.Page.Settings: Window().ShowSettings(); break;
             case OpenRequest.Page.Flyout: Flyout().Toggle(); break;
+            case OpenRequest.Page.Quit: Quit(); break;
             default: Window().ShowNow(); break;
         }
     }

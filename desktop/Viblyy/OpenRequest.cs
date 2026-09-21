@@ -8,7 +8,8 @@ namespace Viblyy;
 /// </summary>
 public static class OpenRequest
 {
-    public enum Page { Now, Settings, Flyout }
+    /// <summary>What a second start asks for. Quit is the same as Quit Viblyy in the menu: the music goes back up first.</summary>
+    public enum Page { Now, Settings, Flyout, Quit }
 
     private static string Name(string pipeName, Page page) => $@"Local\{pipeName}-open-{page.ToString().ToLowerInvariant()}";
 

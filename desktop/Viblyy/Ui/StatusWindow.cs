@@ -261,7 +261,7 @@ internal sealed class StatusWindow : Form
         ApplyTheme();
         // Tall enough for Settings without a scroll bar; Now grows with the sessions and scrolls.
         ClientSize = new Size(_look.S(960), _look.S(760));
-        MinimumSize = SizeFromClientSize(new Size(_look.S(720), _look.S(520)));
+        MinimumSize = SizeFromClientSize(new Size(_look.S(720), _look.S(440)));
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)

@@ -18,6 +18,7 @@ it sits in the notification area:
 viblyy               The app, in the notification area (the same as `viblyy tray`)
 viblyy settings      The same, opening on Settings
 viblyy flyout        The same, opening the flyout by the clock
+viblyy quit          Quits the running app, putting the music back first — never kill it
 viblyy run           The same app in a console, printing every signal and decision
 viblyy signal <event> --source <name>   What a hook calls
 viblyy hooks         The Claude Code hooks, with this exe's path in them
@@ -65,6 +66,24 @@ Sessions are still followed while paused, so the window stays true.
 
 Closing the window hides it. The app still lives in the notification area, as it did
 before the window existed.
+
+### The Microsoft Store screenshots
+
+`store/msstore-screenshots/`, 1920×1080, in upload order. Each is a short headline over a
+capture of the real app — not a mock-up — made with `tools/msstore-screenshots/`:
+
+1. `snap.ps1` captures the window (or the flyout) with `PrintWindow`, cropped to the frame
+   Windows draws. `-Height` sets the window's height first, as dragging its edge would.
+2. `stage.sh` sends eight and a half minutes of real signals — three sessions, four answers — to the
+   running app, so the curve has its dips. Music must be playing for the player to show.
+   Run it in the foreground, and end with `viblyy quit`: a killed app leaves the music down.
+3. `compose.sh` puts the headline over the capture, centred, or beside it for the flyout.
+
+`VIBLYY_THEME=dark` or `light` picks the look without changing Windows' own setting.
+
+Microsoft's guidance asks for no text on screenshots; it is guidance, not a certification
+rule, and Wispr Flow's listing is all marketing composites. The middle kept here: every
+headline is true of the app as shipped, and what is under it is the app itself.
 
 `vibly-probe` is the measurement tool beside it:
 

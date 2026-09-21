@@ -15,13 +15,14 @@ using Viblyy;
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
 var rest = args.Skip(1).ToArray();
-if (command is not ("tray" or "settings" or "flyout")) Terminal.Attach();
+if (command is not ("tray" or "settings" or "flyout" or "quit")) Terminal.Attach();
 
 return command switch
 {
     "tray" => Tray(rest),
     "settings" => Tray([.. rest, "--settings"]),
     "flyout" => Tray([.. rest, "--flyout"]),
+    "quit" => OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.Quit) ? 0 : 1,
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
     "hooks" => PrintHooks(),
@@ -177,7 +178,9 @@ static int Usage()
     Console.Error.WriteLine("""
         Usage:
           viblyy                         The app, in the notification area (the same as `viblyy tray`)
-          viblyy run                     The same app in this console, printing every signal
+          viblyy settings | flyout       The same, opening Settings or the flyout
+          viblyy quit                    Quit the running app; the music goes back up first
+          viblyy run                    The same app in this console, printing every signal
           viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.

@@ -390,9 +390,11 @@ internal sealed class CurveView : Surface
         {
             var x0 = X(d.Start);
             var x1 = d.End is { } end ? X(end) : X(Now);
-            if (d.Start > from) { points.Add(new PointF(x0, yFull)); points.Add(new PointF(x0 + ramp, yLow)); }
+            // A dip narrower than its two ramps would draw a line that crosses itself.
+            var r = Math.Min(ramp, Math.Max(0, (x1 - x0) / 2));
+            if (d.Start > from) { points.Add(new PointF(x0, yFull)); points.Add(new PointF(x0 + r, yLow)); }
             else { points[^1] = new PointF(plot.X, yLow); }
-            if (d.End is not null) { points.Add(new PointF(x1 - ramp, yLow)); points.Add(new PointF(x1, yFull)); }
+            if (d.End is not null) { points.Add(new PointF(x1 - r, yLow)); points.Add(new PointF(x1, yFull)); }
             else points.Add(new PointF(x1, yLow));
         }
         var nowX = X(Now);
@@ -417,15 +419,19 @@ internal sealed class CurveView : Surface
         }
         g.SmoothingMode = SmoothingMode.None;
 
-        // Each dip is named after who answered, in the space under it.
+        // Each dip is named after who answered, centred under it. A name may be wider than its
+        // dip; it is left out only where it would run into the name before it or off the plot.
+        var free = (float)plot.X;
         foreach (var d in Dips)
         {
             var x0 = Math.Max(X(d.Start), plot.X);
             var x1 = d.End is { } end ? X(end) : X(Now);
             var tw = TextRenderer.MeasureText(d.Who, L.T.CaptionStrong, Size.Empty, TextFormatFlags.NoPadding).Width;
-            if (tw > x1 - x0 - L.S(4)) continue;
+            var left = Math.Min((x0 + x1) / 2 - tw / 2f, Width - L.S(16) - tw);
+            if (left < free) continue;
             TextRenderer.DrawText(g, d.Who, L.T.CaptionStrong,
-                new Point((int)((x0 + x1) / 2 - tw / 2f), (int)yLow + L.S(8)), p.Text2, TextFormatFlags.NoPadding);
+                new Point((int)left, (int)yLow + L.S(8)), p.Text2, TextFormatFlags.NoPadding);
+            free = left + tw + L.S(12);
         }
 
         var axisY = plot.Bottom + L.S(8);
