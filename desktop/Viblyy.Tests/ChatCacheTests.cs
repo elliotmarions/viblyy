@@ -139,6 +139,84 @@ public class ChatCacheTests
         Assert.Null(turns.Observe(present: true, minimised: true, At(31)));
     }
 
+    // ------------------------------------------------------------ sent, then minimised
+
+    [Fact]
+    public void Sent_then_minimised_before_the_stop_button_is_a_turn()
+    {
+        // As measured: the send button off at the send, the window minimised before the stop
+        // button was seen, and the answer's end from the cache.
+        var turns = new StopButtonTurns();
+        Assert.Null(turns.Observe(present: false, minimised: false, At(0), sendReady: true));
+        Assert.True(turns.Typing);
+        Assert.Null(turns.Observe(present: false, minimised: false, At(0.15)));
+        Assert.Equal("turn-start", turns.Observe(present: false, minimised: true, At(0.45)));
+        Assert.Equal("turn-end", turns.AnswerSaved());
+    }
+
+    [Fact]
+    public void Text_cleared_and_left_is_not_a_send()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        turns.Observe(present: false, minimised: false, At(0.2));
+        // Up for longer than a send takes to show its stop button, then minimised.
+        Assert.Null(turns.Observe(present: false, minimised: false, At(1.5)));
+        Assert.Null(turns.Observe(present: false, minimised: true, At(2.5)));
+        Assert.False(turns.InTurn);
+    }
+
+    [Fact]
+    public void A_send_whose_stop_button_showed_is_the_usual_turn()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        turns.Observe(present: false, minimised: false, At(0.15));
+        Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(0.35)));
+        Assert.Null(turns.Observe(present: true, minimised: true, At(0.5)));
+        Assert.True(turns.InTurn);
+    }
+
+    [Fact]
+    public void Enter_and_a_minimise_between_two_looks_is_a_send()
+    {
+        // Measured 2026-09-21: the look at the minimise failed as the tree went away, and the
+        // last good one still had text in the box.
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        Assert.Equal("turn-start", turns.Observe(present: false, minimised: true, At(0.45)));
+    }
+
+    [Fact]
+    public void Text_long_since_looked_at_is_not_a_send()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        Assert.Null(turns.Observe(present: false, minimised: true, At(5)));
+        Assert.False(turns.InTurn);
+    }
+
+    [Fact]
+    public void A_draft_taken_for_a_send_closes_quietly_when_the_window_is_back()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        Assert.Equal("turn-start", turns.Observe(present: false, minimised: true, At(0.3)));
+        Assert.Null(turns.Observe(present: false, minimised: false, At(60), sendReady: true));
+        Assert.False(turns.InTurn);
+    }
+
+    [Fact]
+    public void An_empty_box_after_a_restore_is_not_a_send()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: false, minimised: false, At(0), sendReady: true);
+        turns.Observe(present: false, minimised: true, At(1));
+        turns.Observe(present: false, minimised: false, At(10));
+        Assert.Null(turns.Observe(present: false, minimised: true, At(10.5)));
+        Assert.False(turns.InTurn);
+    }
+
     private static byte[] Varint(int n)
     {
         var bytes = new List<byte>();

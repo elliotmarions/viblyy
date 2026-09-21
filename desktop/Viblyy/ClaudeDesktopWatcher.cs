@@ -43,7 +43,20 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     /// </summary>
     public static readonly string[] StopLabels = ["Stop response"];
 
+    /// <summary>
+    /// The chat's send button, as measured 2026-09-21: on while there is text in the box, off
+    /// from the moment of the send. The Code tab's is called "Send" and is left out, as its
+    /// stop button is.
+    /// </summary>
+    public const string SendLabel = "Send message";
+
     private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// While someone types. The stop button shows 0.34 s after a send, and a window minimised
+    /// right after hid it within 0.12 s — a look every half second saw neither.
+    /// </summary>
+    private static readonly TimeSpan LookWhileTyping = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan LookForWindow = TimeSpan.FromSeconds(5);
 
     private const int ButtonControlType = 50000; // UIA_ButtonControlTypeId
@@ -58,11 +71,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     {
         var uia = new CUIAutomation8();
         var windowCondition = uia.CreatePropertyCondition(ClassNameProperty, "Chrome_WidgetWin_1");
-        var stopCondition = uia.CreateAndCondition(
+        var buttonCondition = uia.CreateAndCondition(
             uia.CreatePropertyCondition(ControlTypeProperty, ButtonControlType),
-            StopLabels.Length == 1
-                ? uia.CreatePropertyCondition(NameProperty, StopLabels[0])
-                : uia.CreateOrConditionFromArray(StopLabels.Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
+            uia.CreateOrConditionFromArray(StopLabels.Append(SendLabel)
+                .Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
 
         var turns = new StopButtonTurns();
         var claudeCpu = new ClaudeCpu();
@@ -95,7 +107,18 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 var minimised = IsIconic(handle);
                 // A minimised window's tree is standing still; asking it costs Claude CPU for
                 // an answer that is known to be stale.
-                var present = !minimised && window.FindFirst(TreeScope.TreeScope_Descendants, stopCondition) is not null;
+                var present = false;
+                var sendReady = false;
+                if (!minimised)
+                {
+                    var buttons = window.FindAll(TreeScope.TreeScope_Descendants, buttonCondition);
+                    for (var i = 0; i < buttons.Length; i++)
+                    {
+                        var button = buttons.GetElement(i);
+                        if (button.CurrentName == SendLabel) sendReady |= button.CurrentIsEnabled != 0;
+                        else present = true;
+                    }
+                }
 
                 // What the watcher sees, as it changes, so a live test can be read afterwards:
                 // a turn that never started is a button that never showed.
@@ -126,11 +149,12 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 }
                 else claudeCpu.Pause();
 
-                if (turns.Observe(present, minimised, now, cpu) is { } ev)
+                if (turns.Observe(present, minimised, now, cpu, sendReady) is { } ev)
                 {
-                    // Every end taken from the CPU is written down: it is a heuristic, and the
-                    // log is how a wrong one gets noticed.
-                    if (minimised) log($"the answer looks done from Claude Desktop's CPU ({cpu:F2} %), minimised");
+                    // Every turn taken while minimised is written down: the tree is not saying
+                    // it, and the log is how a wrong one gets noticed.
+                    if (minimised && ev == "turn-start") log("sent, then minimised before the stop button showed");
+                    else if (minimised) log($"the answer looks done from Claude Desktop's CPU ({cpu:F2} %), minimised");
                     post(new Signal(Source, ev, Session, null));
                 }
             }
@@ -142,7 +166,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 window = null;
             }
 
-            ct.WaitHandle.WaitOne(Look);
+            ct.WaitHandle.WaitOne(turns.Typing ? LookWhileTyping : Look);
         }
     }
 
