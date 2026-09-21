@@ -122,6 +122,23 @@ const ICO = {
   file: join(ROOT, "desktop", "Viblyy", "viblyy.ico"),
 };
 
+/**
+ * The MSIX package's logos (desktop/Package/Assets), which the Store and Windows show for
+ * the installed app: the Start menu tile (150), the app list and taskbar (44, and the
+ * target sizes Windows picks for the taskbar and Explorer), and the Store's own (50).
+ * The target sizes are "altform-unplated", so Windows draws the mark itself rather than
+ * on a coloured plate of its own; the plate is already in the mark.
+ */
+const MSIX = {
+  dir: join(ROOT, "desktop", "Package", "Assets"),
+  files: [
+    ["Square150x150Logo.png", 150],
+    ["Square44x44Logo.png", 44],
+    ["StoreLogo.png", 50],
+    ...[16, 24, 32, 48, 256].map((t) => [`Square44x44Logo.targetsize-${t}_altform-unplated.png`, t]),
+  ],
+};
+
 function die(message) {
   console.error(message);
   process.exit(1);
@@ -516,7 +533,7 @@ function encodeIco(side, shapes) {
 // the tracked PNGs. That test is the reason encodePng returns a buffer rather than
 // writing one: a check that had to write first could only ever confirm what it had just
 // overwritten, which is not a check.
-export { parseSvg, render, encodePng, encodeIco, SIZES, SVG, OUT, LISTING, TILES, ICO };
+export { parseSvg, render, encodePng, encodeIco, SIZES, SVG, OUT, LISTING, TILES, ICO, MSIX };
 
 function main() {
   if (!existsSync(SVG)) die(`missing ${SVG}`);
@@ -610,9 +627,20 @@ function main() {
   writeFileSync(ICO.file, encodeIco(side, shapes));
   console.log(`viblyy.ico     ${ICO.sizes.join(", ")} px, ${ICO.png} as PNG`);
 
+  mkdirSync(MSIX.dir, { recursive: true });
+  for (const [file, size] of MSIX.files) {
+    const rows = render(size, size, side, shapes);
+    let opaque = 0;
+    for (const row of rows) for (let x = 0; x < size; x++) if (row[x * 4 + 3] > 10) opaque++;
+    if (opaque === 0) die(`${file} came out fully transparent — the build is broken`);
+    writeFileSync(join(MSIX.dir, file), encodePng(size, size, rows));
+  }
+  console.log(`MSIX assets    ${MSIX.files.length} logos`);
+
   console.log(`done — ${OUT}`);
   console.log(`     — ${STORE}`);
   console.log(`     — ${dirname(ICO.file)}`);
+  console.log(`     — ${MSIX.dir}`);
 }
 
 // Only when run, not when imported: verify-icons.mjs imports this file, and a build that

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Viblyy Desktop as an MSIX package: the Microsoft Store build (D7b). tools/pack-msix.ps1
+  fills in the $(...) values and lays the package out; never edit a laid-out copy.
+
+  Identity and PublisherDisplayName must be the values Partner Center gives when the name
+  "Viblyy" is reserved (Product identity). Until then the placeholders below are enough
+  to install the layout locally in developer mode, and the Store refuses them, as it should.
+
+  Full trust (runFullTrust) because the app is a desktop program: it reads the volume of
+  other programs (WASAPI), the stop button in Claude Desktop (UI Automation), and Claude
+  Desktop's chat cache on disk. None of that is reachable from an app container.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+
+  <Identity
+    Name="$(IdentityName)"
+    Publisher="$(Publisher)"
+    Version="$(Version)"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Viblyy</DisplayName>
+    <PublisherDisplayName>$(PublisherDisplayName)</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Viblyy" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Viblyy"
+        Description="Turns your music down when Claude has answered, and back up when you write again."
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- What Claude Code's hooks call. The package's own folder is named after the
+             version and moves at every update; the alias stays put, on the PATH. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="viblyy.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- Start with Windows. Off until the person ticks it in the tray's menu; Windows
+             lists it under Settings > Apps > Startup. -->
+        <desktop:Extension Category="windows.startupTask" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="ViblyyStartup" Enabled="false" DisplayName="Viblyy" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

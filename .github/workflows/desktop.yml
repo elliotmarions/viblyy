@@ -9,11 +9,14 @@ on:
     paths:
       - 'desktop/**'
       - 'tools/measure-signal.ps1'
+      - 'tools/pack-msix.ps1'
       - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
       - 'tools/measure-signal.ps1'
+      - 'tools/pack-msix.ps1'
+      - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
 jobs:
@@ -110,3 +113,17 @@ jobs:
           Start-Sleep -Seconds 5
           if ($app.HasExited) { throw "viblyy.exe with no arguments exited with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id -Force
+
+      # The Microsoft Store build (D7b): the same app, self-contained, as an MSIX package.
+      # Unsigned — the Store signs what it certifies — and with the placeholder identity
+      # until Partner Center has reserved the name. makeappx is on the runner's SDK.
+      - name: Pack the MSIX
+        shell: pwsh
+        run: ./tools/pack-msix.ps1 -Out msix
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viblyy-msix
+          path: msix/*.msix
+          retention-days: 7
+          if-no-files-found: error
