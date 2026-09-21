@@ -55,6 +55,42 @@ public class MinimisedAnswerTests
     }
 
     [Fact]
+    public void One_second_out_of_the_band_does_not_break_a_stream()
+    {
+        var answer = new MinimisedAnswer();
+        // Settle, four seconds streaming, one quiet tick, a fifth: that is a stream.
+        Assert.Equal(12, Feed(answer, 0, 5.0, 3.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.13, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0));
+    }
+
+    [Fact]
+    public void Two_seconds_out_of_the_band_do()
+    {
+        var answer = new MinimisedAnswer();
+        Assert.Null(Feed(answer, 0, 5.0, 3.0, 1.0, 0.5, 0.5, 0.5, 0.5, 0.13, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0));
+    }
+
+    /// <summary>
+    /// Four short answers with a web search, minimised, measured 2026-09-21 on 12 cores, where
+    /// the CPU comes in steps of one scheduler tick (0.13 %). One sample a second from the
+    /// minimise. The phone announced each within the same minute; under the first rule (five
+    /// seconds in a row from 0.25 %) two never ended and one ended ten seconds late.
+    /// </summary>
+    [Theory]
+    [InlineData(13, new[] { 8.69, 1.36, 0.51, 1.77, 0.51, 0.38, 0.38, 0.51, 0.13, 0.38, 0.26, 0.13, 0.13, 0.00, 0.26, 0.00, 0.00, 0.00, 0.00 })]
+    [InlineData(14, new[] { 2.56, 0.38, 0.38, 0.63, 0.50, 0.38, 0.63, 0.13, 0.51, 0.88, 0.26, 0.50, 0.13, 0.00, 0.00, 0.00, 0.13, 0.13, 0.00, 0.00 })]
+    // Two ticks read as 0.25, which a floor of 0.25 left out of the band: three seconds of stream, no end.
+    [InlineData(10, new[] { 4.20, 1.38, 1.02, 0.25, 0.25, 0.89, 1.38, 0.90, 0.00, 0.00, 0.12, 0.00, 0.00 })]
+    // A long tail of single ticks, two-tick seconds and a spike. It ends late (the phone said
+    // about 14:10:23, this is 14:10:30), but it ends once.
+    [InlineData(33, new[] { 3.82, 1.15, 0.51, 1.02, 0.76, 1.77, 0.51, 1.00, 0.76, 0.50, 0.26, 0.38, 0.00, 0.38, 0.00, 0.00, 0.25, 0.25, 0.00, 0.13, 0.89, 0.51, 0.77, 8.72, 2.80, 0.00, 0.26, 0.90, 0.13, 0.25, 0.38, 0.00, 0.00, 0.13, 0.00, 0.00 })]
+    public void A_short_web_search_answer_ends_once(int expected, double[] cpu)
+    {
+        var answer = new MinimisedAnswer();
+        Assert.Equal(expected, Feed(answer, 0, cpu));
+        Assert.Null(Feed(answer, cpu.Length, 0.0, 0.0, 0.0, 0.0, 0.0));
+    }
+
+    [Fact]
     public void A_plateau_survives_a_restore_within_the_turn()
     {
         var answer = new MinimisedAnswer();

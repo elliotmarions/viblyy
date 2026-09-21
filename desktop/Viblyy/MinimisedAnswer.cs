@@ -29,7 +29,9 @@ public sealed class MinimisedAnswer
     public const int Quiet = 3;
 
     /// <summary>The streaming band, measured at 0.3–0.9 %. Above it is a spike: a minimise, a restore, a repaint.</summary>
-    public const double StreamingFrom = 0.25;
+    /// Its floor sits between one scheduler tick and two: on 12 cores a tick in a second is
+    /// 0.13 %, and two read 0.25 or 0.26 depending on where the second falls.
+    public const double StreamingFrom = 0.2;
     public const double StreamingTo = 3.0;
 
     /// <summary>Measured at 0.0–0.1 % before and after the answer.</summary>
@@ -40,6 +42,7 @@ public sealed class MinimisedAnswer
 
     private bool _streamed;
     private int _run;
+    private bool _gap;
     private int _quiet;
     private DateTimeOffset? _minimisedAt;
 
@@ -55,11 +58,17 @@ public sealed class MinimisedAnswer
         if (cpu > StreamingFrom && cpu < StreamingTo)
         {
             _quiet = 0;
+            _gap = false;
             if (++_run >= Plateau) _streamed = true;
             return false;
         }
 
-        _run = 0;
+        // One second out of the band does not break a stream; two in a row do. The CPU is
+        // read in scheduler ticks, and on 12 cores one tick in a second is 0.13 %: a short
+        // web-search answer (2026-09-21) streamed 4 s, dipped one tick, streamed on, and a
+        // rule that wanted 5 s in a row never saw it stream at all.
+        if (_gap) _run = 0;
+        _gap = true;
         if (cpu >= StreamingTo) return false;   // a spike says nothing either way
         if (cpu > QuietAt || !_streamed)
         {
@@ -79,6 +88,7 @@ public sealed class MinimisedAnswer
     public void Restored()
     {
         _run = 0;
+        _gap = false;
         _quiet = 0;
         _minimisedAt = null;
     }
