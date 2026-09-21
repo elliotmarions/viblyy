@@ -73,7 +73,7 @@
 <main>
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 14 September 2026</p>
+<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 21 September 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
@@ -282,6 +282,46 @@ Web Store User Data Policy</a>, including the Limited Use requirements.</p>
   <li><strong>Delete it.</strong> Removing the extension from Chrome deletes everything
   listed above. There is no copy anywhere else, because none was ever made.</li>
 </ul>
+
+<h2>Viblyy for Windows</h2>
+<p>Viblyy is also a Windows app, from the Microsoft Store. It does the same thing for AI
+assistants that run outside the browser: Claude Code and the Claude desktop app. Like the
+extension, it has no account, no server, no analytics and no advertising, and it sends
+nothing over the network.</p>
+
+<h3>What it looks at</h3>
+<ul>
+  <li><strong>Which programs are playing sound, and their volume,</strong> through Windows,
+  so it can turn them down and back up.</li>
+  <li><strong>Claude Code.</strong> If you add Viblyy&rsquo;s hooks to Claude Code, Claude
+  Code tells the app when you send a message, when an answer is finished, and when it waits
+  for your approval. Each message holds the kind of event, Claude Code&rsquo;s id for the
+  conversation, and the folder it runs in. It never holds what you or Claude wrote.</li>
+  <li><strong>The Claude desktop app&rsquo;s buttons.</strong> Through Windows&rsquo;
+  accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop response&rdquo;
+  button is showing, and whether its &ldquo;Send message&rdquo; button is on. It checks
+  whether the buttons are there, and never reads the text of the conversation or of what you
+  are typing.</li>
+  <li><strong>The Claude desktop app&rsquo;s cache on your computer.</strong> While the
+  Claude window is minimised, its buttons cannot be seen. So Viblyy reads the file where
+  the Claude app keeps the conversation it has open, and checks only whether a new answer
+  has been marked as finished: an answer&rsquo;s id, and whether it is done. The text of
+  your conversations is in the same file. Viblyy does not read it, keep it or send it
+  anywhere.</li>
+  <li><strong>How busy the Claude desktop app is,</strong> as a share of the processor, as a
+  fallback for the same question.</li>
+</ul>
+
+<h3>What it stores</h3>
+<p>A log on your computer, in the app&rsquo;s own folder, of what it saw and did: times,
+the events above, conversation ids and folder names. It helps with support when the music
+did not do what you expected, and you can open it from the app&rsquo;s menu. It holds at
+most about 2 MB and is never sent anywhere. The app also remembers your settings, such as
+whether it starts with Windows.</p>
+
+<h3>Deleting it</h3>
+<p>Uninstalling Viblyy from Windows removes the app, its log and its settings. If you added
+its hooks to Claude Code, remove them from Claude Code&rsquo;s settings file as well.</p>
 
 <h2>Children</h2>
 <p>Viblyy is a volume control. It is not directed at children, and it collects no personal
