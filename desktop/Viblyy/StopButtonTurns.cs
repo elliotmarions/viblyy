@@ -25,8 +25,24 @@ public sealed class StopButtonTurns
     /// <summary>Measured catch-up after a restore: 0.6 s. Two is margin, not measurement.</summary>
     public static readonly TimeSpan AfterRestore = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// How long after the send button went off a minimise still counts as "sent, then
+    /// minimised". Measured 2026-09-21: the stop button came 0.34 s after the send; a clear
+    /// that is not a send never brings it.
+    /// </summary>
+    public static readonly TimeSpan SendThenMinimise = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Enter and a minimise inside one look (0.15 s while typing): the last look still had text
+    /// in the box, and the look at the minimise itself failed as the tree went away.
+    /// </summary>
+    public static readonly TimeSpan TextThenMinimise = TimeSpan.FromSeconds(1);
+
     private readonly MinimisedAnswer _answer = new();
     private bool _saved;
+    private bool _sendReady;
+    private DateTimeOffset? _sentAt;
+    private DateTimeOffset? _lastShownLook;
     private bool _present;
     private bool _minimised;
     private DateTimeOffset? _restoredAt;
@@ -36,12 +52,30 @@ public sealed class StopButtonTurns
     /// <paramref name="minimised"/>, because the tree it comes from is standing still; then
     /// <paramref name="cpu"/>, one second of Claude Desktop's CPU, is what is read instead.
     /// </summary>
-    public string? Observe(bool present, bool minimised, DateTimeOffset now, double? cpu = null)
+    public string? Observe(bool present, bool minimised, DateTimeOffset now, double? cpu = null, bool sendReady = false)
     {
         if (minimised)
         {
+            var justMinimised = !_minimised;
+            var hadText = _sendReady && _lastShownLook is { } look && now - look <= TextThenMinimise;
             _minimised = true;
-            if (!_present) return null;
+            _sendReady = false;   // what the box held is unknown until the window is back
+            if (!_present)
+            {
+                // Sent and minimised before the stop button showed: the tree stops there, and
+                // the button never will. The send button going off is the send; when Enter and
+                // the minimise fall between two looks, text in the box at the last look is
+                // taken for one too. That also takes a draft left and minimised for a send, and
+                // then the music comes up as you leave Claude, and the turn closes quietly
+                // when the window is back — the cheaper mistake of the two.
+                var sent = _sentAt is { } at && now - at <= SendThenMinimise;
+                if (!justMinimised || !(sent || hadText)) return null;
+                _sentAt = null;
+                _present = true;
+                _saved = false;
+                _answer.Reset();
+                return "turn-start";
+            }
             // Saved while the window was up and the screen still typing: minimising now
             // leaves nothing to wait for.
             if (!_saved && (cpu is not { } sample || !_answer.Sample(sample, now))) return null;
@@ -54,6 +88,14 @@ public sealed class StopButtonTurns
             _restoredAt = now;
             _answer.Restored();
         }
+
+        _lastShownLook = now;
+
+        // The send button on (text in the box) and then off, with no stop button: a send, or
+        // the text cleared by hand. Only a minimise soon after tells which it was.
+        if (_sendReady && !sendReady && !present) _sentAt = now;
+        if (present || sendReady) _sentAt = null;
+        _sendReady = sendReady;
 
         if (present == _present) return null;
         _present = present;
@@ -100,6 +142,12 @@ public sealed class StopButtonTurns
         _minimised = false;
         _restoredAt = null;
         _saved = false;
+        _sendReady = false;
+        _sentAt = null;
+        _lastShownLook = null;
         _answer.Reset();
     }
+
+    /// <summary>Whether someone is typing to Claude: the watcher then looks more often, so a send is not missed.</summary>
+    public bool Typing => _sendReady;
 }
