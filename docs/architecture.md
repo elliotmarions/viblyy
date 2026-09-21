@@ -456,6 +456,14 @@ It is a heuristic and should be read as one:
 
 The format belongs to claude.ai, not to anyone who publishes it. If anything in it does not look as expected, the reader gives up quietly and the CPU rule takes over.
 
+**Long answers, later the same day.** Three long answers were sent and minimised at once. They streamed at 0–0.5 % with quiet runs of 3–4 s, and the 3-second CPU rule ended two of them 15–23 s early. In one of those, the cache saved the answer 23 s after the CPU had already ended the turn. While the cache is read, the CPU now needs 20 s of quiet (PR #80). The next three long answers all ended from the cache, 35–43 s after the send.
+
+**Sent, then minimised at once.** The stop button shows 0.34 s after a send. A window minimised right after hid it within 0.12 s, and a look every half second never saw the turn start. The chat's "Send message" button is on while there is text in the box and goes off at the send (PR #79). While it is on, the watcher looks every 0.15 s. A turn starts if the window is minimised in either of these cases:
+- within 2 s of the send button going off with no stop button
+- within 1 s of a look that still had text in the box
+
+A draft minimised in a hurry is then taken for a send. The music comes up, and the turn closes quietly when the window is back.
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed

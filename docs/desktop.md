@@ -49,9 +49,12 @@ what step 6's state machine grows from.
 **No installer and no signature.** The exe is copied by hand, needs the .NET 8 runtime, and
 meets SmartScreen. That is D7b in [the build order](#build-order).
 
-**Two kinds of AI.** Claude Code, in any of its surfaces, through its hooks. Claude
-Desktop's chat through its stop button (D6a) while the window is shown, and through its CPU
-while it is minimised (D6b, a heuristic). The ChatGPT app and Copilot are not measured.
+**Two kinds of AI.** Claude Code, in any of its surfaces, is followed through its hooks.
+Claude Desktop's chat is followed like this:
+- **Window shown:** through its stop button (D6a). A send followed by a quick minimise is caught by its send button.
+- **Window minimised:** through the finished answer the chat saves to its cache on disk (D6b), with the CPU as a slow safety net.
+
+The ChatGPT app and Copilot are not measured.
 
 ## Viblyy Desktop — the plan
 
@@ -291,7 +294,7 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D4 | Claude Code hooks, dogfooded for real | D3 |
 | D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
 | D6a | The UIA watcher: the stop button while the window is visible — built | D3, D5 |
-| D6b | A signal for a minimised window. The notification, the taskbar flash and the title all fall; Claude Desktop's CPU carries it, as a heuristic — built | D6a |
+| D6b | A signal for a minimised window. The notification, the taskbar flash, the title and the network all fall. The chat's own cache on disk carries it, exact to half a second, with the CPU behind it as a safety net. Built and measured live 2026-09-21 | D6a |
 | D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
 | D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
 
