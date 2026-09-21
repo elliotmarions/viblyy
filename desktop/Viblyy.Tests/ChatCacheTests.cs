@@ -139,6 +139,47 @@ public class ChatCacheTests
         Assert.Null(turns.Observe(present: true, minimised: true, At(31)));
     }
 
+    // ------------------------------------------------------------ the CPU behind the cache
+
+    // Answer B, 2026-09-21 16:14:53: minimised, one sample a second. The CPU rule ended it at
+    // the last of these; the cache saved it 23 s later.
+    private static readonly double[] LongAnswerB =
+        [1.77, 0.76, 0.51, 0.38, 0.76, 0.25, 0.00, 0.25, 0.00, 0.25, 0.26, 0.00, 0.00, 0.00];
+
+    private static string? Minimised(StopButtonTurns turns, double[] cpu, int from)
+    {
+        for (var i = 0; i < cpu.Length; i++)
+            if (turns.Observe(present: true, minimised: true, At(from + i), cpu[i]) is { } ev) return $"{ev}@{from + i}";
+        return null;
+    }
+
+    [Fact]
+    public void Without_the_cache_a_quiet_three_seconds_is_the_end()
+    {
+        var turns = new StopButtonTurns();
+        turns.Observe(present: true, minimised: false, At(0));
+        Assert.Equal("turn-end@14", Minimised(turns, LongAnswerB, 1));
+    }
+
+    [Fact]
+    public void With_the_cache_read_the_cpu_does_not_get_there_first()
+    {
+        var turns = new StopButtonTurns { CacheIsRead = true };
+        turns.Observe(present: true, minimised: false, At(0));
+        Assert.Null(Minimised(turns, LongAnswerB, 1));
+        Assert.Equal("turn-end", turns.AnswerSaved());
+    }
+
+    [Fact]
+    public void With_the_cache_read_the_cpu_is_still_the_safety_net()
+    {
+        var turns = new StopButtonTurns { CacheIsRead = true };
+        turns.Observe(present: true, minimised: false, At(0));
+        Assert.Null(Minimised(turns, LongAnswerB, 1));
+        var silence = Enumerable.Repeat(0.0, MinimisedAnswer.QuietBehindCache).ToArray();
+        Assert.Equal($"turn-end@{15 + MinimisedAnswer.QuietBehindCache - 4}", Minimised(turns, silence, 15));
+    }
+
     // ------------------------------------------------------------ sent, then minimised
 
     [Fact]

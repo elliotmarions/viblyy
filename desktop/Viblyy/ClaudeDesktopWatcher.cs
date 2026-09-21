@@ -129,6 +129,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
 
                 // The cache before the CPU: an answer saved is the exact end, and it can take
                 // the turn before the CPU has anything to say.
+                turns.CacheIsRead = cache.Working;
                 while (cache.Next() is { } finished)
                 {
                     if (!saved.Saw(finished)) continue;
@@ -231,6 +232,14 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
 
         public IReadOnlySet<string>? Next() => _read.TryDequeue(out var finished) ? finished : null;
 
+        /// <summary>
+        /// Watching, and the last file read was in the format. One that was not, and the CPU
+        /// goes back to ending answers on its own.
+        /// </summary>
+        public bool Working => _watcher is not null && _lastRead;
+
+        private volatile bool _lastRead;
+
         // On the watcher's thread. Chromium writes the file in a few pieces; it is read once
         // its size has held for 50 ms.
         private void Read(string path)
@@ -246,8 +255,16 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                         var bytes = new byte[stream.Length];
                         stream.ReadExactly(bytes);
-                        if (ChatCache.FinishedAnswers(bytes) is { } finished) _read.Enqueue(finished);
-                        else if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
+                        if (ChatCache.FinishedAnswers(bytes) is { } finished)
+                        {
+                            _lastRead = true;
+                            _read.Enqueue(finished);
+                        }
+                        else
+                        {
+                            _lastRead = false;
+                            if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
+                        }
                         return;
                     }
                     last = size;
