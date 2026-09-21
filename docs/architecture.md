@@ -343,7 +343,7 @@ focused, two minimised, one behind another window.
 
 | Question | Answer |
 |---|---|
-| 0: a notification when the answer is done | **Yes.** It arrived while the window was minimised. Do not disturb was on, so it went straight to the notification centre without a banner. |
+| 0: a notification when the answer is done | **Probably not; corrected the same night (see D6b below).** A Claude notification did arrive, but it was created at 00:51:10, 5 s after the next turn was sent and after the window had been restored from the previous one. It does not line up with an answer ending. |
 | 1a: the stop button | **Yes.** In the chat it is named "Stop response"; in the Code tab it is named "Stop". It appeared when the turn started and went away when it ended. The Swedish label was not measured. |
 | 1b: `standard-markdown` | **Not found**, in any poll, in any mode, although HTML classes are otherwise exposed (`ProseMirror` on the composer, for example). Either Desktop's build names it differently or that element is not exposed. The tree was not dumped during an answer to find out. |
 | 1c: the working signal | `role="status"` elements exist (8–22 of them), but their name was empty in every poll. |
@@ -358,6 +358,71 @@ no signal, because the music would drop just as you return. Covered or focused, 
 works as both the start and the end. Minimising is the typical "walk away" case, and there the
 only end signal left is the notification from question 0. An app with package identity can read
 it through `UserNotificationListener`, with the user's consent.
+
+**D6b, the notification, measured later the same night.** A probe with package identity
+(a sparse package registered with an external location, which needs Developer Mode) got
+`UserNotificationListener` access at once, with no consent dialog. It could subscribe to
+`NotificationChanged`, and it could see Claude's toasts: 6 of the 9 in the notification
+centre came from `Claude_pzs8sxrjxfjjc!Claude`. It logged the sending app only, never the
+text.
+
+But no chat answer produced a Windows toast:
+- 0 of 3 turns with Windows notifications for Claude switched off (minimised with Do not
+  disturb on, minimised with it off, and focused)
+- 0 of 1 turn after they were switched on (minimised, Do not disturb off)
+
+That last answer notified the person's *phone* instead. On this machine, Claude Desktop
+reports a finished chat answer as a mobile push, not a Windows notification, so the
+notification is not the end signal for a minimised window. The older Claude toasts most
+likely came from Code sessions waiting for input.
+
+A minimised chat is therefore not followed, and the candidates left to measure are:
+- whether Claude flashes its taskbar button (`HSHELL_FLASH`)
+- whether it changes its window title
+- whether a Claude Desktop setting sends the notification to Windows as well
+
+**The taskbar and the title, measured 2026-09-19 at 13:18** with
+`tools/measure-minimised.ps1`: four chat turns, sent and then minimised, eight minutes in
+all.
+- **Taskbar flash: none.** Not one `HSHELL_FLASH` in four turns. The probe had caught three of
+  three from a `FlashWindowEx` sent from outside earlier the same day, so the silence is
+  Claude's, not the probe's.
+- **Title: no change.** Six characters with the same hash from start to finish.
+- **Other shell messages:** only `activated`, and every one was the person restoring the
+  window.
+
+Both candidates are closed.
+
+**What did move is the CPU.** The probe logged Claude Desktop's own processes each second.
+Claude Code, which is `claude.exe` from another folder, was excluded. While minimised, the
+series has three levels:
+
+| Phase, while minimised | CPU, summed |
+|---|---|
+| thinking, before any text | 0.0–0.1 % |
+| the answer streaming | a steady 0.3–0.9 % |
+| after the answer | 0.0–0.1 % again |
+
+Read by eye against the marks, the step down came:
+
+| Turn | Sent | Step down | Marked done |
+|---|---|---|---|
+| 1 | 13:19:41 | ≈13:21:40 | 13:21:40, amid several restores |
+| 2 | 13:22:14 | 13:23:26 | 13:23:44, from the phone |
+| 3 | 13:24:10 | 13:26:34 | 13:27:04, after a restore at 13:26:51 |
+| 4 | 13:27:11 | 13:27:42 | 13:27:49 |
+
+In all four turns, the step down came before the person knew.
+
+It is a heuristic and should be read as one:
+- n=4, on one machine.
+- Minimising and restoring each spike to 3–12 % for a second or two, so a rule has to let
+  those settle.
+- Not measured:
+  - an answer that pauses mid-stream for a search or a tool. That would look like an end.
+  - a Code session streaming in the same window, which would hold the plateau up.
+- A naive rule, 5 s of plateau then 3 s at or below 0.15 %, got turn 3 wrong. It read the
+  decay after a minimise as a plateau, and the thinking phase after it as the end.
 
 **Not answered here.**
 - whether UIA *events* also stop while minimised; this was a poller

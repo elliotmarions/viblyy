@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Interop.UIAutomationClient;
@@ -17,6 +18,11 @@ namespace Viblyy;
 ///
 /// Its own thread: UIA calls into another process, and a UI thread that waits on it would
 /// freeze the tray's menu. The thread is MTA, as UIA clients should be.
+///
+/// While the window is minimised mid-turn the tree stands still, and the end is read off
+/// Claude Desktop's CPU instead (D6b, <see cref="MinimisedAnswer"/>): once a second, summed
+/// over the processes in Claude Desktop's own folder. Claude Code is claude.exe too, from
+/// another folder, and a session working next to the chat would otherwise hold the plateau up.
 /// </summary>
 public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log)
 {
@@ -58,6 +64,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 : uia.CreateOrConditionFromArray(StopLabels.Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
 
         var turns = new StopButtonTurns();
+        var claudeCpu = new ClaudeCpu();
         IUIAutomationElement? window = null;
         nint handle = 0;
 
@@ -86,8 +93,18 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 // an answer that is known to be stale.
                 var present = !minimised && window.FindFirst(TreeScope.TreeScope_Descendants, stopCondition) is not null;
 
-                if (turns.Observe(present, minimised, DateTimeOffset.UtcNow) is { } ev)
+                var now = DateTimeOffset.UtcNow;
+                double? cpu = null;
+                if (minimised && turns.InTurn) cpu = claudeCpu.Sample(handle, now);
+                else claudeCpu.Pause();
+
+                if (turns.Observe(present, minimised, now, cpu) is { } ev)
+                {
+                    // Every end taken from the CPU is written down: it is a heuristic, and the
+                    // log is how a wrong one gets noticed.
+                    if (minimised) log($"the answer looks done from Claude Desktop's CPU ({cpu:F2} %), minimised");
                     post(new Signal(Source, ev, Session, null));
+                }
             }
             catch (COMException e)
             {
@@ -128,6 +145,77 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             return false;
         }
     }
+
+    /// <summary>
+    /// Claude Desktop's CPU, one second at a time, as a share of the whole machine — the same
+    /// measure tools/measure-minimised.ps1 logged the plateau in.
+    /// </summary>
+    private sealed class ClaudeCpu
+    {
+        private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
+        private readonly Dictionary<int, bool> _isDesktop = [];
+        private TimeSpan _lastTotal;
+        private DateTimeOffset? _lastAt;
+
+        /// <summary>The share since the last sample, once a second has passed; null in between.</summary>
+        public double? Sample(nint window, DateTimeOffset now)
+        {
+            if (_lastAt is { } last && now - last < Every) return null;
+
+            var total = Total(window);
+            double? share = _lastAt is { } at
+                ? (total - _lastTotal).TotalMilliseconds / (now - at).TotalMilliseconds / Environment.ProcessorCount * 100
+                : null;
+            _lastTotal = total;
+            _lastAt = now;
+            return share;
+        }
+
+        /// <summary>Not measuring: the next sample starts a fresh second rather than averaging over the gap.</summary>
+        public void Pause() => _lastAt = null;
+
+        private TimeSpan Total(nint window)
+        {
+            GetWindowThreadProcessId(window, out var windowPid);
+            var folder = Folder((int)windowPid);
+            var total = TimeSpan.Zero;
+            var alive = new HashSet<int>();
+
+            foreach (var process in Process.GetProcessesByName("claude"))
+            {
+                using (process)
+                {
+                    alive.Add(process.Id);
+                    if (!_isDesktop.TryGetValue(process.Id, out var desktop))
+                        _isDesktop[process.Id] = desktop = folder is not null && Folder(process.Id) == folder;
+                    if (!desktop) continue;
+                    try { total += process.TotalProcessorTime; }
+                    catch (InvalidOperationException) { }   // it exited between the list and the read
+                    catch (Win32Exception) { }
+                }
+            }
+
+            foreach (var gone in _isDesktop.Keys.Where(id => !alive.Contains(id)).ToList())
+                _isDesktop.Remove(gone);
+            return total;
+        }
+
+        private static string? Folder(int processId)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(processId);
+                return Path.GetDirectoryName(process.MainModule?.FileName);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
 
     [DllImport("user32.dll")]
     private static extern bool IsIconic(nint window);
