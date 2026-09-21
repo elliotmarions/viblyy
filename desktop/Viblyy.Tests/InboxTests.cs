@@ -65,8 +65,12 @@ public sealed class InboxTests : IAsyncLifetime
             .Select(i => new Signal("claude-code", i % 2 == 0 ? "turn-start" : "turn-end", $"session-{i}"))
             .ToList();
 
-        // In parallel, the way two terminals would fire at once.
-        var delivered = await Task.WhenAll(sent.Select(s => Task.Run(() => SignalClient.TrySend(_pipe, s, timeoutMs: 2000))));
+        // In parallel, the way two terminals would fire at once. Each sender on a thread of
+        // its own, as a hook is a process of its own: ten blocking Connects on the thread pool
+        // starved the inbox's own continuations on a two-core CI runner, and two timed out.
+        var delivered = await Task.WhenAll(sent.Select(s => Task.Factory.StartNew(
+            () => SignalClient.TrySend(_pipe, s, timeoutMs: 2000),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
         Assert.All(delivered, d => Assert.True(d));
         await WaitForAsync(sent.Count);
 
