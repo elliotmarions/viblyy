@@ -19,8 +19,9 @@ namespace Viblyy;
 /// Its own thread: UIA calls into another process, and a UI thread that waits on it would
 /// freeze the tray's menu. The thread is MTA, as UIA clients should be.
 ///
-/// While the window is minimised mid-turn the tree stands still, and the end is read off
-/// Claude Desktop's CPU instead (D6b, <see cref="MinimisedAnswer"/>): once a second, summed
+/// While the window is minimised mid-turn the tree stands still. The end is then read from
+/// the chat's cache on disk, where a finished answer is saved (D6b, <see cref="ChatCache"/>),
+/// and failing that off Claude Desktop's CPU (<see cref="MinimisedAnswer"/>): once a second, summed
 /// over the processes in Claude Desktop's own folder. Claude Code is claude.exe too, from
 /// another folder, and a session working next to the chat would otherwise hold the plateau up.
 /// </summary>
@@ -65,6 +66,8 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
 
         var turns = new StopButtonTurns();
         var claudeCpu = new ClaudeCpu();
+        var saved = new SavedAnswers();
+        using var cache = new CacheFiles(log);
         IUIAutomationElement? window = null;
         nint handle = 0;
         bool? wasPresent = null, wasMinimised = null;
@@ -100,6 +103,19 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 if (!minimised && present != wasPresent) log(present ? "stop button showed" : "stop button gone");
                 wasMinimised = minimised;
                 if (!minimised) wasPresent = present;
+
+                // The cache before the CPU: an answer saved is the exact end, and it can take
+                // the turn before the CPU has anything to say.
+                while (cache.Next() is { } finished)
+                {
+                    if (!saved.Saw(finished)) continue;
+                    if (turns.AnswerSaved() is { } saidEnd)
+                    {
+                        log("the answer was saved to Claude Desktop's cache, minimised");
+                        post(new Signal(Source, saidEnd, Session, null));
+                    }
+                    else log("an answer was saved to Claude Desktop's cache");
+                }
 
                 var now = DateTimeOffset.UtcNow;
                 double? cpu = null;
@@ -156,6 +172,69 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// Every new file in Claude Desktop's cache folder, read as it lands, into the finished
+    /// answers it holds (<see cref="ChatCache"/>). The first is the newest file already there,
+    /// so an answer saved before anything moved is not taken for a new one. A file that cannot
+    /// be read — gone before it was, or not the format — is skipped, and said once.
+    /// </summary>
+    private sealed class CacheFiles : IDisposable
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<IReadOnlySet<string>> _read = new();
+        private readonly Action<string> _log;
+        private readonly FileSystemWatcher? _watcher;
+        private int _failed;
+
+        public CacheFiles(Action<string> log)
+        {
+            _log = log;
+            var folder = ChatCache.Folder;
+            if (!Directory.Exists(folder))
+            {
+                log($"no chat cache at {folder}; minimised answers end on the CPU alone");
+                return;
+            }
+            var newest = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
+                .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
+            if (newest is not null) Read(newest.FullName);
+
+            _watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true, InternalBufferSize = 64 * 1024 };
+            _watcher.Created += (_, e) => Read(e.FullPath);
+            _watcher.EnableRaisingEvents = true;
+        }
+
+        public IReadOnlySet<string>? Next() => _read.TryDequeue(out var finished) ? finished : null;
+
+        // On the watcher's thread. Chromium writes the file in a few pieces; it is read once
+        // its size has held for 50 ms.
+        private void Read(string path)
+        {
+            try
+            {
+                long last = -1;
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    var size = new FileInfo(path).Length;
+                    if (size > 0 && size == last)
+                    {
+                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        var bytes = new byte[stream.Length];
+                        stream.ReadExactly(bytes);
+                        if (ChatCache.FinishedAnswers(bytes) is { } finished) _read.Enqueue(finished);
+                        else if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
+                        return;
+                    }
+                    last = size;
+                    Thread.Sleep(50);
+                }
+            }
+            catch (IOException) { }                 // replaced before it was read
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose() => _watcher?.Dispose();
     }
 
     /// <summary>

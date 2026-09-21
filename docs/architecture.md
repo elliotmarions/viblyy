@@ -432,6 +432,30 @@ It is a heuristic and should be read as one:
 - the cost of keeping the tree switched on
 - whether the ChatGPT app and Copilot behave the same way
 
+**The CPU rule, measured live on 2026-09-21 (12 cores).** Four answers without a search each ended once, at the right time. The web searches showed three problems:
+- **The CPU moves in steps of one scheduler tick.** On 12 cores that is 0.13 % a second, and two ticks read as 0.25 or 0.26. A one-tick dip broke the five-second run, and 0.25 fell outside the band. Two of four answers never ended. A one-second gap is now allowed, and the band starts at 0.2 % (PR #74).
+- **A search pauses the stream.** The answer streams, pauses 5–10 s while the search runs, and streams again. The pause looks like the end, so the music came down 10–20 s early.
+- **Some answers barely move the CPU.** Two short minimised answers never reached the plateau.
+
+**Other signals checked the same day, before the cache:**
+- **Windows notifications:** none for a chat answer, whether the window was minimised or behind another window. "Response completions" was on, and the notification went to the phone. Windows had Claude notifications only for Code sessions.
+- **Network I/O of the network service** (`GetProcessIoCounters`, no admin): the pause and the end look the same. The counter is mostly IPC. Traffic per connection needs admin, which the product cannot ask for.
+
+**The end is in the chat's cache on disk.** claude.ai persists its query cache in IndexedDB. Chromium writes a value that large as a blob file under `%APPDATA%\Claude\IndexedDB\https_claude.ai_0.indexeddb.blob`. Every save writes a new file and deletes the one before.
+- **Format:** `ff 11 02` wraps raw Snappy, which holds a V8-serialised value. Each message object is `uuid` (with `rowKey` for an answer), then `sender`, `index`, and on to `stop_reason`.
+- **When the answer appears:** a new answer is added only once the server has finished it, with `stop_reason` set. It was saved 0.4 s after the server's own `updated_at`. That held minimised and behind another window. The saves during a search pause did not contain it.
+- **The window up:** the screen was still typing the answer out when it was saved. In one turn the stop button stayed 20 s longer. With the window up, the stop button stays the end, and the saved answer is only remembered for a minimise that follows.
+
+| Answer, minimised | Saved (turn ended) | CPU rule would have said |
+|---|---|---|
+| web search, 14:52:07 | 14:52:36.5 | 14:52:45 |
+| long, 14:53:49 | 14:54:19.7 | 14:54:31 |
+| web search, 15:08:47 | 15:09:04.6 (server 15:09:04.19) | 15:09:14 |
+
+`ChatCache` reads only each answer's uuid and whether `stop_reason` is set. The text is in the same file and is never read, and no real cache file is a test fixture. Live on 15:15–15:16, three minimised answers (two with a web search) all ended from the cache. Elliot heard each one land within a second or two of the phone's notification.
+
+The format belongs to claude.ai, not to anyone who publishes it. If anything in it does not look as expected, the reader gives up quietly and the CPU rule takes over.
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed
