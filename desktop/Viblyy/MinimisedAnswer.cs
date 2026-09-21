@@ -28,6 +28,14 @@ public sealed class MinimisedAnswer
     /// <summary>Seconds in a row at or below <see cref="QuietAt"/> that end an answer.</summary>
     public const int Quiet = 3;
 
+    /// <summary>
+    /// Seconds of quiet that end an answer while Claude Desktop's cache is being read, which
+    /// gives the exact end (<see cref="ChatCache"/>). The CPU is then only the safety net, and
+    /// must not beat the cache to it: long answers streamed at 0-0.5 % with quiet runs of 3-4 s,
+    /// and a 3-second rule ended them 15-23 s early (measured 2026-09-21).
+    /// </summary>
+    public const int QuietBehindCache = 20;
+
     /// <summary>The streaming band, measured at 0.3–0.9 %. Above it is a spike: a minimise, a restore, a repaint.</summary>
     /// Its floor sits between one scheduler tick and two: on 12 cores a tick in a second is
     /// 0.13 %, and two read 0.25 or 0.26 depending on where the second falls.
@@ -50,7 +58,7 @@ public sealed class MinimisedAnswer
     /// One second of Claude Desktop's CPU while it is minimised, in percent of the whole
     /// machine. True when the answer has ended; the turn is then over and this starts again.
     /// </summary>
-    public bool Sample(double cpu, DateTimeOffset now)
+    public bool Sample(double cpu, DateTimeOffset now, int quiet = Quiet)
     {
         _minimisedAt ??= now;
         if (now - _minimisedAt < Settle) return false;
@@ -76,7 +84,7 @@ public sealed class MinimisedAnswer
             return false;
         }
 
-        if (++_quiet < Quiet) return false;
+        if (++_quiet < quiet) return false;
         Reset();
         return true;
     }

@@ -78,7 +78,8 @@ public sealed class StopButtonTurns
             }
             // Saved while the window was up and the screen still typing: minimising now
             // leaves nothing to wait for.
-            if (!_saved && (cpu is not { } sample || !_answer.Sample(sample, now))) return null;
+            var quiet = CacheIsRead ? MinimisedAnswer.QuietBehindCache : MinimisedAnswer.Quiet;
+            if (!_saved && (cpu is not { } sample || !_answer.Sample(sample, now, quiet))) return null;
             End();
             return "turn-end";
         }
@@ -147,6 +148,12 @@ public sealed class StopButtonTurns
         _lastShownLook = null;
         _answer.Reset();
     }
+
+    /// <summary>
+    /// Whether Claude Desktop's cache is being read. Then a minimised answer ends when it is
+    /// saved, and the CPU waits long enough not to get there first.
+    /// </summary>
+    public bool CacheIsRead { get; set; }
 
     /// <summary>Whether someone is typing to Claude: the watcher then looks more often, so a send is not missed.</summary>
     public bool Typing => _sendReady;
