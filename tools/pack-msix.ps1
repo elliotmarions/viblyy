@@ -10,8 +10,10 @@
 # That registers the laid-out folder as an installed app. Take it away again with
 #   Get-AppxPackage Viblyy.Dev | Remove-AppxPackage
 #
-# The identity defaults are placeholders for a local install. For the Store, pass the
-# values Partner Center shows under Product identity once the name is reserved.
+# The identity defaults are placeholders for a local install, and install beside the Store
+# app rather than over it. -Store packs with the identity Partner Center gave the reserved
+# name (Product identity, 2026-09-21; Store ID 9MZ572TK9D35), which is what gets uploaded.
+# Those values are not secret: every installed copy carries them in its manifest.
 
 param(
     [string] $Version = '1.0.0.0',
@@ -19,8 +21,15 @@ param(
     [string] $Publisher = 'CN=Viblyy Dev',
     [string] $PublisherDisplayName = 'Viblyy (development)',
     [string] $Out = (Join-Path $PSScriptRoot '..\dist\msix'),
+    [switch] $Store,
     [switch] $Register
 )
+
+if ($Store) {
+    $IdentityName = 'Viblyy.Viblyy'
+    $Publisher = 'CN=146D8B3E-D43A-4E38-AF1F-F619E805722F'
+    $PublisherDisplayName = 'Viblyy'
+}
 
 $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
@@ -61,7 +70,7 @@ if ($Register) {
 $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
     Sort-Object FullName -Descending | Select-Object -First 1
 if ($makeappx) {
-    $msix = Join-Path $Out "Viblyy_${Version}_x64.msix"
+    $msix = Join-Path $Out ("Viblyy_${Version}_x64{0}.msix" -f $(if ($Store) { '' } else { '_dev' }))
     & $makeappx.FullName pack /d $layout /p $msix /o
     if ($LASTEXITCODE -ne 0) { throw 'makeappx failed' }
     Write-Host "Packed $msix"
