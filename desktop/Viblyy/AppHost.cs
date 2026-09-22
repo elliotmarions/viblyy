@@ -44,6 +44,9 @@ public sealed class AppHost(
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
+        // The extension finds this exe through Chrome's registry key; see NativeHost.
+        NativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
+
         using var audio = new AudioSessionController();
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
         var hands = new OrchestratorHands(orchestrator, onDucked);

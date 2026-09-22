@@ -56,7 +56,7 @@ internal sealed class SessionRow : Surface
         var g = e.Graphics;
         var tile = new Rectangle(L.S(16), (Height - L.S(32)) / 2, L.S(32), L.S(32));
         Shapes.Fill(g, tile, L.S(4), p.ClaudeSoft);
-        Shapes.Glyph(g, s.Source == ClaudeDesktopWatcher.Source ? Glyph.Chat : Glyph.Terminal, L.T.Icons, p.Claude, tile);
+        Shapes.Glyph(g, Glyph.For(s), L.T.Icons, p.Claude, tile);
 
         var textX = tile.Right + L.S(12);
         var name = TrayText.Name(s);

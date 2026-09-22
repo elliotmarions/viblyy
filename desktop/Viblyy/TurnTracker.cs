@@ -176,6 +176,14 @@ public sealed class TurnTracker
             // screen is not an end.
             case "answer":
             {
+                // From the extension, a duck it has already decided: its own duckAt and
+                // grace chose the moment, so it is carried out at once, under either mode.
+                if (signal.Source == NativeHost.Source)
+                {
+                    Remember(signal, key, SessionPhase.Answered, now);
+                    _answering.Add(key);
+                    return Counts(key) ? Away(key, reason, now, TimeSpan.Zero) : [];
+                }
                 if (DuckAt != DuckAt.AsItArrives || Answering(signal) is not { } at) return [];
                 if (!_answering.Add(at)) return [];
                 return Counts(at) ? Away(at, $"{at} {signal.Event}", now, TimeSpan.Zero) : [];

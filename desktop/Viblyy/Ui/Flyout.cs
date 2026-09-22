@@ -235,7 +235,7 @@ internal sealed class FlyoutView : Painted
         {
             var tile = new Rectangle(x, y + L.S(4), L.S(24), L.S(24));
             Shapes.Fill(g, tile, L.S(4), p.ClaudeSoft);
-            Shapes.Glyph(g, s.Source == ClaudeDesktopWatcher.Source ? Glyph.Chat : Glyph.Terminal, L.T.SmallIcons, p.Claude, tile);
+            Shapes.Glyph(g, Glyph.For(s), L.T.SmallIcons, p.Claude, tile);
             TextRenderer.DrawText(g, TrayText.Name(s), L.T.Body, new Rectangle(tile.Right + L.S(12), y, w / 2, L.S(32)), p.Text,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
             var (dot, ink) = s.Phase switch

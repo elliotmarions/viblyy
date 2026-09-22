@@ -15,6 +15,11 @@ using Viblyy;
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
 var rest = args.Skip(1).ToArray();
+
+// Chrome starting the host for the extension (NativeHost). First, before anything touches
+// the console: here stdin and stdout are Chrome's pipes.
+if (NativeHost.IsLaunch(args)) return NativeHost.Serve(Inbox.PipeNameForCurrentUser());
+
 if (command is not ("tray" or "settings" or "flyout" or "quit")) Terminal.Attach();
 
 return command switch

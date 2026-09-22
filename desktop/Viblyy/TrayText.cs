@@ -38,7 +38,7 @@ public static class TrayText
             SessionPhase.Waiting => "waiting for approval",
             _ => "answered",
         };
-        var id = string.IsNullOrEmpty(s.Session) || s.Source == ClaudeDesktopWatcher.Source ? "" : $"  ({Short(s.Session)})";
+        var id = string.IsNullOrEmpty(s.Session) || s.Source is ClaudeDesktopWatcher.Source or NativeHost.Source ? "" : $"  ({Short(s.Session)})";
         return $"{Name(s)} — {doing}{id}";
     }
 
