@@ -139,12 +139,35 @@ The app is for AI that does **not** run in a browser tab:
 |---|---|---|---|
 | a terminal | Claude Code | the agent's own hooks | first-party, deterministic — built first |
 | its own program | Claude Desktop, the ChatGPT app, Copilot | UI Automation, or the app's own toast | unknown until [`desktop-measurement.md`](desktop-measurement.md) is run |
-| a browser tab | claude.ai, chatgpt.com | — | the extension's job; a bonus here, not a goal |
+| a browser tab | claude.ai, chatgpt.com | the extension, through Native Messaging | built 2026-09-23 |
 
-The browser row is not a gap. The extension already covers it, and a way for the app to
-see a tab again would reopen [the boundary](architecture.md#two-products-one-boundary). If
-it is ever wanted, Chrome's Native Messaging is the route that does not bring back the
-loopback socket, and it is a separate decision.
+The browser row was left to the extension until 2026-09-23, when Elliot asked for the app
+to follow the browser too. See "The browser, through the extension" below.
+
+### The browser, through the extension
+
+The extension already knows when an answer starts and ends on every AI site it supports,
+in background tabs too, and far better than anything the app could read from outside the
+browser. So it passes on what it *decided*, and the app carries it out:
+
+| extension (`desktop.js`) | pipe word | the tracker |
+|---|---|---|
+| `duck` | `answer` | ducks at once, under either `DuckAt` — the extension's duckAt and grace chose the moment |
+| `restore` | `turn-start` | restores, as any send |
+| `release` (switched off, AI tab closed) | `session-end` | restores and forgets the tab |
+
+Chrome starts `viblyy.exe chrome-extension://<id>/` (`NativeHost.IsLaunch`), hands it
+length-prefixed JSON on stdin, and the relay puts one line on the pipe and replies
+`{"ok":…}`. Measured 80–220 ms a message. The session is the provider (`browser/claude`),
+named by its host (`claude.ai`). The tray registers the host at every start: a manifest in
+`%LOCALAPPDATA%\Viblyy\com.viblyy.desktop.json` and
+`HKCU\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop`, which Edge and
+Brave read too. Both extension ids are allowed: the store's, and the one an unpacked copy
+gets from the manifest's `key`.
+
+Not yet for the packaged app: a package's registry writes stay inside the package, where
+Chrome does not look. The Store build needs `unvirtualizedResources` (a restricted
+capability) or another way to write the key.
 
 ### Shape
 

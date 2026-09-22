@@ -137,6 +137,20 @@ doesn't answer about the slider's fill; it has to be seen.
 
 ## Two products, one boundary
 
+**Reopened 2026-09-23, through Native Messaging** — Elliot wants Viblyy Desktop to follow
+AI in the browser too. What the extension decides (`duck`, `restore`, `release`) is passed
+on by `background/desktop.js` to `desktop/Viblyy/NativeHost.cs`, and the app moves the
+music outside the browser at the same moments. It is not the seam that was removed below:
+there is no socket a web page can open (Chrome starts the app's exe, and only for our
+extension ids), the browser does not own the app's lifetime (what Chrome starts is a relay
+that exits), and it is optional — `nativeMessaging` is an optional permission behind a
+switch in Settings, so the extension alone is still the whole product. The app never ducks
+a browser's own audio, so the two cannot duck the same thing. Details in
+[`desktop.md`](desktop.md), "The browser, through the extension".
+
+What follows is the decision as it stood on 2026-09-03, kept because its reasons still
+hold for the shape the link must not take.
+
 Decided 2026-09-03. **The extension is the browser and nothing outside it.** The AI it
 watches is in a tab, the music it turns down is in a tab, and there is no third thing it
 reaches. The Windows app is the other product, and its remit is the opposite one: reach
