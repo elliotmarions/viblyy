@@ -48,6 +48,7 @@ internal sealed class StatusWindow : Form
     private readonly WindowActions _do;
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
     private WindowState? _last;
+    private bool _fitted;
 
     private readonly SelectorBar _tabs;
     private readonly Panel _now;
@@ -266,9 +267,29 @@ internal sealed class StatusWindow : Form
         base.OnHandleCreated(e);
         Rescale(DeviceDpi);
         ApplyTheme();
-        // Tall enough for Settings without a scroll bar; Now grows with the sessions and scrolls.
-        ClientSize = new Size(_look.S(960), _look.S(760));
+        // Until the first look at Now says how tall it is; see FitToNow.
+        ClientSize = new Size(_look.S(840), _look.S(600));
         MinimumSize = SizeFromClientSize(new Size(_look.S(720), _look.S(440)));
+    }
+
+    /// <summary>
+    /// Opens as tall as Now is, once: Now is what opens, and at Settings' height it stood
+    /// half empty. Settings scrolls instead. Only the first opening, so a size someone
+    /// dragged to is kept, and only on Now — Now's rows cannot be measured from Settings.
+    /// </summary>
+    private void FitToNow()
+    {
+        if (_fitted || _tabs.Selected != 0) return;
+        _fitted = true;
+        var S = _look.S;
+        var area = Screen.FromControl(this).WorkingArea;
+        var cap = Math.Min(S(760), area.Height - (Height - ClientSize.Height) - S(48));
+        var height = Math.Clamp(S(48) + _now.AutoScrollMinSize.Height, S(440), Math.Max(S(440), cap));
+        if (height == ClientSize.Height) return;
+        var size = SizeFromClientSize(new Size(ClientSize.Width, height));
+        var x = area.Left + (area.Width - size.Width) / 2;
+        var y = area.Top + (area.Height - size.Height) / 2;
+        Bounds = new Rectangle(x, y, size.Width, size.Height);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -318,6 +339,7 @@ internal sealed class StatusWindow : Form
         base.OnVisibleChanged(e);
         _tick.Enabled = Visible;
         if (Visible && _last is not null) Refresh(_last);
+        if (Visible) FitToNow();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
