@@ -33,6 +33,14 @@ public sealed class AppHost(
 
     public void Resume() => _loop?.Post(t => t.Resume());
 
+    /// <summary>When the music goes down, from Settings. Kept for the next start, then handed to the loop.</summary>
+    public void SetDuckAt(DuckAt mode)
+    {
+        Prefs.WriteDuckAt(mode);
+        log($"[viblyy] duckAt: {Prefs.Word(mode)}");
+        _loop?.Post(t => t.DuckAt = mode);
+    }
+
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
@@ -41,7 +49,7 @@ public sealed class AppHost(
         var hands = new OrchestratorHands(orchestrator, onDucked);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
-        var loop = new TurnLoop(new TurnTracker(), decided =>
+        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);

@@ -10,6 +10,12 @@ public enum CommandKind { Duck, Restore, Notice }
 public sealed record TurnCommand(CommandKind Kind, string Reason);
 
 /// <summary>
+/// When the music goes down: the extension's <c>duckAt</c>. <see cref="WhenDone"/> is
+/// <c>on-response-end</c> and the default; <see cref="AsItArrives"/> is <c>on-response-start</c>.
+/// </summary>
+public enum DuckAt { WhenDone, AsItArrives }
+
+/// <summary>
 /// Step 6: when the music goes down and when it comes back, decided from the signals alone.
 ///
 /// Pure on purpose. Signals and a clock go in, commands come out, and nothing here touches
@@ -21,10 +27,13 @@ public sealed record TurnCommand(CommandKind Kind, string Reason);
 /// products behave alike to someone who has both:
 ///
 /// <list type="bullet">
-/// <item>A send restores at once — <c>duckAt: on-response-end</c>, the only mode the
-/// terminal can offer, since no hook fires at the first byte of an answer.</item>
+/// <item>A send restores at once, under either <see cref="DuckAt"/>.</item>
 /// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
 /// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
+/// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down as the answer begins
+/// instead, and stays down until the next send. No hook fires at the first byte of an
+/// answer, so the first sign of one stands in for it: the first tool call finished
+/// (<c>resumed</c>), or the end for a turn with no tools.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
 /// </list>
 ///
@@ -59,6 +68,13 @@ public sealed class TurnTracker
     private string _duckReason = "";
     private string? _duckKey;
 
+    /// <summary>
+    /// Sessions whose answer has begun this turn, under <see cref="DuckAt.AsItArrives"/>. Only
+    /// the first sign ducks: a turn is dozens of tool calls, and "Music back up now" in the
+    /// middle of one must not be undone by the next.
+    /// </summary>
+    private readonly HashSet<string> _answering = new(StringComparer.Ordinal);
+
     public TurnTracker(TimeSpan? grace = null, TimeSpan? waitingGrace = null)
     {
         _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
@@ -89,6 +105,12 @@ public sealed class TurnTracker
 
     public IReadOnlyCollection<SessionInfo> Sessions => _sessions.Values;
 
+    /// <summary>
+    /// Set from Settings. A change moves nothing by itself: the music stays where it is until
+    /// the next signal, and a duck already pending still happens.
+    /// </summary>
+    public DuckAt DuckAt { get; set; }
+
     public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
 
     /// <summary>
@@ -112,12 +134,18 @@ public sealed class TurnTracker
         switch (signal.Event)
         {
             case "turn-start":
+                _answering.Remove(key);
                 Remember(signal, key, SessionPhase.Working, now);
                 return Counts(key) ? Present(reason) : [];
 
             case "turn-end":
+            {
                 Remember(signal, key, SessionPhase.Answered, now);
-                return Counts(key) ? Away(key, reason, now, _grace) : [];
+                // Under AsItArrives, an answer that had begun already put the music down, or
+                // someone brought it back by hand since. Either way the end has nothing to add.
+                var begun = DuckAt == DuckAt.AsItArrives && !_answering.Add(key);
+                return Counts(key) && !begun ? Away(key, reason, now, _grace) : [];
+            }
 
             // Claude Code waiting for approval is a turn that has stopped on you, the same
             // as a finished answer — with a longer grace, so an approval given at once moves
@@ -130,7 +158,22 @@ public sealed class TurnTracker
             // take back: the tool ran, so the approval was given. Approving is not a prompt,
             // so without this no turn-start would come and the music would stay down through
             // the rest of the turn.
+            //
+            // Under AsItArrives it is also the first sign that the answer has begun: Claude
+            // has done something with the prompt. An approval does not bring the music back
+            // then — the tool ran, and Claude is answering.
             case "resumed":
+                if (DuckAt == DuckAt.AsItArrives)
+                {
+                    var first = _answering.Add(key);
+                    if (!first && known?.Phase != SessionPhase.Waiting)
+                    {
+                        if (known is not null) _sessions[key] = known with { LastSeen = now };
+                        return [];
+                    }
+                    Remember(signal, key, SessionPhase.Working, now);
+                    return Counts(key) && first ? Away(key, reason, now, _grace) : [];
+                }
                 if (known?.Phase != SessionPhase.Waiting)
                 {
                     if (known is not null) _sessions[key] = known with { LastSeen = now };
@@ -144,6 +187,7 @@ public sealed class TurnTracker
             case "session-end":
             {
                 _sessions.Remove(key);
+                _answering.Remove(key);
                 var counted = Counts(key);
                 var commands = new List<TurnCommand>();
                 if (LockedTo == key)
@@ -248,6 +292,9 @@ public sealed class TurnTracker
     private void Forget(DateTimeOffset now)
     {
         foreach (var stale in _sessions.Values.Where(s => now - s.LastSeen > ForgetAfter && s.Key != LockedTo).ToList())
+        {
             _sessions.Remove(stale.Key);
+            _answering.Remove(stale.Key);
+        }
     }
 }

@@ -257,4 +257,117 @@ public class TurnTrackerTests
 
         Assert.Equal("claude-code/a turn-end", Assert.Single(Tick(TurnTracker.GraceMs)).Reason);
     }
+
+    // ---- duckAt: as it arrives. The music goes down as the answer begins and comes back on the send.
+
+    private void AsItArrives() => _tracker.DuckAt = DuckAt.AsItArrives;
+
+    [Fact]
+    public void As_it_arrives_the_first_tool_call_ducks_after_the_grace()
+    {
+        AsItArrives();
+        Assert.Empty(Send(S("turn-start"), 0));
+        Assert.Empty(Send(S("resumed"), 3000));
+
+        Assert.Equal(At(3000) + Grace, _tracker.NextDue);
+        IsOnly(CommandKind.Duck, Tick(3000 + TurnTracker.GraceMs));
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void As_it_arrives_later_tool_calls_and_the_end_move_nothing()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("resumed"), 3000);
+        Tick(3000 + TurnTracker.GraceMs);
+
+        Assert.Empty(Send(S("resumed"), 8000));
+        Assert.Empty(Send(S("turn-end"), 20_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void As_it_arrives_the_music_brought_back_by_hand_stays_up_for_the_rest_of_the_turn()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("resumed"), 3000);
+        Tick(3000 + TurnTracker.GraceMs);
+
+        IsOnly(CommandKind.Restore, _tracker.Release("by hand"));
+        Assert.Empty(Send(S("resumed"), 9000));
+        Assert.Empty(Send(S("turn-end"), 20_000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void As_it_arrives_a_turn_without_tools_ducks_at_its_end()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(S("turn-end"), 4000));
+        IsOnly(CommandKind.Duck, Tick(4000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void As_it_arrives_the_next_send_restores_and_the_next_answer_ducks_again()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("resumed"), 3000);
+        Tick(3000 + TurnTracker.GraceMs);
+        Send(S("turn-end"), 20_000);
+
+        IsOnly(CommandKind.Restore, Send(S("turn-start"), 60_000));
+        Assert.Empty(Send(S("resumed"), 62_000));
+        IsOnly(CommandKind.Duck, Tick(62_000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void As_it_arrives_an_approval_does_not_bring_the_music_back()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("resumed"), 3000);
+        Tick(3000 + TurnTracker.GraceMs);
+
+        Assert.Empty(Send(S("waiting"), 10_000));
+        Assert.Empty(Send(S("resumed"), 30_000));
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void As_it_arrives_approving_the_first_tool_is_the_answer_beginning()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("waiting"), 2000);
+
+        Assert.Empty(Send(S("resumed"), 3000));
+        Assert.Equal(At(3000) + Grace, _tracker.NextDue);
+    }
+
+    [Fact]
+    public void As_it_arrives_a_session_that_does_not_count_moves_nothing()
+    {
+        AsItArrives();
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-start", "b"), 0);
+        Assert.True(_tracker.Lock(Key("a")));
+
+        Assert.Empty(Send(S("resumed", "b"), 3000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void When_done_a_tool_call_moves_nothing()
+    {
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(S("resumed"), 3000));
+        Assert.Null(_tracker.NextDue);
+    }
 }

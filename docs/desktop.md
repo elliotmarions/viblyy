@@ -246,8 +246,15 @@ rules, same numbers, so the two products behave alike to someone who has both:
   `AudioSessionController` already does this, during the re-duck and again at the restore.
   The state machine decides *whether* the music is down, never *how loud* it is.
 
-`on-response-start` is not offered for the terminal. It needs the first byte of the answer,
-and no hook fires then — `UserPromptSubmit` is the send and `Stop` is the end.
+`on-response-start` ("As it arrives", in Settings and the tray menu) reaches Claude Code
+only, added 2026-09-22. No hook fires at the first byte of an answer — `UserPromptSubmit` is
+the send and `Stop` is the end — so the first sign of one stands in for it: the first
+`PostToolUse` of the turn (`resumed`), or `Stop` for a turn with no tools. That sign ducks
+after the same 1200 ms grace; nothing later in the turn moves the music, so a turn of
+dozens of tool calls does not bounce it, and "Music back up now" holds until the next send.
+The send restores, as under `on-response-end`. An approval does not: Claude goes on
+answering. Claude Desktop's chat has no such sign and keeps ducking at the end. The choice
+is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.
 
 **Recognising our own volume changes can be exact here, and in the browser it cannot.**
 The extension tells its own writes from the user's with a ~500 ms echo window and a value

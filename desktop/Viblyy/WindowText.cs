@@ -60,22 +60,41 @@ public static class WindowText
             var who = view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
             if (who is null) return new(null, "Claude answered. The music comes back when you send your next message.");
             var where = IsDesktop(who) ? "" : $" in {ClaudeCode}";
-            return who.Phase == SessionPhase.Waiting
-                ? new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you answer it.")
-                : new(TrayText.Name(who), $" answered{where}. The music comes back when you send your next message.");
+            return who.Phase switch
+            {
+                // Under AsItArrives an approval does not bring the music back: Claude goes on answering.
+                SessionPhase.Waiting when view.DuckAt == DuckAt.WhenDone =>
+                    new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you answer it."),
+                SessionPhase.Waiting => new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you send your next message."),
+                SessionPhase.Working => new(TrayText.Name(who), $" is answering{where}. The music comes back when you send your next message."),
+                _ => new(TrayText.Name(who), $" answered{where}. The music comes back when you send your next message."),
+            };
         }
 
         var working = view.Sessions.FirstOrDefault(s => s.Phase == SessionPhase.Working && Counts(view, s));
         if (working is not null)
         {
             var where = IsDesktop(working) ? "" : $" in {ClaudeCode}";
-            return new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
+            return AsItArrives(view, working)
+                ? new(TrayText.Name(working), $" is working{where}. The music goes down as the answer begins.")
+                : new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
         }
 
         return view.Sessions.Count == 0
             ? new(null, "The music goes down when Claude has answered, and comes back the moment you send.")
             : new(null, "The music goes down when the next answer is ready.");
     }
+
+    /// <summary>
+    /// The mode only reaches Claude Code: the answer's first sign is a hook, and Claude
+    /// Desktop's chat has none, so it goes on ducking when the answer is done.
+    /// </summary>
+    private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && !IsDesktop(s);
+
+    /// <summary>The line under "When the music goes down" in Settings.</summary>
+    public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
+        ? "As Claude Code starts answering, back up when you send. Claude Desktop stays on when it's done"
+        : "When the answer is ready, so the drop tells you. Back up when you send";
 
     /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>
     public static string Who(TrackerView view) =>

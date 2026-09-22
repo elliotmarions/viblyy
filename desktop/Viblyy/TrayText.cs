@@ -61,9 +61,12 @@ public static class TrayText
     {
         var who = view.DuckedFor is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
         if (who is null) return "Music down";
-        return who.Phase == SessionPhase.Waiting
-            ? $"Music down — {Name(who)} is waiting for your approval"
-            : $"Music down — {Name(who)} answered";
+        return who.Phase switch
+        {
+            SessionPhase.Waiting => $"Music down — {Name(who)} is waiting for your approval",
+            SessionPhase.Working => $"Music down — {Name(who)} is answering",
+            _ => $"Music down — {Name(who)} answered",
+        };
     }
 
     private static string Count(int n) => n == 1 ? "1 session" : $"{n} sessions";

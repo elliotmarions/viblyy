@@ -128,6 +128,7 @@ internal sealed class SettingRow : Surface
             {
                 FluentButton b => b.Natural,
                 ToggleSwitch t => t.Natural,
+                Segmented t => t.Natural,
                 TextBlock t => new Size(t.NaturalWidth, t.HeightFor(int.MaxValue)),
                 _ => Action.Size,
             };
