@@ -146,6 +146,13 @@ Paste one per field. Each is what the code actually does.
 > `other` request types on the granted hosts only, and the extension then matches against
 > a handful of specific completion endpoints and ignores everything else.
 
+**`nativeMessaging` (optional, requested only from the switch in Settings)**
+> Lets the extension tell Viblyy Desktop, the companion Windows app, when it turned the
+> music in the browser down or back up, so the app can do the same for music playing in
+> other programs such as the Spotify app. Only three fixed words are sent — duck,
+> restore, release — with the name of the AI site. Nothing from the page is read or
+> sent. It is not requested at install and is off until the user turns it on.
+
 **Host permissions (the listed AI and music services)**
 > Fourteen named origins, no wildcards over the web. The five AI hosts are needed to see
 > when an answer starts and finishes. The music hosts are needed to find which tab is

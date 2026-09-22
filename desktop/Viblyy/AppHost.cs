@@ -21,9 +21,20 @@ public sealed class AppHost(
     /// the tracker is still touched from one place. A session that ended in the meantime is
     /// not locked to; the next view shows that.
     /// </summary>
-    public void Lock(string key) => _loop?.Post(t => t.Lock(key));
+    public void Lock(string key) => _loop?.Decide(t =>
+    {
+        if (!t.Lock(key))
+        {
+            log($"[viblyy] could not lock to {key}: gone");
+            return [];
+        }
+        log($"[viblyy] only {key} moves the music, by hand");
+        return t.LetGoOfOthers($"locked to {key}, by hand");
+    });
 
-    public void Unlock() => _loop?.Post(t => t.Unlock());
+    // Logged, like the lock: a locked or paused Viblyy ignores sends and answers, and without
+    // these lines that reads in the log as a send that did nothing.
+    public void Unlock() => _loop?.Post(t => { t.Unlock(); log("[viblyy] every session moves the music again, by hand"); });
 
     /// <summary>The music back up now, whoever put it down. The next answer ducks as usual.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
@@ -31,17 +42,28 @@ public sealed class AppHost(
     /// <summary>Nothing moves the music until then; the music comes back up now if it was down.</summary>
     public void Pause(DateTimeOffset until) => _loop?.Decide(t => t.Pause(until, DateTimeOffset.Now, "paused, by hand"));
 
-    public void Resume() => _loop?.Post(t => t.Resume());
+    public void Resume() => _loop?.Post(t => { t.Resume(); log("[viblyy] resumed, by hand"); });
+
+    /// <summary>When the music goes down, from Settings. Kept for the next start, then handed to the loop.</summary>
+    public void SetDuckAt(DuckAt mode)
+    {
+        Prefs.WriteDuckAt(mode);
+        log($"[viblyy] duckAt: {Prefs.Word(mode)}");
+        _loop?.Post(t => t.DuckAt = mode);
+    }
 
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
+        // The extension finds this exe through Chrome's registry key; see NativeHost.
+        NativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
+
         using var audio = new AudioSessionController();
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
         var hands = new OrchestratorHands(orchestrator, onDucked);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
-        var loop = new TurnLoop(new TurnTracker(), decided =>
+        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
@@ -57,12 +79,20 @@ public sealed class AppHost(
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
 
+        // Claude Desktop's Code tab, for the one moment its hooks cannot give: the answer
+        // appearing, which "As it arrives" ducks on. Its words name no session; the tracker
+        // gives them to the Claude Code session at work.
+        var codeTab = new CodeTabWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+            message => log($"[viblyy/code-tab] {message}"));
+        var watchingTab = codeTab.RunAsync(ct);
+
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
         var carrying = executor.RunAsync(CancellationToken.None);
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try { await watchingTab.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which

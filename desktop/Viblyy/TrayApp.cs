@@ -141,6 +141,7 @@ public sealed class TrayApp : ApplicationContext
             try { if (Autostart.Set(on, _exe) is { } refused) Tell(refused); }
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         },
+        SetDuckAt: SetDuckAt,
         CopyHooks: CopyHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
@@ -161,6 +162,12 @@ public sealed class TrayApp : ApplicationContext
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Now: now);
+    }
+
+    private void SetDuckAt(DuckAt mode)
+    {
+        try { _host.SetDuckAt(mode); }
+        catch (Exception e) { Tell($"Could not save when the music goes down: {e.Message}"); }
     }
 
     private void CopyHooks()
@@ -260,6 +267,16 @@ public sealed class TrayApp : ApplicationContext
             }
         }
         menu.Items.Add(sessions);
+
+        // The extension's duckAt, under the same two names as its options page.
+        var duckAt = new ToolStripMenuItem("Music goes down");
+        foreach (var (mode, label) in new[] { (DuckAt.WhenDone, "When it's done"), (DuckAt.AsItArrives, "As it arrives (Claude Code)") })
+        {
+            var item = new ToolStripMenuItem(label) { Checked = view.DuckAt == mode };
+            item.Click += (_, _) => SetDuckAt(mode);
+            duckAt.DropDownItems.Add(item);
+        }
+        menu.Items.Add(duckAt);
 
         var autostart = new ToolStripMenuItem("Start with Windows") { Checked = Autostart.IsOn(_exe) };
         autostart.Click += (_, _) =>

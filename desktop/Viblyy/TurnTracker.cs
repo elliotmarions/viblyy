@@ -10,6 +10,12 @@ public enum CommandKind { Duck, Restore, Notice }
 public sealed record TurnCommand(CommandKind Kind, string Reason);
 
 /// <summary>
+/// When the music goes down: the extension's <c>duckAt</c>. <see cref="WhenDone"/> is
+/// <c>on-response-end</c> and the default; <see cref="AsItArrives"/> is <c>on-response-start</c>.
+/// </summary>
+public enum DuckAt { WhenDone, AsItArrives }
+
+/// <summary>
 /// Step 6: when the music goes down and when it comes back, decided from the signals alone.
 ///
 /// Pure on purpose. Signals and a clock go in, commands come out, and nothing here touches
@@ -21,10 +27,13 @@ public sealed record TurnCommand(CommandKind Kind, string Reason);
 /// products behave alike to someone who has both:
 ///
 /// <list type="bullet">
-/// <item>A send restores at once — <c>duckAt: on-response-end</c>, the only mode the
-/// terminal can offer, since no hook fires at the first byte of an answer.</item>
+/// <item>A send restores at once, under either <see cref="DuckAt"/>.</item>
 /// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
 /// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
+/// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down the moment the answer
+/// appears in Claude Desktop's Code tab (<c>answer</c>, from <see cref="CodeTabWatcher"/>),
+/// and stays down until the next send. No hook fires then. Where the tab cannot see it — a
+/// terminal, a minimised window, an answer of a line or two — the end ducks as usual.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
 /// </list>
 ///
@@ -59,6 +68,13 @@ public sealed class TurnTracker
     private string _duckReason = "";
     private string? _duckKey;
 
+    /// <summary>
+    /// Sessions whose answer has appeared this turn, under <see cref="DuckAt.AsItArrives"/>.
+    /// Their end has nothing to add, and "Music back up now" after the answer must not be
+    /// undone by it.
+    /// </summary>
+    private readonly HashSet<string> _answering = new(StringComparer.Ordinal);
+
     public TurnTracker(TimeSpan? grace = null, TimeSpan? waitingGrace = null)
     {
         _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
@@ -89,6 +105,12 @@ public sealed class TurnTracker
 
     public IReadOnlyCollection<SessionInfo> Sessions => _sessions.Values;
 
+    /// <summary>
+    /// Set from Settings. A change moves nothing by itself: the music stays where it is until
+    /// the next signal, and a duck already pending still happens.
+    /// </summary>
+    public DuckAt DuckAt { get; set; }
+
     public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
 
     /// <summary>
@@ -112,12 +134,18 @@ public sealed class TurnTracker
         switch (signal.Event)
         {
             case "turn-start":
+                _answering.Remove(key);
                 Remember(signal, key, SessionPhase.Working, now);
                 return Counts(key) ? Present(reason) : [];
 
             case "turn-end":
+            {
                 Remember(signal, key, SessionPhase.Answered, now);
-                return Counts(key) ? Away(key, reason, now, _grace) : [];
+                // Under AsItArrives, an answer that had begun already put the music down, or
+                // someone brought it back by hand since. Either way the end has nothing to add.
+                var begun = DuckAt == DuckAt.AsItArrives && !_answering.Add(key);
+                return Counts(key) && !begun ? Away(key, reason, now, _grace) : [];
+            }
 
             // Claude Code waiting for approval is a turn that has stopped on you, the same
             // as a finished answer — with a longer grace, so an approval given at once moves
@@ -133,17 +161,49 @@ public sealed class TurnTracker
             case "resumed":
                 if (known?.Phase != SessionPhase.Waiting)
                 {
+                    // A session not heard from before is at work: Viblyy started mid-turn.
+                    // Remembered, so the Code tab's answer has a session to go to.
                     if (known is not null) _sessions[key] = known with { LastSeen = now };
+                    else Remember(signal, key, SessionPhase.Working, now);
                     return [];
                 }
                 Remember(signal, key, SessionPhase.Working, now);
                 return Counts(key) ? Present(reason) : [];
+
+            // The answer appeared in the Code tab. The tab does not know which session it
+            // shows, so it is the one that most recently did something: the one being watched.
+            // No grace — the grace is for an end followed at once by a send, and an answer on
+            // screen is not an end.
+            case "answer":
+            {
+                // From the extension, a duck it has already decided: its own duckAt and
+                // grace chose the moment, so it is carried out at once, under either mode.
+                if (signal.Source == NativeHost.Source)
+                {
+                    Remember(signal, key, SessionPhase.Answered, now);
+                    _answering.Add(key);
+                    return Counts(key) ? Away(key, reason, now, TimeSpan.Zero) : [];
+                }
+                if (DuckAt != DuckAt.AsItArrives || Answering(signal) is not { } at) return [];
+                if (!_answering.Add(at)) return [];
+                return Counts(at) ? Away(at, $"{at} {signal.Event}", now, TimeSpan.Zero) : [];
+            }
+
+            // A tool ran after what looked like the answer: it was an aside after all. The
+            // music comes back, and the real answer ducks it again.
+            case "working":
+            {
+                if (Answering(signal) is not { } at || !_answering.Remove(at)) return [];
+                var mine = Ducked ? DuckedFor == at : _duckDue is not null && _duckKey == at;
+                return Counts(at) && mine ? Present($"{at} {signal.Event}") : [];
+            }
 
             // The conversation was closed, cleared or exited. Someone did that at the
             // keyboard, so it counts as a send: they are here.
             case "session-end":
             {
                 _sessions.Remove(key);
+                _answering.Remove(key);
                 var counted = Counts(key);
                 var commands = new List<TurnCommand>();
                 if (LockedTo == key)
@@ -186,6 +246,20 @@ public sealed class TurnTracker
     }
 
     public void Unlock() => LockedTo = null;
+
+    /// <summary>
+    /// After a lock: music held down for a session that no longer counts comes back, and a
+    /// duck still pending for one is dropped. Otherwise a lock taken while the music was down
+    /// for another session is a dead end — that session's sends no longer count, and only
+    /// the locked one's next send can bring it back. Found 2026-09-23: locked to claude.ai
+    /// while the Code tab had it down, and the sends in the Code tab raised nothing.
+    /// </summary>
+    public IReadOnlyList<TurnCommand> LetGoOfOthers(string reason)
+    {
+        if (LockedTo is null) return [];
+        if (_duckDue is not null && _duckKey != LockedTo) _duckDue = null;
+        return Ducked && DuckedFor != LockedTo ? Present(reason) : [];
+    }
 
     /// <summary>
     /// The music back up now, from the window or the menu: a hand that overrules the answer.
@@ -239,6 +313,18 @@ public sealed class TurnTracker
         return [];
     }
 
+    /// <summary>
+    /// Which session a word from the Code tab is about: the Claude Code session that is
+    /// working and was heard from last. Null when none is working.
+    /// </summary>
+    private string? Answering(Signal s) =>
+        s.Session is not null
+            ? KeyOf(s)
+            : _sessions.Values
+                .Where(x => x.Source == ClaudeCodeHooks.Source && x.Phase == SessionPhase.Working)
+                .OrderByDescending(x => x.LastSeen)
+                .FirstOrDefault()?.Key;
+
     private void Remember(Signal s, string key, SessionPhase phase, DateTimeOffset now)
     {
         _sessions.TryGetValue(key, out var known);
@@ -248,6 +334,9 @@ public sealed class TurnTracker
     private void Forget(DateTimeOffset now)
     {
         foreach (var stale in _sessions.Values.Where(s => now - s.LastSeen > ForgetAfter && s.Key != LockedTo).ToList())
+        {
             _sessions.Remove(stale.Key);
+            _answering.Remove(stale.Key);
+        }
     }
 }

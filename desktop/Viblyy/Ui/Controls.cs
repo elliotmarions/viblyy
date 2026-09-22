@@ -291,6 +291,95 @@ internal sealed class ToggleSwitch : Painted
 }
 
 /// <summary>
+/// Two or three choices side by side, one of them on: Windows' segmented control. A radio
+/// group to a screen reader, and the arrow keys move the choice, as they do in one.
+/// </summary>
+internal sealed class Segmented : Painted
+{
+    private readonly string[] _items;
+    private readonly List<Rectangle> _boxes = [];
+    private int _selected;
+
+    public Segmented(Look look, string name, params string[] items) : base(look)
+    {
+        _items = items;
+        SetStyle(ControlStyles.Selectable, true);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.RadioButton;
+        AccessibleName = name;
+        AccessibleDescription = items[0];
+    }
+
+    /// <summary>Raised by a click or a key, never by setting <see cref="Selected"/> from code.</summary>
+    public event EventHandler? Chosen;
+
+    public int Selected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            AccessibleDescription = _items[value];
+            Invalidate();
+        }
+    }
+
+    private int ItemWidth(int i) => TextRenderer.MeasureText(_items[i], L.T.BodyStrong, Size.Empty, TextFormatFlags.NoPadding).Width + L.S(24);
+
+    public Size Natural => new(Enumerable.Range(0, _items.Length).Sum(ItemWidth) + L.S(4) * 2, L.S(32));
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = L.P;
+        var g = e.Graphics;
+        Shapes.Fill(g, ClientRectangle, L.S(4), p.CardHover, p.Line2);
+        _boxes.Clear();
+        var x = L.S(4);
+        for (var i = 0; i < _items.Length; i++)
+        {
+            var box = new Rectangle(x, L.S(4), ItemWidth(i), Height - L.S(8));
+            _boxes.Add(box);
+            var on = i == _selected;
+            if (on) Shapes.Fill(g, box, L.S(3), p.Brand, p.BrandEdge);
+            TextRenderer.DrawText(g, _items[i], on ? L.T.BodyStrong : L.T.Body, box, on ? p.OnBrand : p.Text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            if (on && Focused && ShowFocusCues)
+                using (var pen = new Pen(p.Text, L.S(2)))
+                    g.DrawRectangle(pen, Rectangle.Inflate(box, L.S(1), L.S(1)));
+            x += box.Width;
+        }
+    }
+
+    private void Choose(int i)
+    {
+        if (i == _selected) return;
+        Selected = i;
+        Chosen?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        var hit = _boxes.FindIndex(b => b.Contains(e.Location));
+        if (hit >= 0) Choose(hit);
+        base.OnMouseUp(e);
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.KeyCode == Keys.Right) Choose(Math.Min(_selected + 1, _items.Length - 1));
+        if (e.KeyCode == Keys.Left) Choose(Math.Max(_selected - 1, 0));
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+}
+
+/// <summary>
 /// A rounded surface on the page: a card. Children sit on its fill, so the layout gives them
 /// that colour as their background.
 /// </summary>

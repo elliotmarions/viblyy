@@ -24,6 +24,7 @@ internal sealed record WindowActions(
     Action<string> Lock,
     Action Unlock,
     Action<bool> SetAutostart,
+    Action<DuckAt> SetDuckAt,
     Action CopyHooks,
     Action OpenLog,
     Action OpenPrivacy,
@@ -40,13 +41,14 @@ internal sealed record WindowActions(
 internal sealed class StatusWindow : Form
 {
     private const string WelcomeClosedValue = "WelcomeClosed";
-    private const string PrefsKey = @"Software\Viblyy";
+    private const string PrefsKey = Prefs.Key;
 
     private readonly Look _look = new();
     private readonly Func<WindowState> _state;
     private readonly WindowActions _do;
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
     private WindowState? _last;
+    private bool _fitted;
 
     private readonly SelectorBar _tabs;
     private readonly Panel _now;
@@ -69,7 +71,8 @@ internal sealed class StatusWindow : Form
     // Settings
     private readonly TextBlock _settingsTitle;
     private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _sessions, _autostart, _log, _privacy;
+    private readonly SettingRow _hooks, _desktop, _duckAt, _sessions, _autostart, _log, _privacy;
+    private readonly Segmented _duckAtChoice;
     private readonly FluentButton _copyHooks;
     private readonly ToggleSwitch _autostartSwitch;
     private readonly TextBlock _footer;
@@ -133,6 +136,10 @@ internal sealed class StatusWindow : Form
         _desktop = new SettingRow(_look, Glyph.Chat, WindowText.ClaudeDesktop,
             () => ("Followed automatically, whether its window is open or minimised", false), null);
         _behaviourHeader = new SectionHeader(_look, "Behaviour", () => "");
+        _duckAtChoice = new Segmented(_look, "When the music goes down", "When it's done", "As it arrives");
+        _duckAtChoice.Chosen += (_, _) => _do.SetDuckAt(_duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone);
+        _duckAt = new SettingRow(_look, Glyph.Volume, "When the music goes down",
+            () => (WindowText.DuckAtHint(_duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone), false), _duckAtChoice);
         _sessions = new SettingRow(_look, Glyph.Filter, "Sessions that move the music",
             () => ("Every session, or only one you pick on the Now page", false),
             new TextBlock(_look, () => [new Run(_last?.View.LockedTo is null ? "Every session" : WindowText.FollowHint(_last.View), _look.T.Body, _look.P.Text2)]));
@@ -153,7 +160,7 @@ internal sealed class StatusWindow : Form
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
-        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _behaviourHeader, _sessions, _autostart,
+        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _behaviourHeader, _duckAt, _sessions, _autostart,
             _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
@@ -240,6 +247,7 @@ internal sealed class StatusWindow : Form
 
         _copyHooks.Text = state.HooksInstalled ? "Copy again" : "Copy the hooks";
         _autostartSwitch.Checked = state.AutostartOn;
+        _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
 
         LayoutPages();
         InvalidateAll(this);
@@ -259,9 +267,29 @@ internal sealed class StatusWindow : Form
         base.OnHandleCreated(e);
         Rescale(DeviceDpi);
         ApplyTheme();
-        // Tall enough for Settings without a scroll bar; Now grows with the sessions and scrolls.
-        ClientSize = new Size(_look.S(960), _look.S(760));
+        // Until the first look at Now says how tall it is; see FitToNow.
+        ClientSize = new Size(_look.S(840), _look.S(600));
         MinimumSize = SizeFromClientSize(new Size(_look.S(720), _look.S(440)));
+    }
+
+    /// <summary>
+    /// Opens as tall as Now is, once: Now is what opens, and at Settings' height it stood
+    /// half empty. Settings scrolls instead. Only the first opening, so a size someone
+    /// dragged to is kept, and only on Now — Now's rows cannot be measured from Settings.
+    /// </summary>
+    private void FitToNow()
+    {
+        if (_fitted || _tabs.Selected != 0) return;
+        _fitted = true;
+        var S = _look.S;
+        var area = Screen.FromControl(this).WorkingArea;
+        var cap = Math.Min(S(760), area.Height - (Height - ClientSize.Height) - S(48));
+        var height = Math.Clamp(S(48) + _now.AutoScrollMinSize.Height, S(440), Math.Max(S(440), cap));
+        if (height == ClientSize.Height) return;
+        var size = SizeFromClientSize(new Size(ClientSize.Width, height));
+        var x = area.Left + (area.Width - size.Width) / 2;
+        var y = area.Top + (area.Height - size.Height) / 2;
+        Bounds = new Rectangle(x, y, size.Width, size.Height);
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -311,6 +339,7 @@ internal sealed class StatusWindow : Form
         base.OnVisibleChanged(e);
         _tick.Enabled = Visible;
         if (Visible && _last is not null) Refresh(_last);
+        if (Visible) FitToNow();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -407,6 +436,7 @@ internal sealed class StatusWindow : Form
         stack.Put(_hooks, S(64), gap: S(4));
         stack.Put(_desktop, S(64), gap: S(24));
         stack.Put(_behaviourHeader, _behaviourHeader.Natural, gap: S(8));
+        stack.Put(_duckAt, S(64), gap: S(4));
         stack.Put(_sessions, S(64), gap: S(4));
         stack.Put(_autostart, S(64), gap: S(24));
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));

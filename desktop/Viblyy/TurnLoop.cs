@@ -5,12 +5,12 @@ namespace Viblyy;
 /// <summary>What the tray shows: a copy of the tracker's state, safe to read from any thread.</summary>
 public sealed record TrackerView(
     bool Ducked, string? DuckedFor, string? LockedTo, IReadOnlyList<SessionInfo> Sessions, DateTimeOffset? DuckedSince = null,
-    DateTimeOffset? PausedUntil = null)
+    DateTimeOffset? PausedUntil = null, DuckAt DuckAt = DuckAt.WhenDone)
 {
     public static readonly TrackerView Empty = new(false, null, null, []);
 
     public static TrackerView Of(TurnTracker t) =>
-        new(t.Ducked, t.DuckedFor, t.LockedTo, t.Sessions.OrderByDescending(s => s.LastSeen).ToList(), t.DuckedSince, t.PausedUntil);
+        new(t.Ducked, t.DuckedFor, t.LockedTo, t.Sessions.OrderByDescending(s => s.LastSeen).ToList(), t.DuckedSince, t.PausedUntil, t.DuckAt);
 
     public bool IsPaused(DateTimeOffset now) => PausedUntil is { } until && now < until;
 }

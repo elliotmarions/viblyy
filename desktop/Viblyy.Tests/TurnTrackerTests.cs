@@ -116,6 +116,39 @@ public class TurnTrackerTests
     }
 
     [Fact]
+    public void Locking_to_another_session_while_the_music_is_down_brings_it_back()
+    {
+        Send(S("turn-start", "b"), 0);
+        DuckedAfter(1000);   // session a put it down
+
+        Assert.True(_tracker.Lock(Key("b")));
+        IsOnly(CommandKind.Restore, _tracker.LetGoOfOthers("locked"));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Locking_to_the_session_that_put_the_music_down_leaves_it_down()
+    {
+        DuckedAfter(0);
+
+        Assert.True(_tracker.Lock(Key("a")));
+        Assert.Empty(_tracker.LetGoOfOthers("locked"));
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Locking_drops_a_duck_still_pending_for_another_session()
+    {
+        Send(S("turn-start", "b"), 0);
+        Send(S("turn-end", "a"), 1000);
+
+        Assert.True(_tracker.Lock(Key("b")));
+        Assert.Empty(_tracker.LetGoOfOthers("locked"));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Tick(10_000));
+    }
+
+    [Fact]
     public void Only_a_session_that_has_been_heard_from_can_be_locked()
     {
         Assert.False(_tracker.Lock(Key("nobody")));
@@ -256,5 +289,163 @@ public class TurnTrackerTests
         Send(S("turn-end", "a"), 0);
 
         Assert.Equal("claude-code/a turn-end", Assert.Single(Tick(TurnTracker.GraceMs)).Reason);
+    }
+
+    // ---- duckAt: as it arrives. The music goes down as the answer appears in the Code tab and comes back on the send.
+
+    private void AsItArrives() => _tracker.DuckAt = DuckAt.AsItArrives;
+
+    private static Signal Tab(string ev) => new(CodeTabWatcher.Source, ev);
+
+    [Fact]
+    public void As_it_arrives_tool_calls_move_nothing()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(S("resumed"), 3000));
+        Assert.Empty(Send(S("resumed"), 9000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void As_it_arrives_the_answer_appearing_ducks_at_once()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("resumed"), 3000);
+
+        Assert.Empty(Send(Tab("answer"), 30_000));
+        Assert.Equal(At(30_000), _tracker.NextDue);
+        IsOnly(CommandKind.Duck, Tick(30_000));
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void As_it_arrives_the_end_after_the_answer_moves_nothing()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Tab("answer"), 30_000);
+        Tick(30_000);
+
+        Assert.Empty(Send(S("turn-end"), 31_100));
+        Assert.Null(_tracker.NextDue);
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void As_it_arrives_the_music_brought_back_by_hand_stays_up_through_the_end()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Tab("answer"), 30_000);
+        Tick(30_000);
+
+        IsOnly(CommandKind.Restore, _tracker.Release("by hand"));
+        Assert.Empty(Send(S("turn-end"), 31_100));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void As_it_arrives_an_end_the_tab_did_not_see_ducks_after_the_grace()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(S("turn-end"), 4000));
+        IsOnly(CommandKind.Duck, Tick(4000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void As_it_arrives_a_tool_after_the_answer_brings_the_music_back_and_the_real_answer_ducks_again()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Tab("answer"), 10_000);
+        Tick(10_000);
+
+        IsOnly(CommandKind.Restore, Send(Tab("working"), 10_300));
+        Assert.Empty(Send(Tab("answer"), 40_000));
+        IsOnly(CommandKind.Duck, Tick(40_000));
+    }
+
+    [Fact]
+    public void As_it_arrives_the_next_send_restores_and_the_next_answer_ducks_again()
+    {
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Tab("answer"), 30_000);
+        Tick(30_000);
+        Send(S("turn-end"), 31_000);
+
+        IsOnly(CommandKind.Restore, Send(S("turn-start"), 60_000));
+        Assert.Empty(Send(Tab("answer"), 90_000));
+        IsOnly(CommandKind.Duck, Tick(90_000));
+    }
+
+    [Fact]
+    public void As_it_arrives_the_answer_is_given_to_the_session_at_work()
+    {
+        AsItArrives();
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-end", "a"), 1000);
+        Tick(1000 + TurnTracker.GraceMs);
+        Send(S("turn-start", "b"), 5000);
+
+        Send(Tab("answer"), 30_000);
+        Tick(30_000);
+        Assert.Equal(Key("b"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void As_it_arrives_an_answer_with_no_session_at_work_moves_nothing()
+    {
+        AsItArrives();
+
+        Assert.Empty(Send(Tab("answer"), 0));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(_tracker.Sessions);
+    }
+
+    [Fact]
+    public void As_it_arrives_a_session_that_does_not_count_moves_nothing()
+    {
+        AsItArrives();
+        Send(S("turn-start", "a"), 0);
+        Send(S("turn-start", "b"), 10);
+        Assert.True(_tracker.Lock(Key("a")));
+
+        Assert.Empty(Send(Tab("answer"), 3000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void When_done_the_answer_appearing_moves_nothing()
+    {
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(Tab("answer"), 30_000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void When_done_a_tool_call_moves_nothing()
+    {
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(S("resumed"), 3000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void A_tool_call_from_a_session_not_heard_from_is_one_at_work()
+    {
+        AsItArrives();
+
+        Assert.Empty(Send(S("resumed"), 0));
+        Assert.Equal(SessionPhase.Working, Assert.Single(_tracker.Sessions).Phase);
+        Send(Tab("answer"), 5000);
+        IsOnly(CommandKind.Duck, Tick(5000));
     }
 }

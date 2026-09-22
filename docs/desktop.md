@@ -139,12 +139,35 @@ The app is for AI that does **not** run in a browser tab:
 |---|---|---|---|
 | a terminal | Claude Code | the agent's own hooks | first-party, deterministic — built first |
 | its own program | Claude Desktop, the ChatGPT app, Copilot | UI Automation, or the app's own toast | unknown until [`desktop-measurement.md`](desktop-measurement.md) is run |
-| a browser tab | claude.ai, chatgpt.com | — | the extension's job; a bonus here, not a goal |
+| a browser tab | claude.ai, chatgpt.com | the extension, through Native Messaging | built 2026-09-23 |
 
-The browser row is not a gap. The extension already covers it, and a way for the app to
-see a tab again would reopen [the boundary](architecture.md#two-products-one-boundary). If
-it is ever wanted, Chrome's Native Messaging is the route that does not bring back the
-loopback socket, and it is a separate decision.
+The browser row was left to the extension until 2026-09-23, when Elliot asked for the app
+to follow the browser too. See "The browser, through the extension" below.
+
+### The browser, through the extension
+
+The extension already knows when an answer starts and ends on every AI site it supports,
+in background tabs too, and far better than anything the app could read from outside the
+browser. So it passes on what it *decided*, and the app carries it out:
+
+| extension (`desktop.js`) | pipe word | the tracker |
+|---|---|---|
+| `duck` | `answer` | ducks at once, under either `DuckAt` — the extension's duckAt and grace chose the moment |
+| `restore` | `turn-start` | restores, as any send |
+| `release` (switched off, AI tab closed) | `session-end` | restores and forgets the tab |
+
+Chrome starts `viblyy.exe chrome-extension://<id>/` (`NativeHost.IsLaunch`), hands it
+length-prefixed JSON on stdin, and the relay puts one line on the pipe and replies
+`{"ok":…}`. Measured 80–220 ms a message. The session is the provider (`browser/claude`),
+named by its host (`claude.ai`). The tray registers the host at every start: a manifest in
+`%LOCALAPPDATA%\Viblyy\com.viblyy.desktop.json` and
+`HKCU\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop`, which Edge and
+Brave read too. Both extension ids are allowed: the store's, and the one an unpacked copy
+gets from the manifest's `key`.
+
+Not yet for the packaged app: a package's registry writes stay inside the package, where
+Chrome does not look. The Store build needs `unvirtualizedResources` (a restricted
+capability) or another way to write the key.
 
 ### Shape
 
@@ -246,8 +269,27 @@ rules, same numbers, so the two products behave alike to someone who has both:
   `AudioSessionController` already does this, during the re-duck and again at the restore.
   The state machine decides *whether* the music is down, never *how loud* it is.
 
-`on-response-start` is not offered for the terminal. It needs the first byte of the answer,
-and no hook fires then — `UserPromptSubmit` is the send and `Stop` is the end.
+`on-response-start` ("As it arrives", in Settings and the tray menu) reaches Claude Code
+only, added 2026-09-22. No hook fires at the first byte of an answer — `UserPromptSubmit` is
+the send and `Stop` is the end. The first version ducked on the first `PostToolUse` of the
+turn, and that was minutes early: in an agent turn the answer is the last 5–10 s.
+
+So the answer is read off Claude Desktop's Code tab (`CodeTabWatcher`, rules in
+`CodeTabAnswers`). Measured the same day with a UIA sampler: the tab does not stream. The
+final answer (1733 characters, 485 px) appeared whole between two looks 200 ms apart, 11 s
+after the last tool, and 0.08–1.1 s before `Stop`. Until then only the working row shows.
+That moment is the earliest anyone can see the answer, and it is what ducks — at once, no
+grace. The list reads as boundaries (`Message actions`, `Message N`), tool rows (buttons),
+text, and the working row at the very bottom. The answer is text after the last tool row
+taller than an aside (asides measured 23–73 px; the threshold is 120) or holding a list, a
+table or a code block. A tool row after it takes it back (`working`, the music comes back).
+Only the kind and height of each row is read, never its text, and nothing is read unless
+the working row is the last child — scrolled up, the list shows something else.
+
+`Stop` stays the fallback, with the usual grace: a terminal, a minimised window, and an
+answer of a line or two. The send restores, as under `on-response-end`. Claude Desktop's
+chat keeps ducking at the end. The choice
+is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.
 
 **Recognising our own volume changes can be exact here, and in the browser it cannot.**
 The extension tells its own writes from the user's with a ~500 ms echo window and a value

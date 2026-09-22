@@ -59,17 +59,27 @@ public static class WindowText
         {
             var who = view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
             if (who is null) return new(null, "Claude answered. The music comes back when you send your next message.");
-            var where = IsDesktop(who) ? "" : $" in {ClaudeCode}";
-            return who.Phase == SessionPhase.Waiting
-                ? new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you answer it.")
-                : new(TrayText.Name(who), $" answered{where}. The music comes back when you send your next message.");
+            var where = Where(who);
+            return who.Phase switch
+            {
+                // Under AsItArrives an approval does not bring the music back: Claude goes on answering.
+                SessionPhase.Waiting when view.DuckAt == DuckAt.WhenDone =>
+                    new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you answer it."),
+                SessionPhase.Waiting => new(TrayText.Name(who), $" is waiting for your approval{where}. The music comes back when you send your next message."),
+                SessionPhase.Working => new(TrayText.Name(who), $" is answering{where}. The music comes back when you send your next message."),
+                _ => new(TrayText.Name(who), $" answered{where}. The music comes back when you send your next message."),
+            };
         }
 
         var working = view.Sessions.FirstOrDefault(s => s.Phase == SessionPhase.Working && Counts(view, s));
         if (working is not null)
         {
-            var where = IsDesktop(working) ? "" : $" in {ClaudeCode}";
-            return new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
+            var where = Where(working);
+            if (IsBrowser(working))
+                return new(TrayText.Name(working), $" is working{where}. The music follows the extension's setting.");
+            return AsItArrives(view, working)
+                ? new(TrayText.Name(working), $" is working{where}. The music goes down as the answer appears.")
+                : new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
         }
 
         return view.Sessions.Count == 0
@@ -77,11 +87,24 @@ public static class WindowText
             : new(null, "The music goes down when the next answer is ready.");
     }
 
+    /// <summary>
+    /// The mode only reaches Claude Code, whose answer is seen appearing in the Code tab.
+    /// Claude Desktop's chat goes on ducking when the answer is done.
+    /// </summary>
+    private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && !IsDesktop(s);
+
+    /// <summary>The line under "When the music goes down" in Settings.</summary>
+    public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
+        ? "The moment Claude Code's answer shows in the Code tab, back up when you send. Elsewhere, when it's done"
+        : "When the answer is ready, so the drop tells you. Back up when you send";
+
     /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>
     public static string Who(TrackerView view) =>
         view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor) is { } who ? TrayText.Name(who) : "Claude";
 
-    public static string Surface(SessionInfo s) => IsDesktop(s) ? ClaudeDesktop : ClaudeCode;
+    public static string Surface(SessionInfo s) => IsDesktop(s) ? ClaudeDesktop : IsBrowser(s) ? Browser : ClaudeCode;
+
+    public const string Browser = "Browser";
 
     /// <summary>
     /// The second line of a session row: where it runs and which folder. The last two parts
@@ -91,10 +114,11 @@ public static class WindowText
     public static string Detail(SessionInfo s, IReadOnlyList<SessionInfo> all)
     {
         if (IsDesktop(s)) return "Chat window";
+        if (IsBrowser(s)) return "Browser · through the Viblyy extension";
         var folder = ShortPath(s.Cwd);
         // Twins are rows that would read the same, not only sessions in the same folder:
         // C:\a\Documents\vibly and D:\b\Documents\vibly both show as Documents\vibly.
-        var twin = all.Any(o => o.Key != s.Key && !IsDesktop(o) &&
+        var twin = all.Any(o => o.Key != s.Key && !IsDesktop(o) && !IsBrowser(o) &&
             string.Equals(ShortPath(o.Cwd), folder, StringComparison.OrdinalIgnoreCase));
         var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
         return folder is null ? $"{ClaudeCode}{id}" : $"{ClaudeCode} · {folder}{id}";
@@ -160,6 +184,11 @@ public static class WindowText
     }
 
     private static bool IsDesktop(SessionInfo s) => s.Source == ClaudeDesktopWatcher.Source;
+
+    private static bool IsBrowser(SessionInfo s) => s.Source == NativeHost.Source;
+
+    /// <summary>Where a session runs, as the end of a sentence: nothing for the chat, which is Claude Desktop itself.</summary>
+    private static string Where(SessionInfo s) => IsDesktop(s) ? "" : IsBrowser(s) ? " in the browser" : $" in {ClaudeCode}";
 
     private static bool Counts(TrackerView view, SessionInfo s) => view.LockedTo is null || view.LockedTo == s.Key;
 

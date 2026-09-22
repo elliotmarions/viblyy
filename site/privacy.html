@@ -119,7 +119,7 @@
 <article class="policy">
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 21 September 2026</p>
+<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 23 September 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
@@ -296,6 +296,9 @@ reason it is kept short.</p>
   started and finished — the earliest and most reliable sign that an answer is coming.
   Observation only: Viblyy does not block, redirect or modify any request, and does not read
   request or response bodies.</td></tr>
+  <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Music in
+  other apps too&rdquo;: to tell the Viblyy Windows app on your computer when the music went
+  down or back up, so it can do the same for other programs. Not asked for at install.</td></tr>
   <tr><td>Site access to the listed AI and music services</td><td>Viblyy can only act on
   sites it is allowed to see. The list ships with the extension and you can view it on
   the settings page.</td></tr>
@@ -356,6 +359,15 @@ nothing over the network.</p>
   anywhere.</li>
   <li><strong>How busy the Claude desktop app is,</strong> as a share of the processor, as a
   fallback for the same question.</li>
+  <li><strong>The shape of the Claude desktop app&rsquo;s Code tab.</strong> If you choose
+  to have the music go down as the answer arrives, Viblyy checks, through the same
+  accessibility interface, what kind of row each part of the conversation is (a tool that
+  ran, a paragraph, a list) and how tall it is, to see the moment Claude&rsquo;s answer
+  appears. It never reads the text.</li>
+  <li><strong>The Viblyy extension, if you connect them.</strong> If you have both and turn
+  on &ldquo;Music in other apps too&rdquo; in the extension&rsquo;s settings, the extension
+  tells the app, on your computer, when it turned the music down or back up, and on which AI
+  site (for example claude.ai). Nothing from the page is in the message.</li>
 </ul>
 
 <h3>What it stores</h3>

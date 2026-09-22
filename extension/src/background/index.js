@@ -17,6 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
+import { tellDesktop, desktopStatus } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -698,6 +699,7 @@ async function releaseAll() {
     await setState({ duckedTabs: [], pausedTabs: [], duckedBy: null });
   }
 
+  toDesktop('release', duckedBy);
   trace(`Vibly off: ${affected} element(s) back in ${held.length} recorded tab(s)`);
   return { affected, held: held.length };
 }
@@ -1046,7 +1048,7 @@ let answerAnnounced = false;
  * that repeats the previous one within the debounce window, but always let through a
  * direction that differs from the last one.
  */
-async function act(direction, fn) {
+async function act(direction, fn, providerId = null) {
   /*
     THE READ AND THE WRITE ARE ONE STEP, and that is the whole of the rule working. Read
     first and write after, two actions in the same tick both see the state from before
@@ -1065,7 +1067,20 @@ async function act(direction, fn) {
   });
 
   if (!proceed) return;
+  toDesktop(direction, providerId);
   await fn();
+}
+
+/**
+ * The same decision to Viblyy Desktop, for the music outside the browser (desktop.js).
+ * Not awaited: the tabs must not wait for another program. Switched off means off for
+ * the app too, except `release`, which is what switching off sends.
+ */
+function toDesktop(event, providerId) {
+  (async () => {
+    if (event !== 'release' && !(await getSettings()).enabled) return;
+    tellDesktop(event, providerId, await hostForProvider(providerId));
+  })().catch(() => {});
 }
 
 /**
@@ -1121,7 +1136,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
     return act('restore', async () => {
       trace(`${providerId} → music back on the send (signal: ${signal})`);
       await restore();
-    });
+    }, providerId);
   }
 
   // Claiming a number is the same read-and-increment as cancelling one, and has to be
@@ -1139,7 +1154,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
     await act('restore', async () => {
       trace(`${providerId} → music back, no answer within ${RESTORE_DELAY_MS} ms`);
       await restore();
-    });
+    }, providerId);
   }, RESTORE_DELAY_MS);
 }
 
@@ -1162,7 +1177,7 @@ initAiDetection({
     return act('restore', async () => {
       trace(`${providerId} → music back (signal: ${signal})`);
       await restore();
-    });
+    }, providerId);
   },
 
   /*
@@ -1178,7 +1193,7 @@ initAiDetection({
     return act('duck', async () => {
       trace(`${providerId} → ducking as the answer arrives (signal: ${signal})`);
       await duck(providerId);
-    });
+    }, providerId);
   },
 
   /*
@@ -1284,7 +1299,7 @@ initAiDetection({
     return act('duck', async () => {
       trace(`${providerId} → ducking (signal: ${signal})`);
       await duck(providerId);
-    });
+    }, providerId);
   },
 });
 
@@ -1678,6 +1693,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'duck':     sendResponse(await duck()); break;
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
+      case 'desktop-status': sendResponse(await desktopStatus()); break;
       case 'settings': {
         const before = await getSettings();
         const after = await persistSettings({ ...before, ...msg.patch });
