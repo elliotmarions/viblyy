@@ -21,9 +21,11 @@ public sealed class AppHost(
     /// the tracker is still touched from one place. A session that ended in the meantime is
     /// not locked to; the next view shows that.
     /// </summary>
-    public void Lock(string key) => _loop?.Post(t => t.Lock(key));
+    public void Lock(string key) => _loop?.Post(t => log(t.Lock(key) ? $"[viblyy] only {key} moves the music, by hand" : $"[viblyy] could not lock to {key}: gone"));
 
-    public void Unlock() => _loop?.Post(t => t.Unlock());
+    // Logged, like the lock: a locked or paused Viblyy ignores sends and answers, and without
+    // these lines that reads in the log as a send that did nothing.
+    public void Unlock() => _loop?.Post(t => { t.Unlock(); log("[viblyy] every session moves the music again, by hand"); });
 
     /// <summary>The music back up now, whoever put it down. The next answer ducks as usual.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
@@ -31,7 +33,7 @@ public sealed class AppHost(
     /// <summary>Nothing moves the music until then; the music comes back up now if it was down.</summary>
     public void Pause(DateTimeOffset until) => _loop?.Decide(t => t.Pause(until, DateTimeOffset.Now, "paused, by hand"));
 
-    public void Resume() => _loop?.Post(t => t.Resume());
+    public void Resume() => _loop?.Post(t => { t.Resume(); log("[viblyy] resumed, by hand"); });
 
     /// <summary>When the music goes down, from Settings. Kept for the next start, then handed to the loop.</summary>
     public void SetDuckAt(DuckAt mode)
