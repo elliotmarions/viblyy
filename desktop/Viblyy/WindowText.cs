@@ -76,7 +76,7 @@ public static class WindowText
         {
             var where = IsDesktop(working) ? "" : $" in {ClaudeCode}";
             return AsItArrives(view, working)
-                ? new(TrayText.Name(working), $" is working{where}. The music goes down as the answer begins.")
+                ? new(TrayText.Name(working), $" is working{where}. The music goes down as the answer appears.")
                 : new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
         }
 
@@ -86,14 +86,14 @@ public static class WindowText
     }
 
     /// <summary>
-    /// The mode only reaches Claude Code: the answer's first sign is a hook, and Claude
-    /// Desktop's chat has none, so it goes on ducking when the answer is done.
+    /// The mode only reaches Claude Code, whose answer is seen appearing in the Code tab.
+    /// Claude Desktop's chat goes on ducking when the answer is done.
     /// </summary>
     private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && !IsDesktop(s);
 
     /// <summary>The line under "When the music goes down" in Settings.</summary>
     public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
-        ? "As Claude Code starts answering, back up when you send. Claude Desktop stays on when it's done"
+        ? "The moment Claude Code's answer shows in the Code tab, back up when you send. Elsewhere, when it's done"
         : "When the answer is ready, so the drop tells you. Back up when you send";
 
     /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>

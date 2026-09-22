@@ -65,12 +65,20 @@ public sealed class AppHost(
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
 
+        // Claude Desktop's Code tab, for the one moment its hooks cannot give: the answer
+        // appearing, which "As it arrives" ducks on. Its words name no session; the tracker
+        // gives them to the Claude Code session at work.
+        var codeTab = new CodeTabWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+            message => log($"[viblyy/code-tab] {message}"));
+        var watchingTab = codeTab.RunAsync(ct);
+
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
         var carrying = executor.RunAsync(CancellationToken.None);
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try { await watchingTab.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which

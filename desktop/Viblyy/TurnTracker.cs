@@ -30,10 +30,10 @@ public enum DuckAt { WhenDone, AsItArrives }
 /// <item>A send restores at once, under either <see cref="DuckAt"/>.</item>
 /// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
 /// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
-/// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down as the answer begins
-/// instead, and stays down until the next send. No hook fires at the first byte of an
-/// answer, so the first sign of one stands in for it: the first tool call finished
-/// (<c>resumed</c>), or the end for a turn with no tools.</item>
+/// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down the moment the answer
+/// appears in Claude Desktop's Code tab (<c>answer</c>, from <see cref="CodeTabWatcher"/>),
+/// and stays down until the next send. No hook fires then. Where the tab cannot see it — a
+/// terminal, a minimised window, an answer of a line or two — the end ducks as usual.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
 /// </list>
 ///
@@ -69,9 +69,9 @@ public sealed class TurnTracker
     private string? _duckKey;
 
     /// <summary>
-    /// Sessions whose answer has begun this turn, under <see cref="DuckAt.AsItArrives"/>. Only
-    /// the first sign ducks: a turn is dozens of tool calls, and "Music back up now" in the
-    /// middle of one must not be undone by the next.
+    /// Sessions whose answer has appeared this turn, under <see cref="DuckAt.AsItArrives"/>.
+    /// Their end has nothing to add, and "Music back up now" after the answer must not be
+    /// undone by it.
     /// </summary>
     private readonly HashSet<string> _answering = new(StringComparer.Ordinal);
 
@@ -158,29 +158,37 @@ public sealed class TurnTracker
             // take back: the tool ran, so the approval was given. Approving is not a prompt,
             // so without this no turn-start would come and the music would stay down through
             // the rest of the turn.
-            //
-            // Under AsItArrives it is also the first sign that the answer has begun: Claude
-            // has done something with the prompt. An approval does not bring the music back
-            // then — the tool ran, and Claude is answering.
             case "resumed":
-                if (DuckAt == DuckAt.AsItArrives)
-                {
-                    var first = _answering.Add(key);
-                    if (!first && known?.Phase != SessionPhase.Waiting)
-                    {
-                        if (known is not null) _sessions[key] = known with { LastSeen = now };
-                        return [];
-                    }
-                    Remember(signal, key, SessionPhase.Working, now);
-                    return Counts(key) && first ? Away(key, reason, now, _grace) : [];
-                }
                 if (known?.Phase != SessionPhase.Waiting)
                 {
+                    // A session not heard from before is at work: Viblyy started mid-turn.
+                    // Remembered, so the Code tab's answer has a session to go to.
                     if (known is not null) _sessions[key] = known with { LastSeen = now };
+                    else Remember(signal, key, SessionPhase.Working, now);
                     return [];
                 }
                 Remember(signal, key, SessionPhase.Working, now);
                 return Counts(key) ? Present(reason) : [];
+
+            // The answer appeared in the Code tab. The tab does not know which session it
+            // shows, so it is the one that most recently did something: the one being watched.
+            // No grace — the grace is for an end followed at once by a send, and an answer on
+            // screen is not an end.
+            case "answer":
+            {
+                if (DuckAt != DuckAt.AsItArrives || Answering(signal) is not { } at) return [];
+                if (!_answering.Add(at)) return [];
+                return Counts(at) ? Away(at, $"{at} {signal.Event}", now, TimeSpan.Zero) : [];
+            }
+
+            // A tool ran after what looked like the answer: it was an aside after all. The
+            // music comes back, and the real answer ducks it again.
+            case "working":
+            {
+                if (Answering(signal) is not { } at || !_answering.Remove(at)) return [];
+                var mine = Ducked ? DuckedFor == at : _duckDue is not null && _duckKey == at;
+                return Counts(at) && mine ? Present($"{at} {signal.Event}") : [];
+            }
 
             // The conversation was closed, cleared or exited. Someone did that at the
             // keyboard, so it counts as a send: they are here.
@@ -282,6 +290,18 @@ public sealed class TurnTracker
         _duckKey = key;
         return [];
     }
+
+    /// <summary>
+    /// Which session a word from the Code tab is about: the Claude Code session that is
+    /// working and was heard from last. Null when none is working.
+    /// </summary>
+    private string? Answering(Signal s) =>
+        s.Session is not null
+            ? KeyOf(s)
+            : _sessions.Values
+                .Where(x => x.Source == ClaudeCodeHooks.Source && x.Phase == SessionPhase.Working)
+                .OrderByDescending(x => x.LastSeen)
+                .FirstOrDefault()?.Key;
 
     private void Remember(Signal s, string key, SessionPhase phase, DateTimeOffset now)
     {

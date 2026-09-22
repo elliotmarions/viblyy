@@ -173,7 +173,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
 
     // The top-level Chromium window that belongs to claude.exe. Claude Desktop is Electron,
     // so its class is Chromium's; the process is what tells it from a browser.
-    private static (IUIAutomationElement? Window, nint Handle) FindWindow(CUIAutomation8 uia, IUIAutomationCondition condition)
+    internal static (IUIAutomationElement? Window, nint Handle) FindWindow(CUIAutomation8 uia, IUIAutomationCondition condition)
     {
         var candidates = uia.GetRootElement().FindAll(TreeScope.TreeScope_Children, condition);
         for (var i = 0; i < candidates.Length; i++)
