@@ -21,7 +21,16 @@ public sealed class AppHost(
     /// the tracker is still touched from one place. A session that ended in the meantime is
     /// not locked to; the next view shows that.
     /// </summary>
-    public void Lock(string key) => _loop?.Post(t => log(t.Lock(key) ? $"[viblyy] only {key} moves the music, by hand" : $"[viblyy] could not lock to {key}: gone"));
+    public void Lock(string key) => _loop?.Decide(t =>
+    {
+        if (!t.Lock(key))
+        {
+            log($"[viblyy] could not lock to {key}: gone");
+            return [];
+        }
+        log($"[viblyy] only {key} moves the music, by hand");
+        return t.LetGoOfOthers($"locked to {key}, by hand");
+    });
 
     // Logged, like the lock: a locked or paused Viblyy ignores sends and answers, and without
     // these lines that reads in the log as a send that did nothing.

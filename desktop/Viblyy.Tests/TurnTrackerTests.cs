@@ -116,6 +116,39 @@ public class TurnTrackerTests
     }
 
     [Fact]
+    public void Locking_to_another_session_while_the_music_is_down_brings_it_back()
+    {
+        Send(S("turn-start", "b"), 0);
+        DuckedAfter(1000);   // session a put it down
+
+        Assert.True(_tracker.Lock(Key("b")));
+        IsOnly(CommandKind.Restore, _tracker.LetGoOfOthers("locked"));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Locking_to_the_session_that_put_the_music_down_leaves_it_down()
+    {
+        DuckedAfter(0);
+
+        Assert.True(_tracker.Lock(Key("a")));
+        Assert.Empty(_tracker.LetGoOfOthers("locked"));
+        Assert.True(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Locking_drops_a_duck_still_pending_for_another_session()
+    {
+        Send(S("turn-start", "b"), 0);
+        Send(S("turn-end", "a"), 1000);
+
+        Assert.True(_tracker.Lock(Key("b")));
+        Assert.Empty(_tracker.LetGoOfOthers("locked"));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Tick(10_000));
+    }
+
+    [Fact]
     public void Only_a_session_that_has_been_heard_from_can_be_locked()
     {
         Assert.False(_tracker.Lock(Key("nobody")));

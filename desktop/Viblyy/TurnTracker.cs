@@ -248,6 +248,20 @@ public sealed class TurnTracker
     public void Unlock() => LockedTo = null;
 
     /// <summary>
+    /// After a lock: music held down for a session that no longer counts comes back, and a
+    /// duck still pending for one is dropped. Otherwise a lock taken while the music was down
+    /// for another session is a dead end — that session's sends no longer count, and only
+    /// the locked one's next send can bring it back. Found 2026-09-23: locked to claude.ai
+    /// while the Code tab had it down, and the sends in the Code tab raised nothing.
+    /// </summary>
+    public IReadOnlyList<TurnCommand> LetGoOfOthers(string reason)
+    {
+        if (LockedTo is null) return [];
+        if (_duckDue is not null && _duckKey != LockedTo) _duckDue = null;
+        return Ducked && DuckedFor != LockedTo ? Present(reason) : [];
+    }
+
+    /// <summary>
     /// The music back up now, from the window or the menu: a hand that overrules the answer.
     /// It is a send without a send, so a pending duck is dropped too. The next answer puts
     /// the music down again as usual.
