@@ -69,6 +69,8 @@ public sealed class CodeTabWatcher(Action<Signal> post, Action<string> log)
         IUIAutomationElement? window = null;
         nint handle = 0;
         var running = false;
+        List<TailItem> seen = [];
+        var slowest = TimeSpan.Zero;
 
         while (!ct.IsCancellationRequested)
         {
@@ -93,10 +95,19 @@ public sealed class CodeTabWatcher(Action<Signal> post, Action<string> log)
                 else
                 {
                     var wasRunning = running;
+                    var started = DateTimeOffset.Now;
                     running = window.FindFirst(TreeScope.TreeScope_Descendants, stopCondition) is not null;
                     if (running != wasRunning) log(running ? "a turn is running in the Code tab" : "the Code tab's turn is over");
+                    if (wasRunning && !running && !answers.Announced) log($"no answer seen this turn; looks took up to {slowest.TotalMilliseconds:0} ms, the last one ended {Shape(seen)}");
+                    if (!wasRunning && running) slowest = TimeSpan.Zero;
 
                     var children = running ? Read(window, walker, listCondition, anyButton, Scale(handle)) : [];
+                    if (running)
+                    {
+                        seen = children;
+                        var took = DateTimeOffset.Now - started;
+                        if (took > slowest) slowest = took;
+                    }
                     if (answers.Observe(running, children) is { } ev)
                     {
                         log(ev == "answer" ? "the answer appeared in the Code tab" : "a tool ran after what looked like the answer");
@@ -147,6 +158,11 @@ public sealed class CodeTabWatcher(Action<Signal> post, Action<string> log)
             if (children[i].Kind == TailKind.Working) children[i] = children[i] with { Kind = TailKind.Content, Block = true };
         return children;
     }
+
+    /// <summary>The bottom of the list as kinds and heights, for the log. Never any text.</summary>
+    private static string Shape(List<TailItem> children) =>
+        children.Count == 0 ? "with nothing read"
+            : string.Join(" ", children.TakeLast(8).Select(c => $"{c.Kind}{(c.Block ? "+" : "")}:{c.Height:0}"));
 
     private static double Scale(nint handle)
     {
