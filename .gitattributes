@@ -1,0 +1,3 @@
+# Bash reads a carriage return as part of the command; with core.autocrlf on, a checked-out
+# script would otherwise fail on its first line.
+*.sh text eol=lf

@@ -71,6 +71,9 @@ public sealed class TurnTracker
     /// <summary>The session whose end put the music down, while it is down. For the tray to name.</summary>
     public string? DuckedFor { get; private set; }
 
+    /// <summary>When the music went down, while it is down. The window says how long it has been.</summary>
+    public DateTimeOffset? DuckedSince { get; private set; }
+
     /// <summary>
     /// Null is <c>sessions: any</c> — the default. A key is <c>sessions: locked</c>, and then
     /// only that session moves the music.
@@ -88,9 +91,19 @@ public sealed class TurnTracker
 
     public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
 
+    /// <summary>
+    /// Until when nothing moves the music, set from the window or the menu. Sessions are
+    /// still followed while paused, so the window stays true; they just do not count.
+    /// </summary>
+    public DateTimeOffset? PausedUntil { get; private set; }
+
+    private bool _paused;
+
     public IReadOnlyList<TurnCommand> Handle(Signal signal, DateTimeOffset now)
     {
         Forget(now);
+        _paused = PausedUntil is { } until && now < until;
+        if (!_paused) PausedUntil = null;
 
         var key = KeyOf(signal);
         var reason = $"{key} {signal.Event}";
@@ -157,6 +170,7 @@ public sealed class TurnTracker
         _duckDue = null;
         Ducked = true;
         DuckedFor = _duckKey;
+        DuckedSince = now;
         return [new TurnCommand(CommandKind.Duck, _duckReason)];
     }
 
@@ -173,7 +187,33 @@ public sealed class TurnTracker
 
     public void Unlock() => LockedTo = null;
 
-    private bool Counts(string key) => LockedTo is null || LockedTo == key;
+    /// <summary>
+    /// The music back up now, from the window or the menu: a hand that overrules the answer.
+    /// It is a send without a send, so a pending duck is dropped too. The next answer puts
+    /// the music down again as usual.
+    /// </summary>
+    public IReadOnlyList<TurnCommand> Release(string reason) => Present(reason);
+
+    /// <summary>
+    /// Viblyy stands aside until <paramref name="until"/>: the music comes back up if it was
+    /// down, and no answer puts it down again before then. Background tasks in the
+    /// notification area must be able to be suspended (Windows' guidelines), and a meeting
+    /// or a video is when someone wants it.
+    /// </summary>
+    public IReadOnlyList<TurnCommand> Pause(DateTimeOffset until, DateTimeOffset now, string reason)
+    {
+        PausedUntil = until;
+        _paused = now < until;
+        return Present(reason);
+    }
+
+    public void Resume()
+    {
+        PausedUntil = null;
+        _paused = false;
+    }
+
+    private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);
 
     private IReadOnlyList<TurnCommand> Present(string reason)
     {
@@ -181,6 +221,7 @@ public sealed class TurnTracker
         if (!Ducked) return [];
         Ducked = false;
         DuckedFor = null;
+        DuckedSince = null;
         return [new TurnCommand(CommandKind.Restore, reason)];
     }
 

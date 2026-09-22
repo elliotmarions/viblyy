@@ -3,12 +3,16 @@ using System.Threading.Channels;
 namespace Viblyy;
 
 /// <summary>What the tray shows: a copy of the tracker's state, safe to read from any thread.</summary>
-public sealed record TrackerView(bool Ducked, string? DuckedFor, string? LockedTo, IReadOnlyList<SessionInfo> Sessions)
+public sealed record TrackerView(
+    bool Ducked, string? DuckedFor, string? LockedTo, IReadOnlyList<SessionInfo> Sessions, DateTimeOffset? DuckedSince = null,
+    DateTimeOffset? PausedUntil = null)
 {
     public static readonly TrackerView Empty = new(false, null, null, []);
 
     public static TrackerView Of(TurnTracker t) =>
-        new(t.Ducked, t.DuckedFor, t.LockedTo, t.Sessions.OrderByDescending(s => s.LastSeen).ToList());
+        new(t.Ducked, t.DuckedFor, t.LockedTo, t.Sessions.OrderByDescending(s => s.LastSeen).ToList(), t.DuckedSince, t.PausedUntil);
+
+    public bool IsPaused(DateTimeOffset now) => PausedUntil is { } until && now < until;
 }
 
 /// <summary>
@@ -38,6 +42,9 @@ public sealed class TurnLoop(
         change(tracker);
         return [];
     });
+
+    /// <summary>A change from outside the signals that decides something: the music back up now.</summary>
+    public void Decide(Func<TurnTracker, IReadOnlyList<TurnCommand>> change) => _work.Writer.TryWrite(_ => change(tracker));
 
     public async Task RunAsync(CancellationToken ct)
     {

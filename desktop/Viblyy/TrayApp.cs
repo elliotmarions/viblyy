@@ -22,7 +22,19 @@ public sealed class TrayApp : ApplicationContext
     private volatile TrackerView _view = TrackerView.Empty;
     private bool _quitting;
 
-    private TrayApp(string exe, string pipeName, bool greet)
+    // What the window shows beyond the tracker's view. All of it is touched on this thread only.
+    private readonly LevelHistory _history = new();
+    private Ui.PlayerInfo? _player;
+    private DateTimeOffset? _lastHook;
+    private (bool Installed, DateTimeOffset ReadAt) _hooks;
+    private bool _anythingYet;
+    private Ui.StatusWindow? _window;
+    private Ui.Flyout? _flyout;
+    private Ui.TrayState _shown = Ui.TrayState.Playing;
+    private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
+    private readonly IDisposable _opens;
+
+    private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page)
     {
         _exe = exe;
         _ui = SynchronizationContext.Current ?? throw new InvalidOperationException("the tray needs a UI thread");
@@ -37,37 +49,147 @@ public sealed class TrayApp : ApplicationContext
             ContextMenuStrip = menu,
             Visible = true,
         };
+        // A left click shows what a person most likely wants: the flyout by the clock. A
+        // double click is the menu's default command, Open Viblyy. Nothing happening on a
+        // left click reads as an icon that has frozen (Windows' notification area guidelines).
+        _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Flyout().Toggle(); };
+        _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
+        // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
+        _pauseClock.Tick += (_, _) => ShowState();
+        _pauseClock.Start();
 
         var file = _log;
         file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
         _host = new AppHost(
             log: file.Write,
-            onSignal: s => file.Write(LogFile.Line(s)),
+            onSignal: s =>
+            {
+                file.Write(LogFile.Line(s));
+                if (s.Source == ClaudeCodeHooks.Source) OnUi(() => _lastHook = DateTimeOffset.Now);
+            },
             onCommand: c =>
             {
                 file.Write(LogFile.Line(c));
                 if (c.Kind == CommandKind.Notice) OnUi(() => Tell(c.Reason));
             },
-            onChanged: v => { _view = v; OnUi(() => _icon.Text = TrayText.Tooltip(v)); });
+            onChanged: v =>
+            {
+                _view = v;
+                OnUi(() =>
+                {
+                    _icon.Text = TrayText.Tooltip(v);
+                    ShowState();
+                    _history.Observe(v, DateTimeOffset.Now);
+                    _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
+                    _window?.Refresh(State());
+                    if (_flyout?.Visible == true) _flyout.Refresh(State());
+                });
+            },
+            onDucked: outcome =>
+            {
+                var player = Ui.Players.Of(outcome);
+                if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
+            });
 
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
 
-        // Windows 11 puts a new icon in the overflow, where nobody finds it. Said once per
-        // start by hand; a start with Windows is not the moment to announce anything.
-        if (greet)
-            Tell("Viblyy is running. The music goes down when Claude Code answers and comes back when you send. Right-click the icon for settings.");
+        // Windows 11 puts a new icon in the overflow, where nobody finds it, so a start by
+        // hand opens the window. A start with Windows is quiet: the icon, nothing more.
+        if (greet) Open(page);
+        _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
+    }
+
+    private void Open(OpenRequest.Page page)
+    {
+        switch (page)
+        {
+            case OpenRequest.Page.Settings: Window().ShowSettings(); break;
+            case OpenRequest.Page.Flyout: Flyout().Toggle(); break;
+            case OpenRequest.Page.Quit: Quit(); break;
+            default: Window().ShowNow(); break;
+        }
+    }
+
+    private Ui.StatusWindow Window() => _window ??= new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+
+    private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
+
+    /// <summary>The icon says what the music is doing: playing, down, or Viblyy paused.</summary>
+    private void ShowState()
+    {
+        var state = Ui.TrayIcons.Of(_view, DateTimeOffset.Now);
+        if (state == _shown) return;
+        _shown = state;
+        var old = _icon.Icon;
+        _icon.Icon = state == Ui.TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
+        old?.Dispose();
+    }
+
+    private void Pause(WindowText.PauseChoice choice) => _host.Pause(WindowText.PauseUntil(choice, DateTimeOffset.Now, TimeZoneInfo.Local));
+
+    private Ui.WindowActions Actions() => new(
+        BringMusicBack: _host.BringMusicBack,
+        Pause: Pause,
+        Resume: _host.Resume,
+        OpenWindow: () => Window().ShowNow(),
+        OpenSettings: () => Window().ShowSettings(),
+        Lock: _host.Lock,
+        Unlock: _host.Unlock,
+        SetAutostart: on =>
+        {
+            try { if (Autostart.Set(on, _exe) is { } refused) Tell(refused); }
+            catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
+        },
+        CopyHooks: CopyHooks,
+        OpenLog: OpenLog,
+        OpenPrivacy: () => Open("https://viblyy.com/privacy"),
+        Quit: Quit);
+
+    private Ui.WindowState State()
+    {
+        var now = DateTimeOffset.Now;
+        // The settings file is read at most every few seconds; the window refreshes every second.
+        if (now - _hooks.ReadAt > TimeSpan.FromSeconds(5)) _hooks = (HooksStatus.IsInstalled(), now);
+        return new Ui.WindowState(
+            View: _view,
+            Dips: _history.Recent(now),
+            Today: _history.Today(now, TimeZoneInfo.Local),
+            Player: _player,
+            HooksInstalled: _hooks.Installed,
+            LastHookSignal: _lastHook,
+            AutostartOn: Autostart.IsOn(_exe),
+            NothingYet: !_anythingYet,
+            Now: now);
+    }
+
+    private void CopyHooks()
+    {
+        Clipboard.SetText(ClaudeCodeHooks.Settings(Packaged.HookCommandPath(_exe)));
+        Tell("Copied. Add the \"hooks\" block to ~/.claude/settings.json, next to any hooks already there.");
+    }
+
+    private void OpenLog()
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_log.FilePath) { UseShellExecute = true }); }
+        catch (Exception e) { Tell($"Could not open the log: {e.Message}"); }
+    }
+
+    private void Open(string url)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+        catch (Exception e) { Tell($"Could not open {url}: {e.Message}"); }
     }
 
     /// <summary>The tray's thread, from the icon to the last restore. STA, as WinForms and the clipboard require.</summary>
-    public static int Run(string exe, string pipeName, bool greet)
+    public static int Run(string exe, string pipeName, bool greet, OpenRequest.Page page = OpenRequest.Page.Now)
     {
         var exit = 0;
         var thread = new Thread(() =>
         {
             ApplicationConfiguration.Initialize();
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            using var app = new TrayApp(exe, pipeName, greet);
+            using var app = new TrayApp(exe, pipeName, greet, page);
             Application.Run(app);
             exit = app._exitCode;
         });
@@ -84,7 +206,36 @@ public sealed class TrayApp : ApplicationContext
         var view = _view;
         menu.Items.Clear();
 
+        // The default command first and in bold, as Windows' own icons do.
+        var open = new ToolStripMenuItem("Open Viblyy") { Font = new Font(menu.Font, FontStyle.Bold) };
+        open.Click += (_, _) => Window().ShowNow();
+        menu.Items.Add(open);
         menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view)) { Enabled = false });
+        var paused = view.IsPaused(DateTimeOffset.Now);
+        if (view.Ducked && !paused)
+        {
+            var back = new ToolStripMenuItem("Music back up now");
+            back.Click += (_, _) => _host.BringMusicBack();
+            menu.Items.Add(back);
+        }
+        if (paused)
+        {
+            var resume = new ToolStripMenuItem("Resume Viblyy");
+            resume.Click += (_, _) => _host.Resume();
+            menu.Items.Add(resume);
+        }
+        else
+        {
+            // Background tasks in the notification area can be suspended (Windows' guidelines).
+            var pause = new ToolStripMenuItem("Pause Viblyy");
+            foreach (var choice in Enum.GetValues<WindowText.PauseChoice>())
+            {
+                var item = new ToolStripMenuItem(WindowText.Label(choice));
+                item.Click += (_, _) => Pause(choice);
+                pause.DropDownItems.Add(item);
+            }
+            menu.Items.Add(pause);
+        }
         menu.Items.Add(new ToolStripSeparator());
 
         // Which sessions move the music. All of them is the default (docs/desktop.md,
@@ -119,19 +270,11 @@ public sealed class TrayApp : ApplicationContext
         menu.Items.Add(autostart);
 
         var hooks = new ToolStripMenuItem("Copy the Claude Code hooks");
-        hooks.Click += (_, _) =>
-        {
-            Clipboard.SetText(ClaudeCodeHooks.Settings(Packaged.HookCommandPath(_exe)));
-            Tell("Copied. Add the \"hooks\" block to ~/.claude/settings.json, next to any hooks already there.");
-        };
+        hooks.Click += (_, _) => CopyHooks();
         menu.Items.Add(hooks);
 
         var log = new ToolStripMenuItem("Open the log");
-        log.Click += (_, _) =>
-        {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_log.FilePath) { UseShellExecute = true }); }
-            catch (Exception e) { Tell($"Could not open the log: {e.Message}"); }
-        };
+        log.Click += (_, _) => OpenLog();
         menu.Items.Add(log);
 
         menu.Items.Add(new ToolStripSeparator());
@@ -147,6 +290,12 @@ public sealed class TrayApp : ApplicationContext
     {
         if (_quitting) return;
         _quitting = true;
+        if (_window is not null)
+        {
+            _window.Quitting = true;
+            _window.Close();
+        }
+        _flyout?.Hide();
         _stop.Cancel();
     }
 
@@ -169,17 +318,24 @@ public sealed class TrayApp : ApplicationContext
 
     private void OnUi(Action action) => _ui.Post(_ => action(), null);
 
-    private static Icon LoadIcon()
+    private static Icon LoadIcon() => LoadIcon(SystemInformation.SmallIconSize);
+
+    /// <summary>The icon file holds every size; Windows picks the title bar's and the taskbar's from it.</summary>
+    private static Icon LoadIcon(Size size)
     {
         using var stream = typeof(TrayApp).Assembly.GetManifestResourceStream("viblyy.ico")
             ?? throw new InvalidOperationException("viblyy.ico is not embedded");
-        return new Icon(stream, SystemInformation.SmallIconSize);
+        return new Icon(stream, size);
     }
 
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
+            _opens.Dispose();
+            _pauseClock.Dispose();
+            _flyout?.Dispose();
+            _window?.Dispose();
             _icon.Dispose();
             _stop.Dispose();
         }

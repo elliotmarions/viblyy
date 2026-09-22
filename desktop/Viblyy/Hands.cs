@@ -11,14 +11,20 @@ public interface IMusicHands
 }
 
 /// <summary>The real hands: <see cref="DuckOrchestrator"/>, with the extension's numbers.</summary>
-public sealed class OrchestratorHands(DuckOrchestrator orchestrator) : IMusicHands
+public sealed class OrchestratorHands(DuckOrchestrator orchestrator, Action<DuckOutcome>? ducked = null) : IMusicHands
 {
     /// <summary>The extension's defaults (background/index.js): 15 % of what is playing, 900 ms down, 800 ms up.</summary>
     public const float DuckFactor = 0.15f;
     public const int DuckFadeMs = 900;
     public const int RestoreFadeMs = 800;
 
-    public Task DuckAsync(CancellationToken ct) => orchestrator.DuckAsync(DuckFactor, DuckFadeMs, ct);
+    /// <summary>What was turned down is told onward, so the window can name the player.</summary>
+    public async Task DuckAsync(CancellationToken ct)
+    {
+        var outcome = await orchestrator.DuckAsync(DuckFactor, DuckFadeMs, ct).ConfigureAwait(false);
+        ducked?.Invoke(outcome);
+    }
+
     public Task RestoreAsync(CancellationToken ct) => orchestrator.RestoreAsync(RestoreFadeMs, ct);
 }
 
