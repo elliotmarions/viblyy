@@ -15,6 +15,10 @@ public sealed class AppHost(
     Action<DuckOutcome>? onDucked = null)
 {
     private TurnLoop? _loop;
+    private DuckOrchestrator? _orchestrator;
+
+    /// <summary>How long a preview step takes: short, so the sound keeps up with the hand.</summary>
+    public const int PreviewFadeMs = 120;
 
     /// <summary>
     /// Only this session moves the music from now on. Posted to the loop like a signal, so
@@ -52,6 +56,20 @@ public sealed class AppHost(
         _loop?.Post(t => t.DuckAt = mode);
     }
 
+    /// <summary>How far the music goes down, from Settings, in percent. Holds from the next duck.</summary>
+    public void SetDuckLevel(int percent)
+    {
+        Prefs.WriteDuckLevel(percent);
+        log($"[viblyy] duck level: {Prefs.ClampDuckLevel(percent)} %");
+    }
+
+    /// <summary>The level heard while the slider moves. See <see cref="DuckOrchestrator.PreviewAsync"/>.</summary>
+    public Task PreviewDuckLevel(int percent) =>
+        _orchestrator?.PreviewAsync(Prefs.ClampDuckLevel(percent) / 100f, PreviewFadeMs) ?? Task.CompletedTask;
+
+    public Task EndPreview() =>
+        _orchestrator?.EndPreviewAsync(OrchestratorHands.RestoreFadeMs) ?? Task.CompletedTask;
+
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
@@ -60,7 +78,8 @@ public sealed class AppHost(
 
         using var audio = new AudioSessionController();
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
-        var hands = new OrchestratorHands(orchestrator, onDucked);
+        _orchestrator = orchestrator;
+        var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
         var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>

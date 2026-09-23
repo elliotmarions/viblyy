@@ -113,6 +113,7 @@ internal static class Glyph
     public const string Music = "\uE8D6";
     public const string Settings = "\uE713";
     public const string Volume = "\uE767";
+    public const string VolumeLow = "\uE993";
     public const string Globe = "\uE774";
 
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>

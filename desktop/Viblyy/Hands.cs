@@ -10,18 +10,22 @@ public interface IMusicHands
     Task RestoreAsync(CancellationToken ct);
 }
 
-/// <summary>The real hands: <see cref="DuckOrchestrator"/>, with the extension's numbers.</summary>
-public sealed class OrchestratorHands(DuckOrchestrator orchestrator, Action<DuckOutcome>? ducked = null) : IMusicHands
+/// <summary>
+/// The real hands: <see cref="DuckOrchestrator"/>, with the extension's numbers. How far down
+/// is asked at every duck (<paramref name="level"/>, in percent), so a level chosen in Settings
+/// holds from the next answer on.
+/// </summary>
+public sealed class OrchestratorHands(DuckOrchestrator orchestrator, Action<DuckOutcome>? ducked = null, Func<int>? level = null) : IMusicHands
 {
-    /// <summary>The extension's defaults (background/index.js): 15 % of what is playing, 900 ms down, 800 ms up.</summary>
-    public const float DuckFactor = 0.15f;
+    /// <summary>The extension's defaults (background/index.js): 900 ms down, 800 ms up.</summary>
     public const int DuckFadeMs = 900;
     public const int RestoreFadeMs = 800;
 
     /// <summary>What was turned down is told onward, so the window can name the player.</summary>
     public async Task DuckAsync(CancellationToken ct)
     {
-        var outcome = await orchestrator.DuckAsync(DuckFactor, DuckFadeMs, ct).ConfigureAwait(false);
+        var factor = (level?.Invoke() ?? Prefs.DefaultDuckLevel) / 100f;
+        var outcome = await orchestrator.DuckAsync(factor, DuckFadeMs, ct).ConfigureAwait(false);
         ducked?.Invoke(outcome);
     }
 

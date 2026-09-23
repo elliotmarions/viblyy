@@ -47,7 +47,18 @@ does not — the icon, nothing more. It has two pages:
   Before anything has happened it is a welcome instead: what Viblyy does, whether Claude
   Code's hooks are in, and that Claude Desktop needs nothing.
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
-  which sessions move the music, *Start with Windows*, the log, the privacy policy, quit.
+  when the music goes down, *Turn down to*, which sessions move the music, *Start with
+  Windows*, the log, the privacy policy, quit.
+
+*Turn down to* is the extension's slider (2026-09-23): 1–60 % of what is playing, 15 by
+default, kept in `HKCU\Software\Viblyy\DuckLevel` and read at every duck. As in the popup, the
+level is heard while it is dragged — a proportion is only understood by ear
+(`DuckOrchestrator.PreviewAsync`). Music a turn holds down moves to the new level and stays
+there (`AudioSessionController.RelevelAsync`: same baseline, new proportion, the target moved
+first so the restore does not read it as a hand); music that plays is turned down for the
+preview alone and comes back at the release. A duck or a restore in between takes over what
+the preview held. The release lets the last preview land before the music is let go — the
+extension measured the other order leaving the music down (`verify-preview-restore.mjs`).
 
 It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
 4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own

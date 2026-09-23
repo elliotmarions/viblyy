@@ -95,7 +95,7 @@ public static class WindowText
 
     /// <summary>The line under "When the music goes down" in Settings.</summary>
     public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
-        ? "The moment Claude Code's answer is written, back up when you send. Claude Desktop's chat: when it's done"
+        ? "When Claude Code's answer is written. The chat: when it's done"
         : "When the answer is ready, so the drop tells you. Back up when you send";
 
     /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>
@@ -169,9 +169,14 @@ public static class WindowText
         return processName.Length == 0 ? "Music" : char.ToUpperInvariant(processName[0]) + processName[1..];
     }
 
-    public static string Level(bool ducked) => ducked
-        ? $"{Math.Round(OrchestratorHands.DuckFactor * 100):0} %"
-        : "100 %";
+    public static string Level(bool ducked) => ducked ? Percent(Prefs.ReadDuckLevel()) : "100 %";
+
+    public static string Percent(int percent) => $"{percent} %";
+
+    /// <summary>The line under "Turn down to" in Settings. At the floor it says why it stops there.</summary>
+    public static string DuckLevelHint(int percent) => percent <= Prefs.MinDuckLevel
+        ? "1 %, the lowest. At 0 a player reads as stopped"
+        : $"{percent} % of the music's volume. Drag to hear it";
 
     internal static string Duration(TimeSpan t, bool seconds)
     {

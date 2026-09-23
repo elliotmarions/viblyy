@@ -291,6 +291,162 @@ internal sealed class ToggleSwitch : Painted
 }
 
 /// <summary>
+/// Windows' slider, with its value written beside it the way the switch writes On and Off.
+/// <see cref="Moved"/> comes while the hand is on it — a drag, or a key held down — and
+/// <see cref="Released"/> when it lets go; a caller that previews on the one and saves on the
+/// other gets the extension's popup slider. The arrow keys move it by one, Page Up and Down
+/// by ten, Home and End to the ends.
+/// </summary>
+internal sealed class Slider : Painted
+{
+    private readonly int _min, _max;
+    private readonly Func<int, string> _text;
+    private int _value;
+    private bool _dragging, _hover;
+
+    public Slider(Look look, string name, int min, int max, Func<int, string> text) : base(look)
+    {
+        _min = min;
+        _max = max;
+        _text = text;
+        _value = min;
+        SetStyle(ControlStyles.Selectable, true);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.Slider;
+        AccessibleName = name;
+    }
+
+    public event EventHandler? Moved;
+    public event EventHandler? Released;
+
+    /// <summary>Set from code without raising either event.</summary>
+    public int Value
+    {
+        get => _value;
+        set
+        {
+            value = Math.Clamp(value, _min, _max);
+            if (_value == value) return;
+            _value = value;
+            AccessibleDescription = _text(value);
+            Invalidate();
+        }
+    }
+
+    public bool Dragging => _dragging;
+
+    private int LabelWidth => TextRenderer.MeasureText(_text(_max), L.T.Body, Size.Empty, TextFormatFlags.NoPadding).Width;
+
+    public Size Natural => new(L.S(200 + 12) + LabelWidth, L.S(32));
+
+    private Rectangle Track => new(LabelWidth + L.S(12 + 10), Height / 2 - L.S(2), Width - LabelWidth - L.S(12 + 20), L.S(4));
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var p = L.P;
+        var g = e.Graphics;
+        TextRenderer.DrawText(g, _text(_value), L.T.Body, new Rectangle(0, 0, LabelWidth, Height), p.Text2,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+
+        var track = Track;
+        var x = track.X + (int)Math.Round((double)(_value - _min) / (_max - _min) * track.Width);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        Shapes.Fill(g, track, track.Height / 2, p.Line2, p.Line2);
+        Shapes.Fill(g, new Rectangle(track.X, track.Y, Math.Max(track.Height, x - track.X), track.Height), track.Height / 2, p.BrandInk, p.BrandInk);
+
+        var knob = L.S(20);
+        var outer = new Rectangle(x - knob / 2, Height / 2 - knob / 2, knob, knob);
+        using (var fill = new SolidBrush(p.Card)) g.FillEllipse(fill, outer);
+        using (var edge = new Pen(p.Line2)) g.DrawEllipse(edge, outer);
+        var dot = L.S(_dragging ? 10 : _hover ? 14 : 12);
+        using (var ink = new SolidBrush(p.BrandInk))
+            g.FillEllipse(ink, x - dot / 2f, Height / 2f - dot / 2f, dot, dot);
+        g.SmoothingMode = SmoothingMode.None;
+
+        if (Focused && ShowFocusCues)
+            using (var pen = new Pen(p.Text, L.S(2)))
+                g.DrawRectangle(pen, Rectangle.Inflate(new Rectangle(track.X - L.S(10), outer.Y, track.Width + L.S(20), knob), L.S(2), L.S(2)));
+    }
+
+    private void MoveTo(int value)
+    {
+        value = Math.Clamp(value, _min, _max);
+        if (value == _value) return;
+        Value = value;
+        Moved?.Invoke(this, EventArgs.Empty);
+    }
+
+    private int ValueAt(int x)
+    {
+        var track = Track;
+        var t = track.Width <= 0 ? 0 : (double)(x - track.X) / track.Width;
+        return _min + (int)Math.Round(Math.Clamp(t, 0, 1) * (_max - _min));
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Left)
+        {
+            Focus();
+            _dragging = true;
+            Capture = true;
+            MoveTo(ValueAt(e.X));
+            Invalidate();
+        }
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (_dragging) MoveTo(ValueAt(e.X));
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (_dragging)
+        {
+            _dragging = false;
+            Capture = false;
+            Invalidate();
+            Released?.Invoke(this, EventArgs.Empty);
+        }
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { _hover = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End
+        || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        switch (e.KeyCode)
+        {
+            case Keys.Left or Keys.Down: MoveTo(_value - 1); break;
+            case Keys.Right or Keys.Up: MoveTo(_value + 1); break;
+            case Keys.PageDown: MoveTo(_value - 10); break;
+            case Keys.PageUp: MoveTo(_value + 10); break;
+            case Keys.Home: MoveTo(_min); break;
+            case Keys.End: MoveTo(_max); break;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnKeyUp(KeyEventArgs e)
+    {
+        if (IsInputKey(e.KeyCode)) Released?.Invoke(this, EventArgs.Empty);
+        base.OnKeyUp(e);
+    }
+
+    protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+    protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+}
+
+/// <summary>
 /// Two or three choices side by side, one of them on: Windows' segmented control. A radio
 /// group to a screen reader, and the arrow keys move the choice, as they do in one.
 /// </summary>

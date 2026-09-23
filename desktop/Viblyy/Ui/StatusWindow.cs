@@ -25,6 +25,9 @@ internal sealed record WindowActions(
     Action Unlock,
     Action<bool> SetAutostart,
     Action<DuckAt> SetDuckAt,
+    Action<int> SetDuckLevel,
+    Func<int, Task> PreviewDuckLevel,
+    Func<Task> EndPreview,
     Action CopyHooks,
     Action OpenLog,
     Action OpenPrivacy,
@@ -71,8 +74,14 @@ internal sealed class StatusWindow : Form
     // Settings
     private readonly TextBlock _settingsTitle;
     private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _duckAt, _sessions, _autostart, _log, _privacy;
+    private readonly SettingRow _hooks, _desktop, _duckAt, _duckLevel, _sessions, _autostart, _log, _privacy;
     private readonly Segmented _duckAtChoice;
+    private readonly Slider _duckLevelSlider;
+
+    // The slider's preview, kept in step with the sound: while one is on its way only the
+    // latest value waits, and the release lets the last one land before the music is let go.
+    private Task _levelWork = Task.CompletedTask;
+    private int? _pendingLevel;
     private readonly FluentButton _copyHooks;
     private readonly ToggleSwitch _autostartSwitch;
     private readonly TextBlock _footer;
@@ -140,6 +149,14 @@ internal sealed class StatusWindow : Form
         _duckAtChoice.Chosen += (_, _) => _do.SetDuckAt(_duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone);
         _duckAt = new SettingRow(_look, Glyph.Volume, "When the music goes down",
             () => (WindowText.DuckAtHint(_duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone), false), _duckAtChoice);
+        _duckLevelSlider = new Slider(_look, "Turn down to", Prefs.MinDuckLevel, Prefs.MaxDuckLevel, WindowText.Percent)
+        {
+            Value = Prefs.ReadDuckLevel(),
+        };
+        _duckLevelSlider.Moved += (_, _) => PreviewLevel();
+        _duckLevelSlider.Released += (_, _) => ReleaseLevel();
+        _duckLevel = new SettingRow(_look, Glyph.VolumeLow, "Turn down to",
+            () => (WindowText.DuckLevelHint(_duckLevelSlider.Value), false), _duckLevelSlider);
         _sessions = new SettingRow(_look, Glyph.Filter, "Sessions that move the music",
             () => ("Every session, or only one you pick on the Now page", false),
             new TextBlock(_look, () => [new Run(_last?.View.LockedTo is null ? "Every session" : WindowText.FollowHint(_last.View), _look.T.Body, _look.P.Text2)]));
@@ -160,7 +177,7 @@ internal sealed class StatusWindow : Form
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
-        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _behaviourHeader, _duckAt, _sessions, _autostart,
+        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _behaviourHeader, _duckAt, _duckLevel, _sessions, _autostart,
             _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
@@ -178,6 +195,34 @@ internal sealed class StatusWindow : Form
     {
         _tabs.Selected = 0;
         Bring();
+    }
+
+    private void PreviewLevel()
+    {
+        _duckLevel.Invalidate();
+        _pendingLevel = _duckLevelSlider.Value;
+        if (_levelWork.IsCompleted) _levelWork = RunPreviews();
+    }
+
+    private async Task RunPreviews()
+    {
+        while (_pendingLevel is { } level)
+        {
+            _pendingLevel = null;
+            try { await _do.PreviewDuckLevel(level); }
+            catch (Exception) { /* a preview is a courtesy; the level is saved at the release either way */ }
+        }
+    }
+
+    private async void ReleaseLevel()
+    {
+        var level = _duckLevelSlider.Value;
+        _pendingLevel = null;
+        await _levelWork;
+        _do.SetDuckLevel(level);
+        try { await _do.EndPreview(); }
+        catch (Exception) { /* the next send brings the music up in any case */ }
+        Refresh(_state());
     }
 
     public void ShowSettings()
@@ -437,6 +482,7 @@ internal sealed class StatusWindow : Form
         stack.Put(_desktop, S(64), gap: S(24));
         stack.Put(_behaviourHeader, _behaviourHeader.Natural, gap: S(8));
         stack.Put(_duckAt, S(64), gap: S(4));
+        stack.Put(_duckLevel, S(64), gap: S(4));
         stack.Put(_sessions, S(64), gap: S(4));
         stack.Put(_autostart, S(64), gap: S(24));
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
