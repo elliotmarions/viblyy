@@ -173,9 +173,25 @@ named by its host (`claude.ai`). The tray registers the host at every start: a m
 Brave read too. Both extension ids are allowed: the store's, and the one an unpacked copy
 gets from the manifest's `key`.
 
-Not yet for the packaged app: a package's registry writes stay inside the package, where
-Chrome does not look. The Store build needs `unvirtualizedResources` (a restricted
-capability) or another way to write the key.
+**The packaged app (MSIX), 2026-09-23.** A package's writes to HKCU land in its private
+hive, where Chrome does not look, so `AppxManifest.xml` excludes that one key from
+virtualization (`virtualization:ExcludedKey`, with the restricted capability
+`unvirtualizedResources`) — every other write stays in the package. Two more things differ
+when packaged: the manifest goes in the package's LocalState (a real folder Chrome can
+read; `%LOCALAPPDATA%\Viblyy` would be redirected), and its `path` is the execution alias
+`%LOCALAPPDATA%\Microsoft\WindowsApps\viblyy.exe`, since the package's own folder moves
+at every update. Excluded keys are Windows 11 and later; on Windows 10 the write is
+virtualized and the link is simply not there. An excluded key is not removed on
+uninstall, and then points at a manifest that is gone: Chrome answers "host not found",
+which Settings shows as not installed.
+
+Verified with the dev package (`pack-msix.ps1 -Register`): the key read from outside the
+package named the LocalState manifest, and a `cmd.exe /c "alias" chrome-extension://…/ <in
+>out` — how Chrome starts a host — answered a ping and put `duck` and `release` on the pipe
+(`browser/claude`, the tray's log, 1 ms). The Store has to approve `unvirtualizedResources`
+at submission; the reason to give is the sentence above. **Check from here:** `reg query`
+run inside the Claude app sees the Claude package's merged view — the real key shows, but a
+key written only to another package's hive never does, which is what makes it a fair test.
 
 ### Shape
 

@@ -10,6 +10,9 @@
   Full trust (runFullTrust) because the app is a desktop program: it reads the volume of
   other programs (WASAPI), the stop button in Claude Desktop (UI Automation), and Claude
   Desktop's chat cache on disk. None of that is reachable from an app container.
+
+  unvirtualizedResources for a single registry key: the one Chrome reads to find Viblyy
+  Desktop when the extension asks for it (see Properties, and NativeHost.cs).
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -17,7 +20,8 @@
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 desktop rescap">
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  IgnorableNamespaces="uap uap3 desktop rescap virtualization">
 
   <Identity
     Name="$(IdentityName)"
@@ -29,6 +33,14 @@
     <DisplayName>Viblyy</DisplayName>
     <PublisherDisplayName>$(PublisherDisplayName)</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
+    <!-- The one key that has to be the real one: Chrome reads it to find the host the
+         extension talks to. Every other write to HKCU stays in the package. Windows 11
+         and later; Windows 10 ignores it, and there the link is not made. -->
+    <virtualization:RegistryWriteVirtualization>
+      <virtualization:ExcludedKeys>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop</virtualization:ExcludedKey>
+      </virtualization:ExcludedKeys>
+    </virtualization:RegistryWriteVirtualization>
   </Properties>
 
   <Dependencies>
@@ -66,5 +78,6 @@
 
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>

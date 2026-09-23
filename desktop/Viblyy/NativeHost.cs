@@ -111,38 +111,46 @@ public static class NativeHost
 
     /// <summary>
     /// Tells Chrome where the host is: a manifest next to the log, and the key that points at
-    /// it. Written at every start, so a moved exe is found again. Not when packaged — a
-    /// package's registry writes stay inside the package, where Chrome does not look.
+    /// it. Written at every start, so a moved exe is found again.
+    ///
+    /// Packaged, three things change. The manifest goes in the package's LocalState, a real
+    /// folder Chrome can read (%LOCALAPPDATA%\Viblyy would be redirected into the package).
+    /// Chrome is told to start the execution alias, since the package's own folder is named
+    /// after the version and moves at every update. And the key is the one the package
+    /// excludes from registry virtualization (AppxManifest.xml, Windows 11 and later);
+    /// otherwise the write lands in the package's private hive, where Chrome does not look.
+    /// On Windows 10 it still does, and the link is simply not there.
     /// </summary>
     public static void Register(string exePath, Action<string> log)
     {
-        if (Packaged.IsPackaged)
-        {
-            log("[viblyy/browser] not linked to the extension: the packaged app cannot register with Chrome yet");
-            return;
-        }
         try
         {
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
+            var folder = Packaged.IsPackaged
+                ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
             Directory.CreateDirectory(folder);
             var manifest = Path.Combine(folder, Name + ".json");
-            var text = JsonSerializer.Serialize(new
-            {
-                name = Name,
-                description = "Viblyy Desktop, for the Viblyy extension",
-                path = exePath,
-                type = "stdio",
-                allowed_origins = ExtensionIds.Select(id => $"chrome-extension://{id}/").ToArray(),
-            }, new JsonSerializerOptions { WriteIndented = true });
+            var text = HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath);
             if (!File.Exists(manifest) || File.ReadAllText(manifest) != text) File.WriteAllText(manifest, text);
             using var key = Registry.CurrentUser.CreateSubKey(ChromeKey);
             key.SetValue("", manifest, RegistryValueKind.String);
+            log($"[viblyy/browser] registered with Chrome: {manifest}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             log($"[viblyy/browser] could not register with Chrome: {e.Message}");
         }
     }
+
+    /// <summary>The file Chrome reads: which exe to start, and for which extensions.</summary>
+    public static string HostManifest(string exePath) => JsonSerializer.Serialize(new
+    {
+        name = Name,
+        description = "Viblyy Desktop, for the Viblyy extension",
+        path = exePath,
+        type = "stdio",
+        allowed_origins = ExtensionIds.Select(id => $"chrome-extension://{id}/").ToArray(),
+    }, new JsonSerializerOptions { WriteIndented = true });
 
     private static string? Read(Stream input)
     {
