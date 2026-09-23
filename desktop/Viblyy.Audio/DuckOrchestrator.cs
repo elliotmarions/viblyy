@@ -31,6 +31,9 @@ public sealed class DuckOrchestrator : IDisposable
     // what to restore to is written by whichever finishes last.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    // What the slider's preview turned down, and nothing else did. Touched under the gate only.
+    private readonly HashSet<uint> _previewing = [];
+
     public DuckOrchestrator(AudioSessionController audio, MediaControls media)
     {
         _audio = audio;
@@ -45,7 +48,13 @@ public sealed class DuckOrchestrator : IDisposable
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         IReadOnlyList<AudioSource> ducked;
-        try { ducked = await _audio.DuckPlayingAsync(duckFactor, fadeMs, ct).ConfigureAwait(false); }
+        try
+        {
+            // An answer during a preview: what the preview holds down is the turn's now, and
+            // the end of the preview must not bring it back up.
+            _previewing.Clear();
+            ducked = await _audio.DuckPlayingAsync(duckFactor, fadeMs, ct).ConfigureAwait(false);
+        }
         finally { _gate.Release(); }
 
         Log($"ducked {ducked.Count} source(s) to {duckFactor:P0} of their own volume");
@@ -79,7 +88,11 @@ public sealed class DuckOrchestrator : IDisposable
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         int restored;
-        try { restored = await _audio.RestoreAllAsync(fadeMs, ct).ConfigureAwait(false); }
+        try
+        {
+            _previewing.Clear();
+            restored = await _audio.RestoreAllAsync(fadeMs, ct).ConfigureAwait(false);
+        }
         finally { _gate.Release(); }
 
         // The fallback in DuckAsync may have paused a source instead of ducking it. The
@@ -90,6 +103,43 @@ public sealed class DuckOrchestrator : IDisposable
 
         Log($"restored {restored} source(s)" + (resumed.Count > 0 ? $" and resumed {resumed.Count} paused" : ""));
         return new RestoreOutcome(restored, resumed);
+    }
+
+    /// <summary>
+    /// The level heard while the slider in Settings is dragged, as in the extension's popup:
+    /// the number is a proportion, and a proportion is only understood by ear. Music already
+    /// held down by a turn moves to the new level and stays there; music that plays is turned
+    /// down for the preview alone and comes back at <see cref="EndPreviewAsync"/>. A duck or a
+    /// restore in between takes over what the preview held (see <see cref="DuckAsync"/>).
+    /// </summary>
+    public async Task PreviewAsync(float duckFactor, int fadeMs, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var held = _audio.DuckedProcesses;
+            await Task.WhenAll(held.Select(pid => _audio.RelevelAsync(pid, duckFactor, fadeMs, ct))).ConfigureAwait(false);
+
+            var sources = _audio.Warmed ?? await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false);
+            var fresh = sources.Where(s => s.IsPlaying && !s.IsBrowser && !held.Contains(s.ProcessId)).ToList();
+            foreach (var source in fresh) _previewing.Add(source.ProcessId);
+            await Task.WhenAll(fresh.Select(s => _audio.DuckAsync(s.ProcessId, duckFactor, fadeMs, ct))).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+    }
+
+    /// <summary>The slider let go: what only the preview held down comes back up; what a turn holds stays at the new level.</summary>
+    public async Task EndPreviewAsync(int fadeMs, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var pids = _previewing.ToList();
+            _previewing.Clear();
+            await Task.WhenAll(pids.Select(pid => _audio.RestoreAsync(pid, fadeMs, ct))).ConfigureAwait(false);
+            if (pids.Count > 0) Log($"preview over: {pids.Count} source(s) back up");
+        }
+        finally { _gate.Release(); }
     }
 
     /// <summary>

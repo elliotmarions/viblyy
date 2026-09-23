@@ -491,6 +491,22 @@ public sealed class AudioSessionController : IDisposable
         return rebased;
     }
 
+    /// <summary>The processes we hold down now, whoever asked.</summary>
+    public IReadOnlyList<uint> DuckedProcesses => [.. _volumeBeforeDuck.Keys];
+
+    /// <summary>
+    /// A new level for a source we already hold down: the same baseline, a new proportion of
+    /// it. The target moves first, so the re-duck loop and the restore read the new level as
+    /// ours and not as a hand. Nothing happens to a source we are not holding.
+    /// </summary>
+    public Task RelevelAsync(uint processId, float duckFactor, int fadeMs, CancellationToken ct = default)
+    {
+        if (!_volumeBeforeDuck.TryGetValue(processId, out var before)) return Task.CompletedTask;
+        var target = before * Math.Clamp(duckFactor, 0f, 1f);
+        _duckTarget[processId] = target;
+        return FadeAsync(processId, target, fadeMs, ct);
+    }
+
     /// <summary>
     /// Restores only sources we ducked ourselves (rule 1A). If we have no saved volume for
     /// the process we do not touch it - then it was somebody else who lowered it.

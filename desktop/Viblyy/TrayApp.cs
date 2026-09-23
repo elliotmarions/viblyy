@@ -142,6 +142,9 @@ public sealed class TrayApp : ApplicationContext
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         },
         SetDuckAt: SetDuckAt,
+        SetDuckLevel: SetDuckLevel,
+        PreviewDuckLevel: _host.PreviewDuckLevel,
+        EndPreview: _host.EndPreview,
         CopyHooks: CopyHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
@@ -162,6 +165,12 @@ public sealed class TrayApp : ApplicationContext
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Now: now);
+    }
+
+    private void SetDuckLevel(int percent)
+    {
+        try { _host.SetDuckLevel(percent); }
+        catch (Exception e) { Tell($"Could not save how far the music goes down: {e.Message}"); }
     }
 
     private void SetDuckAt(DuckAt mode)
