@@ -148,6 +148,9 @@ switch in Settings, so the extension alone is still the whole product. The app n
 a browser's own audio, so the two cannot duck the same thing. Details in
 [`desktop.md`](desktop.md), "The browser, through the extension".
 
+The extension half is parked until Viblyy Desktop is released (branch
+`parked/extension-desktop-link`; see `desktop.md`).
+
 What follows is the decision as it stood on 2026-09-03, kept because its reasons still
 hold for the shape the link must not take.
 

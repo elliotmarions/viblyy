@@ -18,8 +18,6 @@
 
   "permissions": ["storage", "scripting", "alarms", "webRequest"],
 
-  "optional_permissions": ["nativeMessaging"],
-
   "host_permissions": [
     "*://claude.ai/*",
     "*://chatgpt.com/*",
