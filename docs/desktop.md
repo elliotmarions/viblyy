@@ -310,8 +310,23 @@ table or a code block. A tool row after it takes it back (`working`, the music c
 Only the kind and height of each row is read, never its text, and nothing is read unless
 the working row is the last child — scrolled up, the list shows something else.
 
-`Stop` stays the fallback, with the usual grace: a terminal, a minimised window, and an
-answer of a line or two. The send restores, as under `on-response-end`. Claude Desktop's
+**And from the transcript (2026-09-23), for everything the tab cannot see.** A Claude
+window behind another one is as still as a minimised one — the tree does not change — so
+the answer was missed and `Stop` + 1.2 s ducked instead. Claude Code writes each assistant
+message to the session's JSONL as it completes, with its `stop_reason`: the answer is the
+text that ends the turn (`end_turn`), an aside is text before a tool (`tool_use`). That is
+exact where the tab needs a height threshold, and a one-line answer counts too. Measured
+over nine turns: the answer line lands 0.25–1.64 s (median 1.13 s) before the `Stop` hook,
+about the moment the tab shows it. `TranscriptWatcher` follows a session from the hooks'
+`turn-start` (which now carries `transcript_path`) to its answer, reading only what is
+appended, four times a second; a line is parsed only if it holds `"end_turn"`, and only its
+type, `isSidechain`, `stop_reason` and block kinds are looked at — never the text. It
+follows nothing unless `DuckAt` is `on-response-start`. The tab and the transcript both say
+`answer`; the first one ducks and the tracker drops the second (`_answering`). Verified
+live with a made-up session: `turn-start` → line appended → `answer written` → duck.
+
+`Stop` stays the fallback, with the usual grace: a Claude Code without the new hook payload,
+and a transcript that cannot be read. The send restores, as under `on-response-end`. Claude Desktop's
 chat keeps ducking at the end. The choice
 is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.
 

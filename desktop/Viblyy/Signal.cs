@@ -15,9 +15,11 @@ namespace Viblyy;
 /// <c>session</c> is the agent's own id for the conversation. Two terminals are two
 /// sessions, and without it a turn-end in one would read as the end of the other.
 /// <c>cwd</c> is only for showing the session to a person — the tray lists sessions by
-/// folder, because nobody recognises a session id.
+/// folder, because nobody recognises a session id. <c>transcript</c> is the path of Claude
+/// Code's transcript for the session, which <see cref="TranscriptWatcher"/> watches for the
+/// answer being written.
 /// </summary>
-public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null)
+public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null)
 {
     public const int Version = 1;
 
@@ -34,7 +36,8 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     /// call and only the state machine knows whether that session was waiting.
     /// <c>session-end</c> is what releases a lock on a conversation that no longer exists.
     /// <c>answer</c> and <c>working</c> come from the Code tab (<see cref="CodeTabWatcher"/>):
-    /// the answer appeared, or a tool ran after what looked like it.
+    /// the answer appeared, or a tool ran after what looked like it. <c>answer</c> also comes
+    /// from the transcript (<see cref="TranscriptWatcher"/>), for the session it names.
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
@@ -46,7 +49,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     };
 
     public string ToLine() =>
-        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd }, WriteOptions);
+        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript }, WriteOptions);
 
     /// <summary>
     /// Read by hand rather than deserialised, so that each way a line can be wrong gives its
@@ -78,7 +81,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
             var ev = Text(root, "event");
             if (ev is null || !Events.Contains(ev)) { error = $"unknown event '{ev}'"; return false; }
 
-            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"));
+            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"));
             return true;
         }
         catch (JsonException)
