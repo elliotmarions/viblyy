@@ -71,11 +71,17 @@ jobs:
       # time of the last five runs here. This artifact is fetched the day it is built;
       # vibly-extension is the one anyone comes back to weeks later, and it keeps the
       # full ninety days precisely because it is 130 KB and costs nothing to keep.
+      #
+      # And only on a manual run. Seven days was not enough: on 2026-09-23 there were
+      # 63 copies of this 35 MB file and 24 of the 147 MB MSIX below, 6.1 GB against the
+      # same 500 MB, and GitHub mailed that the quota was gone. Nobody has fetched the
+      # probe since the app replaced it; the build above still proves it compiles.
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: vibly-probe
           path: publish/vibly-probe.exe
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: error
 
       # The app, framework-dependent rather than self-contained: the artefact measured
@@ -94,7 +100,7 @@ jobs:
         with:
           name: viblyy
           path: publish-app/viblyy.exe
-          retention-days: 7
+          retention-days: 3
           if-no-files-found: error
 
       # What a Claude Code hook costs, measured on the exe that was just published. The
@@ -118,6 +124,10 @@ jobs:
       # Unsigned — the Store signs what it certifies. Twice: with the Store identity, which
       # is the file uploaded to Partner Center, and with the development identity, which
       # installs beside it for testing. makeappx is on the runner's SDK.
+      #
+      # Packed on every run, so a broken manifest still fails the PR; uploaded only when
+      # asked for (Actions → desktop → Run workflow), because at 147 MB a single copy is
+      # a third of the quota. One day is enough: it is fetched to be uploaded or installed.
       - name: Pack the MSIX
         shell: pwsh
         run: |
@@ -125,10 +135,11 @@ jobs:
           ./tools/pack-msix.ps1 -Out msix-dev
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: viblyy-msix
           path: |
             msix-store/*.msix
             msix-dev/*.msix
-          retention-days: 30
+          retention-days: 1
           if-no-files-found: error
