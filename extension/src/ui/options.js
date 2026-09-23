@@ -660,7 +660,24 @@ const DESKTOP_HELP = {
   'not-installed': 'On, but Viblyy Desktop was not found. Install it from viblyy.com/windows and start it once.',
   'not-running': 'On, but Viblyy Desktop is not running. Start it, and this connects by itself.',
   failed: 'On, but Viblyy Desktop could not be reached.',
+  'needs-reload': 'On. Viblyy restarts once to connect, and this page opens again.',
 };
+
+/**
+ * The worker cannot use a permission granted after it started (desktop.js, `needs-reload`),
+ * so the switch turned on is followed by one reload of the extension. This page closes
+ * with it; the worker opens it again (`reopenSettingsAfterReload`). Once a minute at most,
+ * so a Chrome that behaves otherwise than measured cannot loop.
+ */
+const DESKTOP_RELOAD_KEY = 'vibly/desktop-reload';
+
+async function reloadForDesktop() {
+  const { [DESKTOP_RELOAD_KEY]: last } = await chrome.storage.local.get(DESKTOP_RELOAD_KEY);
+  if (last && Date.now() - last < 60_000) return false;
+  await chrome.storage.local.set({ [DESKTOP_RELOAD_KEY]: Date.now() });
+  chrome.runtime.reload();
+  return true;
+}
 
 async function renderDesktop() {
   const row = document.getElementById('desktop-row');
@@ -672,6 +689,7 @@ async function renderDesktop() {
     const s = await control('desktop-status');
     box.checked = !!s?.allowed;
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[s.error] ?? DESKTOP_HELP.failed;
+    if (s?.error === 'needs-reload' && !(await reloadForDesktop())) help.textContent = DESKTOP_HELP.failed;
   } catch {
     help.textContent = 'Could not read the setting.';
   }
