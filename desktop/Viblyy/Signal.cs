@@ -31,17 +31,16 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     public const int MaxLineLength = 4096;
 
     /// <summary>
-    /// The seven words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
+    /// The six words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
     /// from <c>turn-end</c> and <c>turn-start</c> because <c>resumed</c> arrives after every tool
     /// call and only the state machine knows whether that session was waiting.
     /// <c>session-end</c> is what releases a lock on a conversation that no longer exists.
-    /// <c>answer</c> and <c>working</c> come from the Code tab (<see cref="CodeTabWatcher"/>):
-    /// the answer appeared, or a tool ran after what looked like it. <c>answer</c> also comes
-    /// from the transcript (<see cref="TranscriptWatcher"/>), for the session it names.
+    /// <c>answer</c> is the answer written to Claude Code's transcript (<see cref="TranscriptWatcher"/>),
+    /// or a duck the extension has decided (<see cref="NativeHost"/>).
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", "working" };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer" };
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {

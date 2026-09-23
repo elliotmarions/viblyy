@@ -298,34 +298,34 @@ only, added 2026-09-22. No hook fires at the first byte of an answer — `UserPr
 the send and `Stop` is the end. The first version ducked on the first `PostToolUse` of the
 turn, and that was minutes early: in an agent turn the answer is the last 5–10 s.
 
-So the answer is read off Claude Desktop's Code tab (`CodeTabWatcher`, rules in
-`CodeTabAnswers`). Measured the same day with a UIA sampler: the tab does not stream. The
-final answer (1733 characters, 485 px) appeared whole between two looks 200 ms apart, 11 s
-after the last tool, and 0.08–1.1 s before `Stop`. Until then only the working row shows.
-That moment is the earliest anyone can see the answer, and it is what ducks — at once, no
-grace. The list reads as boundaries (`Message actions`, `Message N`), tool rows (buttons),
-text, and the working row at the very bottom. The answer is text after the last tool row
-taller than an aside (asides measured 23–73 px; the threshold is 120) or holding a list, a
-table or a code block. A tool row after it takes it back (`working`, the music comes back).
-Only the kind and height of each row is read, never its text, and nothing is read unless
-the working row is the last child — scrolled up, the list shows something else.
+So the answer is read from Claude Code's transcript (`TranscriptWatcher`, rules in
+`TranscriptAnswers`, 2026-09-23). Claude Code writes each assistant message to the
+session's JSONL as it completes, with its `stop_reason`: the answer is the text that ends
+the turn (`end_turn`), an aside is text before a tool (`tool_use`). Measured over nine
+turns: the answer line lands 0.25–1.64 s (median 1.13 s) before the `Stop` hook. It ducks at
+once, no grace. `TranscriptWatcher` follows a session from the hooks' `turn-start` (which
+carries `transcript_path`) to its answer, reading only what is appended, four times a
+second; a line is parsed only if it holds `"end_turn"`, and only its type, `isSidechain`,
+`stop_reason` and block kinds are looked at — never the text. It follows nothing unless
+`DuckAt` is `on-response-start`, and the tracker takes an answer only for a session whose
+send it heard. Verified live with a made-up session: `turn-start` → line appended →
+`answer written` → duck. It works with the window in front, behind another one or
+minimised, in a terminal and in an editor.
 
-**And from the transcript (2026-09-23), for everything the tab cannot see.** A Claude
-window behind another one is as still as a minimised one — the tree does not change — so
-the answer was missed and `Stop` + 1.2 s ducked instead. Claude Code writes each assistant
-message to the session's JSONL as it completes, with its `stop_reason`: the answer is the
-text that ends the turn (`end_turn`), an aside is text before a tool (`tool_use`). That is
-exact where the tab needs a height threshold, and a one-line answer counts too. Measured
-over nine turns: the answer line lands 0.25–1.64 s (median 1.13 s) before the `Stop` hook,
-about the moment the tab shows it. `TranscriptWatcher` follows a session from the hooks'
-`turn-start` (which now carries `transcript_path`) to its answer, reading only what is
-appended, four times a second; a line is parsed only if it holds `"end_turn"`, and only its
-type, `isSidechain`, `stop_reason` and block kinds are looked at — never the text. It
-follows nothing unless `DuckAt` is `on-response-start`. The tab and the transcript both say
-`answer`; the first one ducks and the tracker drops the second (`_answering`). Verified
-live with a made-up session: `turn-start` → line appended → `answer written` → duck.
+**The Code tab through UI Automation, 2026-09-22 → 23, removed.** The first reader looked
+at Claude Desktop's Code tab: the tab does not stream, the final answer appeared whole
+0.08–1.1 s before `Stop`, and the answer was told from an aside by height (asides measured
+23–73 px, threshold 120) or by holding a list, a table or a code block. It had three faults
+the transcript does not: a window *behind another one* is as still to UIA as a minimised
+one, so the answer was missed and `Stop` + 1.2 s ducked; a redraw that briefly showed fewer
+tool rows read as a new turn and announced the answer again, five times in one turn; and a
+tall aside passed for the answer 3 s early. Compared over 14 turns logged by both, the
+transcript was earlier in 12 (by 0.15–0.63 s), level in one, and "later" only in the turn
+where the tab had taken an aside for the answer. Elliot chose to remove it rather than mend
+the heuristic; `working` (a tool after what looked like the answer) went with it, since an
+`end_turn` line is never taken back.
 
-`Stop` stays the fallback, with the usual grace: a Claude Code without the new hook payload,
+`Stop` stays the fallback, with the usual grace: a hook payload without `transcript_path`,
 and a transcript that cannot be read. The send restores, as under `on-response-end`. Claude Desktop's
 chat keeps ducking at the end. The choice
 is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.

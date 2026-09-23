@@ -88,14 +88,14 @@ public static class WindowText
     }
 
     /// <summary>
-    /// The mode only reaches Claude Code, whose answer is seen appearing in the Code tab.
+    /// The mode only reaches Claude Code, whose answer is seen being written to its transcript.
     /// Claude Desktop's chat goes on ducking when the answer is done.
     /// </summary>
     private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && !IsDesktop(s);
 
     /// <summary>The line under "When the music goes down" in Settings.</summary>
     public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
-        ? "The moment Claude Code's answer shows in the Code tab, back up when you send. Elsewhere, when it's done"
+        ? "The moment Claude Code's answer is written, back up when you send. Claude Desktop's chat: when it's done"
         : "When the answer is ready, so the drop tells you. Back up when you send";
 
     /// <summary>Who a dip on the curve is named after: the folder, or the chat.</summary>

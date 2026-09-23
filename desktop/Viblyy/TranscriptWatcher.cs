@@ -6,9 +6,9 @@ namespace Viblyy;
 /// <summary>
 /// "As it arrives" for Claude Code, from the transcript it writes: the moment the answer is
 /// written, whatever shows it — the Code tab in front, behind another window or minimised,
-/// a terminal, an editor. <see cref="CodeTabWatcher"/> reads the same moment off the screen
-/// and needs the window uncovered; whichever sees it first ducks, and the tracker ignores the
-/// second.
+/// a terminal, an editor. It replaced reading the Code tab through UI Automation, which
+/// needed the window uncovered, guessed at asides by their height, and was later than the
+/// transcript in 12 turns of 14 (docs/desktop.md).
 ///
 /// Claude Code writes each assistant message to the session's JSONL as it completes, with
 /// the message's <c>stop_reason</c>. The answer is the one that ends the turn: a text block
