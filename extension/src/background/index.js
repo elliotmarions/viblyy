@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus } from './desktop.js';
+import { tellDesktop, desktopStatus, reopenSettingsAfterReload } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -1829,5 +1829,6 @@ initRegistryUpdates();
 // the previous instance left turned down; the other repairs the tabs it left deaf.
 recoverAfterReload();
 reinjectSensor();
+reopenSettingsAfterReload();
 
 log('service worker started');

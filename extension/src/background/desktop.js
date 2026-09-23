@@ -38,10 +38,21 @@ export async function desktopAllowed() {
 
 /**
  * One message to the app. Resolves to `{ ok, error? }` and never rejects: `not-installed`
- * when Chrome finds no host, `not-running` when the relay found no app behind it.
+ * when Chrome finds no host, `not-running` when the relay found no app behind it, and
+ * `needs-reload` when the permission is there but this worker cannot use it.
+ *
+ * WHY `needs-reload` EXISTS. Chrome builds `chrome.runtime` once per context, the first
+ * time it is touched, and leaves out the methods the context has no permission for. A
+ * permission granted later re-arms the accessor, but the accessor hands back the object
+ * it already built (`GetAPIHelper` caches it in `api_object`; read in Chromium's
+ * native_extension_bindings_system.cc and api_binding.cc, 2026-09-23). The worker touches
+ * `chrome.runtime` at its first line, so after the switch is turned on it has no
+ * `sendNativeMessage` until it is started again. Only a reload does that on demand; an
+ * offscreen document cannot stand in, since the method is for privileged contexts only.
  */
 async function send(message) {
-  if (!(await desktopAllowed()) || !chrome.runtime.sendNativeMessage) return { ok: false, error: 'off' };
+  if (!(await desktopAllowed())) return { ok: false, error: 'off' };
+  if (!chrome.runtime.sendNativeMessage) return { ok: false, error: 'needs-reload' };
   try {
     const reply = await chrome.runtime.sendNativeMessage(HOST, message);
     return reply?.ok ? { ok: true } : { ok: false, error: reply?.error === 'not running' ? 'not-running' : 'refused' };
@@ -75,4 +86,21 @@ export async function desktopStatus() {
   const result = await send({ v: 1, event: 'ping' });
   await remember(result);
   return { allowed: true, ...result };
+}
+
+/**
+ * After the reload that Settings asks for when the switch is turned on (see `send`): the
+ * page closed with the old extension, so it is opened again where the person left it.
+ * Only within half a minute of the request, so an unrelated reload never opens a tab.
+ */
+const RELOAD_KEY = 'vibly/desktop-reload';
+
+export async function reopenSettingsAfterReload() {
+  try {
+    const { [RELOAD_KEY]: at } = await chrome.storage.local.get(RELOAD_KEY);
+    if (!at || Date.now() - at > 30_000) return;
+    // Kept, not removed: Settings reads it to refuse a second reload within the minute.
+    await chrome.storage.local.set({ [RELOAD_KEY]: at - 30_000 });
+    await chrome.runtime.openOptionsPage();
+  } catch { /* rule 4: a missing settings tab is never worth an exception */ }
 }
