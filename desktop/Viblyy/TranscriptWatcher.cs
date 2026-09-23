@@ -75,12 +75,24 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
         public long Offset { get; set; } = offset;
         public List<byte> Partial { get; } = [];
         public bool Skipping { get; set; }
+        /// <summary>The answer line has been read. Set under the tail's own lock.</summary>
+        public bool Seen { get; set; }
     }
 
-    /// <summary>Every signal from the hooks passes here: a send starts following, an end stops.</summary>
+    /// <summary>
+    /// Every signal from the hooks passes here, before the tracker sees it: a send starts
+    /// following, an end stops.
+    ///
+    /// **The end takes one last look first.** Claude Code writes the answer line and runs the
+    /// <c>Stop</c> hook as little as 0.2 s apart (measured 2026-09-23: the line lands 0.13 s
+    /// after its own timestamp, and the hook can follow at once). A look every 250 ms loses
+    /// that race about half the time, and the end then ducks after its grace, 1.2 s later.
+    /// Read here, the answer reaches the tracker ahead of the end it came with.
+    /// </summary>
     public void Observe(Signal s)
     {
         if (s.Source != ClaudeCodeHooks.Source || s.Session is null) return;
+        Tail? ended = null;
         lock (_gate)
         {
             switch (s.Event)
@@ -88,10 +100,20 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
                 case "turn-start" when IsTranscript(s.Transcript) && (follow?.Invoke() ?? true):
                     _tails[s.Session] = new Tail(s.Transcript!, LengthOf(s.Transcript!));
                     break;
-                case "turn-end" or "session-end":
+                case "turn-end" when _tails.Remove(s.Session, out var tail):
+                    ended = tail;
+                    break;
+                case "session-end":
                     _tails.Remove(s.Session);
                     break;
             }
+        }
+
+        // Seen by a look that then found the session let go: it is ours to say.
+        if (ended is not null && (ended.Seen || Answered(ended)))
+        {
+            log($"answer written ({Short(s.Session)}), read at the end");
+            post(new Signal(ClaudeCodeHooks.Source, "answer", s.Session));
         }
     }
 
@@ -126,6 +148,11 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
 
     /// <summary>Reads what was appended since the last look, a line at a time, and says whether the answer is among it.</summary>
     private bool Answered(Tail tail)
+    {
+        lock (tail) return tail.Seen = tail.Seen || Read(tail);
+    }
+
+    private static bool Read(Tail tail)
     {
         try
         {

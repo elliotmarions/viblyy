@@ -98,6 +98,36 @@ public class TranscriptWatcherTests : IDisposable
         Assert.Empty(_posted);
     }
 
+    // The race measured 2026-09-23: the answer line and the Stop hook 0.2 s apart, no look between.
+    [Fact]
+    public void An_end_that_comes_before_the_next_look_still_finds_the_answer()
+    {
+        var path = Transcript("");
+        var watcher = Watcher();
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-start", Session, null, path));
+
+        Append(path, Assistant("end_turn", Text) + "\n");
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-end", Session));
+
+        Assert.Equal(new Signal(ClaudeCodeHooks.Source, "answer", Session), Assert.Single(_posted));
+        watcher.Poll();
+        Assert.Single(_posted);
+    }
+
+    [Fact]
+    public void An_answer_a_look_already_said_is_not_said_again_at_the_end()
+    {
+        var path = Transcript("");
+        var watcher = Watcher();
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-start", Session, null, path));
+
+        Append(path, Assistant("end_turn", Text) + "\n");
+        watcher.Poll();
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-end", Session));
+
+        Assert.Single(_posted);
+    }
+
     [Fact]
     public void A_transcript_that_does_not_exist_yet_is_read_from_its_start()
     {
