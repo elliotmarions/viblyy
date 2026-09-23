@@ -113,7 +113,7 @@ static int SendSignal(string[] rest)
     }
 
     var ev = rest[0];
-    string? source = null, session = null, cwd = null;
+    string? source = null, session = null, cwd = null, transcript = null;
     for (var i = 1; i < rest.Length; i++)
     {
         var value = i + 1 < rest.Length ? rest[i + 1] : null;
@@ -139,12 +139,12 @@ static int SendSignal(string[] rest)
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        var (hookSession, hookCwd) = ReadHookInput();
+        (var hookSession, var hookCwd, transcript) = ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
 
-    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd));
+    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript));
 
     // Said only to a person at a terminal. From a hook it would be noise in someone
     // else's transcript.
@@ -156,7 +156,7 @@ static int SendSignal(string[] rest)
 // Claude Code writes one JSON object to the hook's stdin and closes it. The wait is bounded
 // anyway: a caller that leaves stdin open would otherwise hang the user's terminal on a
 // read that never ends, and a signal without a session is better than a stuck prompt.
-static (string? Session, string? Cwd) ReadHookInput()
+static (string? Session, string? Cwd, string? Transcript) ReadHookInput()
 {
     var read = Task.Run(() =>
     {
@@ -164,17 +164,18 @@ static (string? Session, string? Cwd) ReadHookInput()
         return reader.ReadToEnd();
     });
     if (!read.Wait(TimeSpan.FromMilliseconds(300)) || string.IsNullOrWhiteSpace(read.Result))
-        return (null, null);
+        return (null, null, null);
 
     try
     {
         using var doc = JsonDocument.Parse(read.Result);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
-        return (Signal.Text(doc.RootElement, "session_id"), Signal.Text(doc.RootElement, "cwd"));
+        if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null, null);
+        var root = doc.RootElement;
+        return (Signal.Text(root, "session_id"), Signal.Text(root, "cwd"), Signal.Text(root, "transcript_path"));
     }
     catch (JsonException)
     {
-        return (null, null);
+        return (null, null, null);
     }
 }
 

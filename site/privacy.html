@@ -345,7 +345,8 @@ nothing over the network.</p>
   <li><strong>Claude Code.</strong> If you add Viblyy&rsquo;s hooks to Claude Code, Claude
   Code tells the app when you send a message, when an answer is finished, and when it waits
   for your approval. Each message holds the kind of event, Claude Code&rsquo;s id for the
-  conversation, and the folder it runs in. It never holds what you or Claude wrote.</li>
+  conversation, the folder it runs in, and where Claude Code keeps the conversation&rsquo;s
+  transcript on your computer. It never holds what you or Claude wrote.</li>
   <li><strong>The Claude desktop app&rsquo;s buttons.</strong> Through Windows&rsquo;
   accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop response&rdquo;
   button is showing, and whether its &ldquo;Send message&rdquo; button is on. It checks
@@ -364,6 +365,12 @@ nothing over the network.</p>
   accessibility interface, what kind of row each part of the conversation is (a tool that
   ran, a paragraph, a list) and how tall it is, to see the moment Claude&rsquo;s answer
   appears. It never reads the text.</li>
+  <li><strong>Claude Code&rsquo;s transcript.</strong> With the same choice, while Claude
+  is working on an answer Viblyy reads the lines Claude Code adds to the conversation&rsquo;s
+  transcript file on your computer, and checks only whether a line is Claude&rsquo;s
+  finished answer: what kind of line it is and whether it ends the turn. This works when the
+  window is hidden and in a terminal. The text is in the same file; Viblyy does not read it,
+  keep it or send it anywhere.</li>
   <li><strong>The Viblyy extension, if you connect them.</strong> If you have both and turn
   on &ldquo;Music in other apps too&rdquo; in the extension&rsquo;s settings, the extension
   tells the app, on your computer, when it turned the music down or back up, and on which AI

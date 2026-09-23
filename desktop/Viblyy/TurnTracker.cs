@@ -31,9 +31,10 @@ public enum DuckAt { WhenDone, AsItArrives }
 /// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
 /// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
 /// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down the moment the answer
-/// appears in Claude Desktop's Code tab (<c>answer</c>, from <see cref="CodeTabWatcher"/>),
-/// and stays down until the next send. No hook fires then. Where the tab cannot see it — a
-/// terminal, a minimised window, an answer of a line or two — the end ducks as usual.</item>
+/// appears (<c>answer</c>): in Claude Desktop's Code tab (<see cref="CodeTabWatcher"/>), or
+/// written to Claude Code's transcript (<see cref="TranscriptWatcher"/>), whichever is first,
+/// and stays down until the next send. No hook fires then. Where neither sees it, the end
+/// ducks as usual.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
 /// </list>
 ///

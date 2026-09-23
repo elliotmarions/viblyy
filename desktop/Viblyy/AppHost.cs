@@ -70,7 +70,15 @@ public sealed class AppHost(
         }, onChanged: onChanged);
         _loop = loop;
 
-        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); loop.Post(s); },
+        // Claude Code's transcript, for the answer being written: the same moment the Code
+        // tab shows, but in any window state and in a terminal too. It follows a session from
+        // the hooks' send to its answer, so every signal from the inbox passes by it.
+        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+            message => log($"[viblyy/transcript] {message}"),
+            follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
+        var watchingTranscripts = transcripts.RunAsync(ct);
+
+        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); transcripts.Observe(s); loop.Post(s); },
             message => log($"[viblyy/inbox] {message}"));
 
         // Claude Desktop's chat, which no hook reaches (D6a). It posts into the same loop as
@@ -93,6 +101,7 @@ public sealed class AppHost(
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingTab.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which
