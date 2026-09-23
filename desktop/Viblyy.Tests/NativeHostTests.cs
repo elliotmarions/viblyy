@@ -28,6 +28,22 @@ public class NativeHostTests
     public void Anything_else_is_not_understood(string json) => Assert.Null(NativeHost.ToSignal(json));
 
     [Fact]
+    public void The_manifest_names_the_exe_and_only_the_extensions_ids()
+    {
+        var alias = @"C:\Users\someone\AppData\Local\Microsoft\WindowsApps\viblyy.exe";
+        using var doc = System.Text.Json.JsonDocument.Parse(NativeHost.HostManifest(alias));
+        var root = doc.RootElement;
+
+        Assert.Equal(NativeHost.Name, root.GetProperty("name").GetString());
+        Assert.Equal(alias, root.GetProperty("path").GetString());
+        Assert.Equal("stdio", root.GetProperty("type").GetString());
+        // Chrome matches the origin with its trailing slash, or not at all.
+        Assert.Equal(
+            NativeHost.ExtensionIds.Select(id => $"chrome-extension://{id}/"),
+            root.GetProperty("allowed_origins").EnumerateArray().Select(o => o.GetString()));
+    }
+
+    [Fact]
     public void A_message_without_a_provider_still_has_a_session()
     {
         var signal = NativeHost.ToSignal("""{"event":"duck"}""");
