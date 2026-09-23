@@ -319,7 +319,9 @@ carries `transcript_path`) to its answer, reading only what is appended, four ti
 second; a line is parsed only if it holds `"end_turn"`, and only its type, `isSidechain`,
 `stop_reason` and block kinds are looked at — never the text. It follows nothing unless
 `DuckAt` is `on-response-start`, and the tracker takes an answer only for a session whose
-send it heard. Verified live with a made-up session: `turn-start` → line appended →
+send it heard. The end takes one last look before it reaches the tracker: the answer line
+lands 0.13 s after its timestamp and `Stop` can follow 0.2 s later, a race a 250 ms look
+loses about half the time (measured 2026-09-23 with a probe on the file's growth). Verified live with a made-up session: `turn-start` → line appended →
 `answer written` → duck. It works with the window in front, behind another one or
 minimised, in a terminal and in an editor.
 
