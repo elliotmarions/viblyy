@@ -31,10 +31,9 @@ public enum DuckAt { WhenDone, AsItArrives }
 /// <item>An end ducks after <see cref="GraceMs"/>, and a send inside the grace cancels it
 /// (rule 3). An agent that ends a turn and starts another at once is one turn, not two.</item>
 /// <item>Under <see cref="DuckAt.AsItArrives"/> the music goes down the moment the answer
-/// appears (<c>answer</c>): in Claude Desktop's Code tab (<see cref="CodeTabWatcher"/>), or
-/// written to Claude Code's transcript (<see cref="TranscriptWatcher"/>), whichever is first,
-/// and stays down until the next send. No hook fires then. Where neither sees it, the end
-/// ducks as usual.</item>
+/// is written to Claude Code's transcript (<c>answer</c>, from <see cref="TranscriptWatcher"/>),
+/// and stays down until the next send. No hook fires then. Where the transcript cannot be
+/// read, the end ducks as usual.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
 /// </list>
 ///
@@ -163,7 +162,6 @@ public sealed class TurnTracker
                 if (known?.Phase != SessionPhase.Waiting)
                 {
                     // A session not heard from before is at work: Viblyy started mid-turn.
-                    // Remembered, so the Code tab's answer has a session to go to.
                     if (known is not null) _sessions[key] = known with { LastSeen = now };
                     else Remember(signal, key, SessionPhase.Working, now);
                     return [];
@@ -171,10 +169,8 @@ public sealed class TurnTracker
                 Remember(signal, key, SessionPhase.Working, now);
                 return Counts(key) ? Present(reason) : [];
 
-            // The answer appeared in the Code tab. The tab does not know which session it
-            // shows, so it is the one that most recently did something: the one being watched.
-            // No grace — the grace is for an end followed at once by a send, and an answer on
-            // screen is not an end.
+            // The answer was written to the session's transcript. No grace — the grace is for
+            // an end followed at once by a send, and an answer being there is not an end.
             case "answer":
             {
                 // From the extension, a duck it has already decided: its own duckAt and
@@ -185,18 +181,10 @@ public sealed class TurnTracker
                     _answering.Add(key);
                     return Counts(key) ? Away(key, reason, now, TimeSpan.Zero) : [];
                 }
-                if (DuckAt != DuckAt.AsItArrives || Answering(signal) is not { } at) return [];
-                if (!_answering.Add(at)) return [];
-                return Counts(at) ? Away(at, $"{at} {signal.Event}", now, TimeSpan.Zero) : [];
-            }
-
-            // A tool ran after what looked like the answer: it was an aside after all. The
-            // music comes back, and the real answer ducks it again.
-            case "working":
-            {
-                if (Answering(signal) is not { } at || !_answering.Remove(at)) return [];
-                var mine = Ducked ? DuckedFor == at : _duckDue is not null && _duckKey == at;
-                return Counts(at) && mine ? Present($"{at} {signal.Event}") : [];
+                // Only for a session whose send was heard: the transcript is followed from it.
+                if (DuckAt != DuckAt.AsItArrives || signal.Session is null || known is null) return [];
+                if (!_answering.Add(key)) return [];
+                return Counts(key) ? Away(key, reason, now, TimeSpan.Zero) : [];
             }
 
             // The conversation was closed, cleared or exited. Someone did that at the
@@ -313,18 +301,6 @@ public sealed class TurnTracker
         _duckKey = key;
         return [];
     }
-
-    /// <summary>
-    /// Which session a word from the Code tab is about: the Claude Code session that is
-    /// working and was heard from last. Null when none is working.
-    /// </summary>
-    private string? Answering(Signal s) =>
-        s.Session is not null
-            ? KeyOf(s)
-            : _sessions.Values
-                .Where(x => x.Source == ClaudeCodeHooks.Source && x.Phase == SessionPhase.Working)
-                .OrderByDescending(x => x.LastSeen)
-                .FirstOrDefault()?.Key;
 
     private void Remember(Signal s, string key, SessionPhase phase, DateTimeOffset now)
     {

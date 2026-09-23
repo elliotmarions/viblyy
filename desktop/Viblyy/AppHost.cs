@@ -70,9 +70,10 @@ public sealed class AppHost(
         }, onChanged: onChanged);
         _loop = loop;
 
-        // Claude Code's transcript, for the answer being written: the same moment the Code
-        // tab shows, but in any window state and in a terminal too. It follows a session from
-        // the hooks' send to its answer, so every signal from the inbox passes by it.
+        // Claude Code's transcript, for the one moment its hooks cannot give: the answer
+        // being written, which "As it arrives" ducks on — in any window state and in a
+        // terminal too. It follows a session from the hooks' send to its answer, so every
+        // signal from the inbox passes by it.
         var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
             message => log($"[viblyy/transcript] {message}"),
             follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
@@ -87,20 +88,12 @@ public sealed class AppHost(
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
 
-        // Claude Desktop's Code tab, for the one moment its hooks cannot give: the answer
-        // appearing, which "As it arrives" ducks on. Its words name no session; the tracker
-        // gives them to the Claude Code session at work.
-        var codeTab = new CodeTabWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
-            message => log($"[viblyy/code-tab] {message}"));
-        var watchingTab = codeTab.RunAsync(ct);
-
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
         var carrying = executor.RunAsync(CancellationToken.None);
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        try { await watchingTab.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
