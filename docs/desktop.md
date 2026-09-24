@@ -189,16 +189,36 @@ new worker opens Settings again. The reload is safe for the tabs: the boot sweep
 back music left down, and the sensor is injected again into open AI tabs.
 
 **The packaged app (MSIX), 2026-09-23.** A package's writes to HKCU land in its private
-hive, where Chrome does not look, so `AppxManifest.xml` excludes that one key from
-virtualization (`virtualization:ExcludedKey`, with the restricted capability
-`unvirtualizedResources`) — every other write stays in the package. Two more things differ
-when packaged: the manifest goes in the package's LocalState (a real folder Chrome can
+hive, where Chrome does not look, so `AppxManifest.xml` turns registry write
+virtualization off (`desktop6:RegistryWriteVirtualization`, with the restricted capability
+`unvirtualizedResources`). Two more things differ when packaged: the manifest goes in the package's LocalState (a real folder Chrome can
 read; `%LOCALAPPDATA%\Viblyy` would be redirected), and its `path` is the execution alias
 `%LOCALAPPDATA%\Microsoft\WindowsApps\viblyy.exe`, since the package's own folder moves
-at every update. Excluded keys are Windows 11 and later; on Windows 10 the write is
-virtualized and the link is simply not there. An excluded key is not removed on
-uninstall, and then points at a manifest that is gone: Chrome answers "host not found",
-which Settings shows as not installed.
+at every update. The key is not removed on uninstall, and then points at a manifest that
+is gone: Chrome answers "host not found", which Settings shows as not found.
+
+*Changed 2026-09-25:* until then only the one key was excluded (`virtualization:ExcludedKey`).
+Excluded keys are Windows 11 and later, and on Windows 10 the key went into the package's
+hive — the link was simply not there, and the extension said the app was not found while it
+ran. `desktop6` is Windows 10 1903 and later. The price is that the rest of HKCU is real
+too: the preferences under `Software\Viblyy` stay after an uninstall, like the key.
+
+**Started from inside another app, 2026-09-25.** The loose exe has the same problem when a
+packaged app starts it: it runs in that app's container, and its key goes into that app's
+hive. Claude Desktop is one — ask Claude Code in it to start Viblyy, and Chrome cannot find
+the host, while from inside everything checks out (`reg query`, the manifest, a ping). There
+is no package identity to ask for there (`GetCurrentPackageFullName` says none), so
+`Container` asks the file system: a file opened in `%LOCALAPPDATA%\Viblyy` has its final
+path in `Packages\<app>\LocalCache`. Then the tray starts itself again through
+`explorer.exe`, which hands the start to the shell, outside every container, and exits —
+measured from Claude Code: a file written by a start through Explorer was the real one. A
+marker in the container's copy stops a start that is still inside from going round; that
+one runs, and its window says what to do instead. `DeleteOnClose` does not delete inside a
+container, so the probe file is deleted by hand.
+
+**What the person sees when it is missing.** The window has a row for music in Chrome,
+Linked when a relay listens on the outbox. The extension's settings give steps for each way
+the link can be missing, with Check again and a link to viblyy.com/support#desktop-link.
 
 Verified with the dev package (`pack-msix.ps1 -Register`): the key read from outside the
 package named the LocalState manifest, and a `cmd.exe /c "alias" chrome-extension://…/ <in
@@ -424,10 +444,17 @@ The Code tab is verified (2026-09-19): the hooks fired without a restart, and th
 real duck — Spotify to 15 % 1.2 s after `Stop`, back at `UserPromptSubmit` — came from
 there. The terminal and the IDE extensions are expected to work too, but not yet verified.
 
-**Installation starts as a snippet, not an installer.** Writing into someone's
-`settings.json` means merging with hooks they already have, and a merge that goes wrong
-breaks their agent rather than our app. `viblyy hooks` prints the block above; a
-`viblyy hooks install` that merges and shows the diff comes after the first version works.
+**Installation started as a snippet, and is a button since 2026-09-25.** Writing into
+someone's `settings.json` means merging with hooks they already have, and a merge that goes
+wrong breaks their agent rather than our app, so at first `viblyy hooks` only printed the
+block. Pasting JSON by hand was then the step a new person got stuck on. "Connect Claude
+Code" in the window, and `viblyy hooks install`, write the six hooks in
+(`ClaudeCodeHooks.Merge`): everything else stays in its order, Viblyy's own commands are
+taken out first so a second connect after a move replaces them, and a file that is not
+plain JSON (comments, trailing commas) is left alone rather than written back without them.
+The first version of the file is kept as `settings.json.before-viblyy` and never
+overwritten. Claude Code picks the hooks up from its next message, as measured in Claude
+Desktop's Code tab the same day.
 
 Other terminal agents are later, one at a time, and each is measured before it is listed —
 the same rule as the provider registry. Some only signal the end of a turn; then the send

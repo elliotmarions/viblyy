@@ -16,6 +16,13 @@ public sealed class AppHost(
 {
     private TurnLoop? _loop;
     private DuckOrchestrator? _orchestrator;
+    private Outbox? _outbox;
+
+    /// <summary>
+    /// How many browser profiles have the extension linked right now: each keeps a relay on
+    /// the outbox for as long as its switch is on. What the window shows as "Linked".
+    /// </summary>
+    public int BrowserListeners => _outbox?.Readers ?? 0;
 
     /// <summary>How long a preview step takes: short, so the sound keeps up with the hand.</summary>
     public const int PreviewFadeMs = 120;
@@ -85,6 +92,7 @@ public sealed class AppHost(
         // The music in the browser's tabs, through the extension's relay — see Outbox. What
         // the browser caused itself is not sent back; NativeHost.ForExtension leaves it out.
         var outbox = new Outbox(Outbox.NameFor(pipeName), message => log($"[viblyy/browser] {message}"));
+        _outbox = outbox;
 
         var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
         {

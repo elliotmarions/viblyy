@@ -243,10 +243,13 @@ public static class NativeHost
     /// Packaged, three things change. The manifest goes in the package's LocalState, a real
     /// folder Chrome can read (%LOCALAPPDATA%\Viblyy would be redirected into the package).
     /// Chrome is told to start the execution alias, since the package's own folder is named
-    /// after the version and moves at every update. And the key is the one the package
-    /// excludes from registry virtualization (AppxManifest.xml, Windows 11 and later);
-    /// otherwise the write lands in the package's private hive, where Chrome does not look.
-    /// On Windows 10 it still does, and the link is simply not there.
+    /// after the version and moves at every update. And the key is real only because the
+    /// package turns registry virtualization off (AppxManifest.xml, Windows 10 1903 and
+    /// later); otherwise the write lands in the package's private hive, where Chrome does
+    /// not look.
+    ///
+    /// Not packaged but started from inside another app's package, the same happens to
+    /// that app's hive. <see cref="Container"/> gets out before this runs.
     /// </summary>
     public static void Register(string exePath, Action<string> log)
     {
