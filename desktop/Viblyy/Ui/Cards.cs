@@ -210,8 +210,9 @@ internal sealed class PlayerCard : Surface
         {
             var name = Player?.Name ?? "";
             var level = WindowText.Level(Ducked);
+            var suffix = WindowText.LevelSuffix(Ducked);
             var levelW = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width +
-                         L.S(4) + TextRenderer.MeasureText("of its volume", L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
+                         (suffix.Length == 0 ? 0 : L.S(4) + TextRenderer.MeasureText(suffix, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width);
             var nameW = TextRenderer.MeasureText(name, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
             return new Size(L.S(8 + 32 + 12 + 16) + Math.Max(levelW, nameW), L.S(64));
         }
@@ -236,13 +237,14 @@ internal sealed class PlayerCard : Surface
 
         var x = icon.Right + L.S(12);
         var level = WindowText.Level(Ducked);
-        AccessibleName = $"{player.Name}, {level} of its volume";
+        var suffix = WindowText.LevelSuffix(Ducked);
+        AccessibleName = suffix.Length == 0 ? $"{player.Name}, {level}" : $"{player.Name}, {level} {suffix}";
         var top = (Height - L.T.Caption.Height - L.T.Subtitle.Height) / 2;
         TextRenderer.DrawText(g, player.Name, L.T.Caption, new Point(x, top), p.Text3, TextFormatFlags.NoPadding);
         var y = top + L.T.Caption.Height;
         TextRenderer.DrawText(g, level, L.T.Subtitle, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
         var lw = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width;
-        TextRenderer.DrawText(g, "of its volume", L.T.Caption,
+        if (suffix.Length > 0) TextRenderer.DrawText(g, suffix, L.T.Caption,
             new Point(x + lw + L.S(4), y + L.T.Subtitle.Height - L.T.Caption.Height - L.S(3)), p.Text3, TextFormatFlags.NoPadding);
     }
 }

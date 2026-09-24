@@ -60,12 +60,13 @@ public static class TrayText
     private static string Down(TrackerView view)
     {
         var who = view.DuckedFor is null ? null : view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor);
-        if (who is null) return "Music down";
+        var down = WindowText.MusicDown(Prefs.ReadMode());
+        if (who is null) return down;
         return who.Phase switch
         {
-            SessionPhase.Waiting => $"Music down — {Name(who)} is waiting for your approval",
-            SessionPhase.Working => $"Music down — {Name(who)} is answering",
-            _ => $"Music down — {Name(who)} answered",
+            SessionPhase.Waiting => $"{down} — {Name(who)} is waiting for your approval",
+            SessionPhase.Working => $"{down} — {Name(who)} is answering",
+            _ => $"{down} — {Name(who)} answered",
         };
     }
 

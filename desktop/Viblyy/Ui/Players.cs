@@ -5,14 +5,15 @@ namespace Viblyy.Ui;
 
 /// <summary>
 /// Which program the window names as "the music": the loudest of those that were turned
-/// down, with its own description and icon read from its exe. A Store app may not let its
+/// down or paused, with its own description and icon read from its exe. A Store app may not let its
 /// path be read; then the name comes from its audio session and the icon is a note.
 /// </summary>
 internal static class Players
 {
     public static PlayerInfo? Of(DuckOutcome outcome)
     {
-        var source = outcome.Ducked.OrderByDescending(s => s.Peak).FirstOrDefault();
+        // In pause mode the music is what was paused, and what went down only had no pause button.
+        var source = outcome.Paused.Concat(outcome.Ducked).OrderByDescending(s => s.Peak).FirstOrDefault();
         if (source is null) return null;
 
         var path = PathOf(source.ProcessId);

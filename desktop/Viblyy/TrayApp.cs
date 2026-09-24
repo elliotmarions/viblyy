@@ -147,6 +147,7 @@ public sealed class TrayApp : ApplicationContext
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         },
         SetDuckAt: SetDuckAt,
+        SetMode: SetMode,
         SetDuckLevel: SetDuckLevel,
         PreviewDuckLevel: _host.PreviewDuckLevel,
         EndPreview: _host.EndPreview,
@@ -178,6 +179,14 @@ public sealed class TrayApp : ApplicationContext
     {
         try { _host.SetDuckLevel(percent); }
         catch (Exception e) { Tell($"Could not save how far the music goes down: {e.Message}"); }
+    }
+
+    private void SetMode(MusicMode mode)
+    {
+        try { _host.SetMode(mode); }
+        catch (Exception e) { Tell($"Could not save what to do with the music: {e.Message}"); }
+        _window?.Refresh(State());
+        if (_flyout?.Visible == true) _flyout.Refresh(State());
     }
 
     private void SetDuckAt(DuckAt mode)
@@ -293,6 +302,17 @@ public sealed class TrayApp : ApplicationContext
             }
         }
         menu.Items.Add(sessions);
+
+        // The extension's "What to do", under the same two names as its popup.
+        var what = new ToolStripMenuItem("What to do");
+        var current = Prefs.ReadMode();
+        foreach (var (mode, label) in new[] { (MusicMode.TurnDown, "Turn down"), (MusicMode.Pause, "Pause") })
+        {
+            var item = new ToolStripMenuItem(label) { Checked = current == mode };
+            item.Click += (_, _) => SetMode(mode);
+            what.DropDownItems.Add(item);
+        }
+        menu.Items.Add(what);
 
         // The extension's duckAt, under the same two names as its options page.
         var duckAt = new ToolStripMenuItem("Music goes down");
