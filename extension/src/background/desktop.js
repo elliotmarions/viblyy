@@ -23,6 +23,13 @@
  *
  * Nothing here may hold up the music in the tabs: every call is fire-and-forget, and a
  * missing app is the normal case rather than an error.
+ *
+ * AND BACK (`listenToDesktop`). Music in a tab should follow Claude Desktop and Claude
+ * Code too, for whoever plays it in the browser rather than in an app. The app cannot
+ * start anything in Chrome, so the extension keeps a port open to it: Chrome keeps the
+ * relay running behind the port, the relay reads what the app decided, and the tabs
+ * move through the same `act`, `duck` and `restore` as for an AI tab. What the browser
+ * caused itself is never sent back (NativeHost.ForExtension), so nothing goes round.
  */
 
 export const HOST = 'com.viblyy.desktop';
@@ -104,3 +111,79 @@ export async function reopenSettingsAfterReload() {
     await chrome.runtime.openOptionsPage();
   } catch { /* rule 4: a missing settings tab is never worth an exception */ }
 }
+
+// ------------------------------------------------------------------ and back
+
+const LISTEN_ALARM = 'viblyy-desktop-listen';
+
+/**
+ * How often a closed port is opened again. The relay stays with the port while the app is
+ * closed — it waits for the app itself — so a port only closes when Chrome finds no host
+ * (not installed) or the relay died. Once a minute is plenty for either, and an alarm
+ * rather than a timer, since the worker sleeps between events whenever no port is open.
+ */
+const LISTEN_EVERY_MINUTES = 1;
+
+let port = null;
+let handlers = null;
+
+/**
+ * Opens the port if the switch is on and none is open. Safe to call at every wake-up.
+ *
+ * `onDuck(from)` and `onRestore(from)` are the app's decisions; `from` is its source
+ * (`claude-code`, `claude-desktop`, `hand`). `onGone()` is the app quitting or crashing,
+ * and whatever it held down in the tabs should come back up.
+ *
+ * An open port keeps the worker running (Chrome 105 and later), and that is the point:
+ * a duck from the app must reach tabs now, not when something else wakes the worker.
+ */
+export async function listenToDesktop(on) {
+  handlers = on ?? handlers;
+  if (!handlers || port) return;
+  if (!(await desktopAllowed())) return stopListening();
+
+  chrome.alarms.create(LISTEN_ALARM, { periodInMinutes: LISTEN_EVERY_MINUTES });
+  if (!chrome.runtime.connectNative) return;   // needs-reload, as for `send`
+
+  let opened;
+  try {
+    opened = chrome.runtime.connectNative(HOST);
+  } catch {
+    return;
+  }
+  port = opened;
+
+  opened.onMessage.addListener(message => {
+    const from = typeof message?.from === 'string' ? message.from : 'desktop';
+    switch (message?.event) {
+      case 'duck': handlers.onDuck(from); break;
+      case 'restore': handlers.onRestore(from); break;
+      case 'gone':
+        remember({ ok: false, error: 'not-running' });
+        handlers.onGone();
+        break;
+      case 'connected': remember({ ok: true }); break;
+    }
+  });
+  opened.onDisconnect.addListener(() => {
+    // Read, or Chrome logs it as unchecked. "Specified native messaging host not found."
+    // is the app not installed; the alarm tries again.
+    void chrome.runtime.lastError;
+    if (port === opened) port = null;
+    handlers?.onGone();
+  });
+  opened.postMessage({ v: 1, event: 'listen' });
+}
+
+/** The switch turned off: no port, no alarm. */
+export function stopListening() {
+  chrome.alarms.clear(LISTEN_ALARM).catch(() => {});
+  if (!port) return;
+  const closing = port;
+  port = null;
+  try { closing.disconnect(); } catch { /* already closed */ }
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === LISTEN_ALARM) listenToDesktop().catch(() => {});
+});

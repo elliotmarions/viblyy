@@ -650,13 +650,13 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
 // ------------------------------------------------------------ Viblyy Desktop
 
 /**
- * Whether the extension also tells Viblyy Desktop, so Spotify and other apps move with
- * the tabs. Each line names the state it describes, like the resume switch above; the
+ * Whether the extension and Viblyy Desktop are linked, both ways: Spotify and other apps
+ * move with the tabs, and the tabs move with Claude Desktop and Claude Code. Each line names the state it describes, like the resume switch above; the
  * three "on, but" lines are the ways the app can be missing, and each says what to do.
  */
 const DESKTOP_HELP = {
-  off: 'Off: only music in your browser tabs moves. With Viblyy Desktop for Windows, Spotify and other apps can move too.',
-  ok: 'On: Viblyy Desktop turns the music in your other apps down and back up at the same moments.',
+  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop for Windows, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
+  ok: 'On: music in your other apps moves with your browser tabs, and music in your tabs moves with Claude Desktop and Claude Code.',
   'not-installed': 'On, but Viblyy Desktop was not found. Install it from viblyy.com/windows and start it once.',
   'not-running': 'On, but Viblyy Desktop is not running. Start it, and this connects by itself.',
   failed: 'On, but Viblyy Desktop could not be reached.',
