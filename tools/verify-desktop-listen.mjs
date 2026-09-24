@@ -171,6 +171,43 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   }
 }
 
+// ---------------------------------------------------------------- 2b. the app's own "What to do"
+// Pause chosen in the app, with the extension's own setting on "Turn down": the tab is
+// paused, and the restore plays it again. Measured the other way on 2026-09-25 — the app
+// said pause and the tab only went down.
+{
+  sent.length = 0;
+  port.say({ v: 1, event: 'duck', from: 'claude-code', mode: 'pause' });
+  await settle();
+
+  if (!sent.some(m => m.cmd === 'pause' && m.tabId === MUSIC_TAB)) {
+    problems.push(`a duck with mode "pause" did not pause the tab: ${JSON.stringify(sent)}`);
+  }
+  if (sent.some(m => m.cmd === 'duck')) problems.push('a duck with mode "pause" turned the tab down as well');
+
+  sent.length = 0;
+  port.say({ v: 1, event: 'restore', from: 'claude-code' });
+  await settle();
+
+  if (!sent.some(m => m.cmd === 'resume' && m.tabId === MUSIC_TAB)) {
+    problems.push('the restore after the app\'s pause did not play the tab again');
+  }
+  if ((state().pausedTabs ?? []).length) problems.push('the paused tab outlived the restore');
+
+  // And "duck" from the app turns down even with the extension set to pause.
+  local.set('vibly/settings', { enabled: true, mode: 'pause', duckVolume: 0.15 });
+  sent.length = 0;
+  port.say({ v: 1, event: 'duck', from: 'claude-code', mode: 'duck' });
+  await settle();
+  if (!sent.some(m => m.cmd === 'duck' && m.tabId === MUSIC_TAB)) {
+    problems.push('a duck with mode "duck" did not turn the tab down with the extension set to pause');
+  }
+  port.say({ v: 1, event: 'restore', from: 'claude-code' });
+  await settle();
+  local.set('vibly/settings', { enabled: true, mode: 'duck', duckVolume: 0.15 });
+  await settle();
+}
+
 // ---------------------------------------------------------------- 3. the app goes
 {
   port.say({ v: 1, event: 'duck', from: 'claude-code' });
@@ -206,4 +243,5 @@ if (problems.length) {
 
 console.log('OK — music in the tabs follows Viblyy Desktop');
 console.log('     the port asks to listen; duck and restore reach the tab and are not told back');
+console.log('     the app\'s own "What to do" wins for its turns: pause pauses the tab, and back');
 console.log('     the app quitting brings back its own duck, and only its own');

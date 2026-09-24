@@ -159,7 +159,10 @@ export async function listenToDesktop(on) {
   opened.onMessage.addListener(message => {
     const from = typeof message?.from === 'string' ? message.from : 'desktop';
     switch (message?.event) {
-      case 'duck': handlers.onDuck(from); break;
+      // The app's own "What to do" rides on its duck, and wins for its turns: Pause chosen
+      // in the app pauses the tab too. Anything else, or none (an older app), is the
+      // extension's own setting.
+      case 'duck': handlers.onDuck(from, message?.mode === 'pause' || message?.mode === 'duck' ? message.mode : null); break;
       case 'restore': handlers.onRestore(from); break;
       case 'gone':
         remember({ ok: false, error: 'not-running' });

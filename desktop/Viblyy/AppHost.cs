@@ -105,7 +105,7 @@ public sealed class AppHost(
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
-            if (NativeHost.ForExtension(decided) is { } line) outbox.Send(line);
+            if (NativeHost.ForExtension(decided, Prefs.ReadMode()) is { } line) outbox.Send(line);
         }, onChanged: onChanged);
         _loop = loop;
 

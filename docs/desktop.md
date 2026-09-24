@@ -73,6 +73,13 @@ the music changes nothing until the next answer; the restore takes back both kin
 Pause, *Turn down to* is hidden, as the popup hides its slider, and the window, the flyout
 and the tray say "Music paused" and "Paused" where they said "Music down" and a level.
 
+The tabs follow the same choice for the app's turns. The first live test (Spotify in a
+Chrome tab, Pause chosen in the app) only turned the tab down: the app's duck reached the
+extension, and the extension did what its own popup said. So a duck on the outbox carries
+`"mode": "pause"` or `"duck"` (`NativeHost.ForExtension`), and the extension's `duck()` takes
+it over its setting for that one duck; its restore already takes back whatever the state
+says was done. An answer on claude.ai in Chrome still follows the popup.
+
 It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
 4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own
 colour, light or dark after Windows' own setting, sharp at any scale. The colours are the

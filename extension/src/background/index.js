@@ -559,11 +559,17 @@ function noteFor(code, providerId) {
  * Null for the manual routes — `viblyDuck` and the popup's own command have no turn
  * behind them, and the popup then says nothing rather than guessing.
  */
-async function duck(source = null) {
+/**
+ * `mode` overrides the setting for one duck: Viblyy Desktop sends its own "What to do"
+ * with the ducks it decides, so a tab follows the choice made in the app for Claude
+ * Desktop and Claude Code. The restore needs no such thing — it takes back what the state
+ * says was done, paused tabs and ducked tabs alike.
+ */
+async function duck(source = null, mode = null) {
   const s = await getSettings();
   if (!s.enabled) return [];
 
-  if (s.mode === 'pause') {
+  if ((mode ?? s.mode) === 'pause') {
     const results = await broadcast({ cmd: 'pause' });
 
     // The only trail back to the tabs — see withPausedTabs. Only those that actually had
@@ -1091,11 +1097,11 @@ async function act(direction, fn, providerId = null, { fromDesktop = false } = {
 const DESKTOP = 'desktop';
 
 const desktopDecisions = {
-  onDuck: from => (async () => {
+  onDuck: (from, mode = null) => (async () => {
     await cancelScheduledRestore();
     await act('duck', async () => {
-      trace(`Viblyy Desktop (${from}) → ducking`);
-      await duck(DESKTOP);
+      trace(`Viblyy Desktop (${from}) → ${mode === 'pause' ? 'pausing' : 'ducking'}`);
+      await duck(DESKTOP, mode);
     }, DESKTOP, { fromDesktop: true });
   })().catch(e => log('a duck from Viblyy Desktop failed', e?.message ?? e)),
 
