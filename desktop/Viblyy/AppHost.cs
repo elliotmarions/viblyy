@@ -82,10 +82,15 @@ public sealed class AppHost(
         var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
+        // The music in the browser's tabs, through the extension's relay — see Outbox. What
+        // the browser caused itself is not sent back; NativeHost.ForExtension leaves it out.
+        var outbox = new Outbox(Outbox.NameFor(pipeName), message => log($"[viblyy/browser] {message}"));
+
         var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
+            if (NativeHost.ForExtension(decided) is { } line) outbox.Send(line);
         }, onChanged: onChanged);
         _loop = loop;
 
@@ -111,7 +116,9 @@ public sealed class AppHost(
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
         var carrying = executor.RunAsync(CancellationToken.None);
-        await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
+        // Closing the outbox is how the extension hears the app is gone: its relay says so,
+        // and a duck the app decided in the tabs comes back up with the rest of the music.
+        await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
