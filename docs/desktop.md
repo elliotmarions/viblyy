@@ -157,14 +157,6 @@ to follow the browser too. See "The browser, through the extension" below.
 
 ### The browser, through the extension
 
-**Parked 2026-09-23 — the extension half is not on `main`.** Elliot's call: the switch
-"Music in other apps too" would only confuse people until Viblyy Desktop is released, so
-the extension side (`background/desktop.js`, the switch in Settings, the optional
-`nativeMessaging` permission, the store listing's justification) was taken out and kept on
-the branch `parked/extension-desktop-link`. The app's half (`NativeHost.cs`) stays. To bring
-it back when the app ships: revert the commit that parked it, then raise the extension's
-version. The privacy policy already describes it.
-
 The extension already knows when an answer starts and ends on every AI site it supports,
 in background tabs too, and far better than anything the app could read from outside the
 browser. So it passes on what it *decided*, and the app carries it out:
