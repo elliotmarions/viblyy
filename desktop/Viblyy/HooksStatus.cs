@@ -7,7 +7,7 @@ namespace Viblyy;
 /// Whether Claude Code has Viblyy's hooks, read from <c>~/.claude/settings.json</c>. The window
 /// says "Connected" or offers to copy them.
 ///
-/// Read only, like <see cref="ClaudeCodeHooks"/> is print only. It looks for a hook whose
+/// Read only; writing is <see cref="ClaudeCodeHooks.Install"/>. It looks for a hook whose
 /// command runs <c>signal</c> with Claude Code as the source — not for this exe's path, which
 /// changes with every packaged update and is not what makes a hook work.
 /// </summary>
@@ -51,7 +51,7 @@ public static class HooksStatus
         return false;
     }
 
-    private static bool IsOurs(string command) =>
+    public static bool IsOurs(string command) =>
         command.Contains(" signal ", StringComparison.Ordinal) &&
         command.Contains($"--source {ClaudeCodeHooks.Source}", StringComparison.Ordinal) &&
         command.Contains("viblyy", StringComparison.OrdinalIgnoreCase);

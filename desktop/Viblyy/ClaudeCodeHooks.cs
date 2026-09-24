@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -5,11 +6,12 @@ namespace Viblyy;
 
 /// <summary>
 /// The block for Claude Code's <c>~/.claude/settings.json</c> that makes it a signal source,
-/// printed by <c>viblyy hooks</c> with this exe's own path already in it.
+/// printed by <c>viblyy hooks</c> with this exe's own path already in it, and written into the
+/// file by "Connect Claude Code" in the window (<see cref="Install"/>).
 ///
-/// Printed, not installed. Writing into someone's settings means merging with the hooks they
-/// already have, and a merge that goes wrong breaks their agent rather than this app. An
-/// installer that merges and shows the diff comes once this has been used for real.
+/// Printed only, at first: a merge that goes wrong breaks someone's agent rather than this
+/// app. It has been used for real since (2026-09-24), and pasting JSON by hand was the step a
+/// new person got stuck on, so the window now does it — with the rules in <see cref="Merge"/>.
 /// </summary>
 public static class ClaudeCodeHooks
 {
@@ -45,21 +47,136 @@ public static class ClaudeCodeHooks
     public static string Command(string exePath, string ev) =>
         $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {Source}";
 
+    /// <summary>Quotes as quotes and letters as letters: the file is one a person opens.</summary>
+    private static readonly JsonSerializerOptions Written = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
     public static string Settings(string exePath)
     {
         var hooks = new JsonObject();
-        foreach (var (hook, ev, matcher) in Map)
+        foreach (var (hook, ev, matcher) in Map) hooks[hook] = new JsonArray(Entry(exePath, ev, matcher));
+
+        return new JsonObject { ["hooks"] = hooks }.ToJsonString(Written);
+    }
+
+    private static JsonObject Entry(string exePath, string ev, string? matcher)
+    {
+        var entry = new JsonObject();
+        if (matcher is not null) entry["matcher"] = matcher;
+        entry["hooks"] = new JsonArray(new JsonObject
         {
-            var entry = new JsonObject();
-            if (matcher is not null) entry["matcher"] = matcher;
-            entry["hooks"] = new JsonArray(new JsonObject
+            ["type"] = "command",
+            ["command"] = Command(exePath, ev),
+        });
+        return entry;
+    }
+
+    /// <summary>What the window says when it has connected Claude Code, or why it did not.</summary>
+    public sealed record Outcome(bool Ok, string Message);
+
+    /// <summary>
+    /// Viblyy's six hooks written into the settings file, with a copy of the file as it was
+    /// kept beside it (<c>settings.json.before-viblyy</c>, the first time only, so a second
+    /// connect never overwrites the person's own version with one that already has ours).
+    /// Written to a temporary file and moved over, so a crash halfway leaves the old file.
+    /// </summary>
+    public static Outcome Install(string settingsPath, string exePath)
+    {
+        try
+        {
+            var before = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
+            var merged = Merge(before, exePath, out var problem);
+            if (merged is null) return new Outcome(false, problem ?? "Viblyy could not read Claude Code's settings.");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            var backup = settingsPath + ".before-viblyy";
+            if (before is not null && !File.Exists(backup)) File.Copy(settingsPath, backup);
+            var temporary = settingsPath + ".viblyy.tmp";
+            File.WriteAllText(temporary, merged);
+            File.Move(temporary, settingsPath, overwrite: true);
+            return new Outcome(true, "Claude Code is connected. It picks the hooks up from its next message.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Outcome(false, $"Viblyy could not write Claude Code's settings: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The settings file with Viblyy's hooks in it, or null with the reason when it will not
+    /// be touched. The rules, each because the file is someone else's:
+    ///
+    /// <list type="bullet">
+    /// <item>Everything that is there stays, in its order: other settings, other hooks, and
+    /// other commands under the same event.</item>
+    /// <item>Viblyy's own commands are taken out before they are put in, so connecting again
+    /// after the exe has moved points them at the new place instead of adding a second set.</item>
+    /// <item>A file that is not plain JSON is left alone. With comments or trailing commas it
+    /// could be read, but written back they would be gone — and Claude Code may not read it
+    /// either way. The person is told, and "Copy the hooks" still works.</item>
+    /// </list>
+    /// </summary>
+    public static string? Merge(string? settingsJson, string exePath, out string? problem)
+    {
+        problem = null;
+        JsonObject root;
+        if (string.IsNullOrWhiteSpace(settingsJson))
+        {
+            root = new JsonObject();
+        }
+        else
+        {
+            JsonNode? parsed;
+            try { parsed = JsonNode.Parse(settingsJson); }
+            catch (JsonException)
             {
-                ["type"] = "command",
-                ["command"] = Command(exePath, ev),
-            });
-            hooks[hook] = new JsonArray(entry);
+                problem = "Claude Code's settings file is not plain JSON, so Viblyy left it alone. Copy the hooks and add them by hand.";
+                return null;
+            }
+            if (parsed is not JsonObject found)
+            {
+                problem = "Claude Code's settings file does not hold an object, so Viblyy left it alone.";
+                return null;
+            }
+            root = found;
         }
 
-        return new JsonObject { ["hooks"] = hooks }.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
+        root["hooks"] ??= new JsonObject();
+        if (root["hooks"] is not JsonObject hooks)
+        {
+            problem = "\"hooks\" in Claude Code's settings is not an object, so Viblyy left the file alone.";
+            return null;
+        }
+
+        foreach (var (hook, ev, matcher) in Map)
+        {
+            hooks[hook] ??= new JsonArray();
+            if (hooks[hook] is not JsonArray list)
+            {
+                problem = $"\"{hook}\" in Claude Code's settings is not a list, so Viblyy left the file alone.";
+                return null;
+            }
+            TakeOutOurs(list);
+            list.Add(Entry(exePath, ev, matcher));
+        }
+
+        return root.ToJsonString(Written) + Environment.NewLine;
+    }
+
+    /// <summary>Viblyy's commands out of one event's entries, and an entry that held only those with them.</summary>
+    private static void TakeOutOurs(JsonArray entries)
+    {
+        for (var i = entries.Count - 1; i >= 0; i--)
+        {
+            if (entries[i]?["hooks"] is not JsonArray commands) continue;
+            var had = commands.Count;
+            for (var j = commands.Count - 1; j >= 0; j--)
+                if (commands[j]?["command"] is JsonValue v && v.TryGetValue<string>(out var text) && HooksStatus.IsOurs(text))
+                    commands.RemoveAt(j);
+            if (had > 0 && commands.Count == 0) entries.RemoveAt(i);
+        }
     }
 }

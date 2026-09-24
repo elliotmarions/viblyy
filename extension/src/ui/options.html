@@ -256,6 +256,10 @@
 
     .support .note { margin-top: 14px; max-width: 62ch; }
 
+    .desktop-steps { margin: 0 0 10px; padding-left: 1.3em; max-width: 52ch; }
+    .desktop-steps li + li { margin-top: 3px; }
+    .desktop-actions { display: flex; gap: 8px; }
+
     /*
       The policy link, and the only plain anchor on the page — everything else that
       navigates is a button. It is deliberately not one: a button says "something will
@@ -379,6 +383,14 @@
           </label>
         </div>
         <p class="note" id="desktop-help"></p>
+        <!-- What to do when the switch is on and the app is not there: steps rather than a
+             sentence, since the fix is two or three things in order and one of them (start
+             it from the Start menu, not from inside another app) nobody guesses. -->
+        <ol class="note desktop-steps" id="desktop-steps" hidden></ol>
+        <div class="desktop-actions" id="desktop-actions" hidden>
+          <button type="button" class="btn" id="desktop-check">Check again</button>
+          <a class="btn" href="https://viblyy.com/support#desktop-link" target="_blank" rel="noopener">Help</a>
+        </div>
       </div>
     </div>
 

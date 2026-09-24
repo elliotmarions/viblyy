@@ -13,6 +13,7 @@ namespace Viblyy;
 public sealed class TrayApp : ApplicationContext
 {
     private readonly string _exe;
+    private readonly string? _inside;
     private readonly NotifyIcon _icon;
     private readonly SynchronizationContext _ui;
     private readonly CancellationTokenSource _stop = new();
@@ -34,9 +35,10 @@ public sealed class TrayApp : ApplicationContext
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
 
-    private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page)
+    private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page, string? inside)
     {
         _exe = exe;
+        _inside = inside;
         _ui = SynchronizationContext.Current ?? throw new InvalidOperationException("the tray needs a UI thread");
 
         var menu = new ContextMenuStrip();
@@ -60,6 +62,9 @@ public sealed class TrayApp : ApplicationContext
 
         var file = _log;
         file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
+        // Written into the container's copy of the log, like everything from this start; the
+        // window says it where a person looks.
+        if (inside is not null) file.Write($"[viblyy] started inside {inside}'s package and could not get out: Chrome will not find this start");
         _host = new AppHost(
             log: file.Write,
             onSignal: s =>
@@ -96,7 +101,7 @@ public sealed class TrayApp : ApplicationContext
 
         // Windows 11 puts a new icon in the overflow, where nobody finds it, so a start by
         // hand opens the window. A start with Windows is quiet: the icon, nothing more.
-        if (greet) Open(page);
+        if (greet || inside is not null) Open(page);
         _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
     }
 
@@ -145,7 +150,7 @@ public sealed class TrayApp : ApplicationContext
         SetDuckLevel: SetDuckLevel,
         PreviewDuckLevel: _host.PreviewDuckLevel,
         EndPreview: _host.EndPreview,
-        CopyHooks: CopyHooks,
+        ConnectHooks: ConnectHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Quit: Quit);
@@ -162,6 +167,8 @@ public sealed class TrayApp : ApplicationContext
             Player: _player,
             HooksInstalled: _hooks.Installed,
             LastHookSignal: _lastHook,
+            BrowserLinked: _host.BrowserListeners > 0,
+            Inside: _inside,
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Now: now);
@@ -177,6 +184,16 @@ public sealed class TrayApp : ApplicationContext
     {
         try { _host.SetDuckAt(mode); }
         catch (Exception e) { Tell($"Could not save when the music goes down: {e.Message}"); }
+    }
+
+    private void ConnectHooks()
+    {
+        var outcome = ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Packaged.HookCommandPath(_exe));
+        _log.Write($"[viblyy] connect Claude Code: {outcome.Message}");
+        // Read again at once, so the window says Connected now rather than in five seconds.
+        _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
+        _window?.Refresh(State());
+        Tell(outcome.Message);
     }
 
     private void CopyHooks()
@@ -198,14 +215,14 @@ public sealed class TrayApp : ApplicationContext
     }
 
     /// <summary>The tray's thread, from the icon to the last restore. STA, as WinForms and the clipboard require.</summary>
-    public static int Run(string exe, string pipeName, bool greet, OpenRequest.Page page = OpenRequest.Page.Now)
+    public static int Run(string exe, string pipeName, bool greet, OpenRequest.Page page = OpenRequest.Page.Now, string? inside = null)
     {
         var exit = 0;
         var thread = new Thread(() =>
         {
             ApplicationConfiguration.Initialize();
             SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
-            using var app = new TrayApp(exe, pipeName, greet, page);
+            using var app = new TrayApp(exe, pipeName, greet, page, inside);
             Application.Run(app);
             exit = app._exitCode;
         });
@@ -295,6 +312,12 @@ public sealed class TrayApp : ApplicationContext
         };
         menu.Items.Add(autostart);
 
+        if (!HooksStatus.IsInstalled())
+        {
+            var connect = new ToolStripMenuItem("Connect Claude Code");
+            connect.Click += (_, _) => ConnectHooks();
+            menu.Items.Add(connect);
+        }
         var hooks = new ToolStripMenuItem("Copy the Claude Code hooks");
         hooks.Click += (_, _) => CopyHooks();
         menu.Items.Add(hooks);

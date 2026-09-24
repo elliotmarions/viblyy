@@ -30,6 +30,7 @@ return command switch
     "quit" => OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.Quit) ? 0 : 1,
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
+    "hooks" when rest.FirstOrDefault() == "install" => InstallHooks(),
     "hooks" => PrintHooks(),
     _ => Usage(),
 };
@@ -37,6 +38,15 @@ return command switch
 static int Tray(string[] rest)
 {
     var fromAutostart = rest.Contains("--autostart") || Autostart.StartedByStartupTask();
+    var exe = Environment.ProcessPath ?? "viblyy.exe";
+
+    // Started from inside another app's package — Claude Code in Claude Desktop, asked to
+    // start Viblyy — where Chrome would never find it. Out through Explorer before the mutex,
+    // so the start that comes back can take it. If that start is still inside, it runs and
+    // says so in the window. See Container.
+    var inside = Container.Detect();
+    if (inside is not null && Container.Leave(exe, DateTimeOffset.Now)) return 0;
+
     var pipeName = Inbox.PipeNameForCurrentUser();
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
     var page = rest.Contains("--settings") ? OpenRequest.Page.Settings
@@ -50,7 +60,7 @@ static int Tray(string[] rest)
         if (!fromAutostart) OpenRequest.Send(pipeName, page);
         return 0;
     }
-    return TrayApp.Run(Environment.ProcessPath ?? "viblyy.exe", pipeName, greet: !fromAutostart, page);
+    return TrayApp.Run(exe, pipeName, greet: !fromAutostart, page, inside);
 }
 
 // The JSON on stdout, alone, so it can be redirected into a file; the advice on stderr.
@@ -69,6 +79,14 @@ static int PrintHooks()
         following. Run `viblyy hooks` again from the new place.
         """);
     return 0;
+}
+
+// What "Connect Claude Code" in the window does, from a terminal.
+static int InstallHooks()
+{
+    var outcome = ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Packaged.HookCommandPath(Environment.ProcessPath ?? "viblyy.exe"));
+    Console.Error.WriteLine(outcome.Ok ? $"{outcome.Message} ({HooksStatus.SettingsPath})" : outcome.Message);
+    return outcome.Ok ? 0 : 1;
 }
 
 // The tray's app in a console, printing every signal and every decision. For watching the
@@ -191,6 +209,7 @@ static int Usage()
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
           viblyy hooks                   Print the Claude Code hooks, with this exe's path in them
+          viblyy hooks install           Write them into ~/.claude/settings.json, keeping what is there
         """);
     return 1;
 }

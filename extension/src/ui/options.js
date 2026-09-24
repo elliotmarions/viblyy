@@ -657,10 +657,33 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
 const DESKTOP_HELP = {
   off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop for Windows, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
   ok: 'On: music in your other apps moves with your browser tabs, and music in your tabs moves with Claude Desktop and Claude Code.',
-  'not-installed': 'On, but Viblyy Desktop was not found. Install it from viblyy.com/windows and start it once.',
-  'not-running': 'On, but Viblyy Desktop is not running. Start it, and this connects by itself.',
-  failed: 'On, but Viblyy Desktop could not be reached.',
+  'not-installed': 'On, but Chrome can’t find Viblyy Desktop yet.',
+  'not-running': 'On, but Viblyy Desktop isn’t running.',
+  failed: 'On, but Viblyy Desktop didn’t answer.',
   'needs-reload': 'On. Viblyy restarts once to connect, and this page opens again.',
+};
+
+/**
+ * What to do, in order, for each way the link can be missing. "Not found" is the one that
+ * needs the most: Chrome finds the app only through a key the app writes when it starts,
+ * and an app started from inside another one (Claude Desktop, asked by Claude Code) writes
+ * it where Chrome does not look. The app gets out by itself since 2026-09-25, but an older
+ * copy does not, and nothing on this page could tell the two apart.
+ */
+const DESKTOP_STEPS = {
+  'not-installed': [
+    'Install Viblyy Desktop from viblyy.com/windows, if it isn’t installed.',
+    'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
+    'Click Check again.',
+  ],
+  'not-running': [
+    'Start Viblyy Desktop from the Start menu.',
+    'It connects by itself within a minute, or click Check again.',
+  ],
+  failed: [
+    'Quit Viblyy Desktop from its icon by the clock, and start it again from the Start menu.',
+    'Click Check again.',
+  ],
 };
 
 /**
@@ -688,12 +711,39 @@ async function renderDesktop() {
     row.hidden = false;
     const s = await control('desktop-status');
     box.checked = !!s?.allowed;
-    help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[s.error] ?? DESKTOP_HELP.failed;
-    if (s?.error === 'needs-reload' && !(await reloadForDesktop())) help.textContent = DESKTOP_HELP.failed;
+    let error = !s?.allowed || s.ok ? null : (DESKTOP_HELP[s.error] ? s.error : 'failed');
+    if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
+    help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
+    showDesktopSteps(DESKTOP_STEPS[error] ?? null);
   } catch {
     help.textContent = 'Could not read the setting.';
+    showDesktopSteps(null);
   }
 }
+
+function showDesktopSteps(steps) {
+  const list = document.getElementById('desktop-steps');
+  list.replaceChildren(...(steps ?? []).map(text => {
+    const li = document.createElement('li');
+    li.textContent = text;
+    return li;
+  }));
+  list.hidden = !steps;
+  document.getElementById('desktop-actions').hidden = !steps;
+}
+
+// Asks the app again now, rather than on the next reload or the minute's alarm.
+document.getElementById('desktop-check').addEventListener('click', async ev => {
+  const button = ev.currentTarget;
+  button.disabled = true;
+  button.textContent = 'Checking…';
+  try {
+    await renderDesktop();
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Check again';
+  }
+});
 
 document.getElementById('desktopLink').addEventListener('change', async ev => {
   const permissions = { permissions: ['nativeMessaging'] };

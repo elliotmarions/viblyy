@@ -11,6 +11,27 @@ public static class WindowText
 {
     public const string ClaudeCode = "Claude Code";
     public const string ClaudeDesktop = "Claude Desktop";
+    public const string BrowserMusic = "Music in Chrome";
+
+    /// <summary>What connecting Claude Code does, said before the button is pressed.</summary>
+    public const string ConnectHint =
+        "One click adds Viblyy's hooks to Claude Code's settings. Anything already there stays as it is.";
+
+    /// <summary>
+    /// Music in a tab, through the extension's link. Not linked says where the switch is, since
+    /// the extension's settings are the one place it can be turned on.
+    /// </summary>
+    public static string BrowserHint(bool linked) => linked
+        ? "Music in a Chrome tab follows Claude Desktop and Claude Code too, through the Viblyy extension."
+        : "For music in a Chrome tab: open the Viblyy extension's settings and turn on Link with Viblyy Desktop.";
+
+    public static string BrowserStatus(bool linked) => linked ? "Linked" : "Not linked";
+
+    /// <summary>The start that could not get out of another app's package (<see cref="Container"/>), and what to do.</summary>
+    public static string InsideTitle(string app) => $"Viblyy was started from inside {app}. ";
+
+    public const string InsideHint =
+        "Chrome can't find it from there. Quit, then start Viblyy from the Start menu or by double-clicking viblyy.exe.";
 
     /// <summary>The choices for pausing, in the order the menu offers them.</summary>
     public enum PauseChoice { OneHour, UntilTomorrow, UntilResumed }
