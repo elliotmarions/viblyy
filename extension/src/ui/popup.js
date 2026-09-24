@@ -134,14 +134,18 @@ async function renderStatus() {
     // and it was wrong for every user of the mode this line matters most in.
     const by = s.session?.duckedBy ?? null;
     const atStart = s.settings.duckAt === 'on-response-start';
+    // Paused by the setting, or by Viblyy Desktop's own choice for its turn: then the
+    // state holds paused tabs and none turned down, whatever the setting says.
+    const paused = s.settings.mode === 'pause'
+      || ((s.session?.pausedTabs ?? []).length > 0 && (s.session?.duckedTabs ?? []).length === 0);
     showStatus({
       // Paused is a state of its own in the picture even though it shares the card's
       // tint: the strip stands flat and still rather than low and moving.
-      state: s.settings.mode === 'pause' ? 'ducking paused' : 'ducking',
+      state: paused ? 'ducking paused' : 'ducking',
       // The one number the strip exists to show — and zero under pause, where there is
       // no level, only silence.
-      level: s.settings.mode === 'pause' ? 0 : level,
-      line: s.settings.mode === 'pause' ? 'Music is paused' : `Turned down to ${level} %`,
+      level: paused ? 0 : level,
+      line: paused ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
       sub: by

@@ -115,8 +115,13 @@ public static class NativeHost
     ///
     /// <c>from</c> is the source alone (<c>claude-code</c>), never the session: the extension
     /// writes it to its log, and a session id is nothing a person reads.
+    ///
+    /// A duck carries <paramref name="mode"/> when it is given: what Settings says to do, turn
+    /// down or pause, so a tab does what the app was told rather than what the extension's
+    /// popup says (2026-09-25 — Pause chosen in the app, and the tab only went down). A
+    /// restore needs none: the extension takes back whichever it did.
     /// </summary>
-    public static string? ForExtension(TurnCommand command)
+    public static string? ForExtension(TurnCommand command, MusicMode? mode = null)
     {
         var ev = command.Kind switch
         {
@@ -127,7 +132,10 @@ public static class NativeHost
         if (ev is null) return null;
         var from = command.Cause is { } cause ? cause[..Math.Max(0, cause.IndexOf('/'))] : "hand";
         if (from == Source) return null;
-        return JsonSerializer.Serialize(new { v = Signal.Version, @event = ev, from = string.IsNullOrEmpty(from) ? "hand" : from });
+        from = string.IsNullOrEmpty(from) ? "hand" : from;
+        return ev == "duck" && mode is { } chosen
+            ? JsonSerializer.Serialize(new { v = Signal.Version, @event = ev, from, mode = Prefs.Word(chosen) })
+            : JsonSerializer.Serialize(new { v = Signal.Version, @event = ev, from });
     }
 
     /// <summary>

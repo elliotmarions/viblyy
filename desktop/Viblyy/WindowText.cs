@@ -64,7 +64,7 @@ public static class WindowText
 
     public static string Title(TrackerView view, DateTimeOffset? now = null) =>
         (now is { } n ? view.IsPaused(n) : view.PausedUntil is not null) ? "Paused"
-        : view.Ducked ? "Music down"
+        : view.Ducked ? MusicDown(Prefs.ReadMode())
         : view.Sessions.Count == 0 ? "Waiting for Claude"
         : "Music playing";
 
@@ -99,13 +99,13 @@ public static class WindowText
             if (IsBrowser(working))
                 return new(TrayText.Name(working), $" is working{where}. The music follows the extension's setting.");
             return AsItArrives(view, working)
-                ? new(TrayText.Name(working), $" is working{where}. The music goes down as the answer appears.")
-                : new(TrayText.Name(working), $" is working{where}. The music goes down when the answer is ready.");
+                ? new(TrayText.Name(working), $" is working{where}. The music {GoesDown(Prefs.ReadMode())} as the answer appears.")
+                : new(TrayText.Name(working), $" is working{where}. The music {GoesDown(Prefs.ReadMode())} when the answer is ready.");
         }
 
         return view.Sessions.Count == 0
-            ? new(null, "The music goes down when Claude has answered, and comes back the moment you send.")
-            : new(null, "The music goes down when the next answer is ready.");
+            ? new(null, $"The music {GoesDown(Prefs.ReadMode())} when Claude has answered, and comes back the moment you send.")
+            : new(null, $"The music {GoesDown(Prefs.ReadMode())} when the next answer is ready.");
     }
 
     /// <summary>
@@ -163,7 +163,7 @@ public static class WindowText
     public static IReadOnlyList<(string Text, bool Bold)> Today(TodayStats today)
     {
         if (today.Answers == 0 && today.Quiet < TimeSpan.FromSeconds(1))
-            return [("Nothing has turned the music down today", false)];
+            return [(Prefs.ReadMode() == MusicMode.Pause ? "Nothing has paused the music today" : "Nothing has turned the music down today", false)];
         return
         [
             ("Today ", false),
@@ -190,7 +190,26 @@ public static class WindowText
         return processName.Length == 0 ? "Music" : char.ToUpperInvariant(processName[0]) + processName[1..];
     }
 
-    public static string Level(bool ducked) => ducked ? Percent(Prefs.ReadDuckLevel()) : "100 %";
+    public static string Level(bool ducked) => Level(ducked, Prefs.ReadMode(), Prefs.ReadDuckLevel());
+
+    /// <summary>How loud the music is now: its level when turned down, "Paused" when paused.</summary>
+    public static string Level(bool ducked, MusicMode mode, int percent) =>
+        !ducked ? "100 %" : mode == MusicMode.Pause ? "Paused" : Percent(percent);
+
+    /// <summary>What follows the level on the player's card: nothing after "Paused".</summary>
+    public static string LevelSuffix(bool ducked) => LevelSuffix(ducked, Prefs.ReadMode());
+
+    public static string LevelSuffix(bool ducked, MusicMode mode) => ducked && mode == MusicMode.Pause ? "" : "of its volume";
+
+    /// <summary>The window's title while an answer holds the music: down, or paused.</summary>
+    public static string MusicDown(MusicMode mode) => mode == MusicMode.Pause ? "Music paused" : "Music down";
+
+    public static string GoesDown(MusicMode mode) => mode == MusicMode.Pause ? "pauses" : "goes down";
+
+    /// <summary>The line under "What to do" in Settings.</summary>
+    public static string ModeHint(MusicMode mode) => mode == MusicMode.Pause
+        ? "Pauses the player, and plays it again when you send. Music you paused yourself stays paused"
+        : "Keeps the music playing, quietly";
 
     public static string Percent(int percent) => $"{percent} %";
 

@@ -1,7 +1,11 @@
 namespace Viblyy.Audio;
 
 /// <summary>What a duck actually managed: what went down, and what had to be paused instead.</summary>
-public sealed record DuckOutcome(IReadOnlyList<AudioSource> Ducked, IReadOnlyList<string> PausedInstead);
+public sealed record DuckOutcome(IReadOnlyList<AudioSource> Ducked, IReadOnlyList<string> PausedInstead)
+{
+    /// <summary>In pause mode: what was playing and is paused now, so the window can name it.</summary>
+    public IReadOnlyList<AudioSource> Paused { get; init; } = [];
+}
 
 /// <summary>The counterpart: what came back up, and what was unpaused because it never went down.</summary>
 public sealed record RestoreOutcome(int Restored, IReadOnlyList<string> Resumed);
@@ -156,6 +160,39 @@ public sealed class DuckOrchestrator : IDisposable
 
         Log($"paused {paused.Count} players");
         return paused;
+    }
+
+    /// <summary>
+    /// Pause mode as the app runs it (Settings → What to do → Pause). Every player with media
+    /// controls is paused the way its own button would; what has none to pause with — a game,
+    /// a player without them — is turned down instead, so nothing that plays is left at full
+    /// volume while the window says the music is paused. <see cref="RestoreAsync"/> takes
+    /// both back: it resumes what was paused here, and only that, and brings up the rest.
+    ///
+    /// What was playing is read before the pause, since a paused player's peak falls to
+    /// nothing and it could no longer be told from one that never played.
+    /// </summary>
+    public async Task<DuckOutcome> PauseOrDuckAsync(float duckFactor, int fadeMs, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        IReadOnlyList<string> paused;
+        List<AudioSource> pausedSources, rest;
+        try
+        {
+            _previewing.Clear();
+            var playing = (_audio.Warmed ?? await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false))
+                .Where(s => s.IsPlaying && !s.IsBrowser).ToList();
+            paused = await _media.PauseAsync(ct).ConfigureAwait(false);
+            bool WasPaused(AudioSource s) =>
+                paused.Any(appId => MediaSession.MatchesSource(appId, s.ProcessName, s.PackageFamily));
+            pausedSources = playing.Where(WasPaused).ToList();
+            rest = playing.Where(s => !WasPaused(s)).ToList();
+            await Task.WhenAll(rest.Select(s => _audio.DuckAsync(s.ProcessId, duckFactor, fadeMs, ct))).ConfigureAwait(false);
+        }
+        finally { _gate.Release(); }
+
+        Log($"paused {paused.Count} player(s)" + (rest.Count > 0 ? $", turned down {rest.Count} without media controls" : ""));
+        return new DuckOutcome(rest, []) { Paused = pausedSources };
     }
 
     public async Task<IReadOnlyList<string>> ResumeAsync(CancellationToken ct = default)

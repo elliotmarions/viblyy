@@ -47,7 +47,7 @@ does not — the icon, nothing more. It has two pages:
   Before anything has happened it is a welcome instead: what Viblyy does, whether Claude
   Code's hooks are in, and that Claude Desktop needs nothing.
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
-  when the music goes down, *Turn down to*, which sessions move the music, *Start with
+  *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
   Windows*, the log, the privacy policy, quit.
 
 *Turn down to* is the extension's slider (2026-09-23): 1–60 % of what is playing, 15 by
@@ -59,6 +59,26 @@ first so the restore does not read it as a hand); music that plays is turned dow
 preview alone and comes back at the release. A duck or a restore in between takes over what
 the preview held. The release lets the last preview land before the music is let go — the
 extension measured the other order leaving the music down (`verify-preview-restore.mjs`).
+
+*What to do* — **Turn down** or **Pause** — is the extension's popup choice (2026-09-25, on
+Elliot's request: the app could only turn down). Kept as `duck` or `pause` in
+`HKCU\Software\Viblyy\Mode`, the extension's words, and read at every duck. Pause goes through
+SMTC like the player's own button (`DuckOrchestrator.PauseOrDuckAsync`): every player that
+plays and can be paused is paused, browsers excepted (their tabs are the extension's), and
+what has no media controls is turned down instead, so nothing plays at full volume while
+the window says the music is paused. The restore is the one it always was — it plays again
+only what Viblyy paused (`MediaControls._pausedByUs`), so a pause of one's own stays, the
+extension's `respect-manual`, and brings up the rest. Switching mode while an answer holds
+the music changes nothing until the next answer; the restore takes back both kinds. In
+Pause, *Turn down to* is hidden, as the popup hides its slider, and the window, the flyout
+and the tray say "Music paused" and "Paused" where they said "Music down" and a level.
+
+The tabs follow the same choice for the app's turns. The first live test (Spotify in a
+Chrome tab, Pause chosen in the app) only turned the tab down: the app's duck reached the
+extension, and the extension did what its own popup said. So a duck on the outbox carries
+`"mode": "pause"` or `"duck"` (`NativeHost.ForExtension`), and the extension's `duck()` takes
+it over its setting for that one duck; its restore already takes back whatever the state
+says was done. An answer on claude.ai in Chrome still follows the popup.
 
 It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
 4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own

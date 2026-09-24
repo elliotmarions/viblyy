@@ -70,6 +70,13 @@ public sealed class AppHost(
         log($"[viblyy] duck level: {Prefs.ClampDuckLevel(percent)} %");
     }
 
+    /// <summary>Turn down or pause, from Settings. Holds from the next answer; music already down stays as it is until then.</summary>
+    public void SetMode(MusicMode mode)
+    {
+        Prefs.WriteMode(mode);
+        log($"[viblyy] mode: {Prefs.Word(mode)}");
+    }
+
     /// <summary>The level heard while the slider moves. See <see cref="DuckOrchestrator.PreviewAsync"/>.</summary>
     public Task PreviewDuckLevel(int percent) =>
         _orchestrator?.PreviewAsync(Prefs.ClampDuckLevel(percent) / 100f, PreviewFadeMs) ?? Task.CompletedTask;
@@ -86,7 +93,7 @@ public sealed class AppHost(
         using var audio = new AudioSessionController();
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
         _orchestrator = orchestrator;
-        var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel);
+        var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel, Prefs.ReadMode);
         var executor = new HandsExecutor(hands, message => log($"[viblyy/hands] {message}"));
 
         // The music in the browser's tabs, through the extension's relay — see Outbox. What
@@ -98,7 +105,7 @@ public sealed class AppHost(
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
-            if (NativeHost.ForExtension(decided) is { } line) outbox.Send(line);
+            if (NativeHost.ForExtension(decided, Prefs.ReadMode()) is { } line) outbox.Send(line);
         }, onChanged: onChanged);
         _loop = loop;
 

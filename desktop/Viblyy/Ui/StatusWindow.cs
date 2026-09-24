@@ -27,6 +27,7 @@ internal sealed record WindowActions(
     Action Unlock,
     Action<bool> SetAutostart,
     Action<DuckAt> SetDuckAt,
+    Action<MusicMode> SetMode,
     Action<int> SetDuckLevel,
     Func<int, Task> PreviewDuckLevel,
     Func<Task> EndPreview,
@@ -78,8 +79,9 @@ internal sealed class StatusWindow : Form
     // Settings
     private readonly TextBlock _settingsTitle;
     private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _browser, _duckAt, _duckLevel, _sessions, _autostart, _log, _privacy;
+    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _log, _privacy;
     private readonly Segmented _duckAtChoice;
+    private readonly Segmented _modeChoice;
     private readonly Slider _duckLevelSlider;
 
     // The slider's preview, kept in step with the sound: while one is on its way only the
@@ -167,6 +169,16 @@ internal sealed class StatusWindow : Form
             new TextBlock(_look, () => [new Run(WindowText.BrowserStatus(_last?.BrowserLinked == true), _look.T.Body,
                 _last?.BrowserLinked == true ? _look.P.Ok : _look.P.Text2)]));
         _behaviourHeader = new SectionHeader(_look, "Behaviour", () => "");
+        // The extension's "What to do", in its words and its order. Pause hides "Turn down to",
+        // as the extension's popup hides its slider: a level means nothing to a paused player.
+        _modeChoice = new Segmented(_look, "What to do", "Turn down", "Pause");
+        _modeChoice.Chosen += (_, _) =>
+        {
+            _do.SetMode(_modeChoice.Selected == 1 ? MusicMode.Pause : MusicMode.TurnDown);
+            if (_last is not null) Refresh(_state());
+        };
+        _mode = new SettingRow(_look, Glyph.Music, "What to do",
+            () => (WindowText.ModeHint(_modeChoice.Selected == 1 ? MusicMode.Pause : MusicMode.TurnDown), false), _modeChoice);
         _duckAtChoice = new Segmented(_look, "When the music goes down", "When it's done", "As it arrives");
         _duckAtChoice.Chosen += (_, _) => _do.SetDuckAt(_duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone);
         _duckAt = new SettingRow(_look, Glyph.Volume, "When the music goes down",
@@ -199,7 +211,7 @@ internal sealed class StatusWindow : Form
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
-        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _duckAt, _duckLevel, _sessions, _autostart,
+        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
             _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
@@ -316,6 +328,9 @@ internal sealed class StatusWindow : Form
         _connectHooks.Text = state.HooksInstalled ? "Connect again" : "Connect";
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
+        var pause = Prefs.ReadMode() == MusicMode.Pause;
+        _modeChoice.Selected = pause ? 1 : 0;
+        _duckLevel.Visible = !pause;
 
         LayoutPages();
         InvalidateAll(this);
@@ -507,8 +522,9 @@ internal sealed class StatusWindow : Form
         stack.Put(_desktop, S(64), gap: S(4));
         stack.Put(_browser, S(64), gap: S(24));
         stack.Put(_behaviourHeader, _behaviourHeader.Natural, gap: S(8));
+        stack.Put(_mode, S(64), gap: S(4));
         stack.Put(_duckAt, S(64), gap: S(4));
-        stack.Put(_duckLevel, S(64), gap: S(4));
+        if (_duckLevel.Visible) stack.Put(_duckLevel, S(64), gap: S(4));
         stack.Put(_sessions, S(64), gap: S(4));
         stack.Put(_autostart, S(64), gap: S(24));
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));

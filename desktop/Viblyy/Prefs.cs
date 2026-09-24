@@ -3,15 +3,23 @@ using Microsoft.Win32;
 namespace Viblyy;
 
 /// <summary>
+/// What an answer does to the music: the extension's "What to do". Turning down keeps it
+/// playing quietly; pausing stops the player the way its own pause button would, and plays
+/// it again when you send — only what Viblyy paused, never a pause of your own.
+/// </summary>
+public enum MusicMode { TurnDown, Pause }
+
+/// <summary>
 /// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the welcome
-/// card's flag. Packaged, the key is redirected into the package, and that is fine: only
-/// Viblyy reads it.
+/// card's flag. Packaged, it is the real key since the package turned registry
+/// virtualization off for Chrome's sake (AppxManifest.xml), so it stays after an uninstall.
 /// </summary>
 public static class Prefs
 {
     public const string Key = @"Software\Viblyy";
     private const string DuckAtValue = "DuckAt";
     private const string DuckLevelValue = "DuckLevel";
+    private const string ModeValue = "Mode";
 
     /// <summary>
     /// How far the music goes down, in percent of what is playing: the extension's
@@ -64,6 +72,34 @@ public static class Prefs
     }
 
     public static int ClampDuckLevel(int percent) => Math.Clamp(percent, MinDuckLevel, MaxDuckLevel);
+
+    /// <summary>The extension's words for its "What to do" (background/index.js, <c>mode</c>).</summary>
+    public static string Word(MusicMode mode) => mode == MusicMode.Pause ? "pause" : "duck";
+
+    // Read once and kept, like the level: every text that says "down" or "paused" asks.
+    private static MusicMode? _mode;
+
+    /// <summary>Anything unreadable is turning down, the extension's default too.</summary>
+    public static MusicMode ReadMode()
+    {
+        if (_mode is { } known) return known;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Key);
+            return (_mode = key?.GetValue(ModeValue) as string == Word(MusicMode.Pause) ? MusicMode.Pause : MusicMode.TurnDown).Value;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return MusicMode.TurnDown;
+        }
+    }
+
+    public static void WriteMode(MusicMode mode)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        key.SetValue(ModeValue, Word(mode), RegistryValueKind.String);
+        _mode = mode;
+    }
 
     public static void WriteDuckAt(DuckAt mode)
     {
