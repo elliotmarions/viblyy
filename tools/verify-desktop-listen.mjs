@@ -1,0 +1,209 @@
+/**
+ * Runs the real service worker against a stubbed chrome.* and checks the way back from
+ * Viblyy Desktop: music in a tab follows Claude Desktop and Claude Code.
+ *
+ * The app cannot reach the extension, so the extension keeps a port open to it
+ * (desktop.js, `listenToDesktop`), and what comes down the port is the app's decision.
+ * Four things are measured:
+ *
+ *   1. the port is opened at start, and asks to listen
+ *   2. `duck` and `restore` from the app move the tabs, and are not told back to the
+ *      app — a decision told back would come round again as the app's own
+ *   3. `gone` (the app quit) brings back what the app put down in the tabs
+ *   4. `gone` leaves alone what an AI tab put down — quitting the app is not a send
+ *
+ *   node tools/verify-desktop-listen.mjs
+ */
+
+import { readFileSync } from 'node:fs';
+
+const manifest = JSON.parse(
+  readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
+
+const SESSION_KEY = 'vibly/session';
+const MUSIC_TAB = 7;
+
+const local = new Map();
+const session = new Map();
+
+function area(store) {
+  return {
+    async get(key) {
+      if (key === null || key === undefined) return Object.fromEntries(store);
+      const keys = Array.isArray(key) ? key : [key];
+      const out = {};
+      for (const k of keys) if (store.has(k)) out[k] = store.get(k);
+      return out;
+    },
+    async set(items) { for (const [k, v] of Object.entries(items)) store.set(k, v); },
+    async remove(key) { for (const k of [].concat(key)) store.delete(k); },
+    onChanged: { addListener() {} },
+  };
+}
+
+/** The same flat stub as in verify-release-on-disable.mjs. */
+function autoStub(name) {
+  const fn = () => undefined;
+  return new Proxy(fn, {
+    get(_t, prop) {
+      if (prop === 'then') return undefined;
+      if (prop === 'addListener') return () => {};
+      return autoStub(`${name}.${String(prop)}`);
+    },
+    apply() { return autoStub(`${name}()`); },
+  });
+}
+
+const ns = (name, obj) => new Proxy(obj, {
+  get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
+});
+
+/** What the worker asked the tabs for, and what it told the app. */
+const sent = [];
+const toApp = [];
+
+/** The port as Chrome would hand it over: the test plays the relay behind it. */
+const ports = [];
+function openPort(host) {
+  const port = {
+    host,
+    posted: [],
+    messageListeners: [],
+    disconnectListeners: [],
+    postMessage(m) { port.posted.push(m); },
+    disconnect() {},
+    onMessage: { addListener: l => port.messageListeners.push(l) },
+    onDisconnect: { addListener: l => port.disconnectListeners.push(l) },
+    say(m) { for (const l of port.messageListeners) l(m); },
+  };
+  ports.push(port);
+  return port;
+}
+
+const TAB = { id: MUSIC_TAB, url: 'https://open.spotify.com/', audible: true, muted: false };
+
+globalThis.chrome = new Proxy({
+  storage: ns('storage', { local: area(local), session: area(session) }),
+  runtime: ns('runtime', {
+    id: 'vibly-test',
+    getURL: p => `chrome-extension://vibly-test/${p}`,
+    getManifest: () => manifest,
+    onMessage: { addListener() {} },
+    lastError: null,
+    connectNative: openPort,
+    sendNativeMessage: async (host, message) => { toApp.push(message); return { ok: true }; },
+  }),
+  permissions: ns('permissions', {
+    getAll: async () => ({ origins: ['https://open.spotify.com/*'], permissions: ['nativeMessaging'] }),
+    contains: async () => true,
+  }),
+  alarms: ns('alarms', {
+    create() {},
+    clear: async () => true,
+    onAlarm: { addListener() {} },
+  }),
+  scripting: ns('scripting', {
+    getRegisteredContentScripts: async () => [],
+    registerContentScripts: async () => {},
+    unregisterContentScripts: async () => {},
+    executeScript: async () => [{ result: true }],
+  }),
+  tabs: ns('tabs', {
+    query: async q => (q?.audible ? [TAB] : [TAB]),
+    get: async id => (id === MUSIC_TAB ? TAB : (() => { throw new Error('no such tab'); })()),
+    sendMessage: async (tabId, payload) => {
+      if (payload?.cmd) sent.push({ tabId, ...payload });
+      return { ok: true, affected: 1 };
+    },
+  }),
+}, {
+  get(target, prop) {
+    if (prop in target) return target[prop];
+    return autoStub(String(prop));
+  },
+});
+
+globalThis.fetch = async () => { throw new Error('network disabled in the test'); };
+
+local.set('vibly/settings', { enabled: true, mode: 'duck', duckVolume: 0.15 });
+
+await import('../extension/src/background/index.js');
+
+// Past rule 3's debounce, and long enough for the fire-and-forget handlers to land.
+const settle = () => new Promise(r => setTimeout(r, 400));
+const state = () => session.get(SESSION_KEY) ?? {};
+const problems = [];
+
+await settle();
+
+// ---------------------------------------------------------------- 1. the port
+const port = ports[0];
+if (!port) {
+  console.error('FAIL: no port was opened to Viblyy Desktop — the test measures nothing');
+  process.exit(1);
+}
+if (port.host !== 'com.viblyy.desktop') problems.push(`the port went to ${port.host}`);
+if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never asked to listen');
+
+// ---------------------------------------------------------------- 2. duck and restore
+{
+  sent.length = 0;
+  toApp.length = 0;
+  port.say({ v: 1, event: 'duck', from: 'claude-desktop' });
+  await settle();
+
+  if (!sent.some(m => m.cmd === 'duck' && m.tabId === MUSIC_TAB)) {
+    problems.push('a duck from the app did not reach the music tab');
+  }
+  if (state().duckedBy !== 'desktop') {
+    problems.push(`duckedBy was ${JSON.stringify(state().duckedBy)} after the app's duck, not "desktop"`);
+  }
+
+  port.say({ v: 1, event: 'restore', from: 'claude-desktop' });
+  await settle();
+
+  if (!sent.some(m => m.cmd === 'restore' && m.tabId === MUSIC_TAB)) {
+    problems.push('a restore from the app did not reach the music tab');
+  }
+  if (state().duckedBy != null) problems.push('duckedBy outlived the restore');
+  if (toApp.length) {
+    problems.push(`the app's own decisions were told back to it: ${JSON.stringify(toApp)}`);
+  }
+}
+
+// ---------------------------------------------------------------- 3. the app goes
+{
+  port.say({ v: 1, event: 'duck', from: 'claude-code' });
+  await settle();
+  sent.length = 0;
+
+  port.say({ v: 1, event: 'gone' });
+  await settle();
+
+  if (!sent.some(m => m.cmd === 'restore' && m.tabId === MUSIC_TAB)) {
+    problems.push('the app quit with the tabs down, and they stayed down');
+  }
+}
+
+// ---------------------------------------------------------------- 4. not the app's to undo
+{
+  session.set(SESSION_KEY, { ...state(), duckedTabs: [MUSIC_TAB], pausedTabs: [], duckedBy: 'claude' });
+  sent.length = 0;
+
+  port.say({ v: 1, event: 'gone' });
+  await settle();
+
+  if (sent.some(m => m.cmd === 'restore' || m.cmd === 'resume')) {
+    problems.push('the app quitting brought back music that claude.ai had put down');
+  }
+  if (state().duckedBy !== 'claude') problems.push('the app quitting cleared claude.ai\'s duck');
+}
+
+if (problems.length) {
+  for (const p of problems) console.error(`FAIL: ${p}`);
+  process.exit(1);
+}
+
+console.log('OK — music in the tabs follows Viblyy Desktop');
+console.log('     the port asks to listen; duck and restore reach the tab and are not told back');
+console.log('     the app quitting brings back its own duck, and only its own');

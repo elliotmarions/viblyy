@@ -17,6 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
+import { tellDesktop, desktopStatus, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -407,6 +408,11 @@ chrome.runtime.onInstalled.addListener(reinjectSensor);
 chrome.runtime.onStartup.addListener(syncRegisteredScripts);
 chrome.permissions.onAdded.addListener(syncRegisteredScripts);
 chrome.permissions.onRemoved.addListener(syncRegisteredScripts);
+// The switch for Viblyy Desktop is the permission itself (desktop.js). Turned on, the
+// worker is reloaded before it can use it, and the port opens at that start.
+chrome.permissions.onRemoved.addListener(({ permissions = [] }) => {
+  if (permissions.includes('nativeMessaging')) stopListening();
+});
 
 async function command(tabId, payload) {
   try {
@@ -698,6 +704,7 @@ async function releaseAll() {
     await setState({ duckedTabs: [], pausedTabs: [], duckedBy: null });
   }
 
+  toDesktop('release', duckedBy);
   trace(`Vibly off: ${affected} element(s) back in ${held.length} recorded tab(s)`);
   return { affected, held: held.length };
 }
@@ -1045,8 +1052,11 @@ let answerAnnounced = false;
  * Rule 3: several rapid messages must not make the volume flicker. We ignore an action
  * that repeats the previous one within the debounce window, but always let through a
  * direction that differs from the last one.
+ *
+ * `fromDesktop` is a decision Viblyy Desktop made and sent here. It is carried out like
+ * any other, and not told back: the app already moved its own music for it.
  */
-async function act(direction, fn) {
+async function act(direction, fn, providerId = null, { fromDesktop = false } = {}) {
   /*
     THE READ AND THE WRITE ARE ONE STEP, and that is the whole of the rule working. Read
     first and write after, two actions in the same tick both see the state from before
@@ -1065,7 +1075,57 @@ async function act(direction, fn) {
   });
 
   if (!proceed) return;
+  if (!fromDesktop) toDesktop(direction, providerId);
   await fn();
+}
+
+/**
+ * Viblyy Desktop's decisions, for music in the tabs: Claude Desktop or Claude Code has
+ * answered, or someone sent there (desktop.js, `listenToDesktop`). The same rules as an
+ * AI tab — the extension's own mode, level and resume setting — and the same rule 5: the
+ * most recent send owns the music, wherever it was sent.
+ *
+ * `duckedBy` is `desktop`, so that the app going away takes back only what it put down.
+ * An answer on claude.ai that ducked the tabs is not the app's to undo by quitting.
+ */
+const DESKTOP = 'desktop';
+
+const desktopDecisions = {
+  onDuck: from => (async () => {
+    await cancelScheduledRestore();
+    await act('duck', async () => {
+      trace(`Viblyy Desktop (${from}) → ducking`);
+      await duck(DESKTOP);
+    }, DESKTOP, { fromDesktop: true });
+  })().catch(e => log('a duck from Viblyy Desktop failed', e?.message ?? e)),
+
+  onRestore: from => (async () => {
+    await cancelScheduledRestore();
+    await act('restore', async () => {
+      trace(`Viblyy Desktop (${from}) → music back`);
+      await restore();
+    }, DESKTOP, { fromDesktop: true });
+  })().catch(e => log('a restore from Viblyy Desktop failed', e?.message ?? e)),
+
+  onGone: () => (async () => {
+    if ((await getState()).duckedBy !== DESKTOP) return;
+    await act('restore', async () => {
+      trace('Viblyy Desktop closed → music back');
+      await restore();
+    }, DESKTOP, { fromDesktop: true });
+  })().catch(() => {}),
+};
+
+/**
+ * The same decision to Viblyy Desktop, for the music outside the browser (desktop.js).
+ * Not awaited: the tabs must not wait for another program. Switched off means off for
+ * the app too, except `release`, which is what switching off sends.
+ */
+function toDesktop(event, providerId) {
+  (async () => {
+    if (event !== 'release' && !(await getSettings()).enabled) return;
+    tellDesktop(event, providerId, await hostForProvider(providerId));
+  })().catch(() => {});
 }
 
 /**
@@ -1121,7 +1181,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
     return act('restore', async () => {
       trace(`${providerId} → music back on the send (signal: ${signal})`);
       await restore();
-    });
+    }, providerId);
   }
 
   // Claiming a number is the same read-and-increment as cancelling one, and has to be
@@ -1139,7 +1199,7 @@ async function scheduleRestore(providerId, signal, mayBeImmediate = true) {
     await act('restore', async () => {
       trace(`${providerId} → music back, no answer within ${RESTORE_DELAY_MS} ms`);
       await restore();
-    });
+    }, providerId);
   }, RESTORE_DELAY_MS);
 }
 
@@ -1162,7 +1222,7 @@ initAiDetection({
     return act('restore', async () => {
       trace(`${providerId} → music back (signal: ${signal})`);
       await restore();
-    });
+    }, providerId);
   },
 
   /*
@@ -1178,7 +1238,7 @@ initAiDetection({
     return act('duck', async () => {
       trace(`${providerId} → ducking as the answer arrives (signal: ${signal})`);
       await duck(providerId);
-    });
+    }, providerId);
   },
 
   /*
@@ -1284,7 +1344,7 @@ initAiDetection({
     return act('duck', async () => {
       trace(`${providerId} → ducking (signal: ${signal})`);
       await duck(providerId);
-    });
+    }, providerId);
   },
 });
 
@@ -1678,6 +1738,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'duck':     sendResponse(await duck()); break;
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
+      case 'desktop-status': sendResponse(await desktopStatus()); break;
       case 'settings': {
         const before = await getSettings();
         const after = await persistSettings({ ...before, ...msg.patch });
@@ -1813,5 +1874,7 @@ initRegistryUpdates();
 // the previous instance left turned down; the other repairs the tabs it left deaf.
 recoverAfterReload();
 reinjectSensor();
+reopenSettingsAfterReload();
+listenToDesktop(desktopDecisions).catch(() => {});
 
 log('service worker started');

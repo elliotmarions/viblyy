@@ -647,9 +647,73 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
   document.getElementById('resume-help').textContent = RESUME_HELP[mode] ?? '';
 });
 
+// ------------------------------------------------------------ Viblyy Desktop
+
+/**
+ * Whether the extension and Viblyy Desktop are linked, both ways: Spotify and other apps
+ * move with the tabs, and the tabs move with Claude Desktop and Claude Code. Each line names the state it describes, like the resume switch above; the
+ * three "on, but" lines are the ways the app can be missing, and each says what to do.
+ */
+const DESKTOP_HELP = {
+  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop for Windows, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
+  ok: 'On: music in your other apps moves with your browser tabs, and music in your tabs moves with Claude Desktop and Claude Code.',
+  'not-installed': 'On, but Viblyy Desktop was not found. Install it from viblyy.com/windows and start it once.',
+  'not-running': 'On, but Viblyy Desktop is not running. Start it, and this connects by itself.',
+  failed: 'On, but Viblyy Desktop could not be reached.',
+  'needs-reload': 'On. Viblyy restarts once to connect, and this page opens again.',
+};
+
+/**
+ * The worker cannot use a permission granted after it started (desktop.js, `needs-reload`),
+ * so the switch turned on is followed by one reload of the extension. This page closes
+ * with it; the worker opens it again (`reopenSettingsAfterReload`). Once a minute at most,
+ * so a Chrome that behaves otherwise than measured cannot loop.
+ */
+const DESKTOP_RELOAD_KEY = 'vibly/desktop-reload';
+
+async function reloadForDesktop() {
+  const { [DESKTOP_RELOAD_KEY]: last } = await chrome.storage.local.get(DESKTOP_RELOAD_KEY);
+  if (last && Date.now() - last < 60_000) return false;
+  await chrome.storage.local.set({ [DESKTOP_RELOAD_KEY]: Date.now() });
+  chrome.runtime.reload();
+  return true;
+}
+
+async function renderDesktop() {
+  const row = document.getElementById('desktop-row');
+  const box = document.getElementById('desktopLink');
+  const help = document.getElementById('desktop-help');
+  try {
+    if ((await chrome.runtime.getPlatformInfo()).os !== 'win') return;
+    row.hidden = false;
+    const s = await control('desktop-status');
+    box.checked = !!s?.allowed;
+    help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[s.error] ?? DESKTOP_HELP.failed;
+    if (s?.error === 'needs-reload' && !(await reloadForDesktop())) help.textContent = DESKTOP_HELP.failed;
+  } catch {
+    help.textContent = 'Could not read the setting.';
+  }
+}
+
+document.getElementById('desktopLink').addEventListener('change', async ev => {
+  const permissions = { permissions: ['nativeMessaging'] };
+  try {
+    if (ev.target.checked) {
+      // Asked for inside the click, which Chrome requires of a permission request.
+      if (!(await chrome.permissions.request(permissions))) ev.target.checked = false;
+    } else {
+      await chrome.permissions.remove(permissions);
+    }
+  } catch {
+    ev.target.checked = false;
+  }
+  renderDesktop();
+});
+
 render();
 
 renderDuckAt();
+renderDesktop();
 renderResume();
 renderTheme();
 renderContact();

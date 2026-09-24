@@ -157,14 +157,6 @@ to follow the browser too. See "The browser, through the extension" below.
 
 ### The browser, through the extension
 
-**Parked 2026-09-23 — the extension half is not on `main`.** Elliot's call: the switch
-"Music in other apps too" would only confuse people until Viblyy Desktop is released, so
-the extension side (`background/desktop.js`, the switch in Settings, the optional
-`nativeMessaging` permission, the store listing's justification) was taken out and kept on
-the branch `parked/extension-desktop-link`. The app's half (`NativeHost.cs`) stays. To bring
-it back when the app ships: revert the commit that parked it, then raise the extension's
-version. The privacy policy already describes it.
-
 The extension already knows when an answer starts and ends on every AI site it supports,
 in background tabs too, and far better than anything the app could read from outside the
 browser. So it passes on what it *decided*, and the app carries it out:
@@ -183,6 +175,18 @@ named by its host (`claude.ai`). The tray registers the host at every start: a m
 `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop`, which Edge and
 Brave read too. Both extension ids are allowed: the store's, and the one an unpacked copy
 gets from the manifest's `key`.
+
+**Turning the switch on reloads the extension once (2026-09-23).** The first live test
+needed a reload by hand before anything reached the app, and the reason is in Chromium,
+not in Viblyy: `chrome.runtime` is built once per context, the first time it is touched,
+without the methods the context lacks permission for, and the object is cached
+(`GetAPIHelper`, `api_object`). A permission granted later re-arms the accessor, which
+then returns the same cached object — so a worker started before the grant has no
+`sendNativeMessage` until it is started again. An offscreen document cannot stand in (the
+method is for privileged contexts only), and a worker cannot restart itself. So `send`
+answers `needs-reload`, Settings reloads the extension (at most once a minute), and the
+new worker opens Settings again. The reload is safe for the tabs: the boot sweep brings
+back music left down, and the sensor is injected again into open AI tabs.
 
 **The packaged app (MSIX), 2026-09-23.** A package's writes to HKCU land in its private
 hive, where Chrome does not look, so `AppxManifest.xml` excludes that one key from
@@ -236,8 +240,7 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
   A relay that stops reading for 1 s is dropped. The pipe has a 16 KB buffer: with none,
   one slow reader held the line back from the rest (`OutboxTests`).
 
-The extension half lives on `parked/extension-desktop-link`, with the rest of the link, and
-ships with it. The switch is one for both directions, "Link with Viblyy Desktop".
+The switch is one for both directions, "Link with Viblyy Desktop".
 
 ### Shape
 

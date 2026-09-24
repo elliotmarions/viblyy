@@ -362,6 +362,24 @@
         </label>
       </div>
       <p class="note" id="resume-help"></p>
+
+      <!--
+        The music outside the browser, through Viblyy Desktop (background/desktop.js).
+        Windows only, because the app is. The switch IS the optional permission: on asks
+        Chrome for `nativeMessaging`, off gives it back, and there is no stored copy that
+        could disagree with it.
+      -->
+      <div id="desktop-row" hidden>
+        <div class="divider"></div>
+        <div class="toggle-row">
+          <span class="lbl" id="desktop-label">Link with Viblyy Desktop</span>
+          <label class="switch">
+            <input type="checkbox" id="desktopLink" aria-labelledby="desktop-label">
+            <span class="track"></span>
+          </label>
+        </div>
+        <p class="note" id="desktop-help"></p>
+      </div>
     </div>
 
     <!--
