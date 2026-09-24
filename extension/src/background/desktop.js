@@ -92,6 +92,9 @@ export async function desktopStatus() {
   if (!(await desktopAllowed())) return { allowed: false };
   const result = await send({ v: 1, event: 'ping' });
   await remember(result);
+  // Found now, after Check again or a start: the way back opens at once instead of on the
+  // minute's alarm, so music in the tabs follows from the next answer.
+  if (result.ok) listenToDesktop().catch(() => {});
   return { allowed: true, ...result };
 }
 
