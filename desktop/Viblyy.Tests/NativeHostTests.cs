@@ -89,4 +89,78 @@ public class NativeHostTests
         Assert.Equal(CommandKind.Restore, Assert.Single(tracker.Handle(new Signal(NativeHost.Source, "session-end", "claude"), At(1000))).Kind);
         Assert.Empty(tracker.Sessions);
     }
+
+    // ---------------------------------------------------------------- the other way
+
+    private static TurnTracker Ducked(Signal end, DateTimeOffset at, out TurnCommand duck)
+    {
+        var tracker = new TurnTracker();
+        tracker.Handle(end, at);
+        duck = Assert.Single(tracker.Tick(at.AddMilliseconds(TurnTracker.GraceMs)));
+        return tracker;
+    }
+
+    [Theory]
+    [InlineData("claude-code")]
+    [InlineData("claude-desktop")]
+    public void What_the_app_decided_for_an_agent_goes_to_the_extension(string source)
+    {
+        var tracker = Ducked(new Signal(source, "turn-end", "s1"), At(0), out var duck);
+        Assert.Equal($$"""{"v":1,"event":"duck","from":"{{source}}"}""", NativeHost.ForExtension(duck));
+
+        var restore = Assert.Single(tracker.Handle(new Signal(source, "turn-start", "s1"), At(5000)));
+        Assert.Equal($$"""{"v":1,"event":"restore","from":"{{source}}"}""", NativeHost.ForExtension(restore));
+    }
+
+    [Fact]
+    public void What_the_browser_caused_is_not_sent_back()
+    {
+        // Otherwise the extension's duck would come back as the app's, and its restore too.
+        var tracker = new TurnTracker();
+        tracker.Handle(new Signal(NativeHost.Source, "answer", "claude", "claude.ai"), At(0));
+        var duck = Assert.Single(tracker.Tick(At(0)));
+        Assert.Null(NativeHost.ForExtension(duck));
+
+        var restore = Assert.Single(tracker.Handle(new Signal(NativeHost.Source, "turn-start", "claude", "claude.ai"), At(3000)));
+        Assert.Null(NativeHost.ForExtension(restore));
+    }
+
+    [Fact]
+    public void A_send_elsewhere_brings_the_tabs_back_after_a_browser_duck()
+    {
+        // The most recent send owns the music: typing in Claude Desktop after claude.ai put
+        // the music down brings the tabs back up too.
+        var tracker = new TurnTracker();
+        tracker.Handle(new Signal(NativeHost.Source, "answer", "claude", "claude.ai"), At(0));
+        tracker.Tick(At(0));
+
+        var restore = Assert.Single(tracker.Handle(new Signal("claude-desktop", "turn-start", "chat"), At(3000)));
+        Assert.Equal("""{"v":1,"event":"restore","from":"claude-desktop"}""", NativeHost.ForExtension(restore));
+    }
+
+    [Fact]
+    public void A_hand_in_the_tray_reaches_the_tabs_too()
+    {
+        var tracker = Ducked(new Signal("claude-code", "turn-end", "s1"), At(0), out _);
+        var restore = Assert.Single(tracker.Release("the music back up, by hand"));
+        Assert.Equal("""{"v":1,"event":"restore","from":"hand"}""", NativeHost.ForExtension(restore));
+    }
+
+    [Fact]
+    public void A_notice_is_not_sent() =>
+        Assert.Null(NativeHost.ForExtension(new TurnCommand(CommandKind.Notice, "no longer locked")));
+
+    [Theory]
+    [InlineData("""{"v":1,"event":"duck","from":"claude-code"}""", true)]
+    [InlineData("""{"v":1,"event":"restore"}""", true)]
+    [InlineData("""{"v":1,"event":"gone"}""", false)]
+    [InlineData("""{"event":"turn-end"}""", false)]
+    [InlineData("""[1]""", false)]
+    [InlineData("""not json""", false)]
+    public void Only_a_duck_or_a_restore_is_relayed(string line, bool relayed) =>
+        Assert.Equal(relayed, NativeHost.IsForExtension(line));
+
+    [Fact]
+    public void The_port_asks_to_listen() =>
+        Assert.True(NativeHost.IsListen("""{"v":1,"event":"listen"}"""));
 }

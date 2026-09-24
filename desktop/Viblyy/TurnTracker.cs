@@ -7,7 +7,12 @@ public sealed record SessionInfo(string Key, string Source, string? Session, str
 
 public enum CommandKind { Duck, Restore, Notice }
 
-public sealed record TurnCommand(CommandKind Kind, string Reason);
+/// <summary>
+/// <c>Cause</c> is the key of the session that moved the music (<see cref="TurnTracker.KeyOf"/>),
+/// or null for a hand in the tray. The extension is told only what it did not cause itself;
+/// see <see cref="NativeHost.ForExtension"/>.
+/// </summary>
+public sealed record TurnCommand(CommandKind Kind, string Reason, string? Cause = null);
 
 /// <summary>
 /// When the music goes down: the extension's <c>duckAt</c>. <see cref="WhenDone"/> is
@@ -136,7 +141,7 @@ public sealed class TurnTracker
             case "turn-start":
                 _answering.Remove(key);
                 Remember(signal, key, SessionPhase.Working, now);
-                return Counts(key) ? Present(reason) : [];
+                return Counts(key) ? Present(reason, key) : [];
 
             case "turn-end":
             {
@@ -167,7 +172,7 @@ public sealed class TurnTracker
                     return [];
                 }
                 Remember(signal, key, SessionPhase.Working, now);
-                return Counts(key) ? Present(reason) : [];
+                return Counts(key) ? Present(reason, key) : [];
 
             // The answer was written to the session's transcript. No grace — the grace is for
             // an end followed at once by a send, and an answer being there is not an end.
@@ -202,7 +207,7 @@ public sealed class TurnTracker
                     LockedTo = null;
                     commands.Add(new TurnCommand(CommandKind.Notice, $"{key} ended - no longer locked, every session counts again"));
                 }
-                if (counted) commands.AddRange(Present(reason));
+                if (counted) commands.AddRange(Present(reason, key));
                 return commands;
             }
 
@@ -220,7 +225,7 @@ public sealed class TurnTracker
         Ducked = true;
         DuckedFor = _duckKey;
         DuckedSince = now;
-        return [new TurnCommand(CommandKind.Duck, _duckReason)];
+        return [new TurnCommand(CommandKind.Duck, _duckReason, _duckKey)];
     }
 
     /// <summary>
@@ -278,14 +283,14 @@ public sealed class TurnTracker
 
     private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);
 
-    private IReadOnlyList<TurnCommand> Present(string reason)
+    private IReadOnlyList<TurnCommand> Present(string reason, string? cause = null)
     {
         _duckDue = null;
         if (!Ducked) return [];
         Ducked = false;
         DuckedFor = null;
         DuckedSince = null;
-        return [new TurnCommand(CommandKind.Restore, reason)];
+        return [new TurnCommand(CommandKind.Restore, reason, cause)];
     }
 
     private IReadOnlyList<TurnCommand> Away(string key, string reason, DateTimeOffset now, TimeSpan grace)

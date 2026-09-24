@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -22,6 +23,10 @@ namespace Viblyy;
 /// <c>restore</c>, <c>release</c>. Its duckAt and its grace have chosen the moment, so the
 /// tracker carries the duck out at once — see <see cref="TurnTracker"/>. Browsers' own audio
 /// is never ducked from here (<c>AudioSessionController</c>), so nothing is ducked twice.
+///
+/// And back: the extension can keep a port open (<c>listen</c>), and then this relay stays
+/// with it and passes on what the app decided for Claude Desktop and Claude Code, so music
+/// playing in a tab follows those too (<see cref="Outbox"/>, <see cref="ForExtension"/>).
 /// </summary>
 public static class NativeHost
 {
@@ -89,24 +94,146 @@ public static class NativeHost
         }
     }
 
-    /// <summary>Until Chrome closes stdin: each message onto the pipe, and a reply saying whether the app got it.</summary>
+    public static bool IsListen(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && Signal.Text(doc.RootElement, "event") == "listen";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The other way: what the app decided, as the extension is told it. Null for what the
+    /// extension must not hear — a notice, and anything the browser caused itself. The
+    /// extension already moved its tabs for those, and told again it would answer by telling
+    /// the app, which would tell it again.
+    ///
+    /// <c>from</c> is the source alone (<c>claude-code</c>), never the session: the extension
+    /// writes it to its log, and a session id is nothing a person reads.
+    /// </summary>
+    public static string? ForExtension(TurnCommand command)
+    {
+        var ev = command.Kind switch
+        {
+            CommandKind.Duck => "duck",
+            CommandKind.Restore => "restore",
+            _ => null,
+        };
+        if (ev is null) return null;
+        var from = command.Cause is { } cause ? cause[..Math.Max(0, cause.IndexOf('/'))] : "hand";
+        if (from == Source) return null;
+        return JsonSerializer.Serialize(new { v = Signal.Version, @event = ev, from = string.IsNullOrEmpty(from) ? "hand" : from });
+    }
+
+    /// <summary>
+    /// A line from the app, checked before it reaches the extension. The pipe admits only
+    /// this user, so this is not a defence; it keeps a mistake from travelling further.
+    /// </summary>
+    public static bool IsForExtension(string line)
+    {
+        if (line.Length > MaxMessage) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && Signal.Text(doc.RootElement, "event") is "duck" or "restore";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>What the relay says when the app's pipe closes: the app quit or crashed.</summary>
+    public const string Gone = """{"v":1,"event":"gone"}""";
+
+    /// <summary>What the relay says when it reaches the app, so Settings can say it is linked.</summary>
+    public const string Connected = """{"v":1,"event":"connected"}""";
+
+    /// <summary>How often the relay looks for an app that is not running.</summary>
+    public const int ListenRetryMs = 3000;
+
+    /// <summary>
+    /// Until Chrome closes stdin: each message onto the pipe, and a reply saying whether the
+    /// app got it. After <c>listen</c> — the extension's open port — the app's decisions come
+    /// back the other way too, for as long as the port stays open.
+    /// </summary>
     public static int Serve(string pipeName)
     {
         using var input = Console.OpenStandardInput();
         using var output = Console.OpenStandardOutput();
+        return Serve(pipeName, input, output);
+    }
+
+    /// <summary>The same, on any pair of streams: Chrome's, or a test's.</summary>
+    public static int Serve(string pipeName, Stream input, Stream output, int listenRetryMs = ListenRetryMs)
+    {
+        var writing = new object();
+        // Chrome closing the port closes stdout as well; the loop below then ends on its own.
+        void Say(string json) { lock (writing) { try { Write(output, json); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } } }
+
+        var listening = false;
         while (Read(input) is { } json)
         {
             // Settings asking whether the app is there, before anything has moved.
             if (IsPing(json))
             {
-                Write(output, SignalClient.Exists(pipeName) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                Say(SignalClient.Exists(pipeName) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                continue;
+            }
+            if (IsListen(json))
+            {
+                if (!listening)
+                {
+                    listening = true;
+                    // A background thread: when Chrome closes the port, stdin ends, Serve
+                    // returns, and the process exits with the thread in it.
+                    new Thread(() => Listen(Outbox.NameFor(pipeName), Say, listenRetryMs)) { IsBackground = true, Name = "listen" }.Start();
+                }
                 continue;
             }
             var signal = ToSignal(json);
             var delivered = signal is not null && SignalClient.TrySend(pipeName, signal);
-            Write(output, delivered ? """{"ok":true}""" : signal is null ? """{"ok":false,"error":"not understood"}""" : """{"ok":false,"error":"not running"}""");
+            Say(delivered ? """{"ok":true}""" : signal is null ? """{"ok":false,"error":"not understood"}""" : """{"ok":false,"error":"not running"}""");
         }
         return 0;
+    }
+
+    /// <summary>
+    /// The app's outbox, line by line, to the extension. The app not running is the normal
+    /// case — it is started later, or quit — so the relay waits for it rather than exiting:
+    /// an exited relay closes the extension's port, and the extension would have to be woken
+    /// to open it again. When the app goes, the extension hears <see cref="Gone"/>, so a duck
+    /// the app decided is not left standing in the tabs.
+    /// </summary>
+    private static void Listen(string outPipe, Action<string> say, int retryMs)
+    {
+        while (true)
+        {
+            var connected = false;
+            try
+            {
+                if (SignalClient.Exists(outPipe))
+                {
+                    using var pipe = new NamedPipeClientStream(".", outPipe, PipeDirection.In, PipeOptions.CurrentUserOnly);
+                    pipe.Connect(SignalClient.ConnectTimeoutMs);
+                    connected = true;
+                    say(Connected);
+                    using var reader = new StreamReader(pipe, new UTF8Encoding(false));
+                    while (reader.ReadLine() is { } line)
+                        if (IsForExtension(line)) say(line);
+                }
+            }
+            catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { }
+
+            if (connected) say(Gone);
+            Thread.Sleep(retryMs);
+        }
     }
 
     /// <summary>

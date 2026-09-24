@@ -204,6 +204,41 @@ at submission; the reason to give is the sentence above. **Check from here:** `r
 run inside the Claude app sees the Claude package's merged view — the real key shows, but a
 key written only to another package's hive never does, which is what makes it a fair test.
 
+### And back: the tabs follow the app
+
+**Built 2026-09-24, on Elliot's request:** someone without the Spotify app plays music in a
+Chrome tab and works in Claude Desktop. The app does not touch a browser's audio (one
+session for every tab, calls included), and the extension cannot see Claude Desktop, so
+nobody moved that music. Pausing it through SMTC from the app, or ducking all of Chrome,
+were weighed and turned down: the extension already turns a single tab down softly.
+
+The app cannot start anything in Chrome, so the extension keeps a port open
+(`connectNative`, `desktop.js` → `listenToDesktop`) and sends `listen`. The relay behind
+the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
+(`Outbox`, current user only, like the inbox), and passes each line on to the extension:
+
+| the tracker | line (`NativeHost.ForExtension`) | the extension |
+|---|---|---|
+| Duck | `{"event":"duck","from":"claude-desktop"}` | `act('duck')` → `duck('desktop')` |
+| Restore | `{"event":"restore","from":"claude-code"}` | `act('restore')` → `restore()` |
+| (pipe closed: app quit or crashed) | `{"event":"gone"}`, from the relay | restores only if `duckedBy` is `desktop` |
+
+- **Nothing goes round.** A command caused by the browser (`TurnCommand.Cause` starting
+  `browser/`) is not sent, and a decision from the app is not told back (`act`'s
+  `fromDesktop`). `tools/verify-desktop-listen.mjs` fails if either is undone.
+- **The most recent send owns the music**, wherever it was sent: a send in Claude Desktop
+  after claude.ai put the tabs down brings them up, and the other way.
+- **The app not running is normal.** The relay waits for the app (every 3 s) instead of
+  exiting, so the port stays open and nothing needs to wake the worker. An open port keeps
+  the worker alive (Chrome 105+), which is what lets a duck reach the tabs at once. An
+  alarm opens the port again once a minute if it closed (host not installed).
+- **One relay per browser profile** with the switch on; the outbox writes to all of them.
+  A relay that stops reading for 1 s is dropped. The pipe has a 16 KB buffer: with none,
+  one slow reader held the line back from the rest (`OutboxTests`).
+
+The extension half lives on `parked/extension-desktop-link`, with the rest of the link, and
+ships with it. The switch is one for both directions, "Link with Viblyy Desktop".
+
 ### Shape
 
 One long-running process per user, and a short-lived client that talks to it:
