@@ -380,15 +380,17 @@ if (!pick(bare, 'custom-group').hidden) {
 }
 if (bare.threw) problems.push(`options.js threw with no hand-added domains: ${bare.threw.message}`);
 
-// The theme buttons are pressed from the setting, not from a click.
+// The theme buttons are pressed from the setting, not from a click. The stub stores
+// 'system', the value from before 2026-09-26, when the choice became Light or Dark with
+// dark first: an install that chose System must land on Dark, pressed and stamped.
 const pressed = quiet.themeButtons.filter(b => b.getAttribute('aria-pressed') === 'true');
-if (pressed.length !== 1 || pressed[0].dataset.value !== 'system') {
-  problems.push(`theme "system" left ${pressed.length} button(s) pressed: ${pressed.map(b => b.dataset.value).join(', ')}`);
+if (pressed.length !== 1 || pressed[0].dataset.value !== 'dark') {
+  problems.push(`a stored "system" left ${pressed.length} button(s) pressed: ${pressed.map(b => b.dataset.value).join(', ')} — it reads as Dark now`);
 }
 
-// The stamp on <html> is what the CSS reads. "system" must stamp nothing at all.
-if ('theme' in quiet.document.documentElement.dataset) {
-  problems.push('theme "system" stamped data-theme on the page, which is what the system already owns');
+// The stamp on <html> is what the CSS reads, and there is no mode without one any more.
+if (quiet.document.documentElement.dataset.theme !== 'dark') {
+  problems.push(`a stored "system" stamped ${JSON.stringify(quiet.document.documentElement.dataset.theme)} on the page, not "dark"`);
 }
 
 // ------------------------------------------------- 2: the report says only what it may

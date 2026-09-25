@@ -546,23 +546,31 @@ async function renderSupportWarning() {
  * The stamp is applied immediately, not at the next page load: someone switching
  * mode wants to see the switch. `theme-init.js` does the same at startup, and the
  * popup re-reads the value the next time it opens.
+ *
+ * Two modes, and dark unless Light was chosen — as in Viblyy Desktop since 2026-09-26.
+ * A stored 'system' from before that day reads as dark, the default it now is.
  */
-function applyTheme(theme) {
-  const root = document.documentElement;
-  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
-  else delete root.dataset.theme;
+const THEME_HELP = {
+  dark: 'Dark, the default. This page and the popup',
+  light: 'Light pages and cards. This page and the popup',
+};
+
+function applyTheme(stored) {
+  const theme = stored === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
 
   for (const button of document.querySelectorAll('#theme button')) {
     button.setAttribute('aria-pressed', String(button.dataset.value === theme));
   }
+  document.getElementById('theme-help').textContent = THEME_HELP[theme];
 }
 
 async function renderTheme() {
   try {
     const s = await control('status');
-    applyTheme(s?.settings?.theme ?? 'system');
+    applyTheme(s?.settings?.theme ?? 'dark');
   } catch {
-    applyTheme('system');
+    applyTheme('dark');
   }
 }
 

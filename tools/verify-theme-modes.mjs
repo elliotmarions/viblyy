@@ -1,68 +1,51 @@
 /**
- * Viblyy — tests that the three appearance modes hang together in theme.css.
+ * Viblyy — tests that the two appearance modes hang together in theme.css.
  *
- * Why this needs its own check: an explicit choice requires the dark palette to sit in
- * TWO places — once behind `prefers-color-scheme` for the system mode, once behind
- * `[data-theme="dark"]` for the manual choice. CSS has no way to write it once and use
- * it in both, and two copies drift apart. A colour fixed in only one place is invisible
- * until someone switches mode, and then the failure looks like "the theme is broken"
- * rather than "a line is missing".
+ * TWO MODES since 2026-09-26: Light and Dark, dark by default, as in Viblyy Desktop. The
+ * system is no longer asked, so there is one dark palette — behind `[data-theme="dark"]`,
+ * which the pages carry in their markup — and no media query that could put a second,
+ * drifting copy of it back, or let the system's setting overrule the default.
  *
- * The test also catches what was actually in the file before 2026-08-22: a colour whose
- * ONLY definition sat inside a media query. As long as the modes merely followed the
- * system it worked; the moment a manual choice existed, the switch knob would have been
- * white on white. The rule is therefore that every colour must come from a token
- * defined in the base block.
+ * The rule from 2026-08-22 still stands: every colour must come from a token defined in
+ * the base block, because a colour whose only definition sits in one mode's block is the
+ * switch knob that was white on white. The dark block may therefore only override tokens
+ * the base already defines.
  *
  *   node tools/verify-theme-modes.mjs
  */
-
 import { readFileSync } from 'node:fs';
 
 const css = readFileSync(new URL('../extension/src/ui/theme.css', import.meta.url), 'utf8');
 const problems = [];
 
-// ---------------------------------------------------------------- 1. three modes
+// ---------------------------------------------------------------- 1. two modes
 
-const hasSystem = /@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root:not\(\[data-theme="light"\]\)/.test(css);
-const hasDark = /:root\[data-theme="dark"\]\s*\{/.test(css);
-
-if (!hasSystem) {
-  problems.push('the system mode is missing the guard :root:not([data-theme="light"]) — ' +
-                'an explicit light choice would lose against a dark system');
+if (!/:root\[data-theme="dark"\]\s*\{/.test(css)) {
+  problems.push(':root[data-theme="dark"] is missing — the default would have no palette');
 }
-if (!hasDark) {
-  problems.push(':root[data-theme="dark"] is missing — an explicit dark choice ' +
-                'would not apply on a light system');
+if (/prefers-color-scheme/.test(css.replace(/\/\*[\s\S]*?\*\//g, ''))) {
+  problems.push('a prefers-color-scheme query is back — the system is not asked; dark is the default and Light a choice');
 }
 
-// ---------------------------------------------------------------- 2. the same palette
+// ---------------------------------------------------------------- 2. one palette, overriding the base
 
-/** The token lines from a block, normalised so indentation doesn't count as a difference. */
-function tokens(block) {
-  return (block.match(/--[a-z0-9-]+\s*:\s*[^;]+;/gi) ?? [])
-    .map(rad => rad.replace(/\s+/g, ' ').trim());
-}
+/** The token names in a block. */
+const names = block => [...block.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map(m => m[1]);
 
 const marked = css.match(/DARK-BLOCK-START([\s\S]*?)DARK-BLOCK-END/);
+const base = css.match(/:root\s*\{([^}]*)\}/);
 if (!marked) {
-  problems.push('the markers DARK-BLOCK-START/END are missing — the test cannot find the palettes');
+  problems.push('the markers DARK-BLOCK-START/END are missing — the test cannot find the dark palette');
+} else if (!base) {
+  problems.push('the base :root block is missing');
 } else {
-  const [system, manual] = marked[1].split(/:root\[data-theme="dark"\]/);
-  if (!manual) {
-    problems.push('found only one dark block between the markers');
-  } else {
-    const a = tokens(system);
-    const b = tokens(manual);
-
-    if (!a.length) problems.push("the system's dark block contains no tokens");
-
-    const only = (x, y) => x.filter(t => !y.includes(t));
-    const inSystem = only(a, b);
-    const inManual = only(b, a);
-
-    for (const t of inSystem) problems.push(`only in the system's dark block: ${t}`);
-    for (const t of inManual) problems.push(`only in the manual dark block: ${t}`);
+  const blocks = marked[1].split(/:root\[data-theme="dark"\]/).length - 1;
+  if (blocks !== 1) problems.push(`${blocks} dark blocks between the markers, expected exactly 1`);
+  const inBase = new Set(names(base[1]));
+  const dark = names(marked[1]);
+  if (!dark.length) problems.push('the dark block contains no tokens');
+  for (const t of dark) {
+    if (!inBase.has(t)) problems.push(`only in the dark block: ${t} — Light would have no value for it`);
   }
 }
 
@@ -98,12 +81,11 @@ for (const line of body.split('\n')) {
 
 if (!/:root\s*\{[^}]*color-scheme:\s*light\s*;/.test(css)) {
   problems.push(':root is missing color-scheme: light — Chrome then draws its own ' +
-                'parts after the system even when the user chose light');
+                'parts dark on a light page');
 }
 const darkSchemes = (css.match(/color-scheme:\s*dark\s*;/g) ?? []).length;
-if (darkSchemes < 2) {
-  problems.push(`color-scheme: dark appears ${darkSchemes} time(s), expected 2 — ` +
-                'both the system mode and the manual choice need it');
+if (darkSchemes !== 1) {
+  problems.push(`color-scheme: dark appears ${darkSchemes} time(s), expected once, in the dark block`);
 }
 
 // ----------------------------------------------------------------
@@ -113,6 +95,6 @@ if (problems.length) {
   process.exit(1);
 }
 
-console.log('OK — three appearance modes, and the two dark palettes are identical');
-console.log('     the system stamps nothing; a choice wins in both directions');
+console.log('OK — two appearance modes, one dark palette over a base that defines every token');
+console.log('     no media query: the system is not asked, dark is the default');
 console.log('     every colour outside the token layer is a deliberate exception');

@@ -86,11 +86,11 @@ const DEFAULTS = {
   */
   duckAt: 'on-response-end',      // 'on-response-end' | 'on-response-start'
 
-  // The interface's appearance. 'system' stamps nothing on <html> and lets
-  // prefers-color-scheme rule — see theme-init.js. It sits among the settings rather
-  // than in its own key to get persistence and the message path for free; the worker
-  // itself doesn't care about the value.
-  theme: 'system',           // 'system' | 'light' | 'dark'
+  // The interface's appearance: dark unless Light was chosen, as in Viblyy Desktop
+  // since 2026-09-26 — see theme-init.js. It sits among the settings rather than in its
+  // own key to get persistence and the message path for free; the worker itself doesn't
+  // care about the value.
+  theme: 'dark',             // 'light' | 'dark'
 };
 
 // ------------------------------------------------------------ state
@@ -125,10 +125,37 @@ async function getState() {
  */
 let sessionQueue = Promise.resolve();
 
+/*
+  THE LAST FIFTEEN MINUTES OF THE MUSIC, for the curve in the popup — the same picture as
+  the one in Viblyy Desktop's flyout, one dip per answer. Since 2026-09-26.
+
+  Read off the state rather than told by each caller: the music is down exactly while a
+  tab is held turned down or paused, and every one of the eighteen writers goes through
+  `updateState`, so a dip opens and closes here whichever path moved the music. Times only
+  — no tab, no service, no page — kept in `storage.session`, which Chrome keeps in memory
+  and empties when it closes, and cut to the curve's fifteen minutes on every write.
+*/
+const DIP_WINDOW_MS = 15 * 60_000;
+
+const isHolding = state => ((state.duckedTabs ?? []).length + (state.pausedTabs ?? []).length) > 0;
+
+function recordDips(state, wasHolding, now = Date.now()) {
+  const holding = isHolding(state);
+  const dips = (state.dips ?? []).filter(d => d.end == null || now - d.end < DIP_WINDOW_MS);
+  if (holding && !wasHolding) dips.push({ start: now, end: null });
+  else if (!holding && wasHolding) {
+    const open = dips.findLast(d => d.end == null);
+    if (open) open.end = now;
+  }
+  state.dips = dips;
+}
+
 function updateState(mutate) {
   const next = sessionQueue.catch(() => {}).then(async () => {
     const state = await getState();
+    const wasHolding = isHolding(state);
     const result = await mutate(state);
+    recordDips(state, wasHolding);
     await chrome.storage.session.set({ [SESSION_KEY]: state });
     return result;
   });
