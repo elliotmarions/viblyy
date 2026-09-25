@@ -168,7 +168,9 @@ internal sealed class FluentButton : Painted
             ButtonKind.Subtle => (BackColor, (Color?)null, p.Text),
             _ => (p.CardHover, (Color?)p.Line2, p.Text),
         };
-        if (_pressed) fill = Shapes.Mix(fill, p.Page, 0.35f);
+        // Disabled: the standard button's shape with its ink faded, as Windows draws it.
+        if (!Enabled) (fill, border, ink) = (Kind == ButtonKind.Subtle ? BackColor : p.CardHover, Kind == ButtonKind.Subtle ? null : p.Line, p.Text3);
+        else if (_pressed) fill = Shapes.Mix(fill, p.Page, 0.35f);
         else if (_hover) fill = Kind == ButtonKind.Primary ? Shapes.Mix(fill, Color.White, 0.08f) : Shapes.Mix(fill, p.Line2, 0.45f);
 
         if (Kind != ButtonKind.Subtle || _hover || _pressed) Shapes.Fill(g, r, L.S(4), fill, border);
@@ -195,6 +197,7 @@ internal sealed class FluentButton : Painted
     protected override void OnMouseUp(MouseEventArgs e) { _pressed = false; Invalidate(); base.OnMouseUp(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+    protected override void OnEnabledChanged(EventArgs e) { _hover = _pressed = false; Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); base.OnEnabledChanged(e); }
 
     protected override bool IsInputKey(Keys keyData) => keyData is Keys.Enter or Keys.Space || base.IsInputKey(keyData);
 

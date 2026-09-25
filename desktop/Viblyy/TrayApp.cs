@@ -96,6 +96,8 @@ public sealed class TrayApp : ApplicationContext
                 if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
             });
 
+        OfferAutostart(file);
+
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
 
@@ -103,6 +105,21 @@ public sealed class TrayApp : ApplicationContext
         // hand opens the window. A start with Windows is quiet: the icon, nothing more.
         if (greet || inside is not null) Open(page);
         _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
+    }
+
+    /// <summary>
+    /// Start with Windows, turned on at the very first start (Setup.TakeAutostartOffer). The
+    /// setup shows the switch, so it is never on without the person seeing where to turn it off.
+    /// </summary>
+    private void OfferAutostart(LogFile file)
+    {
+        if (!Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), _exe) || Autostart.IsOn(_exe)) return;
+        try
+        {
+            var refused = Autostart.Set(true, _exe);
+            file.Write(refused is null ? "[viblyy] first start: Start with Windows turned on" : $"[viblyy] first start: Start with Windows not turned on: {refused}");
+        }
+        catch (Exception e) { file.Write($"[viblyy] first start: could not turn on Start with Windows: {e.Message}"); }
     }
 
     private void Open(OpenRequest.Page page)
@@ -155,6 +172,7 @@ public sealed class TrayApp : ApplicationContext
         DisconnectHooks: DisconnectHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
+        Tell: Tell,
         Quit: Quit);
 
     private Ui.WindowState State()

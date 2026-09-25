@@ -10,8 +10,8 @@ namespace Viblyy;
 public enum MusicMode { TurnDown, Pause }
 
 /// <summary>
-/// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the welcome
-/// card's flag. Packaged, it is the real key since the package turned registry
+/// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the setup's
+/// flags (Setup). Packaged, it is the real key since the package turned registry
 /// virtualization off for Chrome's sake (AppxManifest.xml), so it stays after an uninstall.
 /// </summary>
 public static class Prefs

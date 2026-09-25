@@ -248,4 +248,76 @@ public static class WindowText
             _ => $@"{parts[^2]}\{parts[^1]}",
         };
     }
+
+    // The first start (Setup). Wispr Flow's first screen asks which problems are yours; this
+    // one asks where Claude is, so only what is used gets set up.
+
+    public const string WelcomeHeading1 = "Read in peace.";
+    public const string WelcomeHeading2 = "Viblyy handles the volume.";
+
+    public const string WelcomeBody =
+        "When Claude has answered, your music drops so you can read. The moment you send your next message, it comes back up. You never touch the volume.";
+
+    public static string StepOf((int Number, int Of) at) => $"Step {at.Number} of {at.Of}";
+
+    public const string WhereTitle = "Where do you use Claude?";
+    public const string WhereBody = "Pick every place. Viblyy sets up only those.";
+    public const string WhereCode = "In a terminal or your editor";
+    public const string WhereDesktop = "The Claude app for Windows";
+    public const string WhereBrowser = "claude.ai, with the Viblyy extension";
+    public const string ClaudeInChrome = "Claude in Chrome";
+
+    public const string WhenTitle = "When should the music go down?";
+
+    /// <summary>
+    /// Claude Desktop's chat is only known once the answer is done, so to someone who uses it
+    /// too the choice is said to be the others'. Chrome's tabs take it over while the extension
+    /// is linked (docs/desktop.md, "The app sets the music up while linked").
+    /// </summary>
+    public static string WhenBody(SetupUses uses)
+    {
+        if (!uses.Desktop) return "You can change it later in Settings.";
+        var who = uses.Code && uses.Browser ? $"{ClaudeCode} and {ClaudeInChrome}" : uses.Code ? ClaudeCode : ClaudeInChrome;
+        return $"This is for {who}. In Claude Desktop the music always waits until the answer is done.";
+    }
+
+    public const string WhenDone = "When it's done";
+    public const string WhenDoneDetail = "The drop tells you the answer is ready to read. Recommended.";
+    public const string WhenArrives = "As it arrives";
+    public const string WhenArrivesDetail = "The music goes down as soon as Claude starts writing.";
+
+    public const string WhatTitle = "What should happen to the music?";
+    public const string WhatBody = "How far it goes down can be changed in Settings.";
+    public const string WhatDown = "Turn down";
+    public static string WhatDownDetail(int percent) => $"Keeps playing, quietly, at {Percent(percent)}.";
+    public const string WhatPause = "Pause";
+    public const string WhatPauseDetail = "Stops the player, and plays it again when you send.";
+
+    public const string ConnectTitle = "Connect what you use";
+    public const string ConnectBody = "Everything stays on this PC. Nothing is sent over the network.";
+    public const string AutostartHint = "So Viblyy is there after a restart. It waits in the notification area";
+
+    public const string TryTitle = "Try it";
+
+    /// <summary>What to do to see it work, in the words of the moment chosen a step earlier.</summary>
+    public static string TryBody(DuckAt at, MusicMode mode) =>
+        $"Play music in any app, then send Claude a message. {(at == DuckAt.AsItArrives ? "As the answer starts" : "When the answer is ready")}, the music {GoesDown(mode)}.";
+
+    public const string TryClaudeWaiting = "Waiting for a message to Claude";
+    public const string TryClaudeSeen = "Claude is answering";
+    public static string TryMusicWaiting(MusicMode mode) => $"Waiting for the music to {(mode == MusicMode.Pause ? "pause" : "go down")}";
+    public static string TryMusicDone(MusicMode mode) => mode == MusicMode.Pause ? "The music paused" : "The music went down";
+
+    /// <summary>Said when the music has not gone down for a while: the two usual reasons, only the ones that apply.</summary>
+    public static string TrySlow(SetupUses uses, bool hooksInstalled) =>
+        "Nothing yet? The music has to play in an app on this PC, or in a Chrome tab once the extension is linked." +
+        (uses.Code && !hooksInstalled ? " Claude Code isn't connected yet: go back a step to connect it." : "");
+
+    public const string DoneTitle = "It works.";
+
+    public const string DoneBody =
+        "That's all. Viblyy keeps running in the notification area by the clock, also when this window is closed. Tip: drag its icon from the ^ onto the taskbar to keep it in sight.";
+
+    /// <summary>The first time the window is closed (Setup.TakeFirstHide).</summary>
+    public const string StillRunning = "Viblyy is still running. It waits in the notification area by the clock, and the music keeps following Claude.";
 }
