@@ -254,9 +254,9 @@ export async function listenToDesktop(on) {
       case 'state': {
         const state = stateFrom(message);
         rememberState(state);
-        // The level is one number in both products: kept here too, so it is the same
-        // after the app closes as while it ran (index.js, `onLevel`).
-        if (state.level) handlers.onLevel?.(state.level);
+        // The level and Turn down / Pause are one choice in both products: kept here too,
+        // so they are the same after the app closes as while it ran (index.js, `onSettings`).
+        if (state.level || state.mode) handlers.onSettings?.({ level: state.level, mode: state.mode });
         break;
       }
       case 'gone':

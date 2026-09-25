@@ -188,9 +188,9 @@ async function ownSettings() {
  * two are linked (desktop.js, `desktopSettings`). Every duck, restore and readout asks
  * this, so the tabs do what the app was told without a second path for it.
  *
- * "What to do" and duckAt are never saved: unlinking brings the extension's own back as
- * they were. The level is — see `onLevel` — because it is one number in both products,
- * and a level that jumped when the app closed would read as the extension forgetting it.
+ * duckAt is never saved: unlinking brings the extension's own back as it was. The level
+ * and "What to do" are — see `onSettings` — because they are one choice in both products,
+ * and a choice that changed when the app closed would read as the extension forgetting it.
  */
 async function getSettings() {
   const own = await ownSettings();
@@ -1136,23 +1136,29 @@ const desktopDecisions = {
   })().catch(e => log('a restore from Viblyy Desktop failed', e?.message ?? e)),
 
   /*
-    THE LEVEL IS ONE NUMBER, since 2026-09-25. "Turn down to" set in the app is kept as
-    the extension's own too, so it is the same in Chrome after the app closes as it was
-    while the app ran — 20 % in the app does not turn back into 15 % in the tabs. Written
-    only when it differs: the app sends its state on every change of any kind.
+    THE LEVEL AND "WHAT TO DO" ARE ONE CHOICE IN BOTH PRODUCTS, since 2026-09-25.
+    "Turn down to" and Turn down / Pause set in the app are kept as the extension's own
+    too, so Chrome does the same after the app closes as it did while the app ran — 20 %
+    in the app does not turn back into 15 % in the tabs, nor Pause into Turn down.
+    Written only when they differ: the app sends its state on every change of any kind.
+
+    duckAt is not kept: it was not asked for, and it reverts to the extension's own on
+    unlinking as before.
 
     From the app to the extension only. While the two are linked the extension cannot
-    change the level (`APP_OWNED`), and a level changed here with the app closed is the
-    extension's own until the app links again, whose level then wins: the app is where
+    change these (`APP_OWNED`), and a choice made here with the app closed is the
+    extension's own until the app links again, whose choice then wins: the app is where
     the music is set up whenever it is there.
   */
-  onLevel: level => (async () => {
+  onSettings: ({ level, mode }) => (async () => {
     const own = await ownSettings();
-    const next = level / 100;
-    if (own.duckVolume === next) return;
-    await persistSettings({ ...own, duckVolume: next });
-    trace(`Viblyy Desktop's level ${level} % kept as the extension's own`);
-  })().catch(e => log('the level from Viblyy Desktop was not kept', e?.message ?? e)),
+    const next = { ...own };
+    if (level) next.duckVolume = level / 100;
+    if (mode) next.mode = mode;
+    if (next.duckVolume === own.duckVolume && next.mode === own.mode) return;
+    await persistSettings(next);
+    trace(`Viblyy Desktop's ${next.mode === 'pause' ? 'pause' : `turn down to ${Math.round(next.duckVolume * 100)} %`} kept as the extension's own`);
+  })().catch(e => log('the settings from Viblyy Desktop were not kept', e?.message ?? e)),
 
   onGone: () => (async () => {
     if ((await getState()).duckedBy !== DESKTOP) return;
