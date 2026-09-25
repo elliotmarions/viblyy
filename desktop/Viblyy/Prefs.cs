@@ -10,6 +10,13 @@ namespace Viblyy;
 public enum MusicMode { TurnDown, Pause }
 
 /// <summary>
+/// How the window and the flyout look: after Windows' own app mode, as they always did, or
+/// light or dark whatever Windows uses. Windows' mode is the default, since it is what every
+/// other app on the machine follows.
+/// </summary>
+public enum AppTheme { System, Light, Dark }
+
+/// <summary>
 /// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the welcome
 /// card's flag. Packaged, it is the real key since the package turned registry
 /// virtualization off for Chrome's sake (AppxManifest.xml), so it stays after an uninstall.
@@ -20,6 +27,7 @@ public static class Prefs
     private const string DuckAtValue = "DuckAt";
     private const string DuckLevelValue = "DuckLevel";
     private const string ModeValue = "Mode";
+    private const string ThemeValue = "Theme";
 
     /// <summary>
     /// How far the music goes down, in percent of what is playing: the extension's
@@ -99,6 +107,53 @@ public static class Prefs
         using var key = Registry.CurrentUser.CreateSubKey(Key);
         key.SetValue(ModeValue, Word(mode), RegistryValueKind.String);
         _mode = mode;
+    }
+
+    public static string Word(AppTheme theme) => theme switch
+    {
+        AppTheme.Light => "light",
+        AppTheme.Dark => "dark",
+        _ => "system",
+    };
+
+    public static AppTheme ParseTheme(string? word) => word switch
+    {
+        "light" => AppTheme.Light,
+        "dark" => AppTheme.Dark,
+        _ => AppTheme.System,
+    };
+
+    /// <summary>Dark or not, from the choice and Windows' own setting for apps.</summary>
+    public static bool IsDark(AppTheme theme, bool windowsDark) => theme switch
+    {
+        AppTheme.Light => false,
+        AppTheme.Dark => true,
+        _ => windowsDark,
+    };
+
+    // Read once and kept, like the mode: every paint of the flyout asks for its palette.
+    private static AppTheme? _theme;
+
+    /// <summary>Anything unreadable is Windows' own mode.</summary>
+    public static AppTheme ReadTheme()
+    {
+        if (_theme is { } known) return known;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Key);
+            return (_theme = ParseTheme(key?.GetValue(ThemeValue) as string)).Value;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return AppTheme.System;
+        }
+    }
+
+    public static void WriteTheme(AppTheme theme)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        key.SetValue(ThemeValue, Word(theme), RegistryValueKind.String);
+        _theme = theme;
     }
 
     public static void WriteDuckAt(DuckAt mode)

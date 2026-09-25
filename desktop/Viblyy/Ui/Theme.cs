@@ -32,12 +32,13 @@ internal sealed record Palette(
         Ok: Hex(0x047857), Warn: Hex(0xb45309), Claude: Hex(0xae5130), ClaudeSoft: Hex(0xf7eeea),
         InfoBack: Hex(0xeaf1fb), InfoInk: Hex(0x0f4c9c), CurveFill: Hex(0xf1f0f4), Grid: Hex(0xe3e7f0));
 
-    /// <summary>Windows' own setting for apps: light unless the person chose dark.</summary>
+    /// <summary>The palette to draw with now: the Theme chosen in Settings, which by default is Windows' own setting for apps.</summary>
     public static Palette System => AppsUseDark() ? Dark : Light;
 
     /// <summary>
-    /// Windows' setting, unless <c>VIBLYY_THEME</c> says <c>light</c> or <c>dark</c> — for taking
-    /// the Store screenshots in both without changing the machine's own setting.
+    /// <c>VIBLYY_THEME</c> first, <c>light</c> or <c>dark</c> — for taking the Store screenshots
+    /// in both without changing anyone's setting. Then the Theme chosen in Settings, and with
+    /// System chosen, Windows' own setting for apps.
     /// </summary>
     public static bool AppsUseDark()
     {
@@ -45,6 +46,11 @@ internal sealed record Palette(
         if (string.Equals(forced, "dark", StringComparison.OrdinalIgnoreCase)) return true;
         if (string.Equals(forced, "light", StringComparison.OrdinalIgnoreCase)) return false;
 
+        return Prefs.IsDark(Prefs.ReadTheme(), WindowsAppsUseDark());
+    }
+
+    private static bool WindowsAppsUseDark()
+    {
         using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
     }
@@ -115,6 +121,7 @@ internal static class Glyph
     public const string Volume = "\uE767";
     public const string VolumeLow = "\uE993";
     public const string Globe = "\uE774";
+    public const string Theme = "\uE790";
 
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>
     public static string For(SessionInfo s) => s.Source switch

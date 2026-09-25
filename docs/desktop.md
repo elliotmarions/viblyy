@@ -58,7 +58,7 @@ does not — the icon, nothing more. It has two pages:
   Code's hooks are in, and that Claude Desktop needs nothing.
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
   *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
-  Windows*, the log, the privacy policy, quit.
+  Windows*, *Theme*, the log, the privacy policy, quit.
 
 *Turn down to* is the extension's slider (2026-09-23): 1–60 % of what is playing, 15 by
 default, kept in `HKCU\Software\Viblyy\DuckLevel` and read at every duck. As in the popup, the
@@ -95,8 +95,15 @@ It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows ty
 colour, light or dark after Windows' own setting, sharp at any scale. The colours are the
 extension's tokens, so the two products look like one. Every word is in `WindowText`, tested
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
-tracker's views and kept in memory only. `VIBLYY_THEME=dark` or `light` overrides the system
-setting, for screenshots.
+tracker's views and kept in memory only.
+
+*Theme* under Settings → Appearance (2026-09-26, on Elliot's request) is **System**, **Light**
+or **Dark**. System, the default, is Windows' own setting for apps, as before; Light and Dark
+hold whatever Windows uses. Kept as `system`, `light` or `dark` in
+`HKCU\Software\Viblyy\Theme` (`Prefs.ReadTheme`); anything else reads as System. The window
+switches at once, title bar and scroll bars included, and the flyout takes it at its next
+opening, as it takes Windows' own setting. `VIBLYY_THEME=dark` or `light` overrides both,
+for screenshots.
 
 The flyout is the two-second version: the state, a mini curve with the player and its level,
 *Music back up now* (or *Resume* while paused), up to four sessions, *Pause for 1 hour* and

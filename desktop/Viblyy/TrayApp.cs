@@ -149,6 +149,7 @@ public sealed class TrayApp : ApplicationContext
         SetDuckAt: SetDuckAt,
         SetMode: SetMode,
         SetDuckLevel: SetDuckLevel,
+        SetTheme: SetTheme,
         PreviewDuckLevel: _host.PreviewDuckLevel,
         EndPreview: _host.EndPreview,
         ConnectHooks: ConnectHooks,
@@ -180,6 +181,13 @@ public sealed class TrayApp : ApplicationContext
     {
         try { _host.SetDuckLevel(percent); }
         catch (Exception e) { Tell($"Could not save how far the music goes down: {e.Message}"); }
+    }
+
+    private void SetTheme(AppTheme theme)
+    {
+        try { Prefs.WriteTheme(theme); }
+        catch (Exception e) { Tell($"Could not save the theme: {e.Message}"); }
+        // The flyout needs nothing: it takes the palette each time it opens.
     }
 
     private void SetMode(MusicMode mode)

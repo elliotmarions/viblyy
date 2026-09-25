@@ -29,6 +29,7 @@ internal sealed record WindowActions(
     Action<DuckAt> SetDuckAt,
     Action<MusicMode> SetMode,
     Action<int> SetDuckLevel,
+    Action<AppTheme> SetTheme,
     Func<int, Task> PreviewDuckLevel,
     Func<Task> EndPreview,
     Action ConnectHooks,
@@ -79,9 +80,10 @@ internal sealed class StatusWindow : Form
 
     // Settings
     private readonly TextBlock _settingsTitle;
-    private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _log, _privacy;
+    private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _aboutHeader;
+    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _log, _privacy;
     private readonly Segmented _duckAtChoice;
+    private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
     private readonly Slider _duckLevelSlider;
 
@@ -205,6 +207,17 @@ internal sealed class StatusWindow : Form
         _autostartSwitch.Toggled += (_, _) => _do.SetAutostart(_autostartSwitch.Checked);
         _autostart = new SettingRow(_look, Glyph.Power, "Start with Windows",
             () => ("Viblyy waits in the notification area from sign-in", false), _autostartSwitch);
+        // Windows' own mode by default; light or dark for someone whose Windows is the other way
+        // round from what they want here. Applied at once, the way Windows switches its own.
+        _appearanceHeader = new SectionHeader(_look, "Appearance", () => "");
+        _themeChoice = new Segmented(_look, "Theme", "System", "Light", "Dark") { Selected = (int)Prefs.ReadTheme() };
+        _themeChoice.Chosen += (_, _) =>
+        {
+            _do.SetTheme((AppTheme)_themeChoice.Selected);
+            _theme!.Invalidate();
+            UseTheme();
+        };
+        _theme = new SettingRow(_look, Glyph.Theme, "Theme", () => (WindowText.ThemeHint((AppTheme)_themeChoice.Selected), false), _themeChoice);
         _aboutHeader = new SectionHeader(_look, "About", () => "");
         var openLog = new FluentButton(_look, "Open");
         openLog.Click += (_, _) => _do.OpenLog();
@@ -219,7 +232,7 @@ internal sealed class StatusWindow : Form
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
         _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
-            _aboutHeader, _log, _privacy, _footer, _quit]);
+            _appearanceHeader, _theme, _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
         SystemEvents.UserPreferenceChanged += OnSystemTheme;
@@ -401,9 +414,16 @@ internal sealed class StatusWindow : Form
     private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
     {
         if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
+        BeginInvoke(UseTheme);
+    }
+
+    /// <summary>The palette Windows' mode and the Theme choice give now, if it is not the one on screen.</summary>
+    private void UseTheme()
+    {
         var now = Palette.System;
         if (now.IsDark == _look.P.IsDark) return;
-        BeginInvoke(() => { _look.P = now; ApplyTheme(); });
+        _look.P = now;
+        ApplyTheme();
     }
 
     private void ApplyTheme()
@@ -536,6 +556,8 @@ internal sealed class StatusWindow : Form
         if (_duckLevel.Visible) stack.Put(_duckLevel, S(64), gap: S(4));
         stack.Put(_sessions, S(64), gap: S(4));
         stack.Put(_autostart, S(64), gap: S(24));
+        stack.Put(_appearanceHeader, _appearanceHeader.Natural, gap: S(8));
+        stack.Put(_theme, S(64), gap: S(24));
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
         stack.Put(_log, S(64), gap: S(4));
         stack.Put(_privacy, S(64), gap: S(16));
