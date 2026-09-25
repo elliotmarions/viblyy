@@ -116,7 +116,7 @@ internal sealed class Flyout : Form
             _look.T = new TypeRamp(scale);
             old.Dispose();
         }
-        _look.P = Palette.System;
+        _look.P = Palette.Current;
         if (IsHandleCreated) Dwm.Apply(Handle, _look.P);
     }
 

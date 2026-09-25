@@ -29,6 +29,7 @@ internal sealed record WindowActions(
     Action<DuckAt> SetDuckAt,
     Action<MusicMode> SetMode,
     Action<int> SetDuckLevel,
+    Action<AppTheme> SetTheme,
     Func<int, Task> PreviewDuckLevel,
     Func<Task> EndPreview,
     Action ConnectHooks,
@@ -44,7 +45,7 @@ internal sealed record WindowActions(
 ///
 /// Closing it hides it — the app lives in the notification area and the window is one way
 /// in. Every size goes through <see cref="Look.S"/>, so the window is sharp at any scale, and
-/// the colours follow Windows' light or dark setting while it is open.
+/// the colours are the Theme chosen in Settings, dark until Light is picked.
 /// </summary>
 internal sealed class StatusWindow : Form
 {
@@ -77,9 +78,10 @@ internal sealed class StatusWindow : Form
 
     // Settings
     private readonly TextBlock _settingsTitle;
-    private readonly SectionHeader _whereHeader, _behaviourHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _log, _privacy;
+    private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _aboutHeader;
+    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _log, _privacy;
     private readonly Segmented _duckAtChoice;
+    private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
     private readonly Slider _duckLevelSlider;
 
@@ -107,6 +109,9 @@ internal sealed class StatusWindow : Form
         _tabs.SelectionChanged += (_, _) => ShowPage();
         _now = Page("Now");
         _settings = Page("Settings");
+        // A page's scroll bar takes its theme from its own handle, which the window's first
+        // ApplyTheme comes too early for: without this it opened light on a dark page.
+        foreach (var page in new[] { _now, _settings }) page.HandleCreated += (_, _) => Dwm.ScrollBars(page, _look.P);
         Controls.AddRange([_tabs, _now, _settings]);
 
         _header = new HeaderView(_look);
@@ -189,6 +194,16 @@ internal sealed class StatusWindow : Form
         _autostartSwitch.Toggled += (_, _) => _do.SetAutostart(_autostartSwitch.Checked);
         _autostart = new SettingRow(_look, Glyph.Power, "Start with Windows",
             () => ("Viblyy waits in the notification area from sign-in", false), _autostartSwitch);
+        // Dark for everyone at first, Light for whoever picks it; applied at once.
+        _appearanceHeader = new SectionHeader(_look, "Appearance", () => "");
+        _themeChoice = new Segmented(_look, "Theme", "Light", "Dark") { Selected = (int)Prefs.ReadTheme() };
+        _themeChoice.Chosen += (_, _) =>
+        {
+            _do.SetTheme((AppTheme)_themeChoice.Selected);
+            _theme!.Invalidate();
+            UseTheme();
+        };
+        _theme = new SettingRow(_look, Glyph.Theme, "Theme", () => (WindowText.ThemeHint((AppTheme)_themeChoice.Selected), false), _themeChoice);
         _aboutHeader = new SectionHeader(_look, "About", () => "");
         var openLog = new FluentButton(_look, "Open");
         openLog.Click += (_, _) => _do.OpenLog();
@@ -203,10 +218,9 @@ internal sealed class StatusWindow : Form
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
         _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
-            _aboutHeader, _log, _privacy, _footer, _quit]);
+            _appearanceHeader, _theme, _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
-        SystemEvents.UserPreferenceChanged += OnSystemTheme;
         ShowPage();
     }
 
@@ -383,12 +397,13 @@ internal sealed class StatusWindow : Form
         if (!ReferenceEquals(old, _look.T)) old.Dispose();
     }
 
-    private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
+    /// <summary>The palette the Theme choice gives now, if it is not the one on screen.</summary>
+    private void UseTheme()
     {
-        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
-        var now = Palette.System;
+        var now = Palette.Current;
         if (now.IsDark == _look.P.IsDark) return;
-        BeginInvoke(() => { _look.P = now; ApplyTheme(); });
+        _look.P = now;
+        ApplyTheme();
     }
 
     private void ApplyTheme()
@@ -447,7 +462,6 @@ internal sealed class StatusWindow : Form
     {
         if (disposing)
         {
-            SystemEvents.UserPreferenceChanged -= OnSystemTheme;
             _tick.Dispose();
             _look.T.Dispose();
         }
@@ -521,6 +535,8 @@ internal sealed class StatusWindow : Form
         if (_duckLevel.Visible) stack.Put(_duckLevel, S(64), gap: S(4));
         stack.Put(_sessions, S(64), gap: S(4));
         stack.Put(_autostart, S(64), gap: S(24));
+        stack.Put(_appearanceHeader, _appearanceHeader.Natural, gap: S(8));
+        stack.Put(_theme, S(64), gap: S(24));
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
         stack.Put(_log, S(64), gap: S(4));
         stack.Put(_privacy, S(64), gap: S(16));

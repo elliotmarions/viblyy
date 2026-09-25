@@ -10,6 +10,12 @@ namespace Viblyy;
 public enum MusicMode { TurnDown, Pause }
 
 /// <summary>
+/// How the window and the flyout look. Dark for everyone at first, Elliot's choice
+/// (2026-09-26); Light for whoever picks it. In the order Settings shows them.
+/// </summary>
+public enum AppTheme { Light, Dark }
+
+/// <summary>
 /// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the setup's
 /// flags (Setup). Packaged, it is the real key since the package turned registry
 /// virtualization off for Chrome's sake (AppxManifest.xml), so it stays after an uninstall.
@@ -20,6 +26,7 @@ public static class Prefs
     private const string DuckAtValue = "DuckAt";
     private const string DuckLevelValue = "DuckLevel";
     private const string ModeValue = "Mode";
+    private const string ThemeValue = "Theme";
 
     /// <summary>
     /// How far the music goes down, in percent of what is playing: the extension's
@@ -99,6 +106,36 @@ public static class Prefs
         using var key = Registry.CurrentUser.CreateSubKey(Key);
         key.SetValue(ModeValue, Word(mode), RegistryValueKind.String);
         _mode = mode;
+    }
+
+    public static string Word(AppTheme theme) => theme == AppTheme.Light ? "light" : "dark";
+
+    /// <summary>Only a chosen Light is light: nothing chosen, and anything unreadable, is the default, Dark.</summary>
+    public static AppTheme ParseTheme(string? word) => word == "light" ? AppTheme.Light : AppTheme.Dark;
+
+    // Read once and kept, like the mode: every paint of the flyout asks for its palette.
+    private static AppTheme? _theme;
+
+    /// <summary>Anything unreadable is Dark, the default.</summary>
+    public static AppTheme ReadTheme()
+    {
+        if (_theme is { } known) return known;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Key);
+            return (_theme = ParseTheme(key?.GetValue(ThemeValue) as string)).Value;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return AppTheme.Dark;
+        }
+    }
+
+    public static void WriteTheme(AppTheme theme)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        key.SetValue(ThemeValue, Word(theme), RegistryValueKind.String);
+        _theme = theme;
     }
 
     public static void WriteDuckAt(DuckAt mode)

@@ -70,7 +70,7 @@ does not — the icon, nothing more. It has two pages:
   Until the setup is done or skipped it is the setup instead (below).
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
   *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
-  Windows*, the log, the privacy policy, quit.
+  Windows*, *Theme*, the log, the privacy policy, quit.
 
 **The first start is a setup that ends with the music going down** (2026-09-26, from a
 review of Wispr Flow's first run, whose team found that people who only tried it inside the
@@ -135,11 +135,18 @@ says was done. An answer on claude.ai in Chrome still follows the popup.
 
 It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
 4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own
-colour, light or dark after Windows' own setting, sharp at any scale. The colours are the
+colour, dark unless Light is chosen under *Theme*, sharp at any scale. The colours are the
 extension's tokens, so the two products look like one. Every word is in `WindowText`, tested
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
-tracker's views and kept in memory only. `VIBLYY_THEME=dark` or `light` overrides the system
-setting, for screenshots.
+tracker's views and kept in memory only.
+
+*Theme* under Settings → Appearance (2026-09-26, Elliot's choice) is **Light** or **Dark**,
+and **Dark is the default for everyone** until they pick Light. It no longer follows Windows'
+own setting for apps: a System choice was built and taken out again the same day, since one
+look everyone starts from is cleaner than a third option. Kept as `light` or `dark` in
+`HKCU\Software\Viblyy\Theme` (`Prefs.ReadTheme`); nothing there, or anything else, is
+Dark. The window switches at once, title bar and scroll bars included, and the flyout takes
+it at its next opening. `VIBLYY_THEME=dark` or `light` overrides it, for screenshots.
 
 The flyout is the two-second version: the state, a mini curve with the player and its level,
 *Music back up now* (or *Resume* while paused), up to four sessions, *Pause for 1 hour* and

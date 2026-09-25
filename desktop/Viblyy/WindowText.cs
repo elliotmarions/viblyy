@@ -213,6 +213,11 @@ public static class WindowText
 
     public static string Percent(int percent) => $"{percent} %";
 
+    /// <summary>The line under "Theme" in Settings.</summary>
+    public static string ThemeHint(AppTheme theme) => theme == AppTheme.Dark
+        ? "Dark, the default. The window and the flyout"
+        : "Light pages and cards. The window and the flyout";
+
     /// <summary>The line under "Turn down to" in Settings. At the floor it says why it stops there.</summary>
     public static string DuckLevelHint(int percent) => percent <= Prefs.MinDuckLevel
         ? "1 %, the lowest. At 0 a player reads as stopped"
