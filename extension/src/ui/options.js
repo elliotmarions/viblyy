@@ -585,16 +585,27 @@ const DUCKAT_HELP = {
   'on-response-end': "The drop tells you the answer is ready — useful if you step away from the screen.",
 };
 
+/*
+  Viblyy Desktop's choice while the two are linked (desktop.js, `desktopSettings`): shown,
+  and not changeable here, as "What to do" and "Turn down to" in the popup. The help line
+  says where it is set instead of who each mode suits — the reader cannot act on the second.
+*/
+let duckAtOwnedByApp = false;
+
 function paintDuckAt(value) {
   for (const button of document.querySelectorAll('#duckAt button')) {
     button.setAttribute('aria-pressed', String(button.dataset.value === value));
+    button.disabled = duckAtOwnedByApp;
   }
-  document.getElementById('duckat-help').textContent = DUCKAT_HELP[value] ?? '';
+  document.getElementById('duckat-help').textContent = duckAtOwnedByApp
+    ? 'Set in Viblyy Desktop while it is linked.'
+    : DUCKAT_HELP[value] ?? '';
 }
 
 async function renderDuckAt() {
   try {
     const s = await control('status');
+    duckAtOwnedByApp = !!s?.desktop?.owns;
     paintDuckAt(s?.settings?.duckAt ?? 'on-response-end');
   } catch {
     // The same floor the worker uses. A page that cannot reach the worker must not
@@ -603,9 +614,17 @@ async function renderDuckAt() {
   }
 }
 
+// The app's state lives in `storage.session` (desktop.js); linking, unlinking or a change
+// in the app's Settings redraws the row while the page is open.
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (area === 'session' && ('vibly/desktop-state' in changes || 'vibly/desktop-status' in changes)) {
+    renderDuckAt().catch(() => {});
+  }
+});
+
 document.getElementById('duckAt').addEventListener('click', async ev => {
   const duckAt = ev.target.closest('button')?.dataset.value;
-  if (!duckAt) return;
+  if (!duckAt || duckAtOwnedByApp) return;
   paintDuckAt(duckAt);
   await control('settings', { patch: { duckAt } }).catch(() => {});
 });

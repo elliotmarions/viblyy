@@ -46,15 +46,48 @@ const STATE_KEY = 'vibly/desktop-state';
 
 const SURFACES = new Set(['claude-code', 'claude-desktop']);
 const PHASES = new Set(['working', 'waiting', 'answered']);
+const MODES = new Set(['duck', 'pause']);
+const DUCK_ATS = new Set(['on-response-start', 'on-response-end']);
 
-/** Only the known words through: this lands in the popup, and the app may be newer than it. */
+/** The app's "Turn down to" range, the same as the popup's slider. */
+const MIN_LEVEL = 1, MAX_LEVEL = 60;
+
+/**
+ * Only the known words through: this lands in the popup, and the app may be newer than it.
+ * The settings are null when missing or unknown — an older app sends none, and then the
+ * extension keeps its own.
+ */
 function stateFrom(message) {
+  const level = Number.isInteger(message?.level) && message.level >= MIN_LEVEL && message.level <= MAX_LEVEL
+    ? message.level
+    : null;
   return {
     surface: SURFACES.has(message?.surface) ? message.surface : null,
     phase: PHASES.has(message?.phase) ? message.phase : null,
     ducked: message?.ducked === true,
     paused: message?.paused === true,
+    mode: MODES.has(message?.mode) ? message.mode : null,
+    level,
+    duckAt: DUCK_ATS.has(message?.duckAt) ? message.duckAt : null,
   };
+}
+
+/**
+ * THE APP SETS THE MUSIC UP WHILE THE TWO ARE LINKED, since 2026-09-25.
+ *
+ * "What to do", "Turn down to" and when the music goes down are chosen in Viblyy Desktop,
+ * and the extension takes them for its tabs too: one place to set them, so a tab and a
+ * player never do different things for the same answer. The popup and Settings show the
+ * app's values and cannot change them; the worker refuses the change as well
+ * (index.js, `APP_OWNED`), since a control that is only greyed out is a request away.
+ *
+ * Null when the app is not linked, or sent no settings (an older app): then the
+ * extension's own settings hold, exactly as before.
+ */
+export async function desktopSettings() {
+  const { linked, state } = await desktopView();
+  if (!linked || !state?.mode || !state.level || !state.duckAt) return null;
+  return { mode: state.mode, duckVolume: state.level / 100, duckAt: state.duckAt };
 }
 
 async function rememberState(state) {
@@ -70,12 +103,14 @@ async function rememberState(state) {
  * native round trip on every open would be felt.
  */
 export async function desktopView() {
-  if (!(await desktopAllowed())) return { linked: false, state: null };
+  if (!(await desktopAllowed())) return { linked: false, state: null, owns: false };
   try {
     const { [STATUS_KEY]: status, [STATE_KEY]: state } = await chrome.storage.session.get([STATUS_KEY, STATE_KEY]);
-    return { linked: status?.ok === true, state: state ?? null };
+    const linked = status?.ok === true;
+    // `owns`: the app's settings are the ones in force, and the controls are the app's.
+    return { linked, state: state ?? null, owns: linked && !!(state?.mode && state.level && state.duckAt) };
   } catch {
-    return { linked: false, state: null };
+    return { linked: false, state: null, owns: false };
   }
 }
 

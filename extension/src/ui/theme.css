@@ -439,6 +439,15 @@ body {
 }
 .seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
 
+/*
+  Disabled: the choice is made somewhere else (Viblyy Desktop, while linked). The chosen
+  plate keeps its fill so the value can still be read; the whole control is dimmed and
+  answers neither hover nor click.
+*/
+.seg button:disabled { cursor: default; opacity: .6; }
+.seg button:disabled:hover { color: var(--text-2); }
+.seg button[aria-pressed="true"]:disabled:hover { background: var(--brand); color: var(--on-brand); }
+
 /* A narrow segment sharing its row with its label. */
 .seg.mini { flex: none; padding: 2px; }
 .seg.mini button { flex: none; padding: 6px 12px; min-height: 28px; }
@@ -688,6 +697,10 @@ body {
 }
 .range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 7px var(--brand-soft), 0 1px 4px rgb(0 0 0 / 32%); }
 .range:active::-webkit-slider-thumb { transform: scale(1.1); }
+
+/* Set in Viblyy Desktop: the level reads as before, dimmed, and the knob does not invite a drag. */
+.range:disabled { cursor: default; opacity: .6; }
+.range:disabled:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgb(0 0 0 / 32%); }
 
 .ticks {
   display: flex;

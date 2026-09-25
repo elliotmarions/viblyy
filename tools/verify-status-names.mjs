@@ -239,7 +239,11 @@ const driving = { controllingTabId: A.id };
 const turn = (pending, responded) => ({ tabs: { [String(A.id)]: { pending, responded } } });
 
 /** Viblyy Desktop linked, with its turn in this phase: what the worker's `desktopView` returns. */
-const linkedTo = phase => ({ linked: true, state: { surface: 'claude-code', phase, ducked: phase === 'answered', paused: false } });
+const linkedTo = phase => ({
+  linked: true,
+  owns: true,
+  state: { surface: 'claude-code', phase, ducked: phase === 'answered', paused: false, mode: 'duck', level: 15, duckAt: 'on-response-end' },
+});
 
 const scenarios = [
   { what: 'music playing, no AI tab', patch: { settings: { enabled: true, mode: 'duck' }, session: idle } },
@@ -293,6 +297,19 @@ for (const s of scenarios) {
   }
 
   // Linked, the header says so and the card says what the app is doing; not linked, neither.
+  // And the controls are the app's while it owns them: the slider locked, one line saying
+  // where they are set. Not linked, the slider is the reader's.
+  const slider = page.get('duckVolume');
+  const setInApp = page.get('set-in-app');
+  if (s.desktop) {
+    if (!slider?.disabled) problems.push(`${s.what}: "Turn down to" can be changed while Viblyy Desktop owns it`);
+    if (setInApp?.hidden !== false || !setInApp.text.includes('Viblyy Desktop')) {
+      problems.push(`${s.what}: nothing says the controls are set in Viblyy Desktop`);
+    }
+  } else if (slider?.disabled) {
+    problems.push(`${s.what}: "Turn down to" is locked with no app linked`);
+  }
+
   const mark = page.get('desktop-link');
   if (s.desktop) {
     if (mark?.hidden !== false) problems.push(`${s.what}: the header does not show the link to Viblyy Desktop`);

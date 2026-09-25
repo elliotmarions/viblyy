@@ -149,8 +149,14 @@ public static class NativeHost
     /// phase only — never the folder or the session id, which the extension has no use for and
     /// which would sit in its storage. A tab in the browser is left out: the extension already
     /// knows its own tabs, and "claude.ai is working · via Viblyy Desktop" would be a detour.
+    ///
+    /// And the app's Settings, since 2026-09-25: while the two are linked the app is where the
+    /// music is set up, and the extension's popup shows these and cannot change them — "What to
+    /// do" (<paramref name="mode"/>), "Turn down to" (<paramref name="level"/>, in percent) and
+    /// when the music goes down (the view's <see cref="TrackerView.DuckAt"/>), in the
+    /// extension's own words. One place to set them, so the tabs and the players never differ.
     /// </summary>
-    public static string StateForExtension(TrackerView view, DateTimeOffset now)
+    public static string StateForExtension(TrackerView view, DateTimeOffset now, MusicMode mode = MusicMode.TurnDown, int level = Prefs.DefaultDuckLevel)
     {
         bool Counts(SessionInfo s) => view.LockedTo is null || view.LockedTo == s.Key;
         var who = view.Ducked
@@ -176,6 +182,9 @@ public static class NativeHost
             phase,
             ducked,
             paused = view.IsPaused(now),
+            mode = Prefs.Word(mode),
+            level = Prefs.ClampDuckLevel(level),
+            duckAt = Prefs.Word(view.DuckAt),
         });
     }
 

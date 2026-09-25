@@ -126,6 +126,7 @@ async function renderStatus() {
   try { s = await send('status'); } catch { s = null; }
 
   paintDesktopLink(s?.desktop);
+  takeSettingsFrom(s);
 
   if (!s) {
     showStatus({ line: "Couldn't reach Viblyy.", state: 'err' });
@@ -464,22 +465,60 @@ function paintVolume() {
   // The slider bottoms out at 1 %, so someone dragging all the way down to get
   // silence ends up there and wonders why. The answer belongs where the hand is —
   // but only then. An explanation always on screen is one more line, not help.
+  // Not while the app owns the level: "choose Pause above" points at a control that is
+  // locked, and the line under the controls already says where they are set.
   const help = document.getElementById('volumeHelp');
-  const atFloor = value <= Number(slider.min);
+  const atFloor = value <= Number(slider.min) && !ownedByApp;
   help.hidden = !atFloor;
   help.textContent = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
 }
 
+/*
+  WHILE VIBLYY DESKTOP IS LINKED, THE APP SETS THE MUSIC UP. Since 2026-09-25.
+
+  "What to do" and "Turn down to" show the app's choices and cannot be changed here: one
+  place to set them, so the tabs and the players outside Chrome never do different things
+  for the same answer. Disabled rather than hidden, for the reason the picker is: a control
+  that disappears cannot be told from one that is broken, and the values are worth
+  reading. One line under them says where they are set. The worker refuses the change too
+  (index.js, `APP_OWNED`), so this is the picture of a rule and not the rule itself.
+
+  The on/off switch stays the extension's: it turns Viblyy off in this browser, which the
+  app has no say in.
+*/
+let ownedByApp = false;
+
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
+  for (const button of document.querySelectorAll('#mode button')) button.disabled = ownedByApp;
 
   const pct = Math.round(settings.duckVolume * 100);
-  document.getElementById('duckVolume').value = String(pct);
+  const slider = document.getElementById('duckVolume');
+  slider.value = String(pct);
+  slider.disabled = ownedByApp;
   paintVolume();
+
+  const owned = document.getElementById('set-in-app');
+  owned.hidden = !ownedByApp;
+  owned.textContent = ownedByApp ? 'Set in Viblyy Desktop while it is linked.' : '';
 
   // The duck level is meaningless in pause mode.
   document.getElementById('volume-section').hidden = settings.mode === 'pause';
+}
+
+/**
+ * The status answer carries the settings in force and whether the app owns them. Painted
+ * when that changes, or whenever the app owns them — the app's choices can change while
+ * the popup is open. Not otherwise: a repaint mid-drag would snap the slider back to the
+ * saved value under the hand.
+ */
+function takeSettingsFrom(s) {
+  const owns = !!s?.desktop?.owns;
+  if (!s?.settings || (!owns && !ownedByApp)) return;
+  ownedByApp = owns;
+  settings = s.settings;
+  paint();
 }
 
 async function patch(changes) {
@@ -494,7 +533,7 @@ document.getElementById('enabled').addEventListener('change', ev => {
 
 document.getElementById('mode').addEventListener('click', ev => {
   const value = ev.target.closest('button')?.dataset.value;
-  if (value) patch({ mode: value });
+  if (value && !ownedByApp) patch({ mode: value });
 });
 
 // Live preview: while the slider is dragged the music is turned down to that value
@@ -594,6 +633,7 @@ chrome.storage.onChanged.addListener((_changes, area) => {
 (async () => {
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
+  ownedByApp = !!s?.desktop?.owns;
 
   paint();
   await Promise.all([renderStatus(), renderTabs()]);

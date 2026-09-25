@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, desktopView, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, desktopStatus, desktopView, desktopSettings, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -178,9 +178,25 @@ async function persistSettings(next) {
   return { ...DEFAULTS, ...clean };
 }
 
-async function getSettings() {
+/** The extension's own settings, as saved here. What a save starts from. */
+async function ownSettings() {
   return floorDuck({ ...DEFAULTS, ...(await readStoredSettings()) });
 }
+
+/**
+ * The settings in force: the extension's own, with Viblyy Desktop's over them while the
+ * two are linked (desktop.js, `desktopSettings`). Every duck, restore and readout asks
+ * this, so the tabs do what the app was told without a second path for it. Never saved:
+ * unlinking brings the extension's own choices back as they were.
+ */
+async function getSettings() {
+  const own = await ownSettings();
+  const fromApp = await desktopSettings().catch(() => null);
+  return fromApp ? floorDuck({ ...own, ...fromApp }) : own;
+}
+
+/** What only the app may change while it is linked. The popup greys them out; this refuses them. */
+const APP_OWNED = ['mode', 'duckVolume', 'duckAt'];
 
 // ------------------------------------------------------------ music tabs
 
@@ -1749,15 +1765,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'status':   sendResponse(await status()); break;
       case 'desktop-status': sendResponse(await desktopStatus()); break;
       case 'settings': {
-        const before = await getSettings();
-        const after = await persistSettings({ ...before, ...msg.patch });
+        // From the extension's own settings, never the ones in force: those carry the
+        // app's values while linked, and saving them would make the app's choice the
+        // extension's own for good.
+        const before = await ownSettings();
+        const patch = { ...(msg.patch ?? {}) };
+        if (await desktopSettings().catch(() => null)) {
+          for (const key of APP_OWNED) {
+            if (key in patch) trace(`settings: ${key} is set in Viblyy Desktop while linked, not here`);
+            delete patch[key];
+          }
+        }
+        const after = await persistSettings({ ...before, ...patch });
 
         // The on → off transition is the only occasion anyone other than `restore()` needs
         // to release the duck. The condition reads the edge and not the end state: a save
         // that doesn't touch `enabled` must not touch the music.
         if (before.enabled && !after.enabled) await releaseAll();
 
-        sendResponse(after);
+        sendResponse(await getSettings());
         break;
       }
       // THE PREVIEW DESTROYS ITS OWN SEARCH, just as the pause did. `broadcast` looks up
@@ -1789,7 +1815,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 chrome.commands?.onCommand.addListener(async cmd => {
   if (cmd !== 'toggle-enabled') return;
-  const s = await getSettings();
+  const s = await ownSettings();
   const next = !s.enabled;
   await persistSettings({ ...s, enabled: next });
 

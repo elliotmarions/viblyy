@@ -218,6 +218,30 @@ public class NativeHostTests
     }
 
     [Fact]
+    public void The_apps_settings_go_with_the_state_in_the_extensions_words()
+    {
+        var tracker = new TurnTracker { DuckAt = DuckAt.AsItArrives };
+        var state = System.Text.Json.JsonDocument.Parse(
+            NativeHost.StateForExtension(TrackerView.Of(tracker), At(0), MusicMode.Pause, 25)).RootElement;
+
+        Assert.Equal("pause", state.GetProperty("mode").GetString());
+        Assert.Equal(25, state.GetProperty("level").GetInt32());
+        Assert.Equal("on-response-start", state.GetProperty("duckAt").GetString());
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(99, 60)]
+    public void A_level_out_of_range_is_brought_into_it(int saved, int told)
+    {
+        var state = System.Text.Json.JsonDocument.Parse(
+            NativeHost.StateForExtension(TrackerView.Empty, At(0), MusicMode.TurnDown, saved)).RootElement;
+        Assert.Equal(told, state.GetProperty("level").GetInt32());
+        Assert.Equal("duck", state.GetProperty("mode").GetString());
+        Assert.Equal("on-response-end", state.GetProperty("duckAt").GetString());
+    }
+
+    [Fact]
     public void A_pause_in_the_app_is_told()
     {
         var tracker = new TurnTracker();

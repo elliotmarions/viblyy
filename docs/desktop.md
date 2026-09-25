@@ -281,6 +281,21 @@ on the answer."). It names the app and never the service, by the rule
 - `Outbox.Publish` sends it only when it differs, and again to each relay as it connects,
   so a popup opened at any moment has it. `gone` or a closed port clears it.
 
+**The app sets the music up while linked** (2026-09-25). The state also carries the app's
+Settings in the extension's words: `"mode":"duck"|"pause"`, `"level":1..60` and
+`"duckAt":"on-response-start"|"on-response-end"`. While linked:
+
+- The worker's `getSettings()` lays them over the extension's own, so every duck in the
+  tabs, the AI tabs' included, uses the app's choice. They are never saved: unlinking
+  brings the extension's own choices back as they were.
+- The popup shows "What to do" and "Turn down to", and the options page shows "Quiet the
+  music", with the app's values, disabled, and "Set in Viblyy Desktop while it is linked."
+- The worker refuses a save of `mode`, `duckVolume` or `duckAt` (`APP_OWNED`), so the rule
+  does not rest on a greyed-out control. The on/off switch and "Resume music I paused
+  myself" stay the extension's.
+- Changing them in the app sends the state again at once (`AppHost.Retell`). An older app
+  that sends no settings leaves the extension's own in force.
+
 - **Nothing goes round.** A command caused by the browser (`TurnCommand.Cause` starting
   `browser/`) is not sent, and a decision from the app is not told back (`act`'s
   `fromDesktop`). `tools/verify-desktop-listen.mjs` fails if either is undone.
