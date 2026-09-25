@@ -254,9 +254,11 @@ export async function listenToDesktop(on) {
       case 'state': {
         const state = stateFrom(message);
         rememberState(state);
-        // The level and Turn down / Pause are one choice in both products: kept here too,
-        // so they are the same after the app closes as while it ran (index.js, `onSettings`).
-        if (state.level || state.mode) handlers.onSettings?.({ level: state.level, mode: state.mode });
+        // The app's settings are the extension's too: kept here, so they are the same after
+        // the app closes as while it ran (index.js, `onSettings`).
+        if (state.level || state.mode || state.duckAt) {
+          handlers.onSettings?.({ level: state.level, mode: state.mode, duckAt: state.duckAt });
+        }
         break;
       }
       case 'gone':

@@ -188,9 +188,9 @@ async function ownSettings() {
  * two are linked (desktop.js, `desktopSettings`). Every duck, restore and readout asks
  * this, so the tabs do what the app was told without a second path for it.
  *
- * duckAt is never saved: unlinking brings the extension's own back as it was. The level
- * and "What to do" are — see `onSettings` — because they are one choice in both products,
- * and a choice that changed when the app closed would read as the extension forgetting it.
+ * The app's values are also kept as the extension's own (`onSettings`): they are one
+ * choice in both products, and a choice that changed when the app closed would read as
+ * the extension forgetting it.
  */
 async function getSettings() {
   const own = await ownSettings();
@@ -1136,28 +1136,28 @@ const desktopDecisions = {
   })().catch(e => log('a restore from Viblyy Desktop failed', e?.message ?? e)),
 
   /*
-    THE LEVEL AND "WHAT TO DO" ARE ONE CHOICE IN BOTH PRODUCTS, since 2026-09-25.
-    "Turn down to" and Turn down / Pause set in the app are kept as the extension's own
-    too, so Chrome does the same after the app closes as it did while the app ran — 20 %
-    in the app does not turn back into 15 % in the tabs, nor Pause into Turn down.
-    Written only when they differ: the app sends its state on every change of any kind.
-
-    duckAt is not kept: it was not asked for, and it reverts to the extension's own on
-    unlinking as before.
+    THE MUSIC IS SET UP ONCE FOR BOTH PRODUCTS, since 2026-09-25. Everything the app
+    decides for the tabs — "Turn down to", Turn down / Pause and "When the music goes
+    down" — is kept as the extension's own too, so Chrome does the same after the app
+    closes as it did while the app ran: 20 % in the app does not turn back into 15 % in
+    the tabs, nor Pause into Turn down, nor "When it's done" into "As it arrives".
+    Written only when something differs: the app sends its state on every change of any
+    kind.
 
     From the app to the extension only. While the two are linked the extension cannot
     change these (`APP_OWNED`), and a choice made here with the app closed is the
     extension's own until the app links again, whose choice then wins: the app is where
     the music is set up whenever it is there.
   */
-  onSettings: ({ level, mode }) => (async () => {
+  onSettings: ({ level, mode, duckAt }) => (async () => {
     const own = await ownSettings();
     const next = { ...own };
     if (level) next.duckVolume = level / 100;
     if (mode) next.mode = mode;
-    if (next.duckVolume === own.duckVolume && next.mode === own.mode) return;
+    if (duckAt) next.duckAt = duckAt;
+    if (APP_OWNED.every(key => next[key] === own[key])) return;
     await persistSettings(next);
-    trace(`Viblyy Desktop's ${next.mode === 'pause' ? 'pause' : `turn down to ${Math.round(next.duckVolume * 100)} %`} kept as the extension's own`);
+    trace(`Viblyy Desktop's settings kept as the extension's own: ${next.mode === 'pause' ? 'pause' : `turn down to ${Math.round(next.duckVolume * 100)} %`}, ${next.duckAt}`);
   })().catch(e => log('the settings from Viblyy Desktop were not kept', e?.message ?? e)),
 
   onGone: () => (async () => {
