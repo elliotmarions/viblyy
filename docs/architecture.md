@@ -1133,6 +1133,19 @@ clears the memory. The difference between the modes therefore lives only in `res
 
 ### The appearance is choosable, and that requires three modes — not two
 
+**Superseded 2026-09-26: two modes, dark by default.** The extension took Viblyy Desktop's
+design that day — the popup is the app's flyout, the settings page the app's Settings, and
+both are drawn with the app's components and surfaces (`--page`, `--card`, `--card-hover`,
+`.setting`, `.seg`, the switch with "On"/"Off" beside it, the app's slider). With it came
+Elliot's decision for both products: **Light or Dark, and Dark for everyone at first**. The
+system is no longer asked. Both pages carry `data-theme="dark"` in their markup, so the first
+frame is dark before storage has answered; `theme-init.js` switches to light only when Light
+was chosen, and a stored `'system'` from before reads as Dark. There is one dark palette, so
+the two copies below and their comparison are gone — `verify-theme-modes.mjs` now holds that
+no media query comes back and that the dark block only overrides tokens the base defines, and
+`verify-theme-default.mjs` holds the default. The rest of this section is the history of the
+three-mode design that preceded it.
+
 Added 2026-08-22. Following `prefers-color-scheme` was not enough: anyone wanting a dark
 popup on a light system had no route there. The setting `theme` is
 `'system' | 'light' | 'dark'` and lives under **Appearance** on the settings page.

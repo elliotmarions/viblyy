@@ -24,26 +24,27 @@
  *    ground and the panel in each mode — and the six indigo values the navy replaced are
  *    banned by hex, because a palette grows an exception back one literal at a time.
  *
- * 2. The two dark blocks agree. theme.css writes the dark palette twice — once behind
- *    `@media (prefers-color-scheme: dark)` for the system setting, once behind
- *    `:root[data-theme="dark"]` for the explicit toggle. Two copies of one palette is
- *    two places to edit and one to forget, and the failure is invisible to whoever edited
- *    the copy they were looking at: it only shows for users in the *other* of the two
- *    states.
+ * 2. There is one dark palette. Until 2026-09-26 theme.css wrote it twice — behind
+ *    `prefers-color-scheme` for the system setting and behind `[data-theme="dark"]` for the
+ *    toggle — and this claim held the two copies together. The system is no longer asked
+ *    (dark is the default, Light a choice), so the claim is now that the second copy does
+ *    not come back: a palette in two places is two places to edit and one to forget.
  *
  * 3. Nothing that sits on a filled control hard-codes a colour. Four rules used to say
  *    `#fff` — the pressed segment's label, `.btn.on`, the switch knob and the slider's
  *    handle — and every one of them was white on white the moment the fill turned light.
- *    They must go through `--on-brand`.
+ *    Those on the navy must go through `--on-brand`. The slider is Viblyy Desktop's since
+ *    2026-09-26 and no longer sits on the navy: its fill is `--brand-ink`, and its handle
+ *    is the card's colour with a `--brand-ink` dot, so the handle must be drawn from those
+ *    two tokens rather than from a literal.
  *
  * 4. `--on-brand` exists wherever `--brand` does. A mode that defines the fill and not
  *    what sits on it inherits the other mode's label colour, which is the exact bug
  *    claim 3 is about, arrived at from the other direction.
  *
  * What is deliberately NOT tested is the slider handle's face against the bare track:
- *   it is 1.5:1 and 1.3:1 and cannot be otherwise, because the handle straddles the
- *   boundary and has two neighbours. Its 1px `--brand` edge is what carries it, and that
- *   edge IS checked — it is the same ratio as row three.
+ *   the handle straddles the boundary and has two neighbours. What carries it is its dot,
+ *   `--brand-ink` on `--card`, and that IS checked.
  *
  *   node tools/verify-contrast.mjs
  */
@@ -75,7 +76,6 @@ function tokens(text) {
 }
 
 const LIGHT = tokens(block(':root {') ?? '');
-const DARK_MEDIA = tokens(block(':root:not([data-theme="light"])', { media: true }) ?? '');
 const DARK_STAMP = tokens(block(':root[data-theme="dark"]') ?? '');
 
 // The dark blocks only override; everything else falls through from :root.
@@ -116,8 +116,10 @@ function contrast(a, b) {
 const CHECKS = [
   ['the label on a filled control', (t) => [t['--on-brand'], t['--brand']], 4.5],
   ['a filled control on the panel', (t) => [t['--brand'], t['--surface']], 3.0],
-  ['the slider fill on its own track', (t) => [t['--brand'], t['--line-strong']], 3.0],
-  ['the slider handle edge on the track', (t) => [t['--brand'], t['--line-strong']], 3.0],
+  // The app's slider (since 2026-09-26): its fill is the brand's ink, not the navy, and
+  // the handle is the card with a dot of the same ink.
+  ['the slider fill on its own track', (t) => [t['--brand-ink'], t['--line-strong']], 3.0],
+  ['the slider handle dot on the handle', (t) => [t['--brand-ink'], t['--card']], 3.0],
 ];
 
 /*
@@ -136,8 +138,8 @@ const CHECKS = [
 */
 const EXCEPTIONS = {
   'dark|a filled control on the panel': 1.31,
-  'dark|the slider fill on its own track': 1.26,
-  'dark|the slider handle edge on the track': 1.26,
+  // The slider's two rows left this list on 2026-09-26: drawn in the brand's ink as the
+  // app draws it, the fill is 3.6:1 on its dark track where the navy was 1.26:1.
 };
 
 for (const [mode, set] of [['light', LIGHT], ['dark', DARK]]) {
@@ -219,17 +221,11 @@ for (const dead of RETIRED) {
   }
 }
 
-// ============================================ 2: the two dark blocks say the same thing
+// ============================================ 2: one dark palette
 
-if (!Object.keys(DARK_MEDIA).length) problems.push('no dark block behind @media (prefers-color-scheme: dark)');
 if (!Object.keys(DARK_STAMP).length) problems.push('no dark block behind :root[data-theme="dark"]');
-
-for (const key of new Set([...Object.keys(DARK_MEDIA), ...Object.keys(DARK_STAMP)])) {
-  const a = DARK_MEDIA[key];
-  const b = DARK_STAMP[key];
-  if (a === undefined) problems.push(`${key} is set for the toggle but not for the system setting`);
-  else if (b === undefined) problems.push(`${key} is set for the system setting but not for the toggle`);
-  else if (a !== b) problems.push(`${key} disagrees between the two dark blocks: '${a}' vs '${b}'`);
+if (/@media\s*\(prefers-color-scheme:\s*dark\)/.test(CSS)) {
+  problems.push('a second dark palette is back behind @media (prefers-color-scheme: dark) — the system is not asked');
 }
 
 // ============================================ 3: nothing on a fill hard-codes a colour
@@ -246,8 +242,18 @@ const ON_FILL = [
   ['.seg button[aria-pressed="true"]', /\.seg button\[aria-pressed="true"\]\s*\{[^}]*\}/, /[;{]\s*color:\s*([^;]+);/],
   ['.btn.on', /\.btn\.on\s*\{[^}]*\}/, /[;{]\s*color:\s*([^;]+);/],
   ['the switch knob on a checked track', /\.switch input:checked \+ \.track::after\s*\{[^}]*\}/, /background:\s*([^;}]+)/],
-  ['the slider handle', /::-webkit-slider-thumb\s*\{[^}]*\}/, /background:\s*([^;]+);/],
 ];
+
+// The slider's handle is not on the navy any more. It is drawn from the card and the ink,
+// so it follows the mode; a literal here would be right in one mode only.
+{
+  const thumb = CSS.match(/\.range::-webkit-slider-thumb\s*\{[^}]*\}/)?.[0] ?? '';
+  const face = thumb.match(/background:\s*([^;]+);/)?.[1] ?? '';
+  if (!thumb) problems.push('the slider handle: the rule is gone, or was renamed — this test can no longer see it');
+  else if (!face.includes('var(--brand-ink)') || !face.includes('var(--card)')) {
+    problems.push(`the slider handle draws '${face}' instead of a --brand-ink dot on --card`);
+  }
+}
 
 for (const [name, rule, decl] of ON_FILL) {
   const found = CSS.match(rule);
@@ -265,7 +271,7 @@ for (const [name, rule, decl] of ON_FILL) {
 
 // ============================================ 4: the pair is complete in both modes
 
-for (const [mode, set] of [['light', LIGHT], ['dark', DARK_STAMP], ['dark (media)', DARK_MEDIA]]) {
+for (const [mode, set] of [['light', LIGHT], ['dark', DARK_STAMP]]) {
   const hasBrand = set['--brand'] !== undefined;
   const hasOn = set['--on-brand'] !== undefined;
   if (mode !== 'light' && hasBrand !== hasOn) {
@@ -293,6 +299,6 @@ const pinned = Object.keys(EXCEPTIONS).length;
 console.log(
   `OK — label/panel/track at ${say('light', LIGHT)} light and ${say('dark', DARK)} dark; ` +
   `${pinned} pinned exception${pinned === 1 ? '' : 's'} in dark, none worse than accepted; ` +
-  `the two dark blocks agree, no indigo is left, nothing on a fill is hard-coded`
+  `one dark palette, no indigo is left, nothing on a fill is hard-coded`
 );
 process.exit(0);

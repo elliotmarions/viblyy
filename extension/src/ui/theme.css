@@ -40,6 +40,12 @@
   rectangle in a light browser. `color-scheme: light dark` gives the same protection
   both ways — Chrome draws scrollbars, sliders and focus rings after the mode in force.
 
+  DARK FIRST, AND TWO APPEARANCES RATHER THAN THREE, since 2026-09-26 — Elliot's call, the
+  same day and for the same reason as in Viblyy Desktop: one look everyone starts from,
+  and Light for whoever picks it. Nothing follows the system any more, so there is one
+  dark palette instead of two copies of it, and the pages carry `data-theme="dark"` in
+  their markup so the first frame is already dark before theme-init.js has read anything.
+
   Contrasts, measured against each ground (WCAG 2.1, requirement 4.5:1 below 18 pt):
 
               light on #FFFFFF      dark on #0B0F17
@@ -58,21 +64,24 @@
   every one of these from the values below, so this table is checked rather than
   remembered:
 
-                                        light      dark     floor
-    --on-brand on --brand              13,1:1    13,1:1      4,5
-    --brand on the panel               12,3:1     1,3:1      3,0   <- exception
-    --brand on the slider's own track   8,6:1     1,3:1      3,0   <- exception
+                                          light      dark     floor
+    --on-brand on --brand                13,1:1    13,1:1      4,5
+    --brand on the panel                 12,3:1     1,3:1      3,0   <- exception
+    --brand-ink on the slider's track     8,6:1     3,6:1      3,0
+    --brand-ink dot on the handle        13,1:1     6,0:1      3,0
 
-  TWO EXCEPTIONS, BOTH IN DARK, BOTH DELIBERATE. A navy fill on a dark panel is 1,31:1,
-  and against the slider's own track 1,26:1. What carries a control at those ratios is
-  not its fill but what sits on it: the label is white at 13,1:1, the switch knob is
-  white on navy, and the slider's handle is white at 10,4:1 against the bare track. The
-  shape is legible; the fill is a tint behind it. That is a weaker claim than a ratio
-  and it is written down as one.
+  ONE EXCEPTION, IN DARK, DELIBERATE. A navy fill on a dark panel is 1,31:1. What carries
+  a control at that ratio is not its fill but what sits on it: the label is white at
+  13,1:1 and the switch knob is white on navy. The shape is legible; the fill is a tint
+  behind it. That is a weaker claim than a ratio and it is written down as one.
 
-  The exceptions are pinned by value in verify-contrast.mjs, not waived. If either
-  number gets worse than what is recorded here the suite fails, so this is a floor that
-  was lowered once, on purpose, to a measured place — not a check that was deleted.
+  The slider was the second exception until 2026-09-26, at 1,26:1: its fill was the navy.
+  It is Viblyy Desktop's slider now, filled with `--brand-ink` and with a dot of the same
+  ink on a handle in the card's colour, and it clears its floor in both modes.
+
+  The exception is pinned by value in verify-contrast.mjs, not waived. If the number gets
+  worse than what is recorded here the suite fails, so this is a floor that was lowered
+  once, on purpose, to a measured place — not a check that was deleted.
 */
 
 :root {
@@ -117,10 +126,30 @@
   --svc-perplexity: #1c737f;
   --svc-copilot: #0060a9;
 
+  /*
+    Viblyy Desktop's surfaces, under the names its palette gives them
+    (desktop/Viblyy/Ui/Theme.cs): the page, the cards on it, a card under the pointer,
+    the InfoBar's tint, Claude's tone for a session's tile, and the fill under a curve.
+    The same values, so the popup and the settings page are the app's panels in a browser.
+  */
+  --page: #f7f8fc;
+  --card: #ffffff;
+  --card-hover: #eff1f8;
+  --brand-edge: #2e2a5d;
+  --info-back: #eaf1fb;
+  --info-ink: #0f4c9c;
+  --claude: #ae5130;
+  --claude-soft: #f7eeea;
+  --curve-fill: #f1f0f4;
+
   --r-xs: 6px;
   --r-sm: 8px;
   --r-md: 10px;
   --r-lg: 14px;
+
+  /* The app's two corners: 4 px on a control or a row among rows, 8 px on a card alone. */
+  --r-control: 4px;
+  --r-card: 8px;
 
   /* The knob in the switch. It used to live only inside a media query, i.e. a colour
      whose only definition sat behind `prefers-color-scheme` — it would have stopped
@@ -132,61 +161,18 @@
   /* A single rhythm. Everything that moves does it at the same speed. */
   --t: 150ms cubic-bezier(.2, .6, .3, 1);
 
-  --font: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* Segoe UI Variable first, as the app draws with it; elsewhere the system's own face. */
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 /*
-  THREE MODES, not two. `theme` in the settings is 'system' | 'light' | 'dark'.
-
-  'system' stamps nothing on <html>, and then the media query below is the only thing
-  separating light from dark — exactly as before. An explicit choice stamps
-  `data-theme`, and then that choice must win in BOTH directions: `:not([data-theme="light"])`
-  makes light beat a dark system, and the block below makes dark beat a light one.
-
-  The two dark palettes are deliberately identical and must move together.
-  `verify-theme-modes.mjs` compares them token by token so they cannot drift apart —
-  a colour fixed in only one place is otherwise invisible until someone switches mode.
+  TWO MODES. `theme` in the settings is 'light' | 'dark', and dark is the default. The
+  pages carry `data-theme="dark"` in their markup; theme-init.js turns it to light when
+  that was chosen. There is no media query: the system's setting is not asked.
 
   DARK-BLOCK-START
 */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #0b0f17;
-    --surface: #141b2b;
-    --surface-2: #1b2436;
-    --line: #232d42;
-    --line-strong: #33405b;
-
-    --text: #eaeef6;
-    --text-2: #a2adc2;
-    --text-3: #8590a6;
-
-    /* --brand and --on-brand are NOT redeclared here: the fill is the same navy in both
-       modes and falls through from :root. Only the hover moves, and it moves the other
-       way — lighter, because a darker navy on a dark panel is not a hover, it is a
-       disappearance. --brand-ink moves too: a link in the navy itself is invisible
-       against a dark ground. */
-    --brand-hi: #413b85;
-    --brand-ink: #9895bb;
-    --brand-soft: rgb(152 149 187 / 18%);
-
-    --ok: #34d399;
-    --ok-soft: rgb(52 211 153 / 15%);
-    --warn: #fbbf24;
-    --danger: #f87171;
-
-    --svc-claude: #d97757;
-    --svc-chatgpt: #10a37f;
-    --svc-gemini: #4285f4;
-    --svc-perplexity: #3ba9b8;
-    --svc-copilot: #3fa0f0;
-
-    --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -18px rgb(0 0 0 / 90%);
-    --switch-knob: #94a0b8;
-  }
-}
-
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b0f17;
@@ -221,6 +207,16 @@
 
   --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 12px 28px -18px rgb(0 0 0 / 90%);
   --switch-knob: #94a0b8;
+
+  --page: #0b0f17;
+  --card: #141b2b;
+  --card-hover: #1b2436;
+  --brand-edge: #4a4585;
+  --info-back: #1a2233;
+  --info-ink: #9ec3ff;
+  --claude: #d97757;
+  --claude-soft: #2e2731;
+  --curve-fill: #242a3c;
 }
 /* DARK-BLOCK-END */
 
@@ -233,17 +229,17 @@
 */
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--page);
   color: var(--text);
   font-family: var(--font);
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
 /* Focus must be visible — but only when tabbing, otherwise it rings every click. */
 :focus-visible {
-  outline: 2px solid var(--brand-hi);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
@@ -332,112 +328,127 @@ body {
 /* ------------------------------------------------------------ buttons */
 
 /*
-  Hit targets. The desktop floor is 28×28 px, absolute minimum 20×20 — everything below
-  sits at or above that. The switch used to be 38×22 and the slider knob 14 px, i.e.
-  below the floor.
+  THE COMPONENTS ARE VIBLYY DESKTOP'S, since 2026-09-26.
+
+  The two products sync — the app owns the music settings while they are linked — so
+  they are drawn as one: the same button, the same segmented control, the same switch
+  with its state written beside it, the same slider, and the same setting row (an icon,
+  a name, a line under it, the control on the right). The sizes are the app's, from the
+  Windows 11 grid it is built on (desktop/Viblyy/Ui/Controls.cs, Cards.cs): 32 px
+  controls, 4 px corners on controls and rows, 8 px on cards, 16 px inside a row.
+
+  Hit targets. The desktop floor is 28×28 px, absolute minimum 20×20 — every control
+  below is 32 px tall, and the switch's hit area is its row.
 */
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--text);
-  background: var(--surface-2);
+  background: var(--card-hover);
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  padding: 8px 14px;
+  border-radius: var(--r-control);
+  padding: 0 12px;
   min-height: 32px;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
   transition: background var(--t), border-color var(--t), color var(--t);
 }
-.btn:hover { background: var(--surface); border-color: var(--brand); }
+.btn:hover { background: color-mix(in srgb, var(--card-hover) 55%, var(--line-strong)); }
 .btn:active { filter: brightness(.96); }
 
+/* The one thing a panel asks for: the navy, with its label in semibold. */
+.btn.primary,
 .btn.on {
   background: var(--brand);
-  border-color: var(--brand);
+  border-color: var(--brand-edge);
   color: var(--on-brand);
+  font-weight: 600;
 }
-.btn.on:hover { background: var(--brand-hi); border-color: var(--brand-hi); }
+.btn.primary:hover,
+.btn.on:hover { background: color-mix(in srgb, var(--brand) 92%, #fff); }
 
-.btn:disabled { opacity: .45; cursor: default; }
+/* Text only, until the pointer is on it. */
+.btn.subtle { background: transparent; border-color: transparent; }
+.btn.subtle:hover { background: var(--card-hover); }
+
+.btn:disabled { color: var(--text-3); background: var(--card-hover); border-color: var(--line); cursor: default; }
+.btn.subtle:disabled { background: transparent; border-color: transparent; }
 
 /* ------------------------------------------------------------ switch */
 
 /*
-  44×26 with a 20 px knob. The label carries 1 px of air above and below, so the whole
-  hit target is 44×28 — exactly on the floor.
+  Windows' toggle switch: a 40×20 track and its state in words beside it, "On" or "Off",
+  as the app draws it. The words are the state for anyone who does not read the fill.
+  The label element is the whole hit target, so the words are clickable too.
 */
-.switch { position: relative; display: inline-flex; flex: none; cursor: pointer; padding: 1px 0; }
+.switch { position: relative; display: inline-flex; align-items: center; gap: 12px; flex: none; cursor: pointer; min-height: 32px; }
 .switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch::before { content: 'Off'; color: var(--text-2); font-size: 0.875rem; min-width: 1.6em; text-align: right; }
+.switch:has(input:checked)::before { content: 'On'; }
+.switch.bare::before { content: none; }
 .switch .track {
-  width: 44px;
-  height: 26px;
+  width: 40px;
+  height: 20px;
   border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line-strong);
+  background: transparent;
+  border: 1px solid var(--text-2);
   transition: background var(--t), border-color var(--t);
 }
 .switch .track::after {
   content: '';
   display: block;
-  width: 20px;
-  height: 20px;
-  margin: 2px;
+  width: 12px;
+  height: 12px;
+  margin: 3px;
   border-radius: 50%;
-  background: var(--switch-knob);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 28%);
-  transition: transform var(--t);
+  background: var(--text-2);
+  transition: transform var(--t), background var(--t);
 }
-.switch input:checked + .track { background: var(--brand); border-color: var(--brand); }
-.switch input:checked + .track::after { transform: translateX(18px); background: var(--on-brand); }
-
-/* A statement on the left, a switch on the right. No explanation underneath. */
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 38px;
-  padding: 2px 0;
-}
-.toggle-row .lbl { flex: 1; min-width: 0; font-size: 0.78rem; color: var(--text); }
+.switch input:checked + .track { background: var(--brand); border-color: var(--brand-edge); }
+.switch input:checked + .track::after { transform: translateX(20px); background: var(--on-brand); }
+.switch input:focus-visible + .track { outline: 2px solid var(--text); outline-offset: 3px; }
 
 /* ------------------------------------------------------------ segment */
 
 /*
-  Two modes that exclude each other. The marker is a filled plate — the fill behind the
-  text, never a frame around the whole group that changes width.
+  Two choices side by side, one of them on: the app's segmented control. A plate the
+  height of a button, and the chosen one filled with the navy inside it.
 */
 .seg {
   display: flex;
-  gap: 3px;
-  padding: 3px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
+  flex: none;
+  padding: 2px;
+  background: var(--card-hover);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
 }
 .seg button {
-  flex: 1;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--text-2);
+  font-size: 0.875rem;
+  color: var(--text);
   background: transparent;
-  border: 0;
-  border-radius: 7px;
-  padding: 8px;
-  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0 12px;
+  /* 28 and not the app's 24: the desktop floor for a hit target is 28×28 px. */
+  min-height: 28px;
   cursor: pointer;
+  white-space: nowrap;
   transition: background var(--t), color var(--t);
 }
-.seg button:hover { color: var(--text); }
+.seg button:hover { background: color-mix(in srgb, var(--card-hover) 55%, var(--line-strong)); }
 .seg button[aria-pressed="true"] {
   background: var(--brand);
+  border-color: var(--brand-edge);
   color: var(--on-brand);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  font-weight: 600;
 }
-.seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
 
 /*
   Disabled: the choice is made somewhere else (Viblyy Desktop, while linked). The chosen
@@ -445,60 +456,34 @@ body {
   answers neither hover nor click.
 */
 .seg button:disabled { cursor: default; opacity: .6; }
-.seg button:disabled:hover { color: var(--text-2); }
-.seg button[aria-pressed="true"]:disabled:hover { background: var(--brand); color: var(--on-brand); }
-
-/* A narrow segment sharing its row with its label. */
-.seg.mini { flex: none; padding: 2px; }
-.seg.mini button { flex: none; padding: 6px 12px; min-height: 28px; }
-
-/*
-  Wraps rather than overflows. Measured after the interface moved to English: the label
-  and the segment together came to 288 px of 288 available at the 320 px minimum width —
-  exactly full, with no slack at all. Swedish was shorter and hid that. One notch of
-  Chrome's minimum font size, or one longer label, and the row would have pushed the
-  popup sideways.
-
-  Wrapping is the graceful failure here: the segment drops below its own label, and the
-  popup grows in height, which it has room for. That also keeps the promise of
-  supporting 200 % text, which a single fixed row could not.
-*/
-.inline {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  flex-wrap: wrap;
-}
-/* `1 1 0` and not `1 1 auto`: the label must give way first and wrap its own text.
-   With `auto` as the basis it refuses to shrink, and the whole segment drops to a new
-   line already at the 320 px minimum — a worse trade than a two-line label. */
-.inline .glabel { margin: 0; flex: 1 1 0; min-width: 0; }
+.seg button:disabled:hover { background: transparent; }
+.seg button[aria-pressed="true"]:disabled:hover { background: var(--brand); }
 
 /* ------------------------------------------------------------ dropdown */
 
 /*
   One row however many services are open. The vertical list it replaces grew 39 px per
-  AI tab, and the popup's height therefore differed from day to day.
+  AI tab, and the popup's height therefore differed from day to day. Drawn as the app's
+  standard button, so it reads as a control of the same family.
 */
-.selwrap { position: relative; display: block; }
+.selwrap { position: relative; display: block; min-width: 0; }
 .selwrap select {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
+  font-size: 0.875rem;
   color: var(--text);
-  background: var(--surface);
+  background: var(--card-hover);
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  padding: 8px 32px 8px 11px;
-  min-height: 34px;
+  border-radius: var(--r-control);
+  padding: 0 32px 0 11px;
+  min-height: 32px;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition: border-color var(--t), background var(--t);
 }
-.selwrap select:hover { background: var(--surface-2); border-color: var(--brand); }
+.selwrap select:hover { background: color-mix(in srgb, var(--card-hover) 55%, var(--line-strong)); }
 
 /*
   Disabled means there is nothing in the list to choose between: no AI tab open, or a
@@ -506,18 +491,13 @@ body {
   rather than merely quiet — and the hover highlight has to go with it, since it promises
   a menu that will not come.
 
-  THE CHEVRON GOES WITH IT, for the same reason and more plainly than either. Paleness is
-  a hint and can be read as a quiet style; a downward arrow is a statement that pressing
-  this opens something. Left on a control that opens nothing it outranks the hint, and the
-  reader believes the arrow — clicks, gets no menu, and has learnt that the popup is
-  broken. Both disabled states lose it, because both are the same nothing.
-
-  The 32 px of right padding stays. It is the arrow's room, held empty so the box keeps
-  its width and the name keeps its place when a second tab arrives and the arrow returns.
-  Reclaiming it would buy nothing and cost a jump under the reader's eye.
+  THE CHEVRON GOES WITH IT, for the same reason and more plainly than either. A downward
+  arrow is a statement that pressing this opens something; left on a control that opens
+  nothing the reader believes the arrow, clicks, gets no menu, and has learnt that the
+  popup is broken. The 32 px of right padding stays, so the name keeps its place when a
+  second tab arrives and the arrow returns.
 */
-.selwrap select:disabled { color: var(--text-3); cursor: default; }
-.selwrap select:disabled:hover { background: var(--surface); border-color: var(--line-strong); }
+.selwrap select:disabled { color: var(--text-3); cursor: default; background: transparent; border-color: var(--line); }
 .selwrap select:disabled + .chev { display: none; }
 .selwrap .chev {
   position: absolute;
@@ -528,159 +508,44 @@ body {
   height: 12px;
   pointer-events: none;
   fill: none;
-  stroke: var(--text-3);
+  stroke: var(--text-2);
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* ------------------------------------------------------------ chips and badges */
-
-/*
-  The chips live in the popup's status card and nowhere else, so they are styled with
-  the card, in popup.html. The --svc-* tones they are tinted with stay here among the
-  tokens, adjusted per appearance like every other colour.
-*/
-
-/*
-  The service list on the settings page used to end in a right-hand column of states —
-  "Included" on every one of the thirteen rows, since the manifest grants them all. The
-  column is gone with the rows; the list is pills now, and `.pill` in options.html is
-  where the three shapes live. Nothing else shared `.row-state`, so it went with them.
-*/
-
-/* ------------------------------------------------------------ the level strip */
-
-/*
-  The brand mark is three bars — a frozen level meter. Here it is alive, across the foot
-  of the status card, and it is the only picture in the popup of the one thing Viblyy
-  does. It replaced three 3 px bars that moved in two speeds and stood at the same height
-  at 15 % as at 55 %.
-
-  THE CEILING IS THE LEVEL. Each bar takes a share (`--f`) of `--lvl`, and `--lvl` is
-  written by popup.js out of `duckVolume`, in every state. Never from a rule in here: a
-  constant would be right on the day it was written, at the 15 % default, and wrong for
-  everyone who has moved the slider. tools/verify-status-strip.mjs fails if one comes
-  back, and fails if the picture and the sentence beside it can disagree.
-
-  WHAT THE BARS ARE NOT IS THE SOUND. Viblyy never sees the audio — it sets a volume — so
-  a waveform would be a drawing of something nobody measured. The uneven shares are
-  texture: hand-picked rather than random, so that the shape is the same every time the
-  popup opens and can be recognised, and two of them reach the ceiling so the level can be
-  read off the top edge. The strip is `aria-hidden`; the line above it says the same thing
-  in words.
-*/
-.strip {
-  --lvl: 0%;
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 26px;
-}
-.strip i {
-  --f: 1;
-  display: block;
-  flex: 1;
-  /* At rest — off, no music, unreachable — the strip is a flat line and not a meter. */
-  height: 2px;
-  border-radius: 2px;
-  background: var(--text-3);
-  transform-origin: bottom;
-  transition: height 700ms cubic-bezier(.45, 0, .2, 1), background 700ms;
-}
-
-/*
-  THE LOW END IS LIFTED, and this is the one place the picture is not the number.
-
-  Drawn straight, a 15 % duck is 3.9 px of a 26 px strip and a 5 % duck is 1.3 px: both
-  arrive as the same flat dotted line, which is the picture of silence, and the state this
-  strip exists to tell apart from silence is exactly that one. A fifth of the box is
-  therefore given to any level at all and the remaining four fifths are proportional, so
-  the order the reader can see — 5 % shorter than 15 % shorter than 60 % — is the order the
-  slider is in. The sentence above the strip carries the number itself.
-*/
-.status.live .strip i,
-.status.warn .strip i,
-.status.ducking .strip i { height: calc((20% + var(--lvl) * 0.8) * var(--f)); }
-.strip i:nth-child(1)   { --f: .52; animation-delay: -0.05s; }
-.strip i:nth-child(2)   { --f: .74; animation-delay: -0.31s; }
-.strip i:nth-child(3)   { --f: .61; animation-delay: -0.18s; }
-.strip i:nth-child(4)   { --f: .95; animation-delay: -0.42s; }
-.strip i:nth-child(5)   { --f: .68; animation-delay: -0.09s; }
-.strip i:nth-child(6)   { --f: .5; animation-delay: -0.27s; }
-.strip i:nth-child(7)   { --f: .84; animation-delay: -0.36s; }
-.strip i:nth-child(8)   { --f: 1; animation-delay: -0.14s; }
-.strip i:nth-child(9)   { --f: .7; animation-delay: -0.48s; }
-.strip i:nth-child(10)  { --f: .58; animation-delay: -0.22s; }
-.strip i:nth-child(11)  { --f: .9; animation-delay: -0.39s; }
-.strip i:nth-child(12)  { --f: .64; animation-delay: -0.07s; }
-.strip i:nth-child(13)  { --f: 1; animation-delay: -0.33s; }
-.strip i:nth-child(14)  { --f: .56; animation-delay: -0.16s; }
-.strip i:nth-child(15)  { --f: .8; animation-delay: -0.45s; }
-.strip i:nth-child(16)  { --f: .62; animation-delay: -0.25s; }
-.strip i:nth-child(17)  { --f: .72; animation-delay: -0.11s; }
-.strip i:nth-child(18)  { --f: .54; animation-delay: -0.29s; }
-
-.status.live .strip i { background: var(--ok); animation: vibly-level 1.15s ease-in-out infinite; }
-.status.ducking .strip i { background: var(--brand-ink); animation: vibly-level 2s ease-in-out infinite; }
-
-/*
-  Paused is not a low level. It is no level: the strip lies flat, keeps the brand tone so
-  the card still reads as Viblyy holding something, and nothing moves. Written after the
-  ducking rule because pause carries both classes.
-*/
-.status.paused .strip i { height: 2px; animation: none; background: var(--brand-ink); opacity: 0.55; }
-
-.status.warn .strip i { background: var(--warn); }
-.status.err .strip i { background: var(--danger); }
-
-@keyframes vibly-level { 0%, 100% { transform: scaleY(0.66); } 50% { transform: scaleY(1); } }
-
-/* ------------------------------------------------------------ fields */
-
-.input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: 0.78rem;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  padding: 8px 11px;
-  min-height: 32px;
-  transition: border-color var(--t), box-shadow var(--t);
-}
-.input::placeholder { color: var(--text-3); }
-.input:focus {
-  outline: none;
-  border-color: var(--brand-hi);
-  box-shadow: 0 0 0 3px var(--brand-soft);
-}
-
-.row { display: flex; gap: 8px; align-items: center; }
-
 /* ------------------------------------------------------------ slider */
 
 /*
-  The fill to the left of the knob is drawn from `--pct`, which JS writes. Without it
-  the slider looks the same at 5 % and 55 % until you find the knob. The knob is 20 px,
-  not 14 — the old one sat below the floor for hit targets.
+  The app's slider: its value written on the left, a 4 px track, the filled part in the
+  brand's ink, and a 20 px knob with a dot in it. The fill is drawn from `--pct`, which
+  JS writes — without it the slider looks the same at 5 % and 55 % until you find the
+  knob.
 */
+.slider { display: flex; align-items: center; gap: 12px; }
+.slider-val {
+  flex: none;
+  min-width: 3.2em;
+  text-align: right;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
 .range {
   -webkit-appearance: none;
   appearance: none;
+  flex: 1;
   width: 100%;
-  height: 28px;
+  min-width: 0;
+  height: 32px;
   background: transparent;
   cursor: pointer;
   margin: 0;
 }
 .range::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: 3px;
+  height: 4px;
+  border-radius: 2px;
   background:
-    linear-gradient(var(--brand), var(--brand)) 0 / var(--pct, 0%) 100% no-repeat,
+    linear-gradient(var(--brand-ink), var(--brand-ink)) 0 / var(--pct, 0%) 100% no-repeat,
     var(--line-strong);
 }
 .range::-webkit-slider-thumb {
@@ -688,27 +553,154 @@ body {
   appearance: none;
   width: 20px;
   height: 20px;
-  margin-top: -7px;
+  margin-top: -8px;
   border-radius: 50%;
-  background: var(--on-brand);
-  border: 1px solid var(--brand);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 32%);
-  transition: box-shadow var(--t), transform var(--t);
+  background: radial-gradient(circle, var(--brand-ink) 0 6px, var(--card) 6.5px);
+  border: 1px solid var(--line-strong);
+  transition: background var(--t);
 }
-.range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 7px var(--brand-soft), 0 1px 4px rgb(0 0 0 / 32%); }
-.range:active::-webkit-slider-thumb { transform: scale(1.1); }
+.range:hover::-webkit-slider-thumb { background: radial-gradient(circle, var(--brand-ink) 0 7px, var(--card) 7.5px); }
+.range:active::-webkit-slider-thumb { background: radial-gradient(circle, var(--brand-ink) 0 5px, var(--card) 5.5px); }
 
 /* Set in Viblyy Desktop: the level reads as before, dimmed, and the knob does not invite a drag. */
 .range:disabled { cursor: default; opacity: .6; }
-.range:disabled:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgb(0 0 0 / 32%); }
 
-.ticks {
+/* ------------------------------------------------------------ fields */
+
+.input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  padding: 0 11px;
+  min-height: 32px;
+  transition: border-color var(--t), box-shadow var(--t);
+}
+.input::placeholder { color: var(--text-3); }
+.input:focus {
+  outline: none;
+  border-color: var(--brand-ink);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+
+/* ------------------------------------------------------------ the page's parts */
+
+/*
+  The app's type ramp: Title 28, Subtitle 20, Body 14, Caption 12 — semibold for titles,
+  never bold.
+*/
+.title { font-family: var(--font-display); font-size: 1.75rem; font-weight: 600; line-height: 1.25; margin: 0; letter-spacing: -.01em; }
+.subtitle { font-family: var(--font-display); font-size: 1.25rem; font-weight: 600; line-height: 1.3; margin: 0; }
+.caption { font-size: 0.75rem; color: var(--text-2); margin: 0; }
+
+/* A section's name in semibold, with a hint on the right in small type. */
+.section-head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  margin-top: -2px;
-  font-size: 0.66rem;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
+  gap: 12px;
+  margin: 24px 0 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.section-head .hint { font-size: 0.75rem; font-weight: 400; color: var(--text-3); }
+
+/*
+  ONE SETTING: an icon, what it is, a line under it, and the control that changes it —
+  the app's SettingRow. 4 px corners, as a row among rows, and 4 px between rows.
+
+  The line under the name wraps here where the app cuts it: a page can grow, and a
+  sentence cut in half is a promise the reader cannot finish reading.
+*/
+.setting {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 16px;
+  min-height: 64px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.setting + .setting,
+.setting + .setting-more,
+.setting-more + .setting { margin-top: 4px; }
+.setting[hidden] { display: none; }
+.setting > .glyph { justify-self: center; color: var(--text-2); }
+.setting-name { font-size: 0.875rem; color: var(--text); margin: 0; }
+.setting-detail { font-size: 0.75rem; color: var(--text-3); margin: 0; }
+.setting-detail.ok { color: var(--ok); }
+.setting-detail:empty { display: none; }
+.setting-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+
+/* A control too wide for the right-hand side goes under the name, the full width of the row. */
+.setting.stack { grid-template-columns: 32px minmax(0, 1fr); row-gap: 8px; }
+.setting.stack > .setting-control { grid-column: 2; justify-content: stretch; }
+.setting.stack > .setting-control > * { flex: 1; }
+
+/* What belongs to the row above it and would not fit in one: a list of steps, two buttons. */
+.setting-more {
+  padding: 12px 16px 14px 64px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+}
+.setting-more[hidden] { display: none; }
+
+/* The glyphs are strokes of one weight, like the icon font the app draws with. */
+.glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A session's tile: the service's glyph on its own soft tone, as in the app's list. */
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-control);
+  background: var(--claude-soft);
+  color: var(--claude);
+}
+.tile .glyph { width: 16px; height: 16px; }
+
+/* The Windows InfoBar: a notice with the thing that fixes it beside it. */
+.infobar {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 10px;
+  align-items: start;
+  padding: 12px 16px;
+  background: var(--info-back);
+  border-radius: var(--r-control);
+  color: var(--text);
+}
+.infobar[hidden] { display: none; }
+.infobar > .glyph { color: var(--info-ink); width: 18px; height: 18px; margin-top: 1px; }
+.infobar-actions { grid-column: 2; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* A card that stands alone: 8 px corners. */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
 /* ------------------------------------------------------------ motion */
