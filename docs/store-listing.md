@@ -147,11 +147,16 @@ Paste one per field. Each is what the code actually does.
 > a handful of specific completion endpoints and ignores everything else.
 
 **`nativeMessaging` (optional, requested only from the switch in Settings)**
-> Lets the extension tell Viblyy Desktop, the companion Windows app, when it turned the
-> music in the browser down or back up, so the app can do the same for music playing in
-> other programs such as the Spotify app. Only three fixed words are sent — duck,
-> restore, release — with the name of the AI site. Nothing from the page is read or
-> sent. It is not requested at install and is off until the user turns it on.
+> Lets the extension talk to Viblyy Desktop, the companion Windows app on the same
+> computer, and to nothing else. The extension tells the app when it turned the music in
+> the browser down or back up, so the app can do the same for music playing in other
+> programs such as the Spotify app: only fixed words are sent — duck, restore, release —
+> with the name of the AI site, and nothing from the page is read or sent. The app tells
+> the extension what it is doing (Claude Code or the Claude desktop app; working, waiting
+> or finished) and its three music settings, so the popup can show that the music is set
+> up in the app; no folder names, conversation ids or text. The popup's "Open Viblyy
+> Desktop" button asks the app to open its window. It is not requested at install and is
+> off until the user turns it on.
 
 **Host permissions (the listed AI and music services)**
 > Fourteen named origins, no wildcards over the web. The five AI hosts are needed to see
