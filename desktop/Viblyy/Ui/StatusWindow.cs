@@ -6,7 +6,11 @@ namespace Viblyy.Ui;
 internal sealed record WindowState(
     TrackerView View,
     IReadOnlyList<Dip> Dips,
-    TodayStats Today,
+    DayTotal Today,
+    int Streak,
+    int AllAnswers,
+    IReadOnlyList<Dip> TodayDips,
+    DateTimeOffset Started,
     PlayerInfo? Player,
     bool HooksInstalled,
     DateTimeOffset? LastHookSignal,
@@ -37,6 +41,7 @@ internal sealed record WindowActions(
     Action OpenLog,
     Action OpenPrivacy,
     Action<string> Tell,
+    Action<Tip> CloseTip,
     Action Quit);
 
 /// <summary>
@@ -70,11 +75,19 @@ internal sealed class StatusWindow : Form
     private readonly PlayerCard _player;
     private readonly SetupCard _setup;
     private readonly InfoBar _inside;
-    private readonly InfoBar _connect;
+    private readonly TipCard _tip;
+    private readonly StatTile _answers, _quiet, _streak;
     private readonly CurveView _curve;
     private readonly SectionHeader _following;
     private readonly SettingRow _noSession;
     private readonly Dictionary<string, SessionRow> _rows = new(StringComparer.Ordinal);
+    private readonly SectionHeader _todayHeader;
+    private readonly List<DipRow> _dipRows = [];
+    private readonly TextBlock _earlier;
+    private int _earlierCount;
+
+    /// <summary>How many of today's answers the list shows before "and 12 earlier".</summary>
+    private const int ListedDips = 6;
 
     // Settings
     private readonly TextBlock _settingsTitle;
@@ -132,18 +145,26 @@ internal sealed class StatusWindow : Form
             new Run(WindowText.InsideTitle(_last?.Inside ?? "another app"), _look.T.BodyStrong, _look.P.Text),
             new Run(WindowText.InsideHint, _look.T.Body, _look.P.Text),
         ], quitFromBar);
-        var connectFromBar = new FluentButton(_look, "Connect Claude Code", ButtonKind.Primary);
-        connectFromBar.Click += (_, _) => _do.ConnectHooks();
-        _connect = new InfoBar(_look, () =>
-        [
-            new Run("Claude Code isn't connected yet. ", _look.T.BodyStrong, _look.P.Text),
-            new Run("Until it is, Viblyy only follows Claude Desktop.", _look.T.Body, _look.P.Text),
-        ], connectFromBar);
+        // The one next step (Tips): Claude Code's hooks, the link with Chrome, the other moment
+        // for the music, the icon onto the taskbar. Its button does it; its cross closes it.
+        _tip = new TipCard(_look, tip =>
+        {
+            if (tip == Tip.ConnectCode) _do.ConnectHooks();
+            else if (tip == Tip.AsItArrives) _do.SetDuckAt(DuckAt.AsItArrives);
+            _do.CloseTip(tip);
+        }, _do.CloseTip);
+        // Wispr Flow's three numbers, for what Viblyy gives: answers, quiet, days in a row.
+        _answers = new StatTile(_look);
+        _quiet = new StatTile(_look);
+        _streak = new StatTile(_look);
         _curve = new CurveView(_look);
         _following = new SectionHeader(_look, "Following", () => _last is null ? "" : WindowText.FollowHint(_last.View));
         _noSession = new SettingRow(_look, Glyph.Info, "No session yet",
             () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
-        _now.Controls.AddRange([_header, _bringBack, _player, _setup, _inside, _connect, _curve, _following, _noSession]);
+        _todayHeader = new SectionHeader(_look, "Today", () => _last is null ? "" : WindowText.TodaySince(_last.Started, _last.Now, TimeZoneInfo.Local));
+        _earlier = new TextBlock(_look, () => [new Run(WindowText.Earlier(_earlierCount), _look.T.Caption, _look.P.Text3)]);
+        _now.Controls.AddRange([_header, _bringBack, _player, _setup, _inside, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
+            _todayHeader, _earlier]);
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
         _whereHeader = new SectionHeader(_look, "Where Viblyy listens", () => "");
@@ -300,13 +321,21 @@ internal sealed class StatusWindow : Form
         _setup.Visible = setup;
         if (setup) _setup.Refresh(state);
         _inside.Visible = state.Inside is not null;
-        _connect.Visible = !setup && !state.HooksInstalled && Setup.ReadUses().Code;
-        _header.Visible = _curve.Visible = _following.Visible = !setup;
+        _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !setup;
+
+        var tip = setup ? null : Tips.Next(Setup.ReadUses(), state.HooksInstalled, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
+        _tip.Visible = tip is not null;
+        if (tip is { } t && _tip.Tip != t) _tip.Show(t);
+
+        _answers.Stat = WindowText.AnswersToday(state.Today.Answers);
+        _quiet.Stat = WindowText.QuietToday(state.Today.Quiet);
+        _streak.Stat = WindowText.Streak(state.Streak);
 
         _curve.Dips = state.Dips;
         _curve.Now = state.Now;
         _curve.Ducked = v.Ducked;
-        _curve.Today = WindowText.Today(state.Today);
+
+        ShowToday(setup ? [] : state.TodayDips, state.Now);
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var s in setup ? [] : v.Sessions)
@@ -342,6 +371,34 @@ internal sealed class StatusWindow : Form
 
         LayoutPages();
         InvalidateAll(this);
+    }
+
+    /// <summary>Today's answers under the sessions, the latest first, as many rows as <see cref="ListedDips"/>.</summary>
+    private void ShowToday(IReadOnlyList<Dip> dips, DateTimeOffset now)
+    {
+        var shown = dips.Take(ListedDips).ToList();
+        while (_dipRows.Count < shown.Count)
+        {
+            var row = new DipRow(_look);
+            _dipRows.Add(row);
+            _now.Controls.Add(row);
+        }
+        var mode = Prefs.ReadMode();
+        for (var i = 0; i < _dipRows.Count; i++)
+        {
+            var row = _dipRows[i];
+            // The flag set here, not read back: a control reads as hidden while its page is.
+            row.Visible = i < shown.Count;
+            if (i >= shown.Count) continue;
+            var d = shown[i];
+            row.At = WindowText.At(d.Start, TimeZoneInfo.Local);
+            row.Who = d.Who;
+            row.Length = WindowText.DipLength(d, now, mode);
+            row.Now = d.End is null;
+        }
+        _todayHeader.Visible = shown.Count > 0;
+        _earlierCount = dips.Count - shown.Count;
+        _earlier.Visible = _earlierCount > 0;
     }
 
     private static Panel Page(string name) => new DoubleBufferedPanel { AutoScroll = true, AccessibleName = name, AccessibleRole = AccessibleRole.PropertyPage };
@@ -512,11 +569,31 @@ internal sealed class StatusWindow : Form
             }
         }
 
-        if (_connect.Visible) stack.Put(_connect, S(56), gap: S(24));
+        if (_tip.Visible) stack.Put(_tip, _tip.HeightFor(stack.Width), gap: S(20));
+        if (_answers.Visible)
+        {
+            // Three tiles side by side, the page's width shared out.
+            var gap = S(12);
+            var w = (stack.Width - gap * 2) / 3;
+            var top = stack.Take(_answers.Natural, gap: S(12));
+            var tiles = new[] { _answers, _quiet, _streak };
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                tiles[i].Bounds = new Rectangle(stack.X + i * (w + gap), top, i == 2 ? stack.Width - 2 * (w + gap) : w, _answers.Natural);
+                tiles[i].Tint();
+            }
+        }
         if (_curve.Visible) stack.Put(_curve, _curve.Natural, gap: S(24));
         if (_following.Visible) stack.Put(_following, _following.Natural, gap: S(8));
         if (_noSession.Visible) stack.Put(_noSession, S(60), gap: S(4));
         foreach (var row in _rows.Values) stack.Put(row, S(60), gap: S(4));
+        if (_todayHeader.Visible)
+        {
+            stack.Take(0, gap: S(20));
+            stack.Put(_todayHeader, _todayHeader.Natural, gap: S(8));
+            foreach (var row in _dipRows.Where(r => r.Visible)) stack.Put(row, S(44), gap: S(4));
+            if (_earlier.Visible) stack.Put(_earlier, _earlier.HeightFor(stack.Width), gap: S(4));
+        }
         stack.Finish();
     }
 

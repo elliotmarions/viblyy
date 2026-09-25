@@ -159,21 +159,6 @@ public static class WindowText
         return locked is null ? "Every session moves the music" : $"Only {TrayText.Name(locked)} moves the music";
     }
 
-    /// <summary>"Today 23 answers · 41 min of quiet reading", as parts so the numbers can be set in bold.</summary>
-    public static IReadOnlyList<(string Text, bool Bold)> Today(TodayStats today)
-    {
-        if (today.Answers == 0 && today.Quiet < TimeSpan.FromSeconds(1))
-            return [(Prefs.ReadMode() == MusicMode.Pause ? "Nothing has paused the music today" : "Nothing has turned the music down today", false)];
-        return
-        [
-            ("Today ", false),
-            (today.Answers.ToString(System.Globalization.CultureInfo.InvariantCulture), true),
-            (today.Answers == 1 ? " answer · " : " answers · ", false),
-            (Duration(today.Quiet, seconds: false), true),
-            (" of quiet reading", false),
-        ];
-    }
-
     public static string Hooks(bool installed, DateTimeOffset? lastSignal, DateTimeOffset now) =>
         !installed ? "Not connected"
         : lastSignal is { } at ? $"Connected · last signal {Duration(now - at, seconds: true)} ago"
@@ -325,4 +310,67 @@ public static class WindowText
 
     /// <summary>The first time the window is closed (Setup.TakeFirstHide).</summary>
     public const string StillRunning = "Viblyy is still running. It waits in the notification area by the clock, and the music keeps following Claude.";
+
+    // The Now page's numbers, the list under the curve and the card at the top (Fas 3).
+
+    /// <summary>A number for a tile, with its unit set small beside it, and what it counts.</summary>
+    public sealed record Stat(string Value, string Unit, string Label);
+
+    public static Stat AnswersToday(int n) =>
+        new(n.ToString(System.Globalization.CultureInfo.InvariantCulture), "", n == 1 ? "answer today" : "answers today");
+
+    /// <summary>Minutes up to an hour, then hours and minutes: "14 min", "1:05 h".</summary>
+    public static Stat QuietToday(TimeSpan t)
+    {
+        if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+        return t < TimeSpan.FromHours(1)
+            ? new((int)t.TotalMinutes + "", "min", "of quiet reading today")
+            : new($"{(int)t.TotalHours}:{t.Minutes:00}", "h", "of quiet reading today");
+    }
+
+    public static Stat Streak(int days) =>
+        new(days.ToString(System.Globalization.CultureInfo.InvariantCulture), "", days == 1 ? "day in a row" : "days in a row");
+
+    /// <summary>"12:58".</summary>
+    public static string At(DateTimeOffset t, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(t, zone).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>What a dip on the list gave: "1 min 20 s of quiet", or that it still holds the music.</summary>
+    public static string DipLength(Dip d, DateTimeOffset now, MusicMode mode) => d.End is null
+        ? (mode == MusicMode.Pause ? "Paused now" : "Down now")
+        : $"{Duration(d.Length(now), seconds: true)} of quiet";
+
+    /// <summary>
+    /// The hint beside "Today": when the list starts, if Viblyy started today. The numbers
+    /// above it are kept across a restart; the list is not, so it says where it begins.
+    /// </summary>
+    public static string TodaySince(DateTimeOffset started, DateTimeOffset now, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(started, zone).Date == TimeZoneInfo.ConvertTime(now, zone).Date
+            ? $"Since Viblyy started at {At(started, zone)}"
+            : "";
+
+    public static string Earlier(int n) => n == 1 ? "and 1 earlier" : $"and {n} earlier";
+
+    public static string TipTitle(Tip t) => t switch
+    {
+        Tip.ConnectCode => "Claude Code isn't connected yet.",
+        Tip.LinkChrome => "Music in Chrome isn't linked.",
+        Tip.AsItArrives => "Want the music down sooner?",
+        _ => "Keep Viblyy in sight.",
+    };
+
+    public static string TipBody(Tip t) => t switch
+    {
+        Tip.ConnectCode => "Until it is, its answers leave the music where it is.",
+        Tip.LinkChrome => "Open the Viblyy extension's settings and turn on Link with Viblyy Desktop.",
+        Tip.AsItArrives => "As it arrives lowers it the moment Claude Code starts writing.",
+        _ => "Drag its icon from the ^ by the clock onto the taskbar, so you see when Claude is answering.",
+    };
+
+    /// <summary>The tip's button. The two that need nothing from Viblyy only close.</summary>
+    public static string TipAction(Tip t) => t switch
+    {
+        Tip.ConnectCode => "Connect Claude Code",
+        Tip.AsItArrives => "Try As it arrives",
+        _ => "Got it",
+    };
 }

@@ -6,11 +6,8 @@ public sealed record Dip(DateTimeOffset Start, DateTimeOffset? End, string Who)
     public TimeSpan Length(DateTimeOffset now) => (End ?? now) - Start;
 }
 
-/// <summary>What today added up to, for the line under the curve.</summary>
-public sealed record TodayStats(int Answers, TimeSpan Quiet);
-
 /// <summary>
-/// The level of the music over time, for the curve on the Now page and the line under it.
+/// The level of the music over time, for the curve on the Now page and today's list under it.
 ///
 /// Built from the views the tracker already sends, not from the commands: a view says
 /// whether the music is down and for whom, and the difference between two of them is a
@@ -30,40 +27,39 @@ public sealed class LevelHistory
 
     private readonly List<Dip> _dips = [];
 
-    public void Observe(TrackerView view, DateTimeOffset now)
+    public LevelHistory(DateTimeOffset? started = null) => Started = started ?? DateTimeOffset.Now;
+
+    /// <summary>When it began to listen: nothing before this is in it.</summary>
+    public DateTimeOffset Started { get; }
+
+    /// <summary>The dip holding the music now, if one is.</summary>
+    public Dip? Open => _dips.Count > 0 && _dips[^1].End is null ? _dips[^1] : null;
+
+    /// <summary>Takes a view in. Returns the dip that this view ended, if it ended one, so it can be counted.</summary>
+    public Dip? Observe(TrackerView view, DateTimeOffset now)
     {
-        var open = _dips.Count > 0 && _dips[^1].End is null ? _dips[^1] : null;
+        var open = Open;
+        Dip? ended = null;
 
         if (view.Ducked && open is null)
             _dips.Add(new Dip(view.DuckedSince ?? now, null, WindowText.Who(view)));
         else if (!view.Ducked && open is not null)
-            _dips[^1] = open with { End = now };
+            _dips[^1] = ended = open with { End = now };
 
         _dips.RemoveAll(d => d.End is { } end && now - end > Keep);
+        return ended;
+    }
+
+    /// <summary>The dips that began today in the given zone, the latest first: the list under the curve.</summary>
+    public IReadOnlyList<Dip> StartedToday(DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var local = TimeZoneInfo.ConvertTime(now, zone);
+        var midnight = new DateTimeOffset(local.Date, local.Offset);
+        return _dips.Where(d => d.Start >= midnight).Reverse().ToList();
     }
 
     /// <summary>The dips that reach into the curve's window, oldest first.</summary>
     public IReadOnlyList<Dip> Recent(DateTimeOffset now) =>
         _dips.Where(d => d.End is null || now - d.End.Value < Window).ToList();
 
-    /// <summary>
-    /// Today, in the given zone: every dip that started today is an answer, and the time the
-    /// music spent down today is the quiet. A dip that began before midnight counts from it.
-    /// </summary>
-    public TodayStats Today(DateTimeOffset now, TimeZoneInfo zone)
-    {
-        var local = TimeZoneInfo.ConvertTime(now, zone);
-        var midnight = new DateTimeOffset(local.Date, local.Offset);
-
-        var answers = 0;
-        var quiet = TimeSpan.Zero;
-        foreach (var d in _dips)
-        {
-            var end = d.End ?? now;
-            if (end <= midnight) continue;
-            if (d.Start >= midnight) answers++;
-            quiet += end - (d.Start > midnight ? d.Start : midnight);
-        }
-        return new TodayStats(answers, quiet);
-    }
 }

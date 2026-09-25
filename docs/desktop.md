@@ -64,10 +64,11 @@ flyout, or starting the app again from the Start menu opens the window (D8). A s
 does not — the icon, nothing more. It has two pages:
 
 - **Now** — whether the music is down, for how long and who answered; *Music back up now*;
-  the program that was turned down, with its own icon; the music's level over the last
-  fifteen minutes, one dip per answer, named after the session; today's answers and the
-  minutes of quiet they gave; the sessions it follows, each with *Follow only this* on hover.
-  Until the setup is done or skipped it is the setup instead (below).
+  the program that was turned down, with its own icon; one suggested next step; three
+  numbers — answers today, minutes of quiet reading today, days in a row; the music's level
+  over the last fifteen minutes, one dip per answer, named after the session; the sessions
+  it follows, each with *Follow only this* on hover; and today's answers as a list, the
+  latest first. Until the setup is done or skipped it is the setup instead (below).
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
   *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
   Windows*, *Theme*, the log, the privacy policy, quit.
@@ -139,6 +140,24 @@ colour, dark unless Light is chosen under *Theme*, sharp at any scale. The colou
 extension's tokens, so the two products look like one. Every word is in `WindowText`, tested
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
 tracker's views and kept in memory only.
+
+**Today's numbers are kept on disk** (2026-09-26, from the review of Wispr Flow's home,
+whose total words, words a minute and day streak lead its first page). `DailyTotals` counts
+an answer when the music comes back up, on the day it went down, with the seconds it stayed
+down, in `stats.json` beside the log — one line a day, about a year of them, and nothing
+else: no folder, no time of day, no conversation. The answer still holding the music is
+added to today on the page, not in the file. *Days in a row* runs back to the first day
+without an answer, and a day without one yet does not break it until it is over. The privacy
+policy says what the file holds. The list under the sessions is the curve's history, so it
+starts when Viblyy did and says so ("Since Viblyy started at 09:14"); six rows, then
+"and 12 earlier".
+
+**One next step at a time** (`Tips`), in a card above the numbers, the first of these that
+applies and has not been closed: connect Claude Code (if it was ticked in the setup and is
+not connected; it replaced the old "isn't connected yet" bar), link Chrome (if ticked and not
+linked), try *As it arrives* (after 20 answers under *When it's done*), and drag the icon
+onto the taskbar (after the first answer). Its button does the step; its cross closes it for
+good, in `HKCU\Software\Viblyy\TipsClosed`.
 
 *Theme* under Settings → Appearance (2026-09-26, Elliot's choice) is **Light** or **Dark**,
 and **Dark is the default for everyone** until they pick Light. It no longer follows Windows'
