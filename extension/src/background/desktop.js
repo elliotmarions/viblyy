@@ -166,6 +166,14 @@ export function tellDesktop(event, providerId = null, host = null) {
   })().catch(() => {});
 }
 
+/**
+ * The popup's "Open Viblyy Desktop": the app opens its own window, where the settings are
+ * while the two are linked (NativeHost.IsOpen). `{ ok, error? }` as for `send`.
+ */
+export async function openDesktop() {
+  return send({ v: 1, event: 'open' });
+}
+
 /** For Settings: is the app there and running? Asks it now. */
 export async function desktopStatus() {
   if (!(await desktopAllowed())) return { allowed: false };

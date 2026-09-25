@@ -297,17 +297,26 @@ for (const s of scenarios) {
   }
 
   // Linked, the header says so and the card says what the app is doing; not linked, neither.
-  // And the controls are the app's while it owns them: the slider locked, one line saying
-  // where they are set. Not linked, the slider is the reader's.
-  const slider = page.get('duckVolume');
-  const setInApp = page.get('set-in-app');
+  // While the app owns the music the controls step aside for the hand-off panel, which
+  // says where the work is. Not linked, the controls are the reader's and there is no panel.
+  const handoff = page.get('handoff');
+  const controls = ['mode-section', 'volume-section', 'control-section'];
   if (s.desktop) {
-    if (!slider?.disabled) problems.push(`${s.what}: "Turn down to" can be changed while Viblyy Desktop owns it`);
-    if (setInApp?.hidden !== false || !setInApp.text.includes('Viblyy Desktop')) {
-      problems.push(`${s.what}: nothing says the controls are set in Viblyy Desktop`);
+    // The title is static markup, which the stub DOM does not read: shown here, worded there.
+    if (handoff?.hidden !== false) problems.push(`${s.what}: the hand-off panel is not shown`);
+    if (!POPUP_HTML.includes('Working in Viblyy Desktop')) {
+      problems.push('popup.html: the hand-off panel does not say the work is in Viblyy Desktop');
     }
-  } else if (slider?.disabled) {
-    problems.push(`${s.what}: "Turn down to" is locked with no app linked`);
+    const shown = controls.filter(id => page.get(id)?.hidden === false);
+    if (shown.length) problems.push(`${s.what}: ${shown.join(', ')} still shown while Viblyy Desktop owns the music`);
+    if (!(page.get('handoff-sub')?.text ?? '').includes('15 %')) {
+      problems.push(`${s.what}: the panel does not say what the app has chosen — "${page.get('handoff-sub')?.text}"`);
+    }
+  } else {
+    if (handoff?.hidden === false) problems.push(`${s.what}: the hand-off panel is shown with no app linked`);
+    if (s.patch.settings?.enabled !== false && page.get('mode-section')?.hidden === true) {
+      problems.push(`${s.what}: "What to do" is hidden with no app linked`);
+    }
   }
 
   const mark = page.get('desktop-link');

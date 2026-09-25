@@ -278,6 +278,13 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   if (saved?.mode !== 'duck' || saved?.duckVolume !== 0.3) {
     problems.push(`the save answered with something other than the settings in force: ${JSON.stringify(saved)}`);
   }
+
+  // The hand-off panel's button: the app is asked to open its window.
+  toApp.length = 0;
+  const opened = await ask('open-desktop');
+  if (!opened?.ok || !toApp.some(m => m.event === 'open')) {
+    problems.push(`"Open Viblyy Desktop" did not reach the app: ${JSON.stringify({ opened, toApp })}`);
+  }
 }
 
 // ---------------------------------------------------------------- 3. the app goes

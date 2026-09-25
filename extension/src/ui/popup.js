@@ -340,7 +340,8 @@ async function renderTabs(info) {
     section.hidden = true;
     return;
   }
-  section.hidden = false;
+  // Stepped aside for the hand-off panel while Viblyy Desktop is linked; see `paint`.
+  section.hidden = ownedByApp;
 
   /*
     The section stays on the page with no AI tab open, and names the state rather than
@@ -468,43 +469,51 @@ function paintVolume() {
   // Not while the app owns the level: "choose Pause above" points at a control that is
   // locked, and the line under the controls already says where they are set.
   const help = document.getElementById('volumeHelp');
-  const atFloor = value <= Number(slider.min) && !ownedByApp;
+  const atFloor = value <= Number(slider.min);
   help.hidden = !atFloor;
   help.textContent = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
 }
 
 /*
-  WHILE VIBLYY DESKTOP IS LINKED, THE APP SETS THE MUSIC UP. Since 2026-09-25.
+  WHILE VIBLYY DESKTOP IS LINKED, THE WORK HAPPENS IN THE APP. Since 2026-09-25.
 
-  "What to do" and "Turn down to" show the app's choices and cannot be changed here: one
-  place to set them, so the tabs and the players outside Chrome never do different things
-  for the same answer. Disabled rather than hidden, for the reason the picker is: a control
-  that disappears cannot be told from one that is broken, and the values are worth
-  reading. One line under them says where they are set. The worker refuses the change too
-  (index.js, `APP_OWNED`), so this is the picture of a rule and not the rule itself.
+  "What to do", "Turn down to" and the picker step aside, and one panel stands in their
+  place: "Working in Viblyy Desktop", what the app has chosen, a button to open it, and
+  the way back — close the app and the controls return, and the extension runs on its own.
+  One place to set the music up, so the tabs and the players outside Chrome never do
+  different things for the same answer.
+
+  Replaced rather than greyed out. Three dimmed controls were tried first, and a control
+  that cannot be used is a question — why won't it move? — where this panel is the answer.
+  The worker refuses the change too (index.js, `APP_OWNED`), so this is the picture of a
+  rule and not the rule itself.
 
   The on/off switch stays the extension's: it turns Viblyy off in this browser, which the
   app has no say in.
 */
 let ownedByApp = false;
 
+/** What the app has chosen, in a line: the same words as its Settings. */
+function handoffLine(s) {
+  return s.mode === 'pause'
+    ? 'Pauses the music when the answer is ready.'
+    : `Turns the music down to ${Math.round(s.duckVolume * 100)} % when the answer is ready.`;
+}
+
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
-  for (const button of document.querySelectorAll('#mode button')) button.disabled = ownedByApp;
 
   const pct = Math.round(settings.duckVolume * 100);
-  const slider = document.getElementById('duckVolume');
-  slider.value = String(pct);
-  slider.disabled = ownedByApp;
+  document.getElementById('duckVolume').value = String(pct);
   paintVolume();
 
-  const owned = document.getElementById('set-in-app');
-  owned.hidden = !ownedByApp;
-  owned.textContent = ownedByApp ? 'Set in Viblyy Desktop while it is linked.' : '';
+  document.getElementById('handoff').hidden = !ownedByApp;
+  document.getElementById('handoff-sub').textContent = ownedByApp ? handoffLine(settings) : '';
+  document.getElementById('mode-section').hidden = ownedByApp;
 
   // The duck level is meaningless in pause mode.
-  document.getElementById('volume-section').hidden = settings.mode === 'pause';
+  document.getElementById('volume-section').hidden = ownedByApp || settings.mode === 'pause';
 }
 
 /**
@@ -512,14 +521,25 @@ function paint() {
  * when that changes, or whenever the app owns them — the app's choices can change while
  * the popup is open. Not otherwise: a repaint mid-drag would snap the slider back to the
  * saved value under the hand.
+ *
+ * The picker is drawn again only when the ownership turns: it has to come back when the
+ * app closes, and it must not be rebuilt under an open dropdown for any lesser reason.
  */
 function takeSettingsFrom(s) {
   const owns = !!s?.desktop?.owns;
   if (!s?.settings || (!owns && !ownedByApp)) return;
+  const turned = owns !== ownedByApp;
   ownedByApp = owns;
   settings = s.settings;
   paint();
+  if (turned) renderTabs().catch(() => {});
 }
+
+document.getElementById('openDesktop').addEventListener('click', async () => {
+  const result = await send('open-desktop').catch(() => null);
+  // Opened: the popup has done its part, and the window is where the reader is going.
+  if (result?.ok) window.close();
+});
 
 async function patch(changes) {
   settings = await send('settings', { patch: changes });

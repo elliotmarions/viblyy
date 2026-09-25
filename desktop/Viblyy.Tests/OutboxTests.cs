@@ -149,6 +149,38 @@ public sealed class RelayTests
     }
 
     [Fact]
+    public async Task Open_with_no_app_running_says_so()
+    {
+        var pipe = $"viblyy-test-{Guid.NewGuid():N}";
+        using var input = new MemoryStream();
+        Frame(input, """{"v":1,"event":"open"}""");
+        input.Position = 0;
+        using var output = new MemoryStream();
+
+        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        output.Position = 0;
+        Assert.Equal("""{"ok":false,"error":"not running"}""", await UnframeAsync(output));
+    }
+
+    [Fact]
+    public async Task Open_rings_the_running_apps_bell()
+    {
+        var pipe = $"viblyy-test-{Guid.NewGuid():N}";
+        var asked = new TaskCompletionSource<OpenRequest.Page>();
+        using var listening = OpenRequest.Listen(pipe, page => asked.TrySetResult(page));
+
+        using var input = new MemoryStream();
+        Frame(input, """{"v":1,"event":"open"}""");
+        input.Position = 0;
+        using var output = new MemoryStream();
+
+        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        output.Position = 0;
+        Assert.Equal("""{"ok":true}""", await UnframeAsync(output));
+        Assert.Equal(OpenRequest.Page.Now, await asked.Task.WaitAsync(Patience));
+    }
+
+    [Fact]
     public async Task The_extension_hears_the_app_and_hears_it_go()
     {
         var pipe = $"viblyy-test-{Guid.NewGuid():N}";

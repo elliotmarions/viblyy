@@ -250,6 +250,13 @@ public class NativeHostTests
         Assert.False(State(tracker, At(61_000)).GetProperty("paused").GetBoolean());
     }
 
+    [Theory]
+    [InlineData("""{"v":1,"event":"open"}""", true)]
+    [InlineData("""{"v":1,"event":"listen"}""", false)]
+    [InlineData("""not json""", false)]
+    public void The_popup_can_ask_for_the_window(string json, bool open) =>
+        Assert.Equal(open, NativeHost.IsOpen(json));
+
     [Fact]
     public void The_port_asks_to_listen() =>
         Assert.True(NativeHost.IsListen("""{"v":1,"event":"listen"}"""));

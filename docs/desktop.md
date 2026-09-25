@@ -288,8 +288,11 @@ Settings in the extension's words: `"mode":"duck"|"pause"`, `"level":1..60` and
 - The worker's `getSettings()` lays them over the extension's own, so every duck in the
   tabs, the AI tabs' included, uses the app's choice. They are never saved: unlinking
   brings the extension's own choices back as they were.
-- The popup shows "What to do" and "Turn down to", and the options page shows "Quiet the
-  music", with the app's values, disabled, and "Set in Viblyy Desktop while it is linked."
+- The popup's "What to do", "Turn down to" and "Watch this AI tab" step aside for one
+  panel, "Working in Viblyy Desktop": what the app has chosen, an "Open Viblyy Desktop"
+  button (`{"event":"open"}`, which the relay turns into `OpenRequest.Page.Now`), and the
+  way back — close the app and the controls return. The options page shows "Quiet the
+  music" with the app's value, disabled, and "Set in Viblyy Desktop while it is linked."
 - The worker refuses a save of `mode`, `duckVolume` or `duckAt` (`APP_OWNED`), so the rule
   does not rest on a greyed-out control. The on/off switch and "Resume music I paused
   myself" stay the extension's.

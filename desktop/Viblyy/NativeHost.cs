@@ -94,6 +94,24 @@ public static class NativeHost
         }
     }
 
+    /// <summary>
+    /// The popup's "Open Viblyy Desktop": the window the settings live in while the two are
+    /// linked. Carried out as a second start would (<see cref="OpenRequest"/>), so the app
+    /// opens its own window; the relay only rings the bell.
+    /// </summary>
+    public static bool IsOpen(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && Signal.Text(doc.RootElement, "event") == "open";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public static bool IsListen(string json)
     {
         try
@@ -242,6 +260,11 @@ public static class NativeHost
             if (IsPing(json))
             {
                 Say(SignalClient.Exists(pipeName) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                continue;
+            }
+            if (IsOpen(json))
+            {
+                Say(OpenRequest.Send(pipeName, OpenRequest.Page.Now) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
                 continue;
             }
             if (IsListen(json))

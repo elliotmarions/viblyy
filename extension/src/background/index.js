@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, desktopView, desktopSettings, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -1764,6 +1764,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'restore':  sendResponse(await restore()); break;
       case 'status':   sendResponse(await status()); break;
       case 'desktop-status': sendResponse(await desktopStatus()); break;
+      case 'open-desktop': sendResponse(await openDesktop()); break;
       case 'settings': {
         // From the extension's own settings, never the ones in force: those carry the
         // app's values while linked, and saving them would make the app's choice the

@@ -131,8 +131,39 @@
     .help { margin: 7px 0 0; font-size: 0.72rem; color: var(--text-3); }
     .help[hidden] { display: none; }
 
-    /* Under the two controls the app owns while linked; the group above keeps its own gap. */
-    .set-in-app { margin: -4px 0 12px; }
+    /*
+      The hand-off panel: the brand's soft tone, as the header's mark, so the two read as
+      one fact — linked, and therefore set up over there. Not a state tint: the status
+      card above owns those.
+    */
+    .handoff {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 13px 14px;
+      margin-bottom: 12px;
+      background: var(--brand-soft);
+      border: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
+      border-radius: var(--r-lg);
+    }
+    .handoff[hidden] { display: none; }
+    .handoff-head { display: flex; align-items: flex-start; gap: 10px; }
+    .handoff-icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: var(--r-sm);
+      background: var(--brand);
+      color: var(--on-brand);
+    }
+    .handoff-icon .icon { width: 16px; height: 16px; }
+    .handoff-body { min-width: 0; }
+    .handoff-title { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--text); }
+    .handoff-sub { margin: 2px 0 0; font-size: 0.75rem; color: var(--text-2); }
+    .handoff-note { margin: 0; }
+    .handoff-open { align-self: flex-start; }
 
     /* ---------------------------------------------------------- foot */
 
@@ -254,7 +285,7 @@
     surface, so nothing beside this row explains it, and a label that only made sense
     next to its sibling would be a label that made sense nowhere.
   -->
-  <section class="group">
+  <section class="group" id="mode-section">
     <div class="inline">
       <span class="glabel" id="mode-label">What to do:</span>
       <div class="seg mini" id="mode" role="group" aria-labelledby="mode-label">
@@ -274,8 +305,28 @@
     <p class="help" id="volumeHelp" hidden></p>
   </section>
 
-  <!-- While Viblyy Desktop is linked the two controls above are the app's; this says so. -->
-  <p class="help set-in-app" id="set-in-app" hidden></p>
+  <!--
+    THE HAND-OFF. While Viblyy Desktop is linked the music is set up in the app, so the
+    controls above and the picker below step aside and this stands in their place: where
+    the work is happening, what the app has chosen, the way there, and the way back —
+    closing the app gives the popup its controls again.
+
+    One panel instead of three greyed-out controls, because a control that cannot be used
+    is a question ("why won't it move?") and this is the answer to it.
+  -->
+  <section class="handoff" id="handoff" hidden>
+    <div class="handoff-head">
+      <span class="handoff-icon" aria-hidden="true">
+        <svg class="icon" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+      </span>
+      <div class="handoff-body">
+        <p class="handoff-title">Working in Viblyy Desktop</p>
+        <p class="handoff-sub" id="handoff-sub"></p>
+      </div>
+    </div>
+    <p class="help handoff-note">The app sets up the music in Chrome too. Close Viblyy Desktop to set it up here instead.</p>
+    <button type="button" class="btn handoff-open" id="openDesktop">Open Viblyy Desktop</button>
+  </section>
 
   <!--
     Always on the page, in every state — with no AI tab open the row says so, and the
