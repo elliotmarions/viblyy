@@ -31,7 +31,7 @@ public sealed class TrayApp : ApplicationContext
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
-    private Ui.TrayState _shown = Ui.TrayState.Playing;
+    private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
 
@@ -47,7 +47,7 @@ public sealed class TrayApp : ApplicationContext
         _icon = new NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = TrayText.Tooltip(_view),
+            Text = TrayText.Tooltip(_view, DateTimeOffset.Now),
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -82,7 +82,6 @@ public sealed class TrayApp : ApplicationContext
                 _view = v;
                 OnUi(() =>
                 {
-                    _icon.Text = TrayText.Tooltip(v);
                     ShowState();
                     _history.Observe(v, DateTimeOffset.Now);
                     _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
@@ -96,6 +95,8 @@ public sealed class TrayApp : ApplicationContext
                 if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
             });
 
+        OfferAutostart(file);
+
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
 
@@ -103,6 +104,21 @@ public sealed class TrayApp : ApplicationContext
         // hand opens the window. A start with Windows is quiet: the icon, nothing more.
         if (greet || inside is not null) Open(page);
         _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
+    }
+
+    /// <summary>
+    /// Start with Windows, turned on at the very first start (Setup.TakeAutostartOffer). The
+    /// setup shows the switch, so it is never on without the person seeing where to turn it off.
+    /// </summary>
+    private void OfferAutostart(LogFile file)
+    {
+        if (!Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), _exe) || Autostart.IsOn(_exe)) return;
+        try
+        {
+            var refused = Autostart.Set(true, _exe);
+            file.Write(refused is null ? "[viblyy] first start: Start with Windows turned on" : $"[viblyy] first start: Start with Windows not turned on: {refused}");
+        }
+        catch (Exception e) { file.Write($"[viblyy] first start: could not turn on Start with Windows: {e.Message}"); }
     }
 
     private void Open(OpenRequest.Page page)
@@ -120,14 +136,16 @@ public sealed class TrayApp : ApplicationContext
 
     private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
 
-    /// <summary>The icon says what the music is doing: playing, down, or Viblyy paused.</summary>
+    /// <summary>The icon and its tooltip say what is happening: playing, Claude answering, down, or Viblyy paused.</summary>
     private void ShowState()
     {
-        var state = Ui.TrayIcons.Of(_view, DateTimeOffset.Now);
+        var now = DateTimeOffset.Now;
+        _icon.Text = TrayText.Tooltip(_view, now);
+        var state = Ui.TrayIcons.Of(_view, now);
         if (state == _shown) return;
         _shown = state;
         var old = _icon.Icon;
-        _icon.Icon = state == Ui.TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
+        _icon.Icon = state == TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
         old?.Dispose();
     }
 
@@ -156,6 +174,7 @@ public sealed class TrayApp : ApplicationContext
         DisconnectHooks: DisconnectHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
+        Tell: Tell,
         Quit: Quit);
 
     private Ui.WindowState State()
@@ -270,7 +289,7 @@ public sealed class TrayApp : ApplicationContext
         var open = new ToolStripMenuItem("Open Viblyy") { Font = new Font(menu.Font, FontStyle.Bold) };
         open.Click += (_, _) => Window().ShowNow();
         menu.Items.Add(open);
-        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view)) { Enabled = false });
+        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view, DateTimeOffset.Now)) { Enabled = false });
         var paused = view.IsPaused(DateTimeOffset.Now);
         if (view.Ducked && !paused)
         {

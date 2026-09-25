@@ -35,8 +35,21 @@ Started by Chrome with the extension's origin as its argument, the same exe is t
 Messaging relay instead (`NativeHost`); nobody starts it that way by hand.
 
 The icon says what the music is doing without a click: the mark while it plays, the curve
-dropped and low while it is down, the mark on a muted plate while Viblyy is paused. A left
-click opens the flyout by the clock; a double click opens the window.
+dropped and low while it is down, the mark on a muted plate while Viblyy is paused. While
+Claude writes an answer and the music still plays, the mark carries a dot in Claude's colour
+in its bottom right corner (2026-09-26): the drop that follows is then expected, and a person
+who does not hear it still sees the answer coming. The ring around the dot is cleared to
+transparent, not painted, so it takes the taskbar's own colour, light or dark. Only a session
+that moves the music counts — with one chosen under *Follow*, the others working say nothing.
+Paused wins over down, and down over working (`TrayText.State`). Like the other states it is
+static: no flashing and no animation, as Windows' guidelines ask of notification-area icons.
+
+The tooltip says the state first and "Viblyy" after it — "Music playing — vibly is
+answering", "Paused until 22:14 — the music stays up" — so a tooltip cut at Windows' 127
+characters loses the name, not the news. It is read again with the icon on the pause
+clock, so the end of a pause shows without a signal.
+
+A left click opens the flyout by the clock; a double click opens the window.
 
 The tray's menu opens the window (*Open Viblyy*, first and bold), says whether the music is
 down and for which folder, brings it back up by hand, pauses Viblyy for an hour, until
@@ -54,11 +67,41 @@ does not — the icon, nothing more. It has two pages:
   the program that was turned down, with its own icon; the music's level over the last
   fifteen minutes, one dip per answer, named after the session; today's answers and the
   minutes of quiet they gave; the sessions it follows, each with *Follow only this* on hover.
-  Before anything has happened it is a welcome instead: what Viblyy does, whether Claude
-  Code's hooks are in, and that Claude Desktop needs nothing.
+  Until the setup is done or skipped it is the setup instead (below).
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
   *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
   Windows*, *Theme*, the log, the privacy policy, quit.
+
+**The first start is a setup that ends with the music going down** (2026-09-26, from a
+review of Wispr Flow's first run, whose team found that people who only tried it inside the
+app never met it where they work). The welcome — what Viblyy does, and the curve — leads
+into four or five steps on the Now page (`Setup`, `SetupCard`):
+
+1. **Where do you use Claude?** Claude Code, Claude Desktop, Claude in Chrome, as tiles to
+   tick. The answer decides what the later steps set up, and is kept as `Uses`.
+2. **When should the music go down?** *When it's done* or *As it arrives*, each with a small
+   picture of where the drop falls in the answer. Shown only with Claude Code or Chrome
+   ticked: the chat is only known once the answer is done. Before, the choice sat under
+   Settings → Behaviour, which few open.
+3. **What should happen to the music?** *Turn down* or *Pause*.
+4. **Connect what you use**: *Connect* for Claude Code, the extension's link for Chrome,
+   nothing for Claude Desktop, and *Start with Windows*.
+5. **Try it**: two lines that tick themselves as Claude answers and the music goes down
+   (`Setup.Tried`: a dip that began during the step). Then "It works", and where the icon
+   hides by the clock. After 45 s without a dip it says what usually stands in the way.
+
+Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
+on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy
+before — the old welcome closed (`WelcomeClosed`), Claude Code's hooks in, or any setting
+chosen — is not sent through it. `VIBLYY_SETUP=show` opens it anyway and writes none of its
+flags, for screenshots.
+
+**Start with Windows is turned on at the very first start**, as Wispr Flow does: a
+notification-area app that is gone after a restart looks broken. Once only
+(`AutostartOffered`), never for someone who met Viblyy before — an update must not turn on
+what they may have turned off — and never from a `bin` folder, where a developer's start
+would point Windows at a build. The setup shows the switch. **The first close says the app
+is still running** (`HiddenOnce`), since to someone new a closed window is a quit app.
 
 *Turn down to* is the extension's slider (2026-09-23): 1–60 % of what is playing, 15 by
 default, kept in `HKCU\Software\Viblyy\DuckLevel` and read at every duck. As in the popup, the
