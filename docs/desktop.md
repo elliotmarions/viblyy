@@ -271,9 +271,9 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
 **The state is for the popup** (2026-09-25). Someone working in Claude Code who opened the
 popup read "No AI tab is open yet": true of the browser, and not what Viblyy was doing for
 them. With the app linked, the popup's header shows "Viblyy Desktop", and the status card
-says what the app's turn is doing in the tabs' own phase words ("Viblyy Desktop: working
-on the answer."). It names the app and never the service, by the rule
-`tools/verify-status-names.mjs` holds.
+says what the app's turn is doing in the tabs' own phase words ("Working on the answer.").
+The card names neither the service, by the rule `tools/verify-status-names.mjs` holds, nor
+the app, which the header and the hand-off panel name already.
 
 - The session is the one the window's own sentence names: the one that put the music down,
   else one working, else the latest. By surface and phase only; the folder and session id

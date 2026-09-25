@@ -98,22 +98,25 @@ function turnPhase(s, tabId) {
   the mark in the header, that the two are linked, and the sub-line, what the app's turn is
   doing, in the same phase words the tabs use.
 
-  The app is named and the service is not, by the rule above: "Viblyy Desktop: working on
-  the answer.", never "Claude Code is working". The app is Viblyy's own, and it is the one
-  thing the reader cannot see from here. tools/verify-status-names.mjs holds both.
+  Neither the app nor the service is named in the card. The service not, by the rule above:
+  never "Claude Code is working". The app not, because it is named already — in the
+  header's mark and in the hand-off panel right under the card — and "Viblyy Desktop:"
+  before every phase made four of it on one small screen (removed on report 2026-09-25).
+  The phase words are the tabs' own, so the card reads the same whoever is answering.
+  tools/verify-status-names.mjs holds both.
 */
 const DESKTOP_PHASE = {
-  working: 'Viblyy Desktop: working on the answer.',
-  waiting: 'Viblyy Desktop: waiting for your approval.',
-  answered: 'Viblyy Desktop: the answer is finished.',
+  working: 'Working on the answer.',
+  waiting: 'Waiting for your approval.',
+  answered: 'The answer is finished.',
 };
 
 /** What the app's turn is doing, as a sub-line; null when the app has nothing to add. */
 function desktopSub(desktop) {
   const state = desktop?.linked ? desktop.state : null;
   if (!state) return null;
-  if (state.paused) return 'Viblyy Desktop is paused.';
-  return DESKTOP_PHASE[state.phase] ?? 'Following Viblyy Desktop.';
+  if (state.paused) return 'Paused in the app.';
+  return DESKTOP_PHASE[state.phase] ?? 'Waiting for the answer.';
 }
 
 /** The mark in the header: shown while the port to the app is open and the app answers. */
@@ -187,7 +190,7 @@ async function renderStatus() {
       // Put down by Viblyy Desktop, the turn is the app's, and so is its phase: the
       // extension's own duckAt did not choose this moment.
       sub: by === 'desktop'
-        ? (s.desktop?.state?.phase === 'working' ? 'Viblyy Desktop: the answer is being written.' : DESKTOP_PHASE.answered)
+        ? (s.desktop?.state?.phase === 'working' ? 'The answer is being written.' : DESKTOP_PHASE.answered)
         : by
           ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
           : null,

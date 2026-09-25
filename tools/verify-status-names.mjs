@@ -322,7 +322,10 @@ for (const s of scenarios) {
   const mark = page.get('desktop-link');
   if (s.desktop) {
     if (mark?.hidden !== false) problems.push(`${s.what}: the header does not show the link to Viblyy Desktop`);
-    if (!card.includes('Viblyy Desktop')) problems.push(`${s.what}: the card does not say Viblyy Desktop is behind it — "${card}"`);
+    // Named in the header and the hand-off panel already; a third time in the card was
+    // reported as too many (2026-09-25).
+    if (card.includes('Viblyy Desktop')) problems.push(`${s.what}: the card names Viblyy Desktop again — "${card}"`);
+    if (!(page.get('status-sub')?.text ?? '').length) problems.push(`${s.what}: the card says nothing about the app's turn`);
   } else if (mark?.hidden === false) {
     problems.push(`${s.what}: the header shows a link to Viblyy Desktop that is not there`);
   }
