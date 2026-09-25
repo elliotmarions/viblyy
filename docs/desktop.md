@@ -512,6 +512,14 @@ The first version of the file is kept as `settings.json.before-viblyy` and never
 overwritten. Claude Code picks the hooks up from its next message, as measured in Claude
 Desktop's Code tab the same day.
 
+**And a button to take them out** (2026-09-25, from the launch review). A Store package runs
+no code on its way out, so an uninstall left the hooks in `settings.json`, calling an exe
+that was gone on every message. Once connected, the button in Settings reads *Disconnect*
+(`ClaudeCodeHooks.Remove`): Viblyy's commands go under any event, an event or `hooks` itself
+goes only if the removal emptied it, and a file with none of ours comes back byte for byte.
+The privacy policy and the support page say to disconnect before uninstalling. *Connect
+again* went with it: the packaged hooks call the execution alias, which does not move.
+
 Other terminal agents are later, one at a time, and each is measured before it is listed —
 the same rule as the provider registry. Some only signal the end of a turn; then the send
 has no source and the music would stay down, so an agent with only one hook is not

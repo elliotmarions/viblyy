@@ -152,6 +152,7 @@ public sealed class TrayApp : ApplicationContext
         PreviewDuckLevel: _host.PreviewDuckLevel,
         EndPreview: _host.EndPreview,
         ConnectHooks: ConnectHooks,
+        DisconnectHooks: DisconnectHooks,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Quit: Quit);
@@ -200,6 +201,15 @@ public sealed class TrayApp : ApplicationContext
         var outcome = ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Packaged.HookCommandPath(_exe));
         _log.Write($"[viblyy] connect Claude Code: {outcome.Message}");
         // Read again at once, so the window says Connected now rather than in five seconds.
+        _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
+        _window?.Refresh(State());
+        Tell(outcome.Message);
+    }
+
+    private void DisconnectHooks()
+    {
+        var outcome = ClaudeCodeHooks.Uninstall(HooksStatus.SettingsPath);
+        _log.Write($"[viblyy] disconnect Claude Code: {outcome.Message}");
         _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
         _window?.Refresh(State());
         Tell(outcome.Message);
