@@ -35,6 +35,50 @@
 export const HOST = 'com.viblyy.desktop';
 const STATUS_KEY = 'vibly/desktop-status';
 
+/**
+ * What the app says it is doing (NativeHost.StateForExtension): which surface, in which
+ * phase, and whether its music is down or it is paused. Sent down the port when it changes
+ * and when the port opens, so the popup can say "Claude Code is working" for someone who is
+ * working there rather than "No AI tab is open yet". In `storage.session` like the rest of
+ * the popup's picture, so its change listener redraws on it; removed when the app goes.
+ */
+const STATE_KEY = 'vibly/desktop-state';
+
+const SURFACES = new Set(['claude-code', 'claude-desktop']);
+const PHASES = new Set(['working', 'waiting', 'answered']);
+
+/** Only the known words through: this lands in the popup, and the app may be newer than it. */
+function stateFrom(message) {
+  return {
+    surface: SURFACES.has(message?.surface) ? message.surface : null,
+    phase: PHASES.has(message?.phase) ? message.phase : null,
+    ducked: message?.ducked === true,
+    paused: message?.paused === true,
+  };
+}
+
+async function rememberState(state) {
+  try {
+    if (state) await chrome.storage.session.set({ [STATE_KEY]: { ...state, at: Date.now() } });
+    else await chrome.storage.session.remove(STATE_KEY);
+  } catch { /* rule 4 */ }
+}
+
+/**
+ * For the popup: is the extension linked with the app right now, and what is the app doing?
+ * Read from what the port last said, never asked for — the popup opens in a blink, and a
+ * native round trip on every open would be felt.
+ */
+export async function desktopView() {
+  if (!(await desktopAllowed())) return { linked: false, state: null };
+  try {
+    const { [STATUS_KEY]: status, [STATE_KEY]: state } = await chrome.storage.session.get([STATUS_KEY, STATE_KEY]);
+    return { linked: status?.ok === true, state: state ?? null };
+  } catch {
+    return { linked: false, state: null };
+  }
+}
+
 export async function desktopAllowed() {
   try {
     return await chrome.permissions.contains({ permissions: ['nativeMessaging'] });
@@ -164,8 +208,10 @@ export async function listenToDesktop(on) {
       // extension's own setting.
       case 'duck': handlers.onDuck(from, message?.mode === 'pause' || message?.mode === 'duck' ? message.mode : null); break;
       case 'restore': handlers.onRestore(from); break;
+      case 'state': rememberState(stateFrom(message)); break;
       case 'gone':
         remember({ ok: false, error: 'not-running' });
+        rememberState(null);
         handlers.onGone();
         break;
       case 'connected': remember({ ok: true }); break;
@@ -176,6 +222,9 @@ export async function listenToDesktop(on) {
     // is the app not installed; the alarm tries again.
     void chrome.runtime.lastError;
     if (port === opened) port = null;
+    // No port, no word from the app: the popup must not go on saying it is linked.
+    remember({ ok: false, error: 'not-running' });
+    rememberState(null);
     handlers?.onGone();
   });
   opened.postMessage({ v: 1, event: 'listen' });
@@ -184,6 +233,7 @@ export async function listenToDesktop(on) {
 /** The switch turned off: no port, no alarm. */
 export function stopListening() {
   chrome.alarms.clear(LISTEN_ALARM).catch(() => {});
+  rememberState(null);
   if (!port) return;
   const closing = port;
   port = null;

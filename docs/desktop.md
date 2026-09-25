@@ -266,6 +266,20 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
 | Duck | `{"event":"duck","from":"claude-desktop"}` | `act('duck')` → `duck('desktop')` |
 | Restore | `{"event":"restore","from":"claude-code"}` | `act('restore')` → `restore()` |
 | (pipe closed: app quit or crashed) | `{"event":"gone"}`, from the relay | restores only if `duckedBy` is `desktop` |
+| any change in what the app is doing | `{"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}` (`NativeHost.StateForExtension`) | kept in `storage.session` for the popup; moves no music |
+
+**The state is for the popup** (2026-09-25). Someone working in Claude Code who opened the
+popup read "No AI tab is open yet": true of the browser, and not what Viblyy was doing for
+them. With the app linked, the popup's header shows "Viblyy Desktop", and the status card
+says what the app's turn is doing in the tabs' own phase words ("Viblyy Desktop: working
+on the answer."). It names the app and never the service, by the rule
+`tools/verify-status-names.mjs` holds.
+
+- The session is the one the window's own sentence names: the one that put the music down,
+  else one working, else the latest. By surface and phase only; the folder and session id
+  stay in the app. A browser tab is left out, since the extension knows its own tabs.
+- `Outbox.Publish` sends it only when it differs, and again to each relay as it connects,
+  so a popup opened at any moment has it. `gone` or a closed port clears it.
 
 - **Nothing goes round.** A command caused by the browser (`TurnCommand.Cause` starting
   `browser/`) is not sent, and a decision from the app is not told back (`act`'s

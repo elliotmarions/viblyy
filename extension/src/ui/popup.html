@@ -37,6 +37,34 @@
     }
     .brand-name { font-size: 0.94rem; }
 
+    /*
+      The link to Viblyy Desktop, in the brand's own soft tone so it reads as part of the
+      name and not as a state: the card below owns the states. A dot in --ok says it is
+      live, as the app's "Linked" does — with the words beside it, never the colour alone.
+    */
+    .link-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      font-size: 0.68rem;
+      font-weight: 500;
+      white-space: nowrap;
+      color: var(--brand-ink);
+      background: var(--brand-soft);
+      border-radius: 999px;
+      padding: 2px 8px 2px 7px;
+    }
+    .link-mark[hidden] { display: none; }
+    .link-mark .icon { width: 12px; height: 12px; }
+    .link-mark::after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ok);
+    }
+
     /* ---------------------------------------------------------- state */
 
     .status {
@@ -174,6 +202,16 @@
               stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <h1 class="brand-name">Viblyy</h1>
+      <!--
+        Linked with Viblyy Desktop: the music outside Chrome follows the same answers, and
+        the music in it follows Claude Code and Claude Desktop. Beside the name rather than
+        in the card, because it is a fact about the product and not about this moment —
+        the card says what the app's turn is doing, when it is doing something.
+      -->
+      <span class="link-mark" id="desktop-link" title="Linked with Viblyy Desktop" hidden>
+        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+        Viblyy Desktop
+      </span>
     </div>
 
     <label class="switch">

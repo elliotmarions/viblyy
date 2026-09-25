@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, desktopStatus, desktopView, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -887,6 +887,9 @@ async function status() {
     // empty picker cannot be told from a broken one.
     aiTabs: await listAiTabs(),
     agents: perTab,
+    // Viblyy Desktop: linked or not, and what it is doing, so the popup can say that the
+    // music is following Claude Code or Claude Desktop rather than waiting for a tab.
+    desktop: await desktopView(),
   };
 }
 

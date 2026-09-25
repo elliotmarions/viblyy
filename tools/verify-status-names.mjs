@@ -193,6 +193,7 @@ async function mount(patch) {
     // how far along the turn is. Both are fields the worker fills in production.
     aiTabs: { ...REAL.aiTabs, ...(patch.aiTabs ?? {}) },
     detection: { ...REAL.detection, ...(patch.detection ?? {}) },
+    desktop: patch.desktop ?? REAL.desktop,
   };
 
   const popupChrome = {
@@ -237,6 +238,9 @@ const idle = { duckedTabs: [], pausedTabs: [] };
 const driving = { controllingTabId: A.id };
 const turn = (pending, responded) => ({ tabs: { [String(A.id)]: { pending, responded } } });
 
+/** Viblyy Desktop linked, with its turn in this phase: what the worker's `desktopView` returns. */
+const linkedTo = phase => ({ linked: true, state: { surface: 'claude-code', phase, ducked: phase === 'answered', paused: false } });
+
 const scenarios = [
   { what: 'music playing, no AI tab', patch: { settings: { enabled: true, mode: 'duck' }, session: idle } },
   {
@@ -254,6 +258,15 @@ const scenarios = [
   { what: 'turned down', patch: { settings: { enabled: true, mode: 'duck', duckVolume: 0.15 }, session: { ...held, duckedBy: 'claude' } } },
   { what: 'paused', patch: { settings: { enabled: true, mode: 'pause' }, session: { duckedTabs: [], pausedTabs: [M.id], duckedBy: 'claude' } } },
   { what: 'switched off', patch: { settings: { enabled: false }, session: idle } },
+  // Viblyy Desktop linked: the card names the app, never the service behind it.
+  {
+    what: 'music playing, no AI tab, Viblyy Desktop working', desktop: true,
+    patch: { settings: { enabled: true, mode: 'duck' }, session: idle, desktop: linkedTo('working') },
+  },
+  {
+    what: 'turned down by Viblyy Desktop', desktop: true,
+    patch: { settings: { enabled: true, mode: 'duck', duckVolume: 0.15 }, session: { ...held, duckedBy: 'desktop' }, desktop: linkedTo('answered') },
+  },
 ];
 
 /** The sub-line each scenario produced, for the progression check further down. */
@@ -277,6 +290,15 @@ for (const s of scenarios) {
   const chips = page.get('status-chips');
   if (chips?.children.length) {
     problems.push(`${s.what}: the card still carries ${chips.children.length} chip(s)`);
+  }
+
+  // Linked, the header says so and the card says what the app is doing; not linked, neither.
+  const mark = page.get('desktop-link');
+  if (s.desktop) {
+    if (mark?.hidden !== false) problems.push(`${s.what}: the header does not show the link to Viblyy Desktop`);
+    if (!card.includes('Viblyy Desktop')) problems.push(`${s.what}: the card does not say Viblyy Desktop is behind it — "${card}"`);
+  } else if (mark?.hidden === false) {
+    problems.push(`${s.what}: the header shows a link to Viblyy Desktop that is not there`);
   }
 
   // The card has to keep saying something. An empty line would pass every assertion above.

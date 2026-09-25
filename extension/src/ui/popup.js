@@ -89,9 +89,43 @@ function turnPhase(s, tabId) {
   return turn.responded ? 'answering' : 'working';
 }
 
+/*
+  VIBLYY DESKTOP IN THE POPUP, since 2026-09-25.
+
+  With the app linked, the music in the tabs follows Claude Code and Claude Desktop too —
+  and someone working there who opened this popup read "No AI tab is open yet", which was
+  true of the browser and false of what Viblyy was doing for them. Two things say it now:
+  the mark in the header, that the two are linked, and the sub-line, what the app's turn is
+  doing, in the same phase words the tabs use.
+
+  The app is named and the service is not, by the rule above: "Viblyy Desktop: working on
+  the answer.", never "Claude Code is working". The app is Viblyy's own, and it is the one
+  thing the reader cannot see from here. tools/verify-status-names.mjs holds both.
+*/
+const DESKTOP_PHASE = {
+  working: 'Viblyy Desktop: working on the answer.',
+  waiting: 'Viblyy Desktop: waiting for your approval.',
+  answered: 'Viblyy Desktop: the answer is finished.',
+};
+
+/** What the app's turn is doing, as a sub-line; null when the app has nothing to add. */
+function desktopSub(desktop) {
+  const state = desktop?.linked ? desktop.state : null;
+  if (!state) return null;
+  if (state.paused) return 'Viblyy Desktop is paused.';
+  return DESKTOP_PHASE[state.phase] ?? 'Following Viblyy Desktop.';
+}
+
+/** The mark in the header: shown while the port to the app is open and the app answers. */
+function paintDesktopLink(desktop) {
+  document.getElementById('desktop-link').hidden = !desktop?.linked;
+}
+
 async function renderStatus() {
   let s;
   try { s = await send('status'); } catch { s = null; }
+
+  paintDesktopLink(s?.desktop);
 
   if (!s) {
     showStatus({ line: "Couldn't reach Viblyy.", state: 'err' });
@@ -148,9 +182,14 @@ async function renderStatus() {
       line: paused ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
-      sub: by
-        ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
-        : null,
+      //
+      // Put down by Viblyy Desktop, the turn is the app's, and so is its phase: the
+      // extension's own duckAt did not choose this moment.
+      sub: by === 'desktop'
+        ? (s.desktop?.state?.phase === 'working' ? 'Viblyy Desktop: the answer is being written.' : DESKTOP_PHASE.answered)
+        : by
+          ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
+          : null,
     });
     return;
   }
@@ -169,16 +208,21 @@ async function renderStatus() {
     return;
   }
 
+  // No tab of its own to follow is not nothing to follow while the app is linked: the
+  // music in Chrome moves with Claude Code and Claude Desktop, and the app moves the rest.
+  const fromDesktop = desktopSub(s.desktop);
+
   if (!music.length) {
-    showStatus({ line: 'No music playing' });
+    showStatus({ line: 'No music playing', sub: fromDesktop });
     return;
   }
 
   if (!driving) {
     showStatus({
+      state: fromDesktop ? 'live' : '',
       level: 100,
       line: 'Music is playing',
-      sub: 'No AI tab is open yet.',
+      sub: fromDesktop ?? 'No AI tab is open yet.',
     });
     return;
   }

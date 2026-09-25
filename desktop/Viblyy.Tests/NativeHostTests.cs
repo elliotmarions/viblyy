@@ -153,12 +153,78 @@ public class NativeHostTests
     [Theory]
     [InlineData("""{"v":1,"event":"duck","from":"claude-code"}""", true)]
     [InlineData("""{"v":1,"event":"restore"}""", true)]
+    [InlineData("""{"v":1,"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}""", true)]
     [InlineData("""{"v":1,"event":"gone"}""", false)]
     [InlineData("""{"event":"turn-end"}""", false)]
     [InlineData("""[1]""", false)]
     [InlineData("""not json""", false)]
-    public void Only_a_duck_or_a_restore_is_relayed(string line, bool relayed) =>
+    public void Only_a_duck_a_restore_or_the_state_is_relayed(string line, bool relayed) =>
         Assert.Equal(relayed, NativeHost.IsForExtension(line));
+
+    // ---------------------------------------------------------------- the state, for the popup
+
+    private static System.Text.Json.JsonElement State(TurnTracker tracker, DateTimeOffset now) =>
+        System.Text.Json.JsonDocument.Parse(NativeHost.StateForExtension(TrackerView.Of(tracker), now)).RootElement;
+
+    [Fact]
+    public void Nothing_going_on_says_so()
+    {
+        var state = State(new TurnTracker(), At(0));
+        Assert.Equal("state", state.GetProperty("event").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, state.GetProperty("surface").ValueKind);
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, state.GetProperty("phase").ValueKind);
+        Assert.False(state.GetProperty("ducked").GetBoolean());
+        Assert.False(state.GetProperty("paused").GetBoolean());
+    }
+
+    [Fact]
+    public void Claude_code_working_is_named_by_its_surface_and_nothing_more()
+    {
+        var tracker = new TurnTracker();
+        tracker.Handle(new Signal("claude-code", "turn-start", "s1", @"C:\Users\someone\projekt\secret"), At(0));
+
+        var state = State(tracker, At(0));
+        Assert.Equal("claude-code", state.GetProperty("surface").GetString());
+        Assert.Equal("working", state.GetProperty("phase").GetString());
+        Assert.False(state.GetProperty("ducked").GetBoolean());
+        // The folder and the session stay in the app.
+        Assert.DoesNotContain("secret", state.GetRawText());
+        Assert.DoesNotContain("s1", state.GetRawText());
+    }
+
+    [Theory]
+    [InlineData("claude-code")]
+    [InlineData("claude-desktop")]
+    public void The_music_down_for_an_agent_names_the_agent(string source)
+    {
+        var tracker = Ducked(new Signal(source, "turn-end", "s1"), At(0), out _);
+
+        var state = State(tracker, At(TurnTracker.GraceMs));
+        Assert.Equal(source, state.GetProperty("surface").GetString());
+        Assert.Equal("answered", state.GetProperty("phase").GetString());
+        Assert.True(state.GetProperty("ducked").GetBoolean());
+    }
+
+    [Fact]
+    public void A_tab_in_the_browser_is_the_extensions_own_and_is_left_out()
+    {
+        var tracker = new TurnTracker();
+        tracker.Handle(new Signal(NativeHost.Source, "answer", "claude", "claude.ai"), At(0));
+        tracker.Tick(At(0));
+
+        var state = State(tracker, At(0));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, state.GetProperty("surface").ValueKind);
+        Assert.False(state.GetProperty("ducked").GetBoolean());
+    }
+
+    [Fact]
+    public void A_pause_in_the_app_is_told()
+    {
+        var tracker = new TurnTracker();
+        tracker.Pause(At(60_000), At(0), "paused, by hand");
+        Assert.True(State(tracker, At(0)).GetProperty("paused").GetBoolean());
+        Assert.False(State(tracker, At(61_000)).GetProperty("paused").GetBoolean());
+    }
 
     [Fact]
     public void The_port_asks_to_listen() =>

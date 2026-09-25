@@ -81,6 +81,34 @@ public sealed class OutboxTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_browser_that_connects_later_is_told_the_state_at_once()
+    {
+        const string working = """{"v":1,"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}""";
+        _outbox!.Publish(working);
+
+        var (pipe, read) = await ConnectAsync();
+        Assert.Equal(working, await read.ReadLineAsync().WaitAsync(Patience));
+        pipe.Dispose();
+    }
+
+    [Fact]
+    public async Task The_same_state_is_not_sent_twice()
+    {
+        var (pipe, read) = await ConnectAsync();
+        await UntilAsync(() => _outbox!.Readers == 1);
+
+        const string idle = """{"v":1,"event":"state","surface":null,"phase":null,"ducked":false,"paused":false}""";
+        const string down = """{"v":1,"event":"state","surface":"claude-code","phase":"answered","ducked":true,"paused":false}""";
+        _outbox!.Publish(idle);
+        _outbox.Publish(idle);
+        _outbox.Publish(down);
+
+        Assert.Equal(idle, await read.ReadLineAsync().WaitAsync(Patience));
+        Assert.Equal(down, await read.ReadLineAsync().WaitAsync(Patience));
+        pipe.Dispose();
+    }
+
+    [Fact]
     public async Task The_relay_hears_the_app_close()
     {
         var (pipe, read) = await ConnectAsync();

@@ -208,6 +208,32 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   await settle();
 }
 
+// ---------------------------------------------------------------- 2c. what the app is doing
+// For the popup: "Viblyy Desktop: working on the answer." rather than "No AI tab is open
+// yet" for someone working in Claude Code. Only the known words get through.
+{
+  sent.length = 0;
+  port.say({ v: 1, event: 'connected' });
+  port.say({ v: 1, event: 'state', surface: 'claude-code', phase: 'working', ducked: false, paused: false });
+  await settle();
+
+  const shown = session.get('vibly/desktop-state');
+  if (shown?.surface !== 'claude-code' || shown?.phase !== 'working') {
+    problems.push(`the app's state was not kept for the popup: ${JSON.stringify(shown)}`);
+  }
+  if (sent.some(m => m.cmd)) problems.push('a state from the app moved the music');
+
+  port.say({ v: 1, event: 'state', surface: '<img src=x>', phase: 'deleting', ducked: 'yes', paused: 1 });
+  await settle();
+  const odd = session.get('vibly/desktop-state');
+  if (odd?.surface !== null || odd?.phase !== null || odd?.ducked !== false || odd?.paused !== false) {
+    problems.push(`unknown words from the app reached the popup: ${JSON.stringify(odd)}`);
+  }
+
+  port.say({ v: 1, event: 'state', surface: 'claude-desktop', phase: 'answered', ducked: true, paused: false });
+  await settle();
+}
+
 // ---------------------------------------------------------------- 3. the app goes
 {
   port.say({ v: 1, event: 'duck', from: 'claude-code' });
@@ -219,6 +245,9 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
 
   if (!sent.some(m => m.cmd === 'restore' && m.tabId === MUSIC_TAB)) {
     problems.push('the app quit with the tabs down, and they stayed down');
+  }
+  if (session.has('vibly/desktop-state')) {
+    problems.push('the app quit and the popup would still say what it was doing');
   }
 }
 
@@ -244,4 +273,5 @@ if (problems.length) {
 console.log('OK — music in the tabs follows Viblyy Desktop');
 console.log('     the port asks to listen; duck and restore reach the tab and are not told back');
 console.log('     the app\'s own "What to do" wins for its turns: pause pauses the tab, and back');
+console.log('     what the app is doing is kept for the popup, in known words only, and forgotten when it goes');
 console.log('     the app quitting brings back its own duck, and only its own');

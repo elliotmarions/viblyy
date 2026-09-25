@@ -106,7 +106,11 @@ public sealed class AppHost(
             onCommand?.Invoke(decided);
             executor.Post(decided);
             if (NativeHost.ForExtension(decided, Prefs.ReadMode()) is { } line) outbox.Send(line);
-        }, onChanged: onChanged);
+        }, onChanged: view =>
+        {
+            onChanged?.Invoke(view);
+            outbox.Publish(NativeHost.StateForExtension(view, DateTimeOffset.Now));
+        });
         _loop = loop;
 
         // Claude Code's transcript, for the one moment its hooks cannot give: the answer
