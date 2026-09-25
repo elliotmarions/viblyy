@@ -15,21 +15,28 @@ to the customer) or accessibility APIs against the DOM (slow and brittle). Neith
 audio process, so Windows effectively sees one audio session for the whole of Chrome. An
 external app that ducks "Chrome" also ducks your video call.
 
-Therefore:
+Therefore two products. As they stand on 2026-09-25 — the history of how they got here
+follows below the table:
 
 | | Viblyy (the extension) | Viblyy Desktop |
 |---|---|---|
-| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8 |
-| Role | the product | an option, downloaded separately |
-| Owns | state machine, settings, UI, the provider registry | the token and the port, nothing else |
-| Music | web players in their own tab | WASAPI per process — Spotify, Tidal, foobar, VLC, everything |
-| AI | webRequest + MAIN world tap | — |
+| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8, MSIX |
+| Where | Chrome Web Store | Microsoft Store |
+| Role | a whole product for AI and music in the browser | a whole product for AI and music outside it |
+| Owns | its state machine, its settings, its UI, the provider registry | its own state machine (`TurnTracker`), its settings, its window; and, while the two are linked, the music settings for both |
+| Music | web players in their own tab | WASAPI per process — Spotify, Tidal, foobar, VLC, everything but browsers |
+| AI | webRequest + MAIN world tap | Claude Code's hooks, the Claude desktop app (UI Automation, its cache on disk) |
+| Together | optional, through Native Messaging: each passes on what it decided, and the popup hands its controls to the app — see [Two products, one boundary](#two-products-one-boundary) | |
 
 ### Distribution lives in the extension
 
 Decided 2026-08-12, and it is a reversal: until then this section said the app was the
 product, that the extension was a free companion, and that distribution lay in the app and not
 in the Chrome Web Store.
+
+*Since then (2026-09):* the app became a product of its own, for AI outside the browser, and
+went to the Microsoft Store rather than to a download on the product page. The reasoning
+below still holds for the extension: it never presupposes the app, and is whole without it.
 
 The extension is submitted to the Chrome Web Store and is the whole product for anyone who
 plays music in the browser. Viblyy Desktop is downloaded separately from the product page by
@@ -147,6 +154,16 @@ that exits), and it is optional — `nativeMessaging` is an optional permission 
 switch in Settings, so the extension alone is still the whole product. The app never ducks
 a browser's own audio, so the two cannot duck the same thing. Details in
 [`desktop.md`](desktop.md), "The browser, through the extension".
+
+**Both ways, and the app sets the music up** — 2026-09-24 and 2026-09-25. The extension
+keeps a port open to the app, so the app's decisions for Claude Code and Claude Desktop move
+the tabs too ("And back" in `desktop.md`). The app also sends what it is doing and its
+music settings — Turn down or Pause, the level, when the music goes down — and while the
+two are linked those are the settings in force for the tabs as well, kept as the
+extension's own so they hold after the app closes. The popup hands its controls over to a
+"Working in Viblyy Desktop" panel, with a button that opens the app's window. The rule
+above still holds in the other direction: nothing the extension needs to work comes from
+the app, and with the app closed the popup is the whole product again.
 
 What follows is the decision as it stood on 2026-09-03, kept because its reasons still
 hold for the shape the link must not take.
