@@ -31,7 +31,7 @@ public sealed class TrayApp : ApplicationContext
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
-    private Ui.TrayState _shown = Ui.TrayState.Playing;
+    private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
 
@@ -47,7 +47,7 @@ public sealed class TrayApp : ApplicationContext
         _icon = new NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = TrayText.Tooltip(_view),
+            Text = TrayText.Tooltip(_view, DateTimeOffset.Now),
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -82,7 +82,6 @@ public sealed class TrayApp : ApplicationContext
                 _view = v;
                 OnUi(() =>
                 {
-                    _icon.Text = TrayText.Tooltip(v);
                     ShowState();
                     _history.Observe(v, DateTimeOffset.Now);
                     _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
@@ -137,14 +136,16 @@ public sealed class TrayApp : ApplicationContext
 
     private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
 
-    /// <summary>The icon says what the music is doing: playing, down, or Viblyy paused.</summary>
+    /// <summary>The icon and its tooltip say what is happening: playing, Claude answering, down, or Viblyy paused.</summary>
     private void ShowState()
     {
-        var state = Ui.TrayIcons.Of(_view, DateTimeOffset.Now);
+        var now = DateTimeOffset.Now;
+        _icon.Text = TrayText.Tooltip(_view, now);
+        var state = Ui.TrayIcons.Of(_view, now);
         if (state == _shown) return;
         _shown = state;
         var old = _icon.Icon;
-        _icon.Icon = state == Ui.TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
+        _icon.Icon = state == TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
         old?.Dispose();
     }
 
@@ -280,7 +281,7 @@ public sealed class TrayApp : ApplicationContext
         var open = new ToolStripMenuItem("Open Viblyy") { Font = new Font(menu.Font, FontStyle.Bold) };
         open.Click += (_, _) => Window().ShowNow();
         menu.Items.Add(open);
-        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view)) { Enabled = false });
+        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view, DateTimeOffset.Now)) { Enabled = false });
         var paused = view.IsPaused(DateTimeOffset.Now);
         if (view.Ducked && !paused)
         {

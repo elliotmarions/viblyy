@@ -35,8 +35,21 @@ Started by Chrome with the extension's origin as its argument, the same exe is t
 Messaging relay instead (`NativeHost`); nobody starts it that way by hand.
 
 The icon says what the music is doing without a click: the mark while it plays, the curve
-dropped and low while it is down, the mark on a muted plate while Viblyy is paused. A left
-click opens the flyout by the clock; a double click opens the window.
+dropped and low while it is down, the mark on a muted plate while Viblyy is paused. While
+Claude writes an answer and the music still plays, the mark carries a dot in Claude's colour
+in its bottom right corner (2026-09-26): the drop that follows is then expected, and a person
+who does not hear it still sees the answer coming. The ring around the dot is cleared to
+transparent, not painted, so it takes the taskbar's own colour, light or dark. Only a session
+that moves the music counts — with one chosen under *Follow*, the others working say nothing.
+Paused wins over down, and down over working (`TrayText.State`). Like the other states it is
+static: no flashing and no animation, as Windows' guidelines ask of notification-area icons.
+
+The tooltip says the state first and "Viblyy" after it — "Music playing — vibly is
+answering", "Paused until 22:14 — the music stays up" — so a tooltip cut at Windows' 127
+characters loses the name, not the news. It is read again with the icon on the pause
+clock, so the end of a pause shows without a signal.
+
+A left click opens the flyout by the clock; a double click opens the window.
 
 The tray's menu opens the window (*Open Viblyy*, first and bold), says whether the music is
 down and for which folder, brings it back up by hand, pauses Viblyy for an hour, until
