@@ -119,7 +119,7 @@
 <article class="policy">
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 23 September 2026</p>
+<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 25 September 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
@@ -204,8 +204,10 @@ developer or by any third party.</p>
   <tr><th>What</th><th>Contains</th><th>Kept</th></tr>
   <tr>
     <td>Your settings</td>
-    <td>On/off, duck or pause, the volume level, the resume rule, when to quiet the
-    music, theme</td>
+    <td>On/off, duck or pause, the volume level, the resume rule, when the music goes
+    down, theme. While the extension is linked with the Viblyy Windows app, the app&rsquo;s
+    choices for the last three are kept here too, so they stay the same when the app
+    closes</td>
     <td>Until you change them or uninstall</td>
   </tr>
   <tr>
@@ -213,6 +215,15 @@ developer or by any third party.</p>
     <td>Which tab is currently turned down, which AI tab has the controls — as browser
     tab numbers, not addresses</td>
     <td>Cleared when the browser closes</td>
+  </tr>
+  <tr>
+    <td>The Windows app&rsquo;s state</td>
+    <td>Only while linked with the Viblyy Windows app: whether it is linked, which kind of
+    Claude it is following (Claude Code or the Claude desktop app), whether that answer is
+    being worked on, waiting for your approval or finished, whether its music is down or
+    it is paused, and its three music settings. No folder names, no conversation ids, no
+    text</td>
+    <td>Cleared when the app closes, the link is turned off, or the browser closes</td>
   </tr>
   <tr>
     <td>Counters</td>
@@ -296,9 +307,12 @@ reason it is kept short.</p>
   started and finished — the earliest and most reliable sign that an answer is coming.
   Observation only: Viblyy does not block, redirect or modify any request, and does not read
   request or response bodies.</td></tr>
-  <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Music in
-  other apps too&rdquo;: to tell the Viblyy Windows app on your computer when the music went
-  down or back up, so it can do the same for other programs. Not asked for at install.</td></tr>
+  <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Link with
+  Viblyy Desktop&rdquo;: to talk to the Viblyy Windows app on your computer, and to nothing
+  else. The extension tells the app when the music went down or back up; the app tells the
+  extension what it is doing and which music settings it uses, as listed under
+  &ldquo;Viblyy for Windows&rdquo; below; and the popup&rsquo;s &ldquo;Open Viblyy
+  Desktop&rdquo; button asks the app to open its window. Not asked for at install.</td></tr>
   <tr><td>Site access to the listed AI and music services</td><td>Viblyy can only act on
   sites it is allowed to see. The list ships with the extension and you can view it on
   the settings page.</td></tr>
@@ -366,22 +380,49 @@ nothing over the network.</p>
   finished answer: what kind of line it is and whether it ends the turn. This works when the
   window is hidden and in a terminal. The text is in the same file; Viblyy does not read it,
   keep it or send it anywhere.</li>
-  <li><strong>The Viblyy extension, if you connect them.</strong> If you have both and turn
-  on &ldquo;Music in other apps too&rdquo; in the extension&rsquo;s settings, the extension
-  tells the app, on your computer, when it turned the music down or back up, and on which AI
-  site (for example claude.ai). Nothing from the page is in the message.</li>
+  <li><strong>The Viblyy extension, if you link them.</strong> If you have both and turn on
+  &ldquo;Link with Viblyy Desktop&rdquo; in the extension&rsquo;s settings, the two talk on
+  your computer, through Chrome, and nowhere else. The extension tells the app when it turned
+  the music down or back up, and on which AI site (for example claude.ai); nothing from the
+  page is in the message. The app tells the extension which kind of Claude it is following
+  (Claude Code or the Claude desktop app), whether that answer is being worked on, waiting
+  for your approval or finished, whether its music is down or it is paused, and its three
+  music settings, so the extension can show them and use them; it never sends folder
+  names, conversation ids or text. The extension&rsquo;s &ldquo;Open Viblyy Desktop&rdquo;
+  button asks the app to open its window.</li>
 </ul>
 
 <h3>What it stores</h3>
-<p>A log on your computer, in the app&rsquo;s own folder, of what it saw and did: times,
-the events above, conversation ids and folder names. It helps with support when the music
-did not do what you expected, and you can open it from the app&rsquo;s menu. It holds at
-most about 2 MB and is never sent anywhere. The app also remembers your settings, such as
-whether it starts with Windows.</p>
+<p>Everything is on your computer and is never sent anywhere:</p>
+<ul>
+  <li><strong>A log</strong>, in the app&rsquo;s own folder, of what it saw and did: times,
+  the events above, conversation ids and folder names. It helps with support when the music
+  did not do what you expected, and you can open it from the app&rsquo;s settings. It holds
+  at most about 2 MB.</li>
+  <li><strong>The programs it has turned down, while they are down</strong>, in the same
+  folder: each one&rsquo;s name, the identifier Windows gives its audio (which contains the
+  program&rsquo;s location on your computer), and its volume before and after. If the app
+  stops unexpectedly while the music is down, this is how it puts the volume back the next
+  time it starts. The file is deleted as soon as nothing is turned down.</li>
+  <li><strong>Your settings</strong>: what to do with the music, when it goes down, how far,
+  whether it starts with Windows, and whether you have closed its welcome card.</li>
+  <li><strong>A note for Chrome</strong> saying where the app is, so that the extension can
+  find it if you link them: a small file in the app&rsquo;s folder, and an entry in the
+  Windows registry pointing to it.</li>
+</ul>
 
 <h3>Deleting it</h3>
-<p>Uninstalling Viblyy from Windows removes the app, its log and its settings. If you added
-its hooks to Claude Code, remove them from Claude Code&rsquo;s settings file as well.</p>
+<p>Uninstalling Viblyy from Windows removes the app and its folder, and with it the log,
+the list of programs it has turned down, and the file for Chrome. Two small things
+stay behind, because Windows keeps them outside the app&rsquo;s folder, and neither holds
+anything about you: your settings, under <code>HKEY_CURRENT_USER\Software\Viblyy</code>, and
+Chrome&rsquo;s registry entry, under
+<code>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop</code>.
+You can delete both with the Registry Editor.</p>
+<p>If you connected Claude Code, press &ldquo;Disconnect&rdquo; next to Claude Code hooks in
+the app&rsquo;s settings before you uninstall. An uninstall cannot reach Claude Code&rsquo;s
+settings file, so otherwise the hooks stay there, calling an app that is gone; you can
+then remove the lines that run <code>viblyy</code> from that file by hand.</p>
 
 <h2>Children</h2>
 <p>Viblyy is a volume control. It is not directed at children, and it collects no personal

@@ -336,9 +336,7 @@ public static class NativeHost
     {
         try
         {
-            var folder = Packaged.IsPackaged
-                ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
+            var folder = Packaged.DataFolder;
             Directory.CreateDirectory(folder);
             var manifest = Path.Combine(folder, Name + ".json");
             var text = HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath);

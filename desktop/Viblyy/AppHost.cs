@@ -24,6 +24,9 @@ public sealed class AppHost(
     /// </summary>
     public int BrowserListeners => _outbox?.Readers ?? 0;
 
+    /// <summary>The ducks standing now, beside the log. Gone when nothing stands.</summary>
+    public const string DuckJournalFile = "ducks.json";
+
     /// <summary>How long a preview step takes: short, so the sound keeps up with the hand.</summary>
     public const int PreviewFadeMs = 120;
 
@@ -98,7 +101,10 @@ public sealed class AppHost(
         // The extension finds this exe through Chrome's registry key; see NativeHost.
         NativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
 
-        using var audio = new AudioSessionController();
+        // The journal lets a duck outlive a crash: what this run leaves standing, the next one
+        // puts back (AudioSessionController, "The duck survives the process").
+        using var audio = new AudioSessionController(new DuckJournal(
+            Path.Combine(Packaged.DataFolder, DuckJournalFile), message => log($"[viblyy/journal] {message}")));
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
         _orchestrator = orchestrator;
         var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel, Prefs.ReadMode);

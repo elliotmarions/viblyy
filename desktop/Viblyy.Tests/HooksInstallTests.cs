@@ -179,4 +179,118 @@ public class HooksInstallTests
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
+
+    // ---------------------------------------------------------------- disconnecting
+    // An uninstall cannot reach Claude Code's settings, so the hooks stayed behind calling an
+    // exe that was gone. Disconnect takes them out while Viblyy is still there to do it.
+
+    private static string Removed(string before)
+    {
+        var after = ClaudeCodeHooks.Remove(before, out var problem);
+        Assert.Null(problem);
+        Assert.NotNull(after);
+        return after;
+    }
+
+    [Fact]
+    public void Disconnecting_what_connecting_added_leaves_no_hooks_at_all()
+    {
+        var connected = ClaudeCodeHooks.Merge(null, Exe, out _)!;
+        var after = JsonNode.Parse(Removed(connected))!.AsObject();
+
+        Assert.False(HooksStatus.HasViblyy(after.ToJsonString()));
+        Assert.Null(after["hooks"]);
+    }
+
+    [Fact]
+    public void Disconnecting_leaves_everything_else_as_it_was()
+    {
+        var before = """
+            { "model": "opus",
+              "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "say done" } ] } ],
+                         "PreToolUse": [ { "matcher": "Bash", "hooks": [ { "type": "command", "command": "check.sh" } ] } ] } }
+            """;
+        var connected = ClaudeCodeHooks.Merge(before, Exe, out _)!;
+        var after = JsonNode.Parse(Removed(connected))!.AsObject();
+
+        Assert.Equal("opus", after["model"]!.GetValue<string>());
+        Assert.Equal(new[] { "say done" }, Commands(after, "Stop"));
+        Assert.Equal(new[] { "check.sh" }, Commands(after, "PreToolUse"));
+        Assert.False(HooksStatus.HasViblyy(after.ToJsonString()));
+        // Only the events Viblyy emptied are gone.
+        Assert.Equal(new[] { "PreToolUse", "Stop" }, after["hooks"]!.AsObject().Select(p => p.Key).Order());
+    }
+
+    [Fact]
+    public void A_command_of_someone_else_beside_ours_in_one_entry_stays()
+    {
+        var before = $$"""
+            { "hooks": { "Stop": [ { "hooks": [
+                { "type": "command", "command": "say done" },
+                { "type": "command", "command": "{{ClaudeCodeHooks.Command(Exe, "turn-end").Replace("\"", "\\\"")}}" } ] } ] } }
+            """;
+        var after = JsonNode.Parse(Removed(before))!.AsObject();
+        Assert.Equal(new[] { "say done" }, Commands(after, "Stop"));
+    }
+
+    [Fact]
+    public void An_older_viblyys_hook_on_an_event_the_map_no_longer_has_goes_too()
+    {
+        var before = $$"""
+            { "hooks": { "SubagentStop": [ { "hooks": [ { "type": "command", "command": "{{ClaudeCodeHooks.Command(Moved, "turn-end").Replace("\"", "\\\"")}}" } ] } ] } }
+            """;
+        Assert.False(HooksStatus.HasViblyy(Removed(before)));
+    }
+
+    [Fact]
+    public void An_empty_event_someone_left_is_not_taken_out()
+    {
+        var before = """{ "hooks": { "Stop": [] } }""";
+        Assert.Equal(before, Removed(before));
+    }
+
+    [Fact]
+    public void A_file_with_none_of_ours_comes_back_exactly_as_it_was()
+    {
+        const string before = """{ "model": "opus",   "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "say done" } ] } ] } }""";
+        Assert.Equal(before, Removed(before));
+    }
+
+    [Fact]
+    public void A_file_that_is_not_plain_JSON_is_left_alone_for_disconnecting_too()
+    {
+        Assert.Null(ClaudeCodeHooks.Remove("{ // comment\n }", out var problem));
+        Assert.Contains("left it alone", problem ?? "");
+    }
+
+    [Fact]
+    public void Uninstall_writes_the_file_without_ours_and_says_so()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "viblyy-hooks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = Path.Combine(folder, ".claude", "settings.json");
+            Assert.True(ClaudeCodeHooks.Install(path, Exe).Ok);
+
+            var outcome = ClaudeCodeHooks.Uninstall(path);
+
+            Assert.True(outcome.Ok);
+            Assert.Contains("disconnected", outcome.Message);
+            Assert.False(HooksStatus.IsInstalled(path));
+            Assert.False(File.Exists(path + ".viblyy.tmp"));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Uninstall_with_no_settings_file_has_nothing_to_do()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "viblyy-hooks-" + Guid.NewGuid().ToString("N"), "settings.json");
+        var outcome = ClaudeCodeHooks.Uninstall(path);
+        Assert.True(outcome.Ok);
+        Assert.False(File.Exists(path));
+    }
 }

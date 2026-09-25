@@ -512,6 +512,14 @@ The first version of the file is kept as `settings.json.before-viblyy` and never
 overwritten. Claude Code picks the hooks up from its next message, as measured in Claude
 Desktop's Code tab the same day.
 
+**And a button to take them out** (2026-09-25, from the launch review). A Store package runs
+no code on its way out, so an uninstall left the hooks in `settings.json`, calling an exe
+that was gone on every message. Once connected, the button in Settings reads *Disconnect*
+(`ClaudeCodeHooks.Remove`): Viblyy's commands go under any event, an event or `hooks` itself
+goes only if the removal emptied it, and a file with none of ours comes back byte for byte.
+The privacy policy and the support page say to disconnect before uninstalling. *Connect
+again* went with it: the packaged hooks call the execution alias, which does not move.
+
 Other terminal agents are later, one at a time, and each is measured before it is listed —
 the same rule as the provider registry. Some only signal the end of a turn; then the send
 has no source and the music would stay down, so an agent with only one hook is not
@@ -700,6 +708,34 @@ The volume-before-duck is recorded **per process**, not per caller. Two callers 
 same Spotify must not be able to arrive at two different notions of what "back" means. That
 mattered when several browsers could connect at once; it still matters, because the reason
 was never the connections — it was the process.
+
+## A duck outlives a crash
+
+Found in the launch review, 2026-09-25. Windows keeps each program's volume between runs, so
+a duck standing when Viblyy crashed, was ended in Task Manager, or lost the machine's power
+brought the player back at 15 % — and the tables that said it was ours were memory, gone
+with the process. Rule 1 then made sure no later run touched it.
+
+Each duck is now also written to `ducks.json` beside the log (`DuckJournal`), under the
+session's identifier: the device and the exe's path, which is what Windows keeps the volume
+under, where the process id is gone with the process. The file is rewritten at every duck,
+rebase, relevel and restore, through a temporary file and a move, and deleted when nothing
+stands — a clean run leaves nothing.
+
+The next start reads it, and the watchdog settles each record when its player is seen
+(`Recovery.Judge`):
+
+| The player now | What happens |
+|---|---|
+| at the level we left (± 0.02) | put back to the volume before the duck |
+| anywhere else | left alone: a hand moved it, or Windows did not keep it |
+| not running | waited for, up to 30 days |
+| a new duck in this run | the recorded volume is its baseline, not the 15 % it came back at |
+
+Only the volume is recovered. A player paused under *Pause* stays paused after a crash: it
+says so on its own button, and starting music by itself at the next login would be worse.
+
+`DuckJournalTests` holds the rule and the file.
 
 ## Building it
 

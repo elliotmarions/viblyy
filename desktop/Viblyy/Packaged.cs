@@ -28,6 +28,15 @@ public static class Packaged
     public static string AliasPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "viblyy.exe");
 
+    /// <summary>
+    /// Where the app keeps its own files — the log, the duck journal, Chrome's host manifest:
+    /// the package's LocalState when packaged, a real folder that writes to %LOCALAPPDATA%
+    /// would be redirected into anyway, and %LOCALAPPDATA%\Viblyy when not.
+    /// </summary>
+    public static string DataFolder => IsPackaged
+        ? Windows.Storage.ApplicationData.Current.LocalFolder.Path
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
+
     /// <summary>What a hook should run: the alias when packaged, this exe's own path when not.</summary>
     public static string HookCommandPath(string exePath) => IsPackaged ? AliasPath : exePath;
 

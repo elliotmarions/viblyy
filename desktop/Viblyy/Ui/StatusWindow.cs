@@ -32,6 +32,7 @@ internal sealed record WindowActions(
     Func<int, Task> PreviewDuckLevel,
     Func<Task> EndPreview,
     Action ConnectHooks,
+    Action DisconnectHooks,
     Action OpenLog,
     Action OpenPrivacy,
     Action Quit);
@@ -157,8 +158,14 @@ internal sealed class StatusWindow : Form
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
         _whereHeader = new SectionHeader(_look, "Where Viblyy listens", () => "");
+        // Connect, or Disconnect once connected: the way to take the hooks out before an
+        // uninstall, which cannot reach Claude Code's settings itself (ClaudeCodeHooks, "Disconnecting").
         _connectHooks = new FluentButton(_look, "Connect");
-        _connectHooks.Click += (_, _) => _do.ConnectHooks();
+        _connectHooks.Click += (_, _) =>
+        {
+            if (_last?.HooksInstalled == true) _do.DisconnectHooks();
+            else _do.ConnectHooks();
+        };
         _hooks = new SettingRow(_look, Glyph.Terminal, "Claude Code hooks",
             () => _last is null ? ("", false) : (WindowText.Hooks(_last.HooksInstalled, _last.LastHookSignal, _last.Now), _last.HooksInstalled),
             _connectHooks);
@@ -325,7 +332,9 @@ internal sealed class StatusWindow : Form
         }
         _noSession.Visible = !welcome && v.Sessions.Count == 0;
 
-        _connectHooks.Text = state.HooksInstalled ? "Connect again" : "Connect";
+        // "Connect again" went: pointing moved hooks at a moved exe is what Disconnect and
+        // Connect do in turn, and the packaged app's hooks call its alias, which never moves.
+        _connectHooks.Text = state.HooksInstalled ? "Disconnect" : "Connect";
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
         var pause = Prefs.ReadMode() == MusicMode.Pause;

@@ -166,17 +166,98 @@ public static class ClaudeCodeHooks
         return root.ToJsonString(Written) + Environment.NewLine;
     }
 
-    /// <summary>Viblyy's commands out of one event's entries, and an entry that held only those with them.</summary>
-    private static void TakeOutOurs(JsonArray entries)
+    /// <summary>
+    /// Viblyy's commands out of one event's entries, and an entry that held only those with
+    /// them. How many commands went.
+    /// </summary>
+    private static int TakeOutOurs(JsonArray entries)
     {
+        var taken = 0;
         for (var i = entries.Count - 1; i >= 0; i--)
         {
             if (entries[i]?["hooks"] is not JsonArray commands) continue;
             var had = commands.Count;
             for (var j = commands.Count - 1; j >= 0; j--)
                 if (commands[j]?["command"] is JsonValue v && v.TryGetValue<string>(out var text) && HooksStatus.IsOurs(text))
+                {
                     commands.RemoveAt(j);
+                    taken++;
+                }
             if (had > 0 && commands.Count == 0) entries.RemoveAt(i);
         }
+        return taken;
+    }
+
+    /*
+      DISCONNECTING, since 2026-09-25. Found in the launch review: an uninstall cannot reach
+      Claude Code's settings — a Store package runs no code on its way out — so the hooks
+      stayed, calling an exe that was gone, on every message. "Disconnect" in Settings takes
+      them out while Viblyy is still there to do it, and the privacy policy says to use it
+      before uninstalling.
+    */
+
+    /// <summary>
+    /// Viblyy's hooks taken out of the settings file, and nothing else touched: the same
+    /// temporary file and move as <see cref="Install"/>. A file with none of ours is left as
+    /// it is and said so.
+    /// </summary>
+    public static Outcome Uninstall(string settingsPath)
+    {
+        try
+        {
+            if (!File.Exists(settingsPath)) return new Outcome(true, "Claude Code has no Viblyy hooks to take out.");
+            var before = File.ReadAllText(settingsPath);
+            var after = Remove(before, out var problem);
+            if (after is null) return new Outcome(false, problem ?? "Viblyy could not read Claude Code's settings.");
+            if (after == before) return new Outcome(true, "Claude Code has no Viblyy hooks to take out.");
+
+            var temporary = settingsPath + ".viblyy.tmp";
+            File.WriteAllText(temporary, after);
+            File.Move(temporary, settingsPath, overwrite: true);
+            return new Outcome(true, "Claude Code is disconnected. It stops calling Viblyy from its next message.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Outcome(false, $"Viblyy could not write Claude Code's settings: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// The settings file without Viblyy's hooks, or null with the reason when it will not be
+    /// touched. The rules of <see cref="Merge"/>, the other way round:
+    ///
+    /// <list type="bullet">
+    /// <item>Only Viblyy's own commands go, under any event — an older Viblyy may have used
+    /// one the map no longer has. Everything else stays, in its order.</item>
+    /// <item>An event, or <c>hooks</c> itself, is taken out only when Viblyy's removal emptied
+    /// it. One that was already empty was someone's choice.</item>
+    /// <item>A file that is not plain JSON is left alone, as for connecting.</item>
+    /// <item>A file with none of ours comes back exactly as it was, not rewritten.</item>
+    /// </list>
+    /// </summary>
+    public static string? Remove(string settingsJson, out string? problem)
+    {
+        problem = null;
+        JsonNode? parsed;
+        try { parsed = JsonNode.Parse(settingsJson); }
+        catch (JsonException)
+        {
+            problem = "Claude Code's settings file is not plain JSON, so Viblyy left it alone. Take out the lines that run viblyy by hand.";
+            return null;
+        }
+        if (parsed is not JsonObject root || root["hooks"] is not JsonObject hooks) return settingsJson;
+
+        var taken = 0;
+        foreach (var hook in hooks.Select(p => p.Key).ToList())
+        {
+            if (hooks[hook] is not JsonArray list || list.Count == 0) continue;
+            var ours = TakeOutOurs(list);
+            taken += ours;
+            if (ours > 0 && list.Count == 0) hooks.Remove(hook);
+        }
+        if (taken == 0) return settingsJson;
+        if (hooks.Count == 0) root.Remove("hooks");
+
+        return root.ToJsonString(Written) + Environment.NewLine;
     }
 }
