@@ -25,6 +25,7 @@ public sealed class TrayApp : ApplicationContext
 
     // What the window shows beyond the tracker's view. All of it is touched on this thread only.
     private readonly LevelHistory _history = new();
+    private readonly DailyTotals _totals = DailyTotals.Load(Packaged.DataFolder);
     private Ui.PlayerInfo? _player;
     private DateTimeOffset? _lastHook;
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
@@ -83,7 +84,8 @@ public sealed class TrayApp : ApplicationContext
                 OnUi(() =>
                 {
                     ShowState();
-                    _history.Observe(v, DateTimeOffset.Now);
+                    if (_history.Observe(v, DateTimeOffset.Now) is { } ended)
+                        _totals.Add(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(ended.Start, TimeZoneInfo.Local).DateTime), ended.Length(DateTimeOffset.Now));
                     _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
                     _window?.Refresh(State());
                     if (_flyout?.Visible == true) _flyout.Refresh(State());
@@ -175,6 +177,7 @@ public sealed class TrayApp : ApplicationContext
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Tell: Tell,
+        CloseTip: tip => { Tips.Close(tip); _window?.Refresh(State()); },
         Quit: Quit);
 
     private Ui.WindowState State()
@@ -182,10 +185,16 @@ public sealed class TrayApp : ApplicationContext
         var now = DateTimeOffset.Now;
         // The settings file is read at most every few seconds; the window refreshes every second.
         if (now - _hooks.ReadAt > TimeSpan.FromSeconds(5)) _hooks = (HooksStatus.IsInstalled(), now);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
+        var today = _totals.Today(day, _history.Open, now, TimeZoneInfo.Local);
         return new Ui.WindowState(
             View: _view,
             Dips: _history.Recent(now),
-            Today: _history.Today(now, TimeZoneInfo.Local),
+            Today: today,
+            Streak: _totals.Streak(day, today.Answers),
+            AllAnswers: _totals.AllAnswers,
+            TodayDips: _history.StartedToday(now, TimeZoneInfo.Local),
+            Started: _history.Started,
             Player: _player,
             HooksInstalled: _hooks.Installed,
             LastHookSignal: _lastHook,

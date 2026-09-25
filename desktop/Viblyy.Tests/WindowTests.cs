@@ -147,39 +147,6 @@ public class WindowTests
     }
 
     [Fact]
-    public void Today_counts_the_answers_and_the_quiet_since_midnight()
-    {
-        var history = new LevelHistory();
-        var a = Code("a", "C:/w/vibly", SessionPhase.Answered);
-
-        // 23:50 to 00:10: counts ten minutes of quiet, but it is yesterday's answer.
-        var late = new DateTimeOffset(2026, 9, 20, 23, 50, 0, TimeSpan.Zero);
-        history.Observe(Down(a, late), late);
-        history.Observe(Up(a), late.AddMinutes(20));
-
-        var morning = new DateTimeOffset(2026, 9, 21, 9, 0, 0, TimeSpan.Zero);
-        history.Observe(Down(a, morning), morning);
-        history.Observe(Up(a), morning.AddMinutes(3));
-
-        var today = history.Today(morning.AddHours(1), TimeZoneInfo.Utc);
-        Assert.Equal(1, today.Answers);
-        Assert.Equal(TimeSpan.FromMinutes(13), today.Quiet);
-    }
-
-    [Fact]
-    public void The_line_under_the_curve_sets_the_numbers_apart()
-    {
-        var parts = WindowText.Today(new TodayStats(23, TimeSpan.FromMinutes(41)));
-        Assert.Equal("Today 23 answers · 41 min of quiet reading", string.Concat(parts.Select(p => p.Text)));
-        Assert.Equal(["23", "41 min"], parts.Where(p => p.Bold).Select(p => p.Text));
-
-        Assert.Equal("Today 1 answer · under a minute of quiet reading",
-            string.Concat(WindowText.Today(new TodayStats(1, TimeSpan.FromSeconds(20))).Select(p => p.Text)));
-        Assert.Equal("Nothing has turned the music down today",
-            string.Concat(WindowText.Today(new TodayStats(0, TimeSpan.Zero)).Select(p => p.Text)));
-    }
-
-    [Fact]
     public void The_hooks_line_says_when_the_last_signal_came()
     {
         Assert.Equal("Not connected", WindowText.Hooks(false, null, T0));

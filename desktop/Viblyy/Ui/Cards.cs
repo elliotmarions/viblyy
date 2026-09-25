@@ -254,7 +254,7 @@ internal sealed record PlayerInfo(string Name, Image? Icon);
 
 /// <summary>
 /// The level of the music over the last fifteen minutes. Each dip is an answer, named after
-/// the session that gave it; the dot is now. Under it, what today added up to.
+/// the session that gave it; the dot is now. Today's numbers are in the tiles above it.
 /// </summary>
 internal sealed class CurveView : Surface
 {
@@ -267,7 +267,6 @@ internal sealed class CurveView : Surface
     public IReadOnlyList<Dip> Dips { get; set; } = [];
     public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
     public bool Ducked { get; set; }
-    public IReadOnlyList<(string Text, bool Bold)> Today { get; set; } = [];
 
     public int Natural => L.S(16 + 150 + 8) + L.T.Caption.Height + L.S(12);
 
@@ -345,10 +344,5 @@ internal sealed class CurveView : Surface
         TextRenderer.DrawText(g, "15 min ago", L.T.Caption, new Point(plot.X, axisY), p.Text3, TextFormatFlags.NoPadding);
         var nowW = TextRenderer.MeasureText("now", L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
         TextRenderer.DrawText(g, "now", L.T.Caption, new Point(Width - L.S(16) - nowW, axisY), p.Text3, TextFormatFlags.NoPadding);
-
-        var runs = Today.Select(t => new Run(t.Text, t.Bold ? L.T.CaptionStrong : L.T.Caption, t.Bold ? p.Text : p.Text2)).ToList();
-        AccessibleDescription = string.Concat(Today.Select(t => t.Text));
-        var todayW = Rich.Measure(runs, int.MaxValue).Width;
-        Rich.Draw(g, runs, int.MaxValue, new Point(plot.X + (plot.Width - todayW) / 2, axisY));
     }
 }
