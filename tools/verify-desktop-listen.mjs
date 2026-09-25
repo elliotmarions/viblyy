@@ -58,6 +58,9 @@ const ns = (name, obj) => new Proxy(obj, {
   get: (t, prop) => (prop in t ? t[prop] : autoStub(`${name}.${String(prop)}`)),
 });
 
+/** The worker's `vibly/control` listener, for asking it what the popup asks. */
+const messageListeners = [];
+
 /** What the worker asked the tabs for, and what it told the app. */
 const sent = [];
 const toApp = [];
@@ -88,7 +91,7 @@ globalThis.chrome = new Proxy({
     id: 'vibly-test',
     getURL: p => `chrome-extension://vibly-test/${p}`,
     getManifest: () => manifest,
-    onMessage: { addListener() {} },
+    onMessage: { addListener: l => messageListeners.push(l) },
     lastError: null,
     connectNative: openPort,
     sendNativeMessage: async (host, message) => { toApp.push(message); return { ok: true }; },
@@ -208,6 +211,98 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   await settle();
 }
 
+// ---------------------------------------------------------------- 2c. what the app is doing
+// For the popup: "Viblyy Desktop: working on the answer." rather than "No AI tab is open
+// yet" for someone working in Claude Code. Only the known words get through.
+{
+  sent.length = 0;
+  port.say({ v: 1, event: 'connected' });
+  port.say({ v: 1, event: 'state', surface: 'claude-code', phase: 'working', ducked: false, paused: false });
+  await settle();
+
+  const shown = session.get('vibly/desktop-state');
+  if (shown?.surface !== 'claude-code' || shown?.phase !== 'working') {
+    problems.push(`the app's state was not kept for the popup: ${JSON.stringify(shown)}`);
+  }
+  if (sent.some(m => m.cmd)) problems.push('a state from the app moved the music');
+
+  port.say({ v: 1, event: 'state', surface: '<img src=x>', phase: 'deleting', ducked: 'yes', paused: 1 });
+  await settle();
+  const odd = session.get('vibly/desktop-state');
+  if (odd?.surface !== null || odd?.phase !== null || odd?.ducked !== false || odd?.paused !== false) {
+    problems.push(`unknown words from the app reached the popup: ${JSON.stringify(odd)}`);
+  }
+
+  port.say({ v: 1, event: 'state', surface: 'claude-desktop', phase: 'answered', ducked: true, paused: false });
+  await settle();
+}
+
+// ---------------------------------------------------------------- 2d. the app sets the music up
+// While linked, "What to do", "Turn down to" and duckAt are the app's: the worker uses them
+// for every duck, the popup is told they are the app's, and a save from the popup cannot
+// change them. The extension's own choices come back when the app goes.
+{
+  const ask = (cmd, extra = {}) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer to ${cmd}`)), 4000);
+    for (const l of messageListeners) {
+      l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test', url: 'chrome-extension://vibly-test/src/ui/popup.html' },
+        value => { clearTimeout(timer); resolve(value); });
+    }
+  });
+
+  port.say({ v: 1, event: 'state', surface: 'claude-code', phase: 'working', ducked: false, paused: false,
+    mode: 'duck', level: 30, duckAt: 'on-response-start' });
+  await settle();
+
+  const status = await ask('status');
+  if (!status?.desktop?.owns) problems.push(`linked with settings, the popup was not told the app owns them: ${JSON.stringify(status?.desktop)}`);
+  if (status?.settings?.duckVolume !== 0.3 || status?.settings?.duckAt !== 'on-response-start') {
+    problems.push(`the settings in force are not the app's: ${JSON.stringify(status?.settings)}`);
+  }
+
+  sent.length = 0;
+  port.say({ v: 1, event: 'duck', from: 'claude-code' });
+  await settle();
+  const duck = sent.find(m => m.cmd === 'duck');
+  if (duck?.volume !== 0.3) problems.push(`the tab went down to ${duck?.volume}, not the app's 30 %`);
+  port.say({ v: 1, event: 'restore', from: 'claude-code' });
+  await settle();
+
+  // Every value here differs from the app's (duck, 30 %, on-response-start).
+  const saved = await ask('settings', { patch: { mode: 'pause', duckVolume: 0.05, duckAt: 'on-response-end', theme: 'dark' } });
+  const own = local.get('vibly/settings') ?? {};
+  if (own.mode === 'pause' || own.duckVolume === 0.05 || own.duckAt === 'on-response-end') {
+    problems.push(`a save from the popup changed what the app owns: ${JSON.stringify(own)}`);
+  }
+  if (own.theme !== 'dark') problems.push('a save from the popup lost what the extension still owns (the theme)');
+  // The music is set up once for both products: the app's choices are kept as the
+  // extension's own, so they hold after the app closes.
+  if (own.duckVolume !== 0.3) problems.push(`the app's level was not kept as the extension's own: ${own.duckVolume}`);
+  if (own.duckAt !== 'on-response-start') problems.push(`the app's "When the music goes down" was not kept as the extension's own: ${own.duckAt}`);
+  if (saved?.mode !== 'duck' || saved?.duckVolume !== 0.3) {
+    problems.push(`the save answered with something other than the settings in force: ${JSON.stringify(saved)}`);
+  }
+
+  // Pause chosen in the app is kept too, and Turn down again after it.
+  port.say({ v: 1, event: 'state', surface: 'claude-code', phase: 'working', ducked: false, paused: false,
+    mode: 'pause', level: 30, duckAt: 'on-response-start' });
+  await settle();
+  if (local.get('vibly/settings')?.mode !== 'pause') {
+    problems.push(`Pause chosen in the app was not kept as the extension's own: ${JSON.stringify(local.get('vibly/settings'))}`);
+  }
+  port.say({ v: 1, event: 'state', surface: 'claude-code', phase: 'working', ducked: false, paused: false,
+    mode: 'duck', level: 30, duckAt: 'on-response-start' });
+  await settle();
+  if (local.get('vibly/settings')?.mode !== 'duck') problems.push('Turn down chosen in the app after Pause was not kept');
+
+  // The hand-off panel's button: the app is asked to open its window.
+  toApp.length = 0;
+  const opened = await ask('open-desktop');
+  if (!opened?.ok || !toApp.some(m => m.event === 'open')) {
+    problems.push(`"Open Viblyy Desktop" did not reach the app: ${JSON.stringify({ opened, toApp })}`);
+  }
+}
+
 // ---------------------------------------------------------------- 3. the app goes
 {
   port.say({ v: 1, event: 'duck', from: 'claude-code' });
@@ -220,6 +315,21 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   if (!sent.some(m => m.cmd === 'restore' && m.tabId === MUSIC_TAB)) {
     problems.push('the app quit with the tabs down, and they stayed down');
   }
+  if (session.has('vibly/desktop-state')) {
+    problems.push('the app quit and the popup would still say what it was doing');
+  }
+
+  // The app gone, the extension runs on its own — at the app's level, which it kept.
+  sent.length = 0;
+  port.say({ v: 1, event: 'connected' });
+  await settle();
+  await new Promise(r => setTimeout(r, 900));   // past rule 3's debounce on `duck`
+  port.say({ v: 1, event: 'duck', from: 'claude-code' });
+  await settle();
+  const own = sent.find(m => m.cmd === 'duck');
+  if (own?.volume !== 0.3) problems.push(`with the app gone the tab went down to ${own?.volume}, not the 30 % the app left it at`);
+  port.say({ v: 1, event: 'restore', from: 'claude-code' });
+  await settle();
 }
 
 // ---------------------------------------------------------------- 4. not the app's to undo
@@ -244,4 +354,7 @@ if (problems.length) {
 console.log('OK — music in the tabs follows Viblyy Desktop');
 console.log('     the port asks to listen; duck and restore reach the tab and are not told back');
 console.log('     the app\'s own "What to do" wins for its turns: pause pauses the tab, and back');
+console.log('     what the app is doing is kept for the popup, in known words only, and forgotten when it goes');
+console.log('     while linked the app\'s mode, level and duckAt are in force, and a save cannot change them');
+console.log('     the app\'s level, Turn down / Pause and "When the music goes down" are kept, so they hold after the app closes');
 console.log('     the app quitting brings back its own duck, and only its own');

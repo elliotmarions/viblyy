@@ -68,6 +68,7 @@ public sealed class AppHost(
     {
         Prefs.WriteDuckLevel(percent);
         log($"[viblyy] duck level: {Prefs.ClampDuckLevel(percent)} %");
+        Retell();
     }
 
     /// <summary>Turn down or pause, from Settings. Holds from the next answer; music already down stays as it is until then.</summary>
@@ -75,7 +76,14 @@ public sealed class AppHost(
     {
         Prefs.WriteMode(mode);
         log($"[viblyy] mode: {Prefs.Word(mode)}");
+        Retell();
     }
+
+    /// <summary>
+    /// A step of the loop that changes nothing, so the state goes out again with the new
+    /// Settings in it: the extension's popup shows them, and takes them for its tabs.
+    /// </summary>
+    private void Retell() => _loop?.Post(_ => { });
 
     /// <summary>The level heard while the slider moves. See <see cref="DuckOrchestrator.PreviewAsync"/>.</summary>
     public Task PreviewDuckLevel(int percent) =>
@@ -106,7 +114,11 @@ public sealed class AppHost(
             onCommand?.Invoke(decided);
             executor.Post(decided);
             if (NativeHost.ForExtension(decided, Prefs.ReadMode()) is { } line) outbox.Send(line);
-        }, onChanged: onChanged);
+        }, onChanged: view =>
+        {
+            onChanged?.Invoke(view);
+            outbox.Publish(NativeHost.StateForExtension(view, DateTimeOffset.Now, Prefs.ReadMode(), Prefs.ReadDuckLevel()));
+        });
         _loop = loop;
 
         // Claude Code's transcript, for the one moment its hooks cannot give: the answer

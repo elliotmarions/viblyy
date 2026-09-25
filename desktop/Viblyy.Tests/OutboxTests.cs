@@ -81,6 +81,34 @@ public sealed class OutboxTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_browser_that_connects_later_is_told_the_state_at_once()
+    {
+        const string working = """{"v":1,"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}""";
+        _outbox!.Publish(working);
+
+        var (pipe, read) = await ConnectAsync();
+        Assert.Equal(working, await read.ReadLineAsync().WaitAsync(Patience));
+        pipe.Dispose();
+    }
+
+    [Fact]
+    public async Task The_same_state_is_not_sent_twice()
+    {
+        var (pipe, read) = await ConnectAsync();
+        await UntilAsync(() => _outbox!.Readers == 1);
+
+        const string idle = """{"v":1,"event":"state","surface":null,"phase":null,"ducked":false,"paused":false}""";
+        const string down = """{"v":1,"event":"state","surface":"claude-code","phase":"answered","ducked":true,"paused":false}""";
+        _outbox!.Publish(idle);
+        _outbox.Publish(idle);
+        _outbox.Publish(down);
+
+        Assert.Equal(idle, await read.ReadLineAsync().WaitAsync(Patience));
+        Assert.Equal(down, await read.ReadLineAsync().WaitAsync(Patience));
+        pipe.Dispose();
+    }
+
+    [Fact]
     public async Task The_relay_hears_the_app_close()
     {
         var (pipe, read) = await ConnectAsync();
@@ -118,6 +146,38 @@ public sealed class RelayTests
         var body = new byte[BitConverter.ToInt32(header)];
         await from.ReadExactlyAsync(body).AsTask().WaitAsync(Patience);
         return Encoding.UTF8.GetString(body);
+    }
+
+    [Fact]
+    public async Task Open_with_no_app_running_says_so()
+    {
+        var pipe = $"viblyy-test-{Guid.NewGuid():N}";
+        using var input = new MemoryStream();
+        Frame(input, """{"v":1,"event":"open"}""");
+        input.Position = 0;
+        using var output = new MemoryStream();
+
+        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        output.Position = 0;
+        Assert.Equal("""{"ok":false,"error":"not running"}""", await UnframeAsync(output));
+    }
+
+    [Fact]
+    public async Task Open_rings_the_running_apps_bell()
+    {
+        var pipe = $"viblyy-test-{Guid.NewGuid():N}";
+        var asked = new TaskCompletionSource<OpenRequest.Page>();
+        using var listening = OpenRequest.Listen(pipe, page => asked.TrySetResult(page));
+
+        using var input = new MemoryStream();
+        Frame(input, """{"v":1,"event":"open"}""");
+        input.Position = 0;
+        using var output = new MemoryStream();
+
+        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        output.Position = 0;
+        Assert.Equal("""{"ok":true}""", await UnframeAsync(output));
+        Assert.Equal(OpenRequest.Page.Now, await asked.Task.WaitAsync(Patience));
     }
 
     [Fact]

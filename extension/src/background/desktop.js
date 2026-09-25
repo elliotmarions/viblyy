@@ -35,6 +35,85 @@
 export const HOST = 'com.viblyy.desktop';
 const STATUS_KEY = 'vibly/desktop-status';
 
+/**
+ * What the app says it is doing (NativeHost.StateForExtension): which surface, in which
+ * phase, and whether its music is down or it is paused. Sent down the port when it changes
+ * and when the port opens, so the popup can say "Claude Code is working" for someone who is
+ * working there rather than "No AI tab is open yet". In `storage.session` like the rest of
+ * the popup's picture, so its change listener redraws on it; removed when the app goes.
+ */
+const STATE_KEY = 'vibly/desktop-state';
+
+const SURFACES = new Set(['claude-code', 'claude-desktop']);
+const PHASES = new Set(['working', 'waiting', 'answered']);
+const MODES = new Set(['duck', 'pause']);
+const DUCK_ATS = new Set(['on-response-start', 'on-response-end']);
+
+/** The app's "Turn down to" range, the same as the popup's slider. */
+const MIN_LEVEL = 1, MAX_LEVEL = 60;
+
+/**
+ * Only the known words through: this lands in the popup, and the app may be newer than it.
+ * The settings are null when missing or unknown — an older app sends none, and then the
+ * extension keeps its own.
+ */
+function stateFrom(message) {
+  const level = Number.isInteger(message?.level) && message.level >= MIN_LEVEL && message.level <= MAX_LEVEL
+    ? message.level
+    : null;
+  return {
+    surface: SURFACES.has(message?.surface) ? message.surface : null,
+    phase: PHASES.has(message?.phase) ? message.phase : null,
+    ducked: message?.ducked === true,
+    paused: message?.paused === true,
+    mode: MODES.has(message?.mode) ? message.mode : null,
+    level,
+    duckAt: DUCK_ATS.has(message?.duckAt) ? message.duckAt : null,
+  };
+}
+
+/**
+ * THE APP SETS THE MUSIC UP WHILE THE TWO ARE LINKED, since 2026-09-25.
+ *
+ * "What to do", "Turn down to" and when the music goes down are chosen in Viblyy Desktop,
+ * and the extension takes them for its tabs too: one place to set them, so a tab and a
+ * player never do different things for the same answer. The popup and Settings show the
+ * app's values and cannot change them; the worker refuses the change as well
+ * (index.js, `APP_OWNED`), since a control that is only greyed out is a request away.
+ *
+ * Null when the app is not linked, or sent no settings (an older app): then the
+ * extension's own settings hold, exactly as before.
+ */
+export async function desktopSettings() {
+  const { linked, state } = await desktopView();
+  if (!linked || !state?.mode || !state.level || !state.duckAt) return null;
+  return { mode: state.mode, duckVolume: state.level / 100, duckAt: state.duckAt };
+}
+
+async function rememberState(state) {
+  try {
+    if (state) await chrome.storage.session.set({ [STATE_KEY]: { ...state, at: Date.now() } });
+    else await chrome.storage.session.remove(STATE_KEY);
+  } catch { /* rule 4 */ }
+}
+
+/**
+ * For the popup: is the extension linked with the app right now, and what is the app doing?
+ * Read from what the port last said, never asked for — the popup opens in a blink, and a
+ * native round trip on every open would be felt.
+ */
+export async function desktopView() {
+  if (!(await desktopAllowed())) return { linked: false, state: null, owns: false };
+  try {
+    const { [STATUS_KEY]: status, [STATE_KEY]: state } = await chrome.storage.session.get([STATUS_KEY, STATE_KEY]);
+    const linked = status?.ok === true;
+    // `owns`: the app's settings are the ones in force, and the controls are the app's.
+    return { linked, state: state ?? null, owns: linked && !!(state?.mode && state.level && state.duckAt) };
+  } catch {
+    return { linked: false, state: null, owns: false };
+  }
+}
+
 export async function desktopAllowed() {
   try {
     return await chrome.permissions.contains({ permissions: ['nativeMessaging'] });
@@ -85,6 +164,14 @@ export function tellDesktop(event, providerId = null, host = null) {
     const result = await send({ v: 1, event, provider: providerId ?? undefined, host: host || undefined });
     if (result.error !== 'off') await remember(result);
   })().catch(() => {});
+}
+
+/**
+ * The popup's "Open Viblyy Desktop": the app opens its own window, where the settings are
+ * while the two are linked (NativeHost.IsOpen). `{ ok, error? }` as for `send`.
+ */
+export async function openDesktop() {
+  return send({ v: 1, event: 'open' });
 }
 
 /** For Settings: is the app there and running? Asks it now. */
@@ -164,8 +251,19 @@ export async function listenToDesktop(on) {
       // extension's own setting.
       case 'duck': handlers.onDuck(from, message?.mode === 'pause' || message?.mode === 'duck' ? message.mode : null); break;
       case 'restore': handlers.onRestore(from); break;
+      case 'state': {
+        const state = stateFrom(message);
+        rememberState(state);
+        // The app's settings are the extension's too: kept here, so they are the same after
+        // the app closes as while it ran (index.js, `onSettings`).
+        if (state.level || state.mode || state.duckAt) {
+          handlers.onSettings?.({ level: state.level, mode: state.mode, duckAt: state.duckAt });
+        }
+        break;
+      }
       case 'gone':
         remember({ ok: false, error: 'not-running' });
+        rememberState(null);
         handlers.onGone();
         break;
       case 'connected': remember({ ok: true }); break;
@@ -176,6 +274,9 @@ export async function listenToDesktop(on) {
     // is the app not installed; the alarm tries again.
     void chrome.runtime.lastError;
     if (port === opened) port = null;
+    // No port, no word from the app: the popup must not go on saying it is linked.
+    remember({ ok: false, error: 'not-running' });
+    rememberState(null);
     handlers?.onGone();
   });
   opened.postMessage({ v: 1, event: 'listen' });
@@ -184,6 +285,7 @@ export async function listenToDesktop(on) {
 /** The switch turned off: no port, no alarm. */
 export function stopListening() {
   chrome.alarms.clear(LISTEN_ALARM).catch(() => {});
+  rememberState(null);
   if (!port) return;
   const closing = port;
   port = null;

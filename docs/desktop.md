@@ -266,6 +266,42 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
 | Duck | `{"event":"duck","from":"claude-desktop"}` | `act('duck')` → `duck('desktop')` |
 | Restore | `{"event":"restore","from":"claude-code"}` | `act('restore')` → `restore()` |
 | (pipe closed: app quit or crashed) | `{"event":"gone"}`, from the relay | restores only if `duckedBy` is `desktop` |
+| any change in what the app is doing | `{"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}` (`NativeHost.StateForExtension`) | kept in `storage.session` for the popup; moves no music |
+
+**The state is for the popup** (2026-09-25). Someone working in Claude Code who opened the
+popup read "No AI tab is open yet": true of the browser, and not what Viblyy was doing for
+them. With the app linked, the popup's header shows "Viblyy Desktop", and the status card
+says what the app's turn is doing in the tabs' own phase words ("Working on the answer.").
+The card names neither the service, by the rule `tools/verify-status-names.mjs` holds, nor
+the app, which the header and the hand-off panel name already.
+
+- The session is the one the window's own sentence names: the one that put the music down,
+  else one working, else the latest. By surface and phase only; the folder and session id
+  stay in the app. A browser tab is left out, since the extension knows its own tabs.
+- `Outbox.Publish` sends it only when it differs, and again to each relay as it connects,
+  so a popup opened at any moment has it. `gone` or a closed port clears it.
+
+**The app sets the music up while linked** (2026-09-25). The state also carries the app's
+Settings in the extension's words: `"mode":"duck"|"pause"`, `"level":1..60` and
+`"duckAt":"on-response-start"|"on-response-end"`. While linked:
+
+- The worker's `getSettings()` lays them over the extension's own, so every duck in the
+  tabs, the AI tabs' included, uses the app's choice.
+- **The music is set up once for both products.** The app's "Turn down to", Turn down /
+  Pause and "When the music goes down" are also kept as the extension's own
+  (`onSettings`), so they hold in Chrome after the app closes. From the app to the
+  extension only: a choice made in the extension with the app closed holds until the app
+  links again, and then the app's wins.
+- The popup's "What to do", "Turn down to" and "Watch this AI tab" step aside for one
+  panel, "Working in Viblyy Desktop": what the app has chosen, an "Open Viblyy Desktop"
+  button (`{"event":"open"}`, which the relay turns into `OpenRequest.Page.Now`), and the
+  way back — close the app and the controls return. The options page shows "When the
+  music goes down" (the app's own label and order since 2026-09-25) with the app's value, disabled, and "Set in Viblyy Desktop while it is linked."
+- The worker refuses a save of `mode`, `duckVolume` or `duckAt` (`APP_OWNED`), so the rule
+  does not rest on a greyed-out control. The on/off switch and "Resume music I paused
+  myself" stay the extension's.
+- Changing them in the app sends the state again at once (`AppHost.Retell`). An older app
+  that sends no settings leaves the extension's own in force.
 
 - **Nothing goes round.** A command caused by the browser (`TurnCommand.Cause` starting
   `browser/`) is not sent, and a decision from the app is not told back (`act`'s

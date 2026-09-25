@@ -193,6 +193,7 @@ async function mount(patch) {
     // how far along the turn is. Both are fields the worker fills in production.
     aiTabs: { ...REAL.aiTabs, ...(patch.aiTabs ?? {}) },
     detection: { ...REAL.detection, ...(patch.detection ?? {}) },
+    desktop: patch.desktop ?? REAL.desktop,
   };
 
   const popupChrome = {
@@ -237,6 +238,13 @@ const idle = { duckedTabs: [], pausedTabs: [] };
 const driving = { controllingTabId: A.id };
 const turn = (pending, responded) => ({ tabs: { [String(A.id)]: { pending, responded } } });
 
+/** Viblyy Desktop linked, with its turn in this phase: what the worker's `desktopView` returns. */
+const linkedTo = phase => ({
+  linked: true,
+  owns: true,
+  state: { surface: 'claude-code', phase, ducked: phase === 'answered', paused: false, mode: 'duck', level: 15, duckAt: 'on-response-end' },
+});
+
 const scenarios = [
   { what: 'music playing, no AI tab', patch: { settings: { enabled: true, mode: 'duck' }, session: idle } },
   {
@@ -254,6 +262,15 @@ const scenarios = [
   { what: 'turned down', patch: { settings: { enabled: true, mode: 'duck', duckVolume: 0.15 }, session: { ...held, duckedBy: 'claude' } } },
   { what: 'paused', patch: { settings: { enabled: true, mode: 'pause' }, session: { duckedTabs: [], pausedTabs: [M.id], duckedBy: 'claude' } } },
   { what: 'switched off', patch: { settings: { enabled: false }, session: idle } },
+  // Viblyy Desktop linked: the card names the app, never the service behind it.
+  {
+    what: 'music playing, no AI tab, Viblyy Desktop working', desktop: true,
+    patch: { settings: { enabled: true, mode: 'duck' }, session: idle, desktop: linkedTo('working') },
+  },
+  {
+    what: 'turned down by Viblyy Desktop', desktop: true,
+    patch: { settings: { enabled: true, mode: 'duck', duckVolume: 0.15 }, session: { ...held, duckedBy: 'desktop' }, desktop: linkedTo('answered') },
+  },
 ];
 
 /** The sub-line each scenario produced, for the progression check further down. */
@@ -277,6 +294,40 @@ for (const s of scenarios) {
   const chips = page.get('status-chips');
   if (chips?.children.length) {
     problems.push(`${s.what}: the card still carries ${chips.children.length} chip(s)`);
+  }
+
+  // Linked, the header says so and the card says what the app is doing; not linked, neither.
+  // While the app owns the music the controls step aside for the hand-off panel, which
+  // says where the work is. Not linked, the controls are the reader's and there is no panel.
+  const handoff = page.get('handoff');
+  const controls = ['mode-section', 'volume-section', 'control-section'];
+  if (s.desktop) {
+    // The title is static markup, which the stub DOM does not read: shown here, worded there.
+    if (handoff?.hidden !== false) problems.push(`${s.what}: the hand-off panel is not shown`);
+    if (!POPUP_HTML.includes('Working in Viblyy Desktop')) {
+      problems.push('popup.html: the hand-off panel does not say the work is in Viblyy Desktop');
+    }
+    const shown = controls.filter(id => page.get(id)?.hidden === false);
+    if (shown.length) problems.push(`${s.what}: ${shown.join(', ')} still shown while Viblyy Desktop owns the music`);
+    if (!(page.get('handoff-sub')?.text ?? '').includes('15 %')) {
+      problems.push(`${s.what}: the panel does not say what the app has chosen — "${page.get('handoff-sub')?.text}"`);
+    }
+  } else {
+    if (handoff?.hidden === false) problems.push(`${s.what}: the hand-off panel is shown with no app linked`);
+    if (s.patch.settings?.enabled !== false && page.get('mode-section')?.hidden === true) {
+      problems.push(`${s.what}: "What to do" is hidden with no app linked`);
+    }
+  }
+
+  const mark = page.get('desktop-link');
+  if (s.desktop) {
+    if (mark?.hidden !== false) problems.push(`${s.what}: the header does not show the link to Viblyy Desktop`);
+    // Named in the header and the hand-off panel already; a third time in the card was
+    // reported as too many (2026-09-25).
+    if (card.includes('Viblyy Desktop')) problems.push(`${s.what}: the card names Viblyy Desktop again — "${card}"`);
+    if (!(page.get('status-sub')?.text ?? '').length) problems.push(`${s.what}: the card says nothing about the app's turn`);
+  } else if (mark?.hidden === false) {
+    problems.push(`${s.what}: the header shows a link to Viblyy Desktop that is not there`);
   }
 
   // The card has to keep saying something. An empty line would pass every assertion above.

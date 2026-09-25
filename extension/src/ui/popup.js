@@ -89,9 +89,47 @@ function turnPhase(s, tabId) {
   return turn.responded ? 'answering' : 'working';
 }
 
+/*
+  VIBLYY DESKTOP IN THE POPUP, since 2026-09-25.
+
+  With the app linked, the music in the tabs follows Claude Code and Claude Desktop too —
+  and someone working there who opened this popup read "No AI tab is open yet", which was
+  true of the browser and false of what Viblyy was doing for them. Two things say it now:
+  the mark in the header, that the two are linked, and the sub-line, what the app's turn is
+  doing, in the same phase words the tabs use.
+
+  Neither the app nor the service is named in the card. The service not, by the rule above:
+  never "Claude Code is working". The app not, because it is named already — in the
+  header's mark and in the hand-off panel right under the card — and "Viblyy Desktop:"
+  before every phase made four of it on one small screen (removed on report 2026-09-25).
+  The phase words are the tabs' own, so the card reads the same whoever is answering.
+  tools/verify-status-names.mjs holds both.
+*/
+const DESKTOP_PHASE = {
+  working: 'Working on the answer.',
+  waiting: 'Waiting for your approval.',
+  answered: 'The answer is finished.',
+};
+
+/** What the app's turn is doing, as a sub-line; null when the app has nothing to add. */
+function desktopSub(desktop) {
+  const state = desktop?.linked ? desktop.state : null;
+  if (!state) return null;
+  if (state.paused) return 'Paused in the app.';
+  return DESKTOP_PHASE[state.phase] ?? 'Waiting for the answer.';
+}
+
+/** The mark in the header: shown while the port to the app is open and the app answers. */
+function paintDesktopLink(desktop) {
+  document.getElementById('desktop-link').hidden = !desktop?.linked;
+}
+
 async function renderStatus() {
   let s;
   try { s = await send('status'); } catch { s = null; }
+
+  paintDesktopLink(s?.desktop);
+  takeSettingsFrom(s);
 
   if (!s) {
     showStatus({ line: "Couldn't reach Viblyy.", state: 'err' });
@@ -148,9 +186,14 @@ async function renderStatus() {
       line: paused ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
-      sub: by
-        ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
-        : null,
+      //
+      // Put down by Viblyy Desktop, the turn is the app's, and so is its phase: the
+      // extension's own duckAt did not choose this moment.
+      sub: by === 'desktop'
+        ? (s.desktop?.state?.phase === 'working' ? 'The answer is being written.' : DESKTOP_PHASE.answered)
+        : by
+          ? (atStart ? 'The answer is being written.' : 'The answer is finished.')
+          : null,
     });
     return;
   }
@@ -169,16 +212,21 @@ async function renderStatus() {
     return;
   }
 
+  // No tab of its own to follow is not nothing to follow while the app is linked: the
+  // music in Chrome moves with Claude Code and Claude Desktop, and the app moves the rest.
+  const fromDesktop = desktopSub(s.desktop);
+
   if (!music.length) {
-    showStatus({ line: 'No music playing' });
+    showStatus({ line: 'No music playing', sub: fromDesktop });
     return;
   }
 
   if (!driving) {
     showStatus({
+      state: fromDesktop ? 'live' : '',
       level: 100,
       line: 'Music is playing',
-      sub: 'No AI tab is open yet.',
+      sub: fromDesktop ?? 'No AI tab is open yet.',
     });
     return;
   }
@@ -295,7 +343,8 @@ async function renderTabs(info) {
     section.hidden = true;
     return;
   }
-  section.hidden = false;
+  // Stepped aside for the hand-off panel while Viblyy Desktop is linked; see `paint`.
+  section.hidden = ownedByApp;
 
   /*
     The section stays on the page with no AI tab open, and names the state rather than
@@ -420,10 +469,38 @@ function paintVolume() {
   // The slider bottoms out at 1 %, so someone dragging all the way down to get
   // silence ends up there and wonders why. The answer belongs where the hand is —
   // but only then. An explanation always on screen is one more line, not help.
+  // Not while the app owns the level: "choose Pause above" points at a control that is
+  // locked, and the line under the controls already says where they are set.
   const help = document.getElementById('volumeHelp');
   const atFloor = value <= Number(slider.min);
   help.hidden = !atFloor;
   help.textContent = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
+}
+
+/*
+  WHILE VIBLYY DESKTOP IS LINKED, THE WORK HAPPENS IN THE APP. Since 2026-09-25.
+
+  "What to do", "Turn down to" and the picker step aside, and one panel stands in their
+  place: "Working in Viblyy Desktop", what the app has chosen, a button to open it, and
+  the way back — close the app and the controls return, and the extension runs on its own.
+  One place to set the music up, so the tabs and the players outside Chrome never do
+  different things for the same answer.
+
+  Replaced rather than greyed out. Three dimmed controls were tried first, and a control
+  that cannot be used is a question — why won't it move? — where this panel is the answer.
+  The worker refuses the change too (index.js, `APP_OWNED`), so this is the picture of a
+  rule and not the rule itself.
+
+  The on/off switch stays the extension's: it turns Viblyy off in this browser, which the
+  app has no say in.
+*/
+let ownedByApp = false;
+
+/** What the app has chosen, in a line: the same words as its Settings. */
+function handoffLine(s) {
+  return s.mode === 'pause'
+    ? 'Pauses the music when the answer is ready.'
+    : `Turns the music down to ${Math.round(s.duckVolume * 100)} % when the answer is ready.`;
 }
 
 function paint() {
@@ -434,9 +511,38 @@ function paint() {
   document.getElementById('duckVolume').value = String(pct);
   paintVolume();
 
+  document.getElementById('handoff').hidden = !ownedByApp;
+  document.getElementById('handoff-sub').textContent = ownedByApp ? handoffLine(settings) : '';
+  document.getElementById('mode-section').hidden = ownedByApp;
+
   // The duck level is meaningless in pause mode.
-  document.getElementById('volume-section').hidden = settings.mode === 'pause';
+  document.getElementById('volume-section').hidden = ownedByApp || settings.mode === 'pause';
 }
+
+/**
+ * The status answer carries the settings in force and whether the app owns them. Painted
+ * when that changes, or whenever the app owns them — the app's choices can change while
+ * the popup is open. Not otherwise: a repaint mid-drag would snap the slider back to the
+ * saved value under the hand.
+ *
+ * The picker is drawn again only when the ownership turns: it has to come back when the
+ * app closes, and it must not be rebuilt under an open dropdown for any lesser reason.
+ */
+function takeSettingsFrom(s) {
+  const owns = !!s?.desktop?.owns;
+  if (!s?.settings || (!owns && !ownedByApp)) return;
+  const turned = owns !== ownedByApp;
+  ownedByApp = owns;
+  settings = s.settings;
+  paint();
+  if (turned) renderTabs().catch(() => {});
+}
+
+document.getElementById('openDesktop').addEventListener('click', async () => {
+  const result = await send('open-desktop').catch(() => null);
+  // Opened: the popup has done its part, and the window is where the reader is going.
+  if (result?.ok) window.close();
+});
 
 async function patch(changes) {
   settings = await send('settings', { patch: changes });
@@ -450,7 +556,7 @@ document.getElementById('enabled').addEventListener('change', ev => {
 
 document.getElementById('mode').addEventListener('click', ev => {
   const value = ev.target.closest('button')?.dataset.value;
-  if (value) patch({ mode: value });
+  if (value && !ownedByApp) patch({ mode: value });
 });
 
 // Live preview: while the slider is dragged the music is turned down to that value
@@ -550,6 +656,7 @@ chrome.storage.onChanged.addListener((_changes, area) => {
 (async () => {
   const s = await send('status').catch(() => null);
   settings = s?.settings ?? { enabled: true, mode: 'duck', duckVolume: 0.15, resumeMode: 'respect-manual' };
+  ownedByApp = !!s?.desktop?.owns;
 
   paint();
   await Promise.all([renderStatus(), renderTabs()]);

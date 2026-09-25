@@ -303,7 +303,7 @@ body {
   are both text, and the line's own leading is the whole gap the eye needs. A control
   row is a different neighbour. Its plate has a painted edge, and the row box ends
   exactly where the plate ends whenever the control is the tallest thing in it — which
-  is the case for `.seg.mini`, so the sentence under "Quiet the music" began 3 px below
+  is the case for `.seg.mini`, so the sentence under "When the music goes down" began 3 px below
   the buttons, the half-leading and nothing else. Measured on the settings page
   2026-09-03: 0 px between the segment's bottom edge and the note's box.
 
@@ -438,6 +438,15 @@ body {
   box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
 }
 .seg button[aria-pressed="true"]:hover { background: var(--brand-hi); }
+
+/*
+  Disabled: the choice is made somewhere else (Viblyy Desktop, while linked). The chosen
+  plate keeps its fill so the value can still be read; the whole control is dimmed and
+  answers neither hover nor click.
+*/
+.seg button:disabled { cursor: default; opacity: .6; }
+.seg button:disabled:hover { color: var(--text-2); }
+.seg button[aria-pressed="true"]:disabled:hover { background: var(--brand); color: var(--on-brand); }
 
 /* A narrow segment sharing its row with its label. */
 .seg.mini { flex: none; padding: 2px; }
@@ -688,6 +697,10 @@ body {
 }
 .range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 7px var(--brand-soft), 0 1px 4px rgb(0 0 0 / 32%); }
 .range:active::-webkit-slider-thumb { transform: scale(1.1); }
+
+/* Set in Viblyy Desktop: the level reads as before, dimmed, and the knob does not invite a drag. */
+.range:disabled { cursor: default; opacity: .6; }
+.range:disabled:hover::-webkit-slider-thumb { box-shadow: 0 1px 4px rgb(0 0 0 / 32%); }
 
 .ticks {
   display: flex;

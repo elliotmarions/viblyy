@@ -94,6 +94,24 @@ public static class NativeHost
         }
     }
 
+    /// <summary>
+    /// The popup's "Open Viblyy Desktop": the window the settings live in while the two are
+    /// linked. Carried out as a second start would (<see cref="OpenRequest"/>), so the app
+    /// opens its own window; the relay only rings the bell.
+    /// </summary>
+    public static bool IsOpen(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && Signal.Text(doc.RootElement, "event") == "open";
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     public static bool IsListen(string json)
     {
         try
@@ -139,6 +157,56 @@ public static class NativeHost
     }
 
     /// <summary>
+    /// What the app is doing, for the extension's popup to show: someone working in Claude Code
+    /// who opens the popup should read that the music is following them there, not "No AI tab
+    /// is open yet". Sent whenever it changes, and again to each relay as it connects
+    /// (<see cref="Outbox.Publish"/>), so a popup opened at any moment has it.
+    ///
+    /// The session named is the one the window's own sentence names (<see cref="WindowText.Why"/>):
+    /// the one that put the music down, else one working, else the latest. By its surface and
+    /// phase only — never the folder or the session id, which the extension has no use for and
+    /// which would sit in its storage. A tab in the browser is left out: the extension already
+    /// knows its own tabs, and "claude.ai is working · via Viblyy Desktop" would be a detour.
+    ///
+    /// And the app's Settings, since 2026-09-25: while the two are linked the app is where the
+    /// music is set up, and the extension's popup shows these and cannot change them — "What to
+    /// do" (<paramref name="mode"/>), "Turn down to" (<paramref name="level"/>, in percent) and
+    /// when the music goes down (the view's <see cref="TrackerView.DuckAt"/>), in the
+    /// extension's own words. One place to set them, so the tabs and the players never differ.
+    /// </summary>
+    public static string StateForExtension(TrackerView view, DateTimeOffset now, MusicMode mode = MusicMode.TurnDown, int level = Prefs.DefaultDuckLevel)
+    {
+        bool Counts(SessionInfo s) => view.LockedTo is null || view.LockedTo == s.Key;
+        var who = view.Ducked
+            ? view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor)
+            : view.Sessions.FirstOrDefault(s => s.Phase == SessionPhase.Working && Counts(s))
+              ?? view.Sessions.FirstOrDefault(Counts);
+        if (who?.Source == Source) who = null;
+
+        var phase = who?.Phase switch
+        {
+            SessionPhase.Working => "working",
+            SessionPhase.Waiting => "waiting",
+            SessionPhase.Answered => "answered",
+            _ => null,
+        };
+        // Down for a tab in the browser is the extension's own duck, and already on its screen.
+        var ducked = view.Ducked && view.DuckedFor?.StartsWith(Source + "/", StringComparison.Ordinal) != true;
+        return JsonSerializer.Serialize(new
+        {
+            v = Signal.Version,
+            @event = "state",
+            surface = who?.Source,
+            phase,
+            ducked,
+            paused = view.IsPaused(now),
+            mode = Prefs.Word(mode),
+            level = Prefs.ClampDuckLevel(level),
+            duckAt = Prefs.Word(view.DuckAt),
+        });
+    }
+
+    /// <summary>
     /// A line from the app, checked before it reaches the extension. The pipe admits only
     /// this user, so this is not a defence; it keeps a mistake from travelling further.
     /// </summary>
@@ -149,7 +217,7 @@ public static class NativeHost
         {
             using var doc = JsonDocument.Parse(line);
             return doc.RootElement.ValueKind == JsonValueKind.Object
-                && Signal.Text(doc.RootElement, "event") is "duck" or "restore";
+                && Signal.Text(doc.RootElement, "event") is "duck" or "restore" or "state";
         }
         catch (JsonException)
         {
@@ -192,6 +260,11 @@ public static class NativeHost
             if (IsPing(json))
             {
                 Say(SignalClient.Exists(pipeName) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                continue;
+            }
+            if (IsOpen(json))
+            {
+                Say(OpenRequest.Send(pipeName, OpenRequest.Page.Now) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
                 continue;
             }
             if (IsListen(json))

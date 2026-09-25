@@ -41,6 +41,23 @@ public sealed class Outbox(string pipeName, Action<string>? log = null)
     /// </summary>
     public void Send(string line) => _lines.Writer.TryWrite(line);
 
+    private string? _state;
+
+    /// <summary>
+    /// What the app is doing (<see cref="NativeHost.StateForExtension"/>): sent when it differs
+    /// from the last, and kept, so a relay that connects later is told it at once instead of
+    /// at the next change. The loop calls this after every step, and most steps change nothing.
+    /// </summary>
+    public void Publish(string state)
+    {
+        lock (_gate)
+        {
+            if (state == _state) return;
+            _state = state;
+        }
+        Send(state);
+    }
+
     public async Task RunAsync(CancellationToken ct)
     {
         var writing = WriteAsync(ct);
@@ -70,8 +87,16 @@ public sealed class Outbox(string pipeName, Action<string>? log = null)
                     break;
                 }
 
-                lock (_gate) _readers.Add(server);
+                string? state;
+                lock (_gate)
+                {
+                    _readers.Add(server);
+                    state = _state;
+                }
                 _log($"a browser is listening ({Readers})");
+                // To every reader, not only the new one: the others already have it, and a
+                // state told twice is the same state.
+                if (state is not null) Send(state);
             }
         }
         finally

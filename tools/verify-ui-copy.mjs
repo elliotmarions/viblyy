@@ -73,7 +73,11 @@ for (const gone of ['Only one AI tab is open right now',
   }
 }
 
-must(OPTIONS_HTML, 'Quiet the music:', 'options.html, the duckAt label');
+// The app's words (desktop/Viblyy/Ui/StatusWindow.cs), so the row is the same in both.
+must(OPTIONS_HTML, 'When the music goes down:', 'options.html, the duckAt label');
+if (OPTIONS_HTML.includes('Quiet the music')) {
+  problems.push('options.html: "Quiet the music" is back — the row is "When the music goes down", as in the app');
+}
 must(OPTIONS_HTML, 'As it arrives', 'options.html, the duckAt start option');
 must(OPTIONS_HTML, "When it's done", 'options.html, the duckAt end option');
 must(OPTIONS_JS, 'Best if you read while the answer is being written.',
