@@ -35,6 +35,7 @@ internal sealed record WindowActions(
     Action DisconnectHooks,
     Action OpenLog,
     Action OpenPrivacy,
+    Action<string> Tell,
     Action Quit);
 
 /// <summary>
@@ -47,15 +48,16 @@ internal sealed record WindowActions(
 /// </summary>
 internal sealed class StatusWindow : Form
 {
-    private const string WelcomeClosedValue = "WelcomeClosed";
-    private const string PrefsKey = Prefs.Key;
-
     private readonly Look _look = new();
     private readonly Func<WindowState> _state;
     private readonly WindowActions _do;
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
     private WindowState? _last;
     private bool _fitted;
+
+    // Decided at the first look and kept, so connecting Claude Code halfway through — which
+    // alone would count as met before (Setup.IsDone) — does not end the setup under the hand.
+    private bool? _setupOpen;
 
     private readonly SelectorBar _tabs;
     private readonly Panel _now;
@@ -65,13 +67,9 @@ internal sealed class StatusWindow : Form
     private readonly HeaderView _header;
     private readonly FluentButton _bringBack;
     private readonly PlayerCard _player;
-    private readonly IntroCard _intro;
+    private readonly SetupCard _setup;
     private readonly InfoBar _inside;
     private readonly InfoBar _connect;
-    private readonly SectionHeader _listenHeader;
-    private readonly SettingRow _listenCode;
-    private readonly SettingRow _listenDesktop;
-    private readonly SettingRow _listenBrowser;
     private readonly CurveView _curve;
     private readonly SectionHeader _following;
     private readonly SettingRow _noSession;
@@ -118,7 +116,7 @@ internal sealed class StatusWindow : Form
             if (_last?.View.IsPaused(DateTimeOffset.Now) == true) _do.Resume(); else _do.BringMusicBack();
         };
         _player = new PlayerCard(_look);
-        _intro = new IntroCard(_look, CloseWelcome);
+        _setup = new SetupCard(_look, actions, LayoutPages, FinishSetup);
         // Started from inside another app's package, and the way out through Explorer did not
         // work (Container). Above everything else: until it is started again, Chrome cannot
         // find it, and nothing else on the page would say why.
@@ -136,25 +134,11 @@ internal sealed class StatusWindow : Form
             new Run("Claude Code isn't connected yet. ", _look.T.BodyStrong, _look.P.Text),
             new Run("Until it is, Viblyy only follows Claude Desktop.", _look.T.Body, _look.P.Text),
         ], connectFromBar);
-        _listenHeader = new SectionHeader(_look, "Where Viblyy listens", () => "Nothing is sent over the network");
-        _listenCode = new SettingRow(_look, Glyph.Terminal, WindowText.ClaudeCode,
-            () => _last?.HooksInstalled == true
-                ? (WindowText.Hooks(true, _last.LastHookSignal, _last.Now), false)
-                : (WindowText.ConnectHint, false),
-            new TextBlock(_look, () => [new Run(_last?.HooksInstalled == true ? "Connected" : "Not connected", _look.T.Body,
-                _last?.HooksInstalled == true ? _look.P.Ok : _look.P.Text2)]));
-        _listenDesktop = new SettingRow(_look, Glyph.Chat, WindowText.ClaudeDesktop,
-            () => ("Nothing to set up. Viblyy notices when an answer in the chat starts and ends.", false),
-            new TextBlock(_look, () => [new Run("Followed automatically", _look.T.Body, _look.P.Ok)]));
-        _listenBrowser = new SettingRow(_look, Glyph.Globe, WindowText.BrowserMusic,
-            () => (WindowText.BrowserHint(_last?.BrowserLinked == true), false),
-            new TextBlock(_look, () => [new Run(WindowText.BrowserStatus(_last?.BrowserLinked == true), _look.T.Body,
-                _last?.BrowserLinked == true ? _look.P.Ok : _look.P.Text2)]));
         _curve = new CurveView(_look);
         _following = new SectionHeader(_look, "Following", () => _last is null ? "" : WindowText.FollowHint(_last.View));
         _noSession = new SettingRow(_look, Glyph.Info, "No session yet",
             () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
-        _now.Controls.AddRange([_header, _bringBack, _player, _intro, _inside, _connect, _listenHeader, _listenCode, _listenDesktop, _listenBrowser, _curve, _following, _noSession]);
+        _now.Controls.AddRange([_header, _bringBack, _player, _setup, _inside, _connect, _curve, _following, _noSession]);
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
         _whereHeader = new SectionHeader(_look, "Where Viblyy listens", () => "");
@@ -287,22 +271,23 @@ internal sealed class StatusWindow : Form
 
         var v = state.View;
         var paused = v.IsPaused(state.Now);
+        // The setup instead of the page, until it is done or skipped. Only the notice that
+        // Chrome cannot find this start stands above it: nothing in the setup would work.
+        var setup = _setupOpen ??= !Setup.IsDone(state.HooksInstalled);
         _header.Title = WindowText.Title(v, state.Now);
         _header.Since = !paused && v.Ducked && v.DuckedSince is { } since ? WindowText.Since(state.Now - since) : null;
         _header.Why = WindowText.Why(v, state.Now);
         _bringBack.Text = paused ? "Resume" : "Music back up now";
-        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet;
+        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet && !setup;
         _player.Player = state.Player;
         _player.Ducked = v.Ducked;
-        _player.Visible = state.Player is not null && !state.NothingYet;
+        _player.Visible = state.Player is not null && !state.NothingYet && !setup;
 
-        var welcome = state.NothingYet && !(WelcomeClosed() && state.HooksInstalled);
-        _intro.Visible = welcome && !WelcomeClosed();
+        _setup.Visible = setup;
+        if (setup) _setup.Refresh(state);
         _inside.Visible = state.Inside is not null;
-        _connect.Visible = welcome && !state.HooksInstalled;
-        _listenHeader.Visible = _listenCode.Visible = _listenDesktop.Visible = _listenBrowser.Visible = welcome;
-        _curve.Visible = _following.Visible = !welcome;
-        _header.Visible = !(welcome && _intro.Visible);
+        _connect.Visible = !setup && !state.HooksInstalled && Setup.ReadUses().Code;
+        _header.Visible = _curve.Visible = _following.Visible = !setup;
 
         _curve.Dips = state.Dips;
         _curve.Now = state.Now;
@@ -310,7 +295,7 @@ internal sealed class StatusWindow : Form
         _curve.Today = WindowText.Today(state.Today);
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var s in welcome ? [] : v.Sessions)
+        foreach (var s in setup ? [] : v.Sessions)
         {
             keys.Add(s.Key);
             if (!_rows.TryGetValue(s.Key, out var row))
@@ -330,7 +315,7 @@ internal sealed class StatusWindow : Form
             _rows[gone].Dispose();
             _rows.Remove(gone);
         }
-        _noSession.Visible = !welcome && v.Sessions.Count == 0;
+        _noSession.Visible = !setup && v.Sessions.Count == 0;
 
         // "Connect again" went: pointing moved hooks at a moved exe is what Disconnect and
         // Connect do in turn, and the packaged app's hooks call its alias, which never moves.
@@ -439,7 +424,7 @@ internal sealed class StatusWindow : Form
         if (!Quitting && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true;
-            Hide();
+            HideToTray();
             return;
         }
         base.OnFormClosing(e);
@@ -447,8 +432,15 @@ internal sealed class StatusWindow : Form
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.KeyCode == Keys.Escape) { Hide(); e.Handled = true; }
+        if (e.KeyCode == Keys.Escape) { HideToTray(); e.Handled = true; }
         base.OnKeyDown(e);
+    }
+
+    /// <summary>Closing hides; the first time, the app says it is still there (Setup.TakeFirstHide).</summary>
+    private void HideToTray()
+    {
+        Hide();
+        if (Setup.TakeFirstHide()) _do.Tell(WindowText.StillRunning);
     }
 
     protected override void Dispose(bool disposing)
@@ -478,8 +470,9 @@ internal sealed class StatusWindow : Form
         var S = _look.S;
         var stack = new Stack(_now, S(32), S(12), S(24));
 
-        if (_intro.Visible) stack.Put(_intro, _intro.HeightFor(stack.Width), gap: S(20));
-        else if (_header.Visible)
+        if (_inside.Visible) stack.Put(_inside, S(72), gap: S(24));
+        if (_setup.Visible) stack.Put(_setup, _setup.HeightFor(stack.Width), gap: S(20));
+        if (_header.Visible)
         {
             // The title and its sentence on the left; the hand and the player on the right.
             var right = 0;
@@ -505,15 +498,7 @@ internal sealed class StatusWindow : Form
             }
         }
 
-        if (_inside.Visible) stack.Put(_inside, S(72), gap: S(24));
         if (_connect.Visible) stack.Put(_connect, S(56), gap: S(24));
-        if (_listenHeader.Visible)
-        {
-            stack.Put(_listenHeader, _listenHeader.Natural, gap: S(8));
-            stack.Put(_listenCode, S(60), gap: S(4));
-            stack.Put(_listenDesktop, S(60), gap: S(4));
-            stack.Put(_listenBrowser, S(60), gap: S(24));
-        }
         if (_curve.Visible) stack.Put(_curve, _curve.Natural, gap: S(24));
         if (_following.Visible) stack.Put(_following, _following.Natural, gap: S(8));
         if (_noSession.Visible) stack.Put(_noSession, S(60), gap: S(4));
@@ -548,16 +533,12 @@ internal sealed class StatusWindow : Form
         stack.Finish();
     }
 
-    private bool WelcomeClosed()
+    /// <summary>Done or skipped: skipped at the welcome keeps "everything" as what is used, so nothing is hidden.</summary>
+    private void FinishSetup(SetupUses? uses)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(PrefsKey);
-        return key?.GetValue(WelcomeClosedValue) is int closed && closed == 1;
-    }
-
-    private void CloseWelcome()
-    {
-        using (var key = Registry.CurrentUser.CreateSubKey(PrefsKey)) key.SetValue(WelcomeClosedValue, 1, RegistryValueKind.DWord);
-        if (_last is not null) Refresh(_last);
+        Setup.MarkDone(uses);
+        _setupOpen = false;
+        if (_last is not null) Refresh(_state());
     }
 
     private static void InvalidateAll(Control c)
