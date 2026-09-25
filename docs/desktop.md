@@ -286,8 +286,12 @@ Settings in the extension's words: `"mode":"duck"|"pause"`, `"level":1..60` and
 `"duckAt":"on-response-start"|"on-response-end"`. While linked:
 
 - The worker's `getSettings()` lays them over the extension's own, so every duck in the
-  tabs, the AI tabs' included, uses the app's choice. They are never saved: unlinking
-  brings the extension's own choices back as they were.
+  tabs, the AI tabs' included, uses the app's choice. "What to do" and duckAt are never
+  saved: unlinking brings the extension's own back as they were.
+- **The level is one number in both products.** The app's "Turn down to" is also kept as
+  the extension's own (`onLevel`), so it is the same in Chrome after the app closes.
+  From the app to the extension only: a level changed in the extension with the app
+  closed holds until the app links again, and then the app's wins.
 - The popup's "What to do", "Turn down to" and "Watch this AI tab" step aside for one
   panel, "Working in Viblyy Desktop": what the app has chosen, an "Open Viblyy Desktop"
   button (`{"event":"open"}`, which the relay turns into `OpenRequest.Page.Now`), and the

@@ -251,7 +251,14 @@ export async function listenToDesktop(on) {
       // extension's own setting.
       case 'duck': handlers.onDuck(from, message?.mode === 'pause' || message?.mode === 'duck' ? message.mode : null); break;
       case 'restore': handlers.onRestore(from); break;
-      case 'state': rememberState(stateFrom(message)); break;
+      case 'state': {
+        const state = stateFrom(message);
+        rememberState(state);
+        // The level is one number in both products: kept here too, so it is the same
+        // after the app closes as while it ran (index.js, `onLevel`).
+        if (state.level) handlers.onLevel?.(state.level);
+        break;
+      }
       case 'gone':
         remember({ ok: false, error: 'not-running' });
         rememberState(null);

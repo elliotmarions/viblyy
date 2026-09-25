@@ -274,7 +274,9 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
     problems.push(`a save from the popup changed what the app owns: ${JSON.stringify(own)}`);
   }
   if (own.theme !== 'dark') problems.push('a save from the popup lost what the extension still owns (the theme)');
-  if (own.duckVolume === 0.3) problems.push('the app\'s level was saved as the extension\'s own');
+  // The level is one number in both products: the app's is kept as the extension's own.
+  // "What to do" and duckAt are not (the check above: no 'on-response-start' saved).
+  if (own.duckVolume !== 0.3) problems.push(`the app's level was not kept as the extension's own: ${own.duckVolume}`);
   if (saved?.mode !== 'duck' || saved?.duckVolume !== 0.3) {
     problems.push(`the save answered with something other than the settings in force: ${JSON.stringify(saved)}`);
   }
@@ -303,7 +305,7 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
     problems.push('the app quit and the popup would still say what it was doing');
   }
 
-  // The app gone, the extension's own level is back in force.
+  // The app gone, the extension runs on its own — at the app's level, which it kept.
   sent.length = 0;
   port.say({ v: 1, event: 'connected' });
   await settle();
@@ -311,7 +313,7 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   port.say({ v: 1, event: 'duck', from: 'claude-code' });
   await settle();
   const own = sent.find(m => m.cmd === 'duck');
-  if (own?.volume !== 0.15) problems.push(`with the app gone the tab went down to ${own?.volume}, not the extension's own 15 %`);
+  if (own?.volume !== 0.3) problems.push(`with the app gone the tab went down to ${own?.volume}, not the 30 % the app left it at`);
   port.say({ v: 1, event: 'restore', from: 'claude-code' });
   await settle();
 }
@@ -340,4 +342,5 @@ console.log('     the port asks to listen; duck and restore reach the tab and ar
 console.log('     the app\'s own "What to do" wins for its turns: pause pauses the tab, and back');
 console.log('     what the app is doing is kept for the popup, in known words only, and forgotten when it goes');
 console.log('     while linked the app\'s mode, level and duckAt are in force, and a save cannot change them');
+console.log('     the app\'s level is kept, so it is the same after the app closes');
 console.log('     the app quitting brings back its own duck, and only its own');

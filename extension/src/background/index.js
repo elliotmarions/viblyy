@@ -186,8 +186,11 @@ async function ownSettings() {
 /**
  * The settings in force: the extension's own, with Viblyy Desktop's over them while the
  * two are linked (desktop.js, `desktopSettings`). Every duck, restore and readout asks
- * this, so the tabs do what the app was told without a second path for it. Never saved:
- * unlinking brings the extension's own choices back as they were.
+ * this, so the tabs do what the app was told without a second path for it.
+ *
+ * "What to do" and duckAt are never saved: unlinking brings the extension's own back as
+ * they were. The level is — see `onLevel` — because it is one number in both products,
+ * and a level that jumped when the app closed would read as the extension forgetting it.
  */
 async function getSettings() {
   const own = await ownSettings();
@@ -1131,6 +1134,25 @@ const desktopDecisions = {
       await restore();
     }, DESKTOP, { fromDesktop: true });
   })().catch(e => log('a restore from Viblyy Desktop failed', e?.message ?? e)),
+
+  /*
+    THE LEVEL IS ONE NUMBER, since 2026-09-25. "Turn down to" set in the app is kept as
+    the extension's own too, so it is the same in Chrome after the app closes as it was
+    while the app ran — 20 % in the app does not turn back into 15 % in the tabs. Written
+    only when it differs: the app sends its state on every change of any kind.
+
+    From the app to the extension only. While the two are linked the extension cannot
+    change the level (`APP_OWNED`), and a level changed here with the app closed is the
+    extension's own until the app links again, whose level then wins: the app is where
+    the music is set up whenever it is there.
+  */
+  onLevel: level => (async () => {
+    const own = await ownSettings();
+    const next = level / 100;
+    if (own.duckVolume === next) return;
+    await persistSettings({ ...own, duckVolume: next });
+    trace(`Viblyy Desktop's level ${level} % kept as the extension's own`);
+  })().catch(e => log('the level from Viblyy Desktop was not kept', e?.message ?? e)),
 
   onGone: () => (async () => {
     if ((await getState()).duckedBy !== DESKTOP) return;
