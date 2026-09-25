@@ -580,6 +580,11 @@ The Windows part is built and tested in GitHub Actions, and that is the build th
 where it is missing, run the workflow on the branch instead of building locally. The
 extension's checks are the `tools/verify-*.mjs` scripts, run with Node.
 
+Before every upload to either store, both products are also tested together by hand:
+[`docs/release-test.md`](docs/release-test.md). It covers what the automatic tests cannot:
+installing from the Store, the hooks, Claude Desktop, the link with Chrome, a crash, and
+an uninstall.
+
 ### The extension's identity
 
 The `key` field in `extension/manifest.json` locks the unpacked extension's ID to
