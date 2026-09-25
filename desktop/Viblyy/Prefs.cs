@@ -10,11 +10,10 @@ namespace Viblyy;
 public enum MusicMode { TurnDown, Pause }
 
 /// <summary>
-/// How the window and the flyout look: after Windows' own app mode, as they always did, or
-/// light or dark whatever Windows uses. Windows' mode is the default, since it is what every
-/// other app on the machine follows.
+/// How the window and the flyout look. Dark for everyone at first, Elliot's choice
+/// (2026-09-26); Light for whoever picks it. In the order Settings shows them.
 /// </summary>
-public enum AppTheme { System, Light, Dark }
+public enum AppTheme { Light, Dark }
 
 /// <summary>
 /// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the welcome
@@ -109,32 +108,15 @@ public static class Prefs
         _mode = mode;
     }
 
-    public static string Word(AppTheme theme) => theme switch
-    {
-        AppTheme.Light => "light",
-        AppTheme.Dark => "dark",
-        _ => "system",
-    };
+    public static string Word(AppTheme theme) => theme == AppTheme.Light ? "light" : "dark";
 
-    public static AppTheme ParseTheme(string? word) => word switch
-    {
-        "light" => AppTheme.Light,
-        "dark" => AppTheme.Dark,
-        _ => AppTheme.System,
-    };
-
-    /// <summary>Dark or not, from the choice and Windows' own setting for apps.</summary>
-    public static bool IsDark(AppTheme theme, bool windowsDark) => theme switch
-    {
-        AppTheme.Light => false,
-        AppTheme.Dark => true,
-        _ => windowsDark,
-    };
+    /// <summary>Only a chosen Light is light: nothing chosen, and anything unreadable, is the default, Dark.</summary>
+    public static AppTheme ParseTheme(string? word) => word == "light" ? AppTheme.Light : AppTheme.Dark;
 
     // Read once and kept, like the mode: every paint of the flyout asks for its palette.
     private static AppTheme? _theme;
 
-    /// <summary>Anything unreadable is Windows' own mode.</summary>
+    /// <summary>Anything unreadable is Dark, the default.</summary>
     public static AppTheme ReadTheme()
     {
         if (_theme is { } known) return known;
@@ -145,7 +127,7 @@ public static class Prefs
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
-            return AppTheme.System;
+            return AppTheme.Dark;
         }
     }
 

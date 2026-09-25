@@ -32,27 +32,20 @@ internal sealed record Palette(
         Ok: Hex(0x047857), Warn: Hex(0xb45309), Claude: Hex(0xae5130), ClaudeSoft: Hex(0xf7eeea),
         InfoBack: Hex(0xeaf1fb), InfoInk: Hex(0x0f4c9c), CurveFill: Hex(0xf1f0f4), Grid: Hex(0xe3e7f0));
 
-    /// <summary>The palette to draw with now: the Theme chosen in Settings, which by default is Windows' own setting for apps.</summary>
-    public static Palette System => AppsUseDark() ? Dark : Light;
+    /// <summary>The palette to draw with now: the Theme chosen in Settings, Dark until one is.</summary>
+    public static Palette Current => UseDark() ? Dark : Light;
 
     /// <summary>
     /// <c>VIBLYY_THEME</c> first, <c>light</c> or <c>dark</c> — for taking the Store screenshots
-    /// in both without changing anyone's setting. Then the Theme chosen in Settings, and with
-    /// System chosen, Windows' own setting for apps.
+    /// in both without changing anyone's setting. Then the Theme chosen in Settings.
     /// </summary>
-    public static bool AppsUseDark()
+    public static bool UseDark()
     {
         var forced = Environment.GetEnvironmentVariable("VIBLYY_THEME");
         if (string.Equals(forced, "dark", StringComparison.OrdinalIgnoreCase)) return true;
         if (string.Equals(forced, "light", StringComparison.OrdinalIgnoreCase)) return false;
 
-        return Prefs.IsDark(Prefs.ReadTheme(), WindowsAppsUseDark());
-    }
-
-    private static bool WindowsAppsUseDark()
-    {
-        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        return key?.GetValue("AppsUseLightTheme") is int light && light == 0;
+        return Prefs.ReadTheme() == AppTheme.Dark;
     }
 
     private static Color Hex(int rgb) => Color.FromArgb(0xff, (rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
@@ -135,7 +128,7 @@ internal static class Glyph
 /// <summary>What the window and every control in it draw with. One instance, swapped in place when the theme or the DPI changes.</summary>
 internal sealed class Look
 {
-    public Palette P { get; set; } = Palette.System;
+    public Palette P { get; set; } = Palette.Current;
     public TypeRamp T { get; set; } = new(1f);
 
     /// <summary>Logical pixels (96 dpi) to device pixels. Every size in the window goes through this.</summary>

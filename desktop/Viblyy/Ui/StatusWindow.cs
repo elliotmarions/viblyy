@@ -44,7 +44,7 @@ internal sealed record WindowActions(
 ///
 /// Closing it hides it — the app lives in the notification area and the window is one way
 /// in. Every size goes through <see cref="Look.S"/>, so the window is sharp at any scale, and
-/// the colours follow Windows' light or dark setting while it is open.
+/// the colours are the Theme chosen in Settings, dark until Light is picked.
 /// </summary>
 internal sealed class StatusWindow : Form
 {
@@ -111,6 +111,9 @@ internal sealed class StatusWindow : Form
         _tabs.SelectionChanged += (_, _) => ShowPage();
         _now = Page("Now");
         _settings = Page("Settings");
+        // A page's scroll bar takes its theme from its own handle, which the window's first
+        // ApplyTheme comes too early for: without this it opened light on a dark page.
+        foreach (var page in new[] { _now, _settings }) page.HandleCreated += (_, _) => Dwm.ScrollBars(page, _look.P);
         Controls.AddRange([_tabs, _now, _settings]);
 
         _header = new HeaderView(_look);
@@ -207,10 +210,9 @@ internal sealed class StatusWindow : Form
         _autostartSwitch.Toggled += (_, _) => _do.SetAutostart(_autostartSwitch.Checked);
         _autostart = new SettingRow(_look, Glyph.Power, "Start with Windows",
             () => ("Viblyy waits in the notification area from sign-in", false), _autostartSwitch);
-        // Windows' own mode by default; light or dark for someone whose Windows is the other way
-        // round from what they want here. Applied at once, the way Windows switches its own.
+        // Dark for everyone at first, Light for whoever picks it; applied at once.
         _appearanceHeader = new SectionHeader(_look, "Appearance", () => "");
-        _themeChoice = new Segmented(_look, "Theme", "System", "Light", "Dark") { Selected = (int)Prefs.ReadTheme() };
+        _themeChoice = new Segmented(_look, "Theme", "Light", "Dark") { Selected = (int)Prefs.ReadTheme() };
         _themeChoice.Chosen += (_, _) =>
         {
             _do.SetTheme((AppTheme)_themeChoice.Selected);
@@ -235,7 +237,6 @@ internal sealed class StatusWindow : Form
             _appearanceHeader, _theme, _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
-        SystemEvents.UserPreferenceChanged += OnSystemTheme;
         ShowPage();
     }
 
@@ -411,16 +412,10 @@ internal sealed class StatusWindow : Form
         if (!ReferenceEquals(old, _look.T)) old.Dispose();
     }
 
-    private void OnSystemTheme(object? sender, UserPreferenceChangedEventArgs e)
-    {
-        if (e.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Color)) return;
-        BeginInvoke(UseTheme);
-    }
-
-    /// <summary>The palette Windows' mode and the Theme choice give now, if it is not the one on screen.</summary>
+    /// <summary>The palette the Theme choice gives now, if it is not the one on screen.</summary>
     private void UseTheme()
     {
-        var now = Palette.System;
+        var now = Palette.Current;
         if (now.IsDark == _look.P.IsDark) return;
         _look.P = now;
         ApplyTheme();
@@ -475,7 +470,6 @@ internal sealed class StatusWindow : Form
     {
         if (disposing)
         {
-            SystemEvents.UserPreferenceChanged -= OnSystemTheme;
             _tick.Dispose();
             _look.T.Dispose();
         }
