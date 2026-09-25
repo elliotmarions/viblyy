@@ -238,6 +238,11 @@ hive — the link was simply not there, and the extension said the app was not f
 ran. `desktop6` is Windows 10 1903 and later. The price is that the rest of HKCU is real
 too: the preferences under `Software\Viblyy` stay after an uninstall, like the key.
 
+*Minimum raised 2026-09-25:* the package said Windows 10 1809 (build 17763), the WinRT
+API's own floor, but `desktop6` needs 1903. On 1809 it installed and the link with Chrome
+quietly never worked. `MinVersion` in `AppxManifest.xml` and `SupportedOSPlatformVersion`
+in `Directory.Build.props` are now 10.0.18362.0, so the Store does not offer it there.
+
 **Started from inside another app, 2026-09-25.** The loose exe has the same problem when a
 packaged app starts it: it runs in that app's container, and its key goes into that app's
 hive. Claude Desktop is one — ask Claude Code in it to start Viblyy, and Chrome cannot find
