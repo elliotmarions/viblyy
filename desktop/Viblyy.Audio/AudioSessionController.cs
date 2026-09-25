@@ -126,6 +126,46 @@ public sealed class AudioSessionController : IDisposable
     // movement one more time.
     private readonly ConcurrentDictionary<uint, float> _duckTarget = new();
 
+    /*
+      THE DUCK SURVIVES THE PROCESS, since 2026-09-25.
+
+      The two tables above are memory, and "the key does not survive a restart" is right for
+      them. But Windows keeps each program's volume between runs, so a duck standing when
+      Viblyy crashed, was ended in Task Manager or lost the machine's power came back at 15 %
+      with the player, and nothing was left to say it was ours: rule 1 made sure no later
+      run would touch it. Found in the launch review; the extension has had the same guard
+      since the reload recovery.
+
+      So each duck is also written down (DuckJournal), under the session's identifier — the
+      device and the exe, which is what Windows keeps the volume under — and a record left
+      by the last run is put back when its player is next seen at exactly the level we left
+      (Recovery.Judge). Anywhere else, a hand moved it and it is not ours.
+    */
+    private readonly DuckJournal? _journal;
+
+    /// <summary>The sessions and process name of each duck we hold, for the journal.</summary>
+    private readonly ConcurrentDictionary<uint, (string[] Sessions, string Process, DateTimeOffset At)> _held = new();
+
+    /// <summary>Ducks the last run left standing, by session, until their player is seen.</summary>
+    private readonly ConcurrentDictionary<string, DuckRecord> _leftOver = new(StringComparer.Ordinal);
+
+    private readonly object _writing = new();
+
+    /// <summary>How fast a duck the last run left is put back: the restore's own pace.</summary>
+    public const int RecoveryFadeMs = 800;
+
+    public AudioSessionController(DuckJournal? journal = null)
+    {
+        _journal = journal;
+        if (journal is null) return;
+        foreach (var record in journal.Load()) _leftOver[record.Session] = record;
+        if (!_leftOver.IsEmpty)
+            Log($"{_leftOver.Count} duck(s) left standing by the last run — put back when their player is seen at that level");
+    }
+
+    /// <summary>The ducks the last run left that have not been settled yet. For the log and the tests.</summary>
+    public IReadOnlyCollection<DuckRecord> LeftOver => [.. _leftOver.Values];
+
     /// <summary>
     /// How close to the old volume a value has to be to count as the player's own restore.
     /// The volume goes over COM and does not always come back exactly as it was set, so a
@@ -374,6 +414,10 @@ public sealed class AudioSessionController : IDisposable
                 previous.Clear();
                 foreach (var s in pass) previous[s.Key] = s.Peak;
 
+                // What the last run left down, against what is here now. Nothing to do on
+                // almost every pass: the list is empty once each record is settled.
+                if (!_leftOver.IsEmpty) await RecoverAsync(pass, ct).ConfigureAwait(false);
+
                 // The cadence is measured from the first pass, not guessed. The rest time
                 // below is max(intervalMs, passMs * 2), so the cycle is the sum of the two.
                 _warm = new Warm(merged, Environment.TickCount64,
@@ -462,13 +506,119 @@ public sealed class AudioSessionController : IDisposable
         var current = GetVolume(processId);
         if (current is null) return;
 
-        duckFactor = Math.Clamp(duckFactor, 0f, 1f);
-        var target = current.Value * duckFactor;
+        // Still down from a run that died: the baseline is the one written down then, not
+        // the 15 % the player came back at — measured on that, the duck would go to 15 % of
+        // 15 %, and the restore would bring it back to the crash's level.
+        var sessions = SessionIdentifiersFor(processId);
+        var baseline = current.Value;
+        if (TakeLeftOver(sessions, current.Value) is { } left)
+        {
+            baseline = left.Before;
+            Log($"pid {processId}: still down from the last run — its volume before that was {baseline:P0}");
+        }
 
-        _volumeBeforeDuck[processId] = current.Value;
+        duckFactor = Math.Clamp(duckFactor, 0f, 1f);
+        var target = baseline * duckFactor;
+
+        _volumeBeforeDuck[processId] = baseline;
         _duckTarget[processId] = target;
+        _held[processId] = (sessions, ProcessName(processId) ?? sessions.Select(NameFromIdentifier).FirstOrDefault(n => n is not null) ?? $"pid:{processId}", DateTimeOffset.Now);
+        WriteJournal();
 
         await FadeAsync(processId, target, fadeMs, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A record from the last run for one of these sessions, if the level is still the one it
+    /// left. Taken off the list either way once seen: a level that has moved is not ours.
+    /// </summary>
+    private DuckRecord? TakeLeftOver(IEnumerable<string> sessions, float now)
+    {
+        DuckRecord? found = null;
+        foreach (var session in sessions)
+        {
+            if (!_leftOver.TryRemove(session, out var record)) continue;
+            if (Recovery.Judge(record, now, DateTimeOffset.Now) == RecoveryVerdict.Restore) found ??= record;
+        }
+        return found;
+    }
+
+    private string[] SessionIdentifiersFor(uint processId)
+    {
+        var ids = new List<string>();
+        foreach (var session in SessionsFor(processId))
+        {
+            var id = Safe(() => session.GetSessionIdentifier);
+            if (Recovery.Usable(id)) ids.Add(id);
+        }
+        return [.. ids];
+    }
+
+    /// <summary>
+    /// The journal, rewritten from the tables: every duck held now, and every one the last
+    /// run left that has not been seen yet. Nothing standing deletes the file.
+    /// </summary>
+    private void WriteJournal()
+    {
+        if (_journal is null) return;
+        lock (_writing)
+        {
+            var records = new List<DuckRecord>();
+            foreach (var (pid, held) in _held)
+            {
+                if (!_volumeBeforeDuck.TryGetValue(pid, out var before) || !_duckTarget.TryGetValue(pid, out var target)) continue;
+                records.AddRange(held.Sessions.Select(s => new DuckRecord(s, held.Process, before, target, held.At)));
+            }
+            var live = records.Select(r => r.Session).ToHashSet(StringComparer.Ordinal);
+            records.AddRange(_leftOver.Values.Where(r => !live.Contains(r.Session)));
+            _journal.Save(records);
+        }
+    }
+
+    /// <summary>A duck we let go of, off the journal too.</summary>
+    private void Forget(uint processId)
+    {
+        _volumeBeforeDuck.TryRemove(processId, out _);
+        _duckTarget.TryRemove(processId, out _);
+        _held.TryRemove(processId, out _);
+        WriteJournal();
+    }
+
+    /// <summary>
+    /// The ducks the last run left, against what plays now: put back what is still at our
+    /// level, drop what a hand moved or what is too old, wait for the rest. Called by the
+    /// watchdog on each pass while any are left; a session we hold down again in this run is
+    /// the duck's business (<see cref="TakeLeftOver"/>), not this.
+    /// </summary>
+    private async Task RecoverAsync(IReadOnlyList<AudioSource> pass, CancellationToken ct)
+    {
+        var now = DateTimeOffset.Now;
+        var changed = false;
+        foreach (var record in _leftOver.Values.ToList())
+        {
+            var source = pass.FirstOrDefault(s => string.Equals(s.SessionIdentifier, record.Session, StringComparison.Ordinal));
+            if (source is not null && _volumeBeforeDuck.ContainsKey(source.ProcessId)) continue;
+
+            switch (Recovery.Judge(record, source?.Volume, now))
+            {
+                case RecoveryVerdict.Wait:
+                    continue;
+                case RecoveryVerdict.Drop:
+                    if (!_leftOver.TryRemove(record.Session, out _)) continue;
+                    changed = true;
+                    Log(source is null
+                        ? $"{record.Process}: left down by a run {Recovery.Keep.TotalDays:0} days ago and not seen since — forgotten"
+                        : $"{record.Process}: left down by the last run, but now at {source.Volume:P0}, not {record.Target:P0} — somebody else's, left alone");
+                    break;
+                case RecoveryVerdict.Restore:
+                    if (!_leftOver.TryRemove(record.Session, out _)) continue;
+                    changed = true;
+                    Log($"{record.Process}: left at {source!.Volume:P0} by the last run — back to {record.Before:P0}");
+                    await FadeAsync(source.ProcessId, record.Before, RecoveryFadeMs, ct).ConfigureAwait(false);
+                    break;
+            }
+        }
+        if (changed) WriteJournal();
     }
 
     /// <summary>
@@ -488,6 +638,7 @@ public sealed class AudioSessionController : IDisposable
         var rebased = Math.Min(1f, before * (now / target));
         _volumeBeforeDuck[processId] = rebased;
         _duckTarget[processId] = now;
+        WriteJournal();
         return rebased;
     }
 
@@ -504,6 +655,7 @@ public sealed class AudioSessionController : IDisposable
         if (!_volumeBeforeDuck.TryGetValue(processId, out var before)) return Task.CompletedTask;
         var target = before * Math.Clamp(duckFactor, 0f, 1f);
         _duckTarget[processId] = target;
+        WriteJournal();
         return FadeAsync(processId, target, fadeMs, ct);
     }
 
@@ -519,6 +671,11 @@ public sealed class AudioSessionController : IDisposable
     {
         if (!_volumeBeforeDuck.TryRemove(processId, out var before)) return;
         _duckTarget.TryRemove(processId, out var target);
+        // Off the journal before the fade, with the tables. A crash inside the fade's 800 ms
+        // leaves the music part of the way up; a record kept for it could not be used anyway,
+        // since the level would no longer be the one it names.
+        _held.TryRemove(processId, out _);
+        WriteJournal();
 
         // If someone touched the slider while the turn was running, it is that movement that
         // says where we go back to, not the number we measured before. The app has no volume
@@ -642,8 +799,7 @@ public sealed class AudioSessionController : IDisposable
                         {
                             // Ducked to silence: no proportion to preserve, nothing to work
                             // backwards from. Then the old rule applies - the source is not ours.
-                            _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
-                            _duckTarget.TryRemove(source.ProcessId, out _);
+                            Forget(source.ProcessId);
                             Log($"{source.ProcessName}: the volume is at {now.Value:P0} — somebody else's hand, we let it go");
                             continue;
                         }
@@ -661,8 +817,7 @@ public sealed class AudioSessionController : IDisposable
                         // We no longer own it: it sits at its old volume and stays there. The
                         // bookkeeping goes, otherwise a later `restore` would fade it towards
                         // a value it already sits at.
-                        _volumeBeforeDuck.TryRemove(source.ProcessId, out _);
-                        _duckTarget.TryRemove(source.ProcessId, out _);
+                        Forget(source.ProcessId);
                         Log($"{source.ProcessName}: the duck does not bite after {MaxReasserts} attempts");
                         lost.Add(source);
                         continue;
