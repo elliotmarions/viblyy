@@ -105,7 +105,18 @@ class El {
   }
   closest() { return null; }
   querySelectorAll() { return []; }
+  focus() { this.focused = true; }
+  scrollIntoView() { this.scrolled = true; }
 }
+
+/*
+  The Viblyy Desktop elements start as the markup has them. `hidden` is the row's state
+  off Windows and the actions' state with nothing to fix, and a stub that started them all
+  shown could not tell "left hidden" from "never touched".
+*/
+const hiddenInMarkup = new Set(
+  [...HTML.matchAll(/<[^>]*\bid="(desktop[^"]*)"[^>]*>/g)].filter(m => /\shidden[\s>]/.test(m[0])).map(m => m[1]),
+);
 
 /**
  * One scenario: a fresh DOM, a stubbed chrome.*, and the real options.js run against
@@ -122,8 +133,14 @@ function run({
   manifest = granted,
   // Overrides merged into the support payload, for the scenarios that turn on one field.
   support: overrides = {},
+  // Viblyy Desktop: the OS Chrome reports, the worker's answer to `desktop-status`, and
+  // the address's hash — `#desktop` when the popup's suggestion opened the page.
+  os = 'linux',
+  desktop = { allowed: false },
+  hash = '',
 }) {
-  const byId = new Map([...declaredIds].map(id => [id, new El()]));
+  const byId = new Map([...declaredIds].map(id => [id, Object.assign(new El(), { hidden: hiddenInMarkup.has(id) })]));
+  const local = new Map();
   const missing = [];
   const themeButtons = themeValues.map(v => Object.assign(new El('button'), { dataset: { value: v } }));
 
@@ -195,7 +212,15 @@ function run({
         if (msg.cmd === 'status') return status;
         if (msg.cmd === 'registry-info') return { version: 14, source: 'bundled', url: '' };
         if (msg.cmd === 'support-info') return support;
+        if (msg.cmd === 'desktop-status') return desktop;
         return {};
+      },
+      getPlatformInfo: async () => ({ os }),
+    },
+    storage: {
+      local: {
+        get: async key => (local.has(key) ? { [key]: local.get(key) } : {}),
+        set: async items => { for (const [k, v] of Object.entries(items)) local.set(k, v); },
       },
     },
     permissions: {
@@ -215,7 +240,7 @@ function run({
 
   const context = {
     console: { log() {}, warn() {}, error() {} },
-    document, chrome, navigator, clipboard,
+    document, chrome, navigator, clipboard, location: { hash },
     setTimeout, clearTimeout, setInterval: () => 0, clearInterval,
     Promise, JSON, Math, Number, String, Object, Set, Map, Array, Date, URL, Error, RegExp, Boolean,
   };
@@ -229,7 +254,7 @@ function run({
     threw = e;
   }
 
-  return { byId, missing, themeButtons, threw, document, clipboard };
+  return { byId, missing, themeButtons, threw, document, clipboard, local };
 }
 
 const settle = () => new Promise(r => setTimeout(r, 150));
@@ -543,6 +568,57 @@ if (!hostFn) {
     const got = hostFromInput(raw);
     if (got !== want) problems.push(`the field turned ${what} (${JSON.stringify(raw)}) into ${JSON.stringify(got)}, not ${want}`);
   }
+}
+
+// ------------------------------------------- the way to the link with Viblyy Desktop
+
+/*
+  The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop. The
+  promise is that the switch is where the eye lands: brought into view, ringed and focused.
+  Off Windows the row is not there to show, and the hash must not ring a hidden row.
+*/
+{
+  const arrived = run({ os: 'win', hash: '#desktop' });
+  await settle();
+  const row = pick(arrived, 'desktop-row');
+  if (arrived.threw) problems.push(`options.js threw when opened at #desktop: ${arrived.threw.message}`);
+  if (row.hidden) problems.push('on Windows the Viblyy Desktop row stayed hidden');
+  if (!row.scrolled) problems.push('opened at #desktop, the page did not bring the Viblyy Desktop row into view');
+  if (!row.classList.contains('spotlight')) problems.push('opened at #desktop, the Viblyy Desktop row was not ringed');
+  if (!pick(arrived, 'desktopLink').focused) problems.push('opened at #desktop, the switch did not take the focus');
+  if (!pick(arrived, 'desktop-actions').hidden) problems.push('with the link off, Check again and Help are shown with nothing to check');
+
+  // Turning the switch on is finding it: the popup's suggestion goes for good.
+  const box = pick(arrived, 'desktopLink');
+  box.checked = true;
+  for (const fn of box._on.change ?? []) await fn({ target: box, currentTarget: box });
+  if (arrived.local.get('vibly/desktop-invite-hidden') !== true) {
+    problems.push('the switch turned on did not hide the popup\'s "Link with Viblyy Desktop"');
+  }
+
+  const plain = run({ os: 'win' });
+  await settle();
+  if (pick(plain, 'desktop-row').classList.contains('spotlight')) problems.push('opened without #desktop, the row was ringed anyway');
+
+  const elsewhere = run({ os: 'mac', hash: '#desktop' });
+  await settle();
+  if (!pick(elsewhere, 'desktop-row').hidden) problems.push('off Windows the Viblyy Desktop row was shown');
+  if (pick(elsewhere, 'desktop-row').classList.contains('spotlight')) problems.push('off Windows a hidden row was ringed');
+
+  /*
+    "Not found" sends people to install the app, and the way there has to be a real one.
+    It said viblyy.com/windows until 2026-09-25, a page that only offers to notify you.
+  */
+  const missingApp = run({ os: 'win', desktop: { allowed: true, ok: false, error: 'not-installed' } });
+  await settle();
+  const store = pick(missingApp, 'desktop-store');
+  if (store.hidden) problems.push('Chrome cannot find Viblyy Desktop, and the page offers no Microsoft Store link');
+  if (!/apps\.microsoft\.com\/detail\/9MZ572TK9D35/.test(HTML)) problems.push('the Microsoft Store link does not go to Viblyy Desktop (9MZ572TK9D35)');
+  if (pick(missingApp, 'desktop-actions').hidden) problems.push('Chrome cannot find Viblyy Desktop, and Check again is hidden');
+
+  const running = run({ os: 'win', desktop: { allowed: true, ok: false, error: 'not-running' } });
+  await settle();
+  if (!pick(running, 'desktop-store').hidden) problems.push('the app is installed but not running, and the page still offers the Store');
 }
 
 // ------------------------------------------------------------ outcome

@@ -165,6 +165,61 @@
     .handoff-note { margin: 0; }
     .handoff-open { align-self: flex-start; }
 
+    /* ---------------------------------------------------------- invite */
+
+    /*
+      The way to the link, for someone who has not found it. Quieter than the hand-off:
+      no fill, a thin line, since it is a suggestion and not a state. 71 px with its margin,
+      measured 2026-09-25 at 320 and 380 px wide; the line under the title is kept short so
+      it stays one line at 320. Shown only while the link is off, when the hand-off panel is
+      hidden, so the tallest state goes from 495 px to 566, still under Chrome's 600.
+    */
+    .invite {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 14px;
+      padding: 9px 6px 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: var(--r-lg);
+    }
+    .invite[hidden] { display: none; }
+    .invite-go {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: inherit;
+      text-align: left;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+    .invite-go .icon { width: 16px; height: 16px; flex: none; color: var(--brand-ink); }
+    .invite-go .chev { width: 13px; height: 13px; margin-left: auto; color: var(--text-3); transition: color var(--t); }
+    .invite-go:hover .chev { color: var(--brand-ink); }
+    .invite-text { min-width: 0; }
+    .invite-title { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text); }
+    .invite-sub { display: block; margin-top: 1px; font-size: 0.72rem; color: var(--text-2); }
+    .invite-hide {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      color: var(--text-3);
+      background: none;
+      border: 0;
+      border-radius: var(--r-sm);
+      cursor: pointer;
+      transition: color var(--t), background var(--t);
+    }
+    .invite-hide:hover { color: var(--text); background: var(--surface-2); }
+    .invite-hide .icon { width: 12px; height: 12px; }
+
     /* ---------------------------------------------------------- foot */
 
     footer {
@@ -346,6 +401,29 @@
       <select id="aiTabs"></select>
       <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
     </span>
+  </section>
+
+  <!--
+    THE WAY TO THE LINK, since 2026-09-25. Until then the link with Viblyy Desktop was a
+    switch in Settings and nothing more, and someone who installed both products was never
+    told the two could be linked. The extension cannot see the app before the switch is on
+    — finding it takes the `nativeMessaging` permission the switch asks for — so this is
+    asked, not reported: shown on Windows while the switch is off, until it is turned on or
+    hidden with the cross. It opens Settings at the switch rather than turning it on here,
+    since the permission dialog closes the popup and the reload after it needs the page.
+  -->
+  <section class="invite" id="desktop-invite" hidden>
+    <button type="button" class="invite-go" id="linkDesktop">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+      <span class="invite-text">
+        <span class="invite-title">Link with Viblyy Desktop</span>
+        <span class="invite-sub">For Spotify and Claude Code.</span>
+      </span>
+      <svg class="icon chev" aria-hidden="true"><use href="#i-arrow"/></svg>
+    </button>
+    <button type="button" class="invite-hide" id="hideInvite" aria-label="Hide this suggestion" title="Hide">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+    </button>
   </section>
 
   <footer>

@@ -691,7 +691,7 @@ const DESKTOP_HELP = {
  */
 const DESKTOP_STEPS = {
   'not-installed': [
-    'Install Viblyy Desktop from viblyy.com/windows, if it isn’t installed.',
+    'Install Viblyy Desktop from the Microsoft Store, if it isn’t installed.',
     'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
     'Click Check again.',
   ],
@@ -734,11 +734,29 @@ async function renderDesktop() {
     if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
     showDesktopSteps(DESKTOP_STEPS[error] ?? null);
+    document.getElementById('desktop-store').hidden = error !== 'not-installed';
   } catch {
     help.textContent = 'Could not read the setting.';
     showDesktopSteps(null);
   }
 }
+
+/**
+ * The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop: the row
+ * is brought into view and ringed for two seconds, and the switch takes the focus, so
+ * Space turns it on. Only once the row is showing — it stays hidden off Windows.
+ */
+function spotlightDesktop() {
+  const row = document.getElementById('desktop-row');
+  if (row.hidden || location.hash !== '#desktop') return;
+  row.scrollIntoView({ block: 'center' });
+  document.getElementById('desktopLink').focus({ preventScroll: true });
+  row.classList.add('spotlight');
+  setTimeout(() => row.classList.remove('spotlight'), 2000);
+}
+
+/** The switch found: the popup's suggestion has done its job (popup.js, `renderInvite`). */
+const INVITE_HIDDEN_KEY = 'vibly/desktop-invite-hidden';
 
 function showDesktopSteps(steps) {
   const list = document.getElementById('desktop-steps');
@@ -770,6 +788,7 @@ document.getElementById('desktopLink').addEventListener('change', async ev => {
     if (ev.target.checked) {
       // Asked for inside the click, which Chrome requires of a permission request.
       if (!(await chrome.permissions.request(permissions))) ev.target.checked = false;
+      else await chrome.storage.local.set({ [INVITE_HIDDEN_KEY]: true });
     } else {
       await chrome.permissions.remove(permissions);
     }
@@ -782,7 +801,7 @@ document.getElementById('desktopLink').addEventListener('change', async ev => {
 render();
 
 renderDuckAt();
-renderDesktop();
+renderDesktop().then(spotlightDesktop).catch(() => { /* rule 4: the ring is never worth an exception */ });
 renderResume();
 renderTheme();
 renderContact();
