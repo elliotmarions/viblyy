@@ -79,7 +79,50 @@ public class TrayTests
 
         var tip = TrayText.Tooltip(view);
         Assert.True(tip.Length <= TrayText.TooltipMax, $"{tip.Length} characters");
-        Assert.StartsWith("Viblyy\n", tip);
+        Assert.StartsWith("Music down", tip);
+        Assert.EndsWith("…\nViblyy", tip);
+    }
+
+    [Fact]
+    public void The_tooltip_says_what_happens_before_whose_icon_it_is()
+    {
+        Assert.Equal("Music playing — no Claude session yet\nViblyy", TrayText.Tooltip(TrackerView.Empty));
+    }
+
+    [Fact]
+    public void An_answer_on_its_way_shows_while_the_music_still_plays()
+    {
+        var view = new TrackerView(false, null, null,
+            [Session("a", "C:/w/site", SessionPhase.Answered), Session("b", "C:/w/vibly", SessionPhase.Working)]);
+
+        Assert.Equal(TrayState.Working, TrayText.State(view, T0));
+        Assert.Equal("Music playing — vibly is answering", TrayText.Status(view));
+    }
+
+    [Fact]
+    public void Working_elsewhere_says_nothing_while_one_session_is_followed()
+    {
+        var view = new TrackerView(false, null, "claude-code/a",
+            [Session("a", "C:/w/site", SessionPhase.Answered), Session("b", "C:/w/vibly", SessionPhase.Working)]);
+
+        Assert.Null(TrayText.Answering(view));
+        Assert.Equal(TrayState.Playing, TrayText.State(view, T0));
+    }
+
+    [Fact]
+    public void Down_wins_over_working_and_a_pause_over_both()
+    {
+        var working = Session("b", "C:/w/vibly", SessionPhase.Working);
+        Assert.Equal(TrayState.Down, TrayText.State(new TrackerView(true, "claude-code/b", null, [working]), T0));
+        Assert.Equal(TrayState.Paused, TrayText.State(new TrackerView(true, "claude-code/b", null, [working], PausedUntil: T0.AddHours(1)), T0));
+        Assert.Equal(TrayState.Working, TrayText.State(new TrackerView(false, null, null, [working], PausedUntil: T0.AddHours(-1)), T0));
+    }
+
+    [Fact]
+    public void A_pause_is_the_status_until_it_runs_out()
+    {
+        var view = new TrackerView(false, null, null, [], PausedUntil: DateTimeOffset.MaxValue);
+        Assert.Equal("Paused until you resume it — the music stays up", TrayText.Status(view, T0));
     }
 
     [Fact]
