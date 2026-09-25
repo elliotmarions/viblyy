@@ -10,25 +10,36 @@ afterwards, when you are going to read and think, that the quiet is needed.
 
 | Part | Where | Status |
 |---|---|---|
-| Chrome extension (MV3) | `extension/` | works: Claude + web-based music players |
-| Windows app (WASAPI) | `desktop/` | works: per-process ducking verified — **not wired to the extension** |
-| The provider registry | `extension/src/registry/providers.json` | works: remote updates in place, public repo live |
+| Chrome extension (MV3) | `extension/` | in the Chrome Web Store (1.0.6 live; 1.0.7 is the next upload): the AI sites in the registry, web music players |
+| Windows app, Viblyy Desktop | `desktop/` | in the Microsoft Store (1.0.1.0 live, ID 9MZ572TK9D35): Claude Code through its hooks, the Claude desktop app, any program playing sound |
+| The provider registry | `extension/src/registry/providers.json` | works: remote updates from `https://viblyy.com/providers.json` |
+| The website | `site/` | viblyy.com, served by Cloudflare Workers from this repository (`worker/`, `wrangler.jsonc`) |
 
-**The two parts do not talk to each other.** The extension covers the browser and
-nothing else: the AI it watches is in a tab, and the music it turns down is in a tab.
-The Windows app reaches audio the browser cannot — and reaching everything is what it
-is for — but it is driven from its own command line today, not by the extension. The
-link between them was removed on 2026-09-03; see
-[Two products, one boundary](docs/architecture.md#two-products-one-boundary).
+Both stores are live, but nothing has been shown or marketed yet (2026-09-25). The next
+uploads wait for the desktop design work, so the numbers above are bumped right before
+they go up, not before.
+
+**Each part is a whole product on its own, and together they are linked.** The extension
+covers the browser: the AI it watches is in a tab, and the music it turns down is in a tab.
+The Windows app reaches what the browser cannot — Claude Code, the Claude desktop app, and
+music in any program. With both installed and "Link with Viblyy Desktop" turned on in the
+extension's settings, they talk through Chrome's Native Messaging (since 2026-09-23): the
+tabs and the players move for the same answers whichever side saw them, and the app is
+where the music is set up — the popup hands its controls over to it while the two are
+linked. The link that existed until 2026-09-03 was a different one, and the reasons it was
+removed still decide the shape of this one; see
+[Two products, one boundary](docs/architecture.md#two-products-one-boundary) and
+[`docs/desktop.md`](docs/desktop.md), "The browser, through the extension".
 
 The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
 [`docs/providers/`](docs/providers/). The Windows app has its own document —
-[`docs/desktop.md`](docs/desktop.md) — covering the SMTC fallback, the WASAPI/SMTC
-identity bridge, and what it still lacks. Everything that goes into the Chrome Web Store
-submission — listing copy, permission justifications, the data declarations — is written
-down in [`docs/store-listing.md`](docs/store-listing.md) rather than composed in the
-dashboard.
+[`docs/desktop.md`](docs/desktop.md) — covering what it follows, the window, the link with
+the extension, the SMTC fallback and the WASAPI/SMTC identity bridge. Everything that goes
+into a store submission — listing copy, permission justifications, the data declarations —
+is written down rather than composed in the dashboard:
+[`docs/store-listing.md`](docs/store-listing.md) for Chrome,
+[`docs/msstore-listing.md`](docs/msstore-listing.md) for Microsoft.
 
 ## Installation
 
@@ -66,16 +77,27 @@ Fourteen origins is thirteen services: Bandcamp needs both `bandcamp.com` and
 the settings page prints, and the reason the two are not the same as the count of names
 in the store listing — Claude, Claude Code and Cowork are three products on one origin.
 
-The Windows app is a separate tool for music playing in an **application** — the Spotify
-desktop app, Tidal, foobar2000, VLC. The extension does not use it and cannot reach it;
-if you play in the browser, including Spotify installed as a web app, the extension is
-all there is to install. The app is built in GitHub Actions;
-fetch the `vibly-probe` artefact from the latest run. **It is kept for seven days, not
-ninety.** The binary is self-contained and weighs about 89 MB, and ninety days of those
-is what exhausted the shared storage quota on 2026-08-29 — which took down the
+The Windows app is for AI outside the browser — Claude Code and the Claude desktop app —
+and for music playing in an **application**: the Spotify desktop app, Tidal, foobar2000,
+VLC. If both the AI and the music are in the browser, including Spotify installed as a web
+app, the extension is all there is to install; with both, "Link with Viblyy Desktop" in
+the extension's settings joins them.
+
+For users it comes from the Microsoft Store. For development it is built in GitHub Actions
+— the `desktop` workflow, which runs on every pull request touching `desktop/` and by hand
+from **Actions** (`gh workflow run desktop --ref <branch>`). Its artefacts:
+
+| Artefact | What it is | Kept |
+|---|---|---|
+| `viblyy` | the app, `viblyy.exe`, framework-dependent (needs the .NET 8 runtime) — copy it anywhere and run it | three days |
+| `viblyy-msix` | the app as MSIX packages: the Store build uploaded to Partner Center, and a development build to install by hand — only from a run started by hand | one day |
+| `vibly-probe` | the measurement tool, self-contained | three days |
+
+**They are kept for days, not ninety.** The probe alone weighs about 89 MB, and ninety days
+of those is what exhausted the shared storage quota on 2026-08-29 — which took down the
 `vibly-extension` artefact with it, on a build that was otherwise green. If the run you
-want is older than a week, run the `desktop` workflow by hand from **Actions**; it
-rebuilds from the same commit in about seventy seconds.
+want is older than that, run the workflow by hand; it rebuilds from the same commit.
+Running the app and its Store package is in [`docs/desktop.md`](docs/desktop.md).
 
 ## Adding a new service
 
@@ -553,20 +575,27 @@ the tools speak, which would leave the narration as the only floor.
 
 ## Development
 
-The Windows part is built in GitHub Actions — there is no local .NET toolchain. See
-`.github/workflows/desktop.yml`.
+The Windows part is built and tested in GitHub Actions, and that is the build that counts
+— see `.github/workflows/desktop.yml`. Not every development machine has the .NET 8 SDK;
+where it is missing, run the workflow on the branch instead of building locally. The
+extension's checks are the `tools/verify-*.mjs` scripts, run with Node.
 
 ### The extension's identity
 
-The `key` field in `extension/manifest.json` locks the extension's ID to
+The `key` field in `extension/manifest.json` locks the unpacked extension's ID to
 `fkfinomohnahlbcnpfaehlhpmelkhdgo` wherever the folder sits. Without it the ID is derived
 from the path and changes every time the project moves — which clears every granted
-permission. It also used to break the desktop app's handshake, which pinned `Origin` to
-exactly that ID; that handshake was removed with the rest of the link on 2026-09-03.
+permission, **and breaks the link with Viblyy Desktop**: Chrome only lets the app's Native
+Messaging host talk to the extension ids named in its manifest (`NativeHost.ExtensionIds`),
+and this is one of the two.
 
-The corresponding private key is `vibly-key.pem` in the repo root. It is gitignored, never
-committed, and must be backed up: without it, updates cannot be published to the same
-extension — the Chrome Web Store would see a new product.
+The Chrome Web Store build has an ID of its own, `ckfbbkmfpemaclbkapkmkoofckfdklof` — the
+store strips the `key` — which is the other one. Store updates are tied to the developer
+account, not to a key file.
+
+The ID comes from the public key in that `key` field, which is committed. Its private half
+is `vibly-key.pem` in the repo root — gitignored, never committed — and it is only needed to
+pack a `.crx` under the same ID. Keep a backup anyway; it cannot be recreated.
 
 Put no comments in the manifest. JSON has no comment syntax, and Chrome flags every
 unknown key — including tricks like `"//key"`.

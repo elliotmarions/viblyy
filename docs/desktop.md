@@ -1,13 +1,19 @@
 # The Windows app
 
-`vibly-probe` — the half of Viblyy that reaches audio the browser cannot. The extension is
-the other half and the two do not talk; the boundary and the reasons for it are in
+Viblyy Desktop, `viblyy.exe` — the half of Viblyy that reaches what the browser cannot:
+Claude Code, the Claude desktop app, and music in any program. It is in the Microsoft Store
+(ID 9MZ572TK9D35, 1.0.1.0 live). The extension is the other half; each works alone, and
+since 2026-09-23 they are linked through Chrome's Native Messaging when both are installed
+and the extension's "Link with Viblyy Desktop" is on — see
+[The browser, through the extension](#the-browser-through-the-extension) and
+[And back](#and-back-the-tabs-follow-the-app). Why the link has the shape it has, and the
+one that was removed on 2026-09-03, is in
 [`architecture.md`](architecture.md#two-products-one-boundary).
 
-This document is what survives of `protocol.md`, which described the WebSocket the
-extension used to speak to this app. The wire is gone. What is kept here is everything
-that was about the app's own behaviour rather than about the transport — because that is
-what a standalone Viblyy Desktop gets built on.
+`vibly-probe.exe` is the measurement tool the app grew out of, and still the one the
+measurements below were taken with. This document began as what survived of `protocol.md`,
+the WebSocket the extension spoke until 2026-09-03; the app's own behaviour was kept, and
+the app was built on it.
 
 ## What it can do today
 
@@ -22,7 +28,11 @@ viblyy quit          Quits the running app, putting the music back first — nev
 viblyy run           The same app in a console, printing every signal and decision
 viblyy signal <event> --source <name>   What a hook calls
 viblyy hooks         The Claude Code hooks, with this exe's path in them
+viblyy hooks install Writes them into ~/.claude/settings.json, as Connect in the window does
 ```
+
+Started by Chrome with the extension's origin as its argument, the same exe is the Native
+Messaging relay instead (`NativeHost`); nobody starts it that way by hand.
 
 The icon says what the music is doing without a click: the mark while it plays, the curve
 dropped and low while it is down, the mark on a muted plate while Viblyy is paused. A left
@@ -148,8 +158,11 @@ what step 6's state machine grows from.
 
 ## What is *not* here
 
-**No installer and no signature.** The exe is copied by hand, needs the .NET 8 runtime, and
-meets SmartScreen. That is D7b in [the build order](#build-order).
+**No installer outside the Store.** Users get the app from the Microsoft Store, as an MSIX
+package the Store signs when it certifies it — so no certificate of our own, and no
+SmartScreen. The loose `viblyy.exe` from CI is for development: copied by hand, needs the
+.NET 8 runtime, unsigned, and meets SmartScreen. That is D7b in
+[the build order](#build-order).
 
 **Two kinds of AI.** Claude Code, in any of its surfaces, is followed through its hooks.
 Claude Desktop's chat is followed like this:
@@ -160,7 +173,9 @@ The ChatGPT app and Copilot are not measured.
 
 ## Viblyy Desktop — the plan
 
-Decided 2026-09-18. D1–D4 are built (#63–#66), and D7 without the installer; the rest is not.
+Decided 2026-09-18. Everything in [the build order](#build-order) is built except D3b; the
+first Store version, 1.0.1.0, was submitted 2026-09-22. The link with the extension was
+added to the plan on 2026-09-23 and built the same week.
 
 ### Scope
 
@@ -169,8 +184,8 @@ The app is for AI that does **not** run in a browser tab:
 | Where the AI runs | Examples | Signal | Status |
 |---|---|---|---|
 | a terminal | Claude Code | the agent's own hooks | first-party, deterministic — built first |
-| its own program | Claude Desktop, the ChatGPT app, Copilot | UI Automation, or the app's own toast | unknown until [`desktop-measurement.md`](desktop-measurement.md) is run |
-| a browser tab | claude.ai, chatgpt.com | the extension, through Native Messaging | built 2026-09-23 |
+| its own program | Claude Desktop, the ChatGPT app, Copilot | UI Automation and the chat's cache on disk | Claude Desktop built (D6a, D6b), measured in [`desktop-measurement.md`](desktop-measurement.md); the ChatGPT app and Copilot not measured |
+| a browser tab | claude.ai, chatgpt.com | the extension, through Native Messaging | built 2026-09-23, and the way back 2026-09-24 |
 
 The browser row was left to the extension until 2026-09-23, when Elliot asked for the app
 to follow the browser too. See "The browser, through the extension" below.
@@ -592,12 +607,14 @@ The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 | D5 | The Claude Desktop measurement run, questions 0–3 — run 2026-09-19; 0, 1a and 2 answered, 1b, 1c and 3 open | — (can run in parallel) |
 | D6a | The UIA watcher: the stop button while the window is visible — built | D3, D5 |
 | D6b | A signal for a minimised window. The notification, the taskbar flash, the title and the network all fall. The chat's own cache on disk carries it, exact to half a second, with the CPU behind it as a safety net. Built and measured live 2026-09-21 | D6a |
-| D7 | Tray icon, autostart (`HKCU\…\Run`, no admin), the session setting in the tray's menu | D4 |
-| D7b | Installer (with the .NET runtime or self-contained), code signing | D7, and a certificate |
+| D7 | Tray icon, autostart (`HKCU\…\Run`, no admin; a startup task when packaged), the session setting in the tray's menu — built | D4 |
+| D7b | An MSIX package for the Microsoft Store, self-contained, packed by `tools/pack-msix.ps1` in CI; the Store signs it — built, 1.0.1.0 submitted 2026-09-22 | D7 |
 | D8 | [The window](#the-window): Now and Settings, light and dark, the curve and today's line, the music back up by hand, a second start opening the running app — the flyout by the clock, pausing, and the icon's states — built | D7 |
 
-Code signing is last in the order and first in importance for selling it: an unsigned exe
-meets SmartScreen on every machine, and on a managed one it may not run at all.
+Code signing was last in the order and first in importance for selling it: an unsigned exe
+meets SmartScreen on every machine, and on a managed one it may not run at all. The Store
+settled it — it signs the package it certifies — so no certificate of our own was needed.
+Only a copy distributed outside the Store would need one.
 
 ### Several sessions at once
 
@@ -752,3 +769,12 @@ Three projects since 2026-09-18, sharing their settings through
 | `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
 | `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
 | `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |
+| `Viblyy.Tests` | — | xUnit, run by CI on every pull request; everything that can be tested without a desktop |
+
+The Store build is the same app, self-contained, packed as MSIX by `tools/pack-msix.ps1` on
+every run — so a broken manifest fails the pull request — twice: with the Store identity,
+which is the file uploaded to Partner Center, and with a development identity to install by
+hand. Both are the `viblyy-msix` artifact, uploaded only when the workflow is run by hand
+(at 147 MB a copy is a third of the storage quota) and kept for a day. `-Version` sets the number, which must end in
+`.0` and be higher than the last one uploaded; it is bumped right before an upload, not
+before.

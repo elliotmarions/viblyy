@@ -8,8 +8,8 @@ bin/
 obj/
 *.user
 
-# Keys. The extension ID is derived from the .pem and has to stay stable, but the key
-# itself must never be committed — it signs your releases.
+# Keys. The unpacked extension's ID comes from the public key in the manifest; the .pem
+# is its private half, needed only to pack a .crx under that ID, and never committed.
 *.pem
 
 # Devtools captures from the inspection script contain account IDs, conversation IDs
