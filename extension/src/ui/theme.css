@@ -303,7 +303,7 @@ body {
   are both text, and the line's own leading is the whole gap the eye needs. A control
   row is a different neighbour. Its plate has a painted edge, and the row box ends
   exactly where the plate ends whenever the control is the tallest thing in it — which
-  is the case for `.seg.mini`, so the sentence under "Quiet the music" began 3 px below
+  is the case for `.seg.mini`, so the sentence under "When the music goes down" began 3 px below
   the buttons, the half-leading and nothing else. Measured on the settings page
   2026-09-03: 0 px between the segment's bottom edge and the note's box.
 
