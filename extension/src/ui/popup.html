@@ -129,8 +129,13 @@
     section.setting, section.infobar, .setting + .setting { margin-top: 8px; }
     .setting { min-height: 46px; padding: 8px 10px; column-gap: 10px; grid-template-columns: 18px minmax(0, 1fr) auto; }
     .setting.stack { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; }
-    /* The dropdown is a box of its own and needs air under the name; the slider has it in its own height. */
-    #control-section { row-gap: 8px; }
+    /*
+      The dropdown is a box of its own and needs air under the name; the slider has it in
+      its own height. The space under the box matches the space above it, measured from
+      the words' baseline rather than their line box: 8 px of gap plus the line's half-
+      leading and the font's descent is 13 px to the eye, so the bottom gets 13 px too.
+    */
+    #control-section { row-gap: 8px; padding-bottom: 13px; }
     .setting-name { font-size: 0.8125rem; }
     .setting-detail { font-size: 0.6875rem; line-height: 1.4; }
     .setting > .glyph { width: 14px; height: 14px; }
