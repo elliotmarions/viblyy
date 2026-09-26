@@ -19,12 +19,16 @@
       level card is the same height whatever it shows. The tallest state, music playing
       with two AI tabs open, measured 566 px on 2026-09-26; a held duck, 564.
 
-      368 px wide, the flyout's own width.
+      COMPACT, since 2026-09-26 — Elliot's call: the popup is glanced at, not read, so it
+      is drawn a step smaller than the flyout. 320 px wide rather than 368, 12 px inside
+      rather than 16, rows of 44 px rather than 56, and the controls' text at 13 px. The
+      hit targets stay at the 28 px desktop floor; only the space around them shrank.
     */
     body {
-      width: 368px;
-      padding: 16px;
+      width: 320px;
+      padding: 12px;
       background: var(--card);
+      font-size: 0.8125rem;
     }
 
     /* ---------------------------------------------------------- the mark's row */
@@ -34,7 +38,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
     .brand { gap: 8px; }
     .brand-mark { width: 16px; height: 16px; border-radius: 4px; }
@@ -69,8 +73,8 @@
 
     /* ---------------------------------------------------------- the state */
 
-    .status { margin-bottom: 12px; }
-    .status-line { color: var(--text); }
+    .status { margin-bottom: 10px; }
+    .status-line { color: var(--text); font-size: 1.0625rem; }
     .status.warn .status-line { color: var(--warn); }
     .status.err .status-line { color: var(--danger); }
 
@@ -84,7 +88,7 @@
 
     /* A warning without a way out is a dead end — hence the button. */
     #status-fix:empty { display: none; }
-    #status-fix { margin-top: 10px; }
+    #status-fix { margin-top: 8px; }
 
     /*
       THE LEVEL CARD: the flyout's mini curve and its number. The line is the music's level
@@ -96,28 +100,41 @@
       It names no service, like the sentence above it: "Music", and the reader knows which.
     */
     .level {
-      margin-bottom: 12px;
-      padding: 8px 12px;
+      margin-bottom: 8px;
+      padding: 6px 10px;
       background: var(--card-hover);
       border: 1px solid var(--line);
       border-radius: var(--r-control);
     }
     .level[hidden] { display: none; }
-    .level-curve { display: block; width: 100%; height: 44px; overflow: visible; }
+    .level-curve { display: block; width: 100%; height: 30px; overflow: visible; }
     .level-curve polyline { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
     .level-curve.moved polyline { stroke: var(--brand-ink); }
     .level-curve circle { fill: var(--text); }
-    .level-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; min-height: 24px; }
-    .level-row .glyph { width: 20px; height: 20px; color: var(--text-2); }
+    .level-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-height: 20px; }
+    .level-row .glyph { width: 16px; height: 16px; color: var(--text-2); }
     .level-name { flex: 1; color: var(--text-2); }
-    .level-value { font-variant-numeric: tabular-nums; }
+    .level-value { font-size: 1rem; font-variant-numeric: tabular-nums; }
 
     /* ---------------------------------------------------------- the settings here */
 
-    /* The flyout's rows are shorter than the window's: 56 px rather than 64. */
-    .setting { min-height: 56px; padding: 10px 12px; column-gap: 12px; grid-template-columns: 24px minmax(0, 1fr) auto; }
-    .setting.stack { grid-template-columns: 24px minmax(0, 1fr); }
-    .setting .seg button { padding: 0 10px; }
+    /* Shorter than the flyout's 56 px rows: 44 px, with the text a step down to match. */
+    .setting { min-height: 44px; padding: 6px 10px; column-gap: 10px; grid-template-columns: 18px minmax(0, 1fr) auto; }
+    .setting.stack { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; }
+    .setting-name { font-size: 0.8125rem; }
+    .setting-detail { font-size: 0.6875rem; line-height: 1.4; }
+    .setting > .glyph { width: 14px; height: 14px; }
+    .seg { padding: 1px; }
+    .setting .seg button { padding: 0 8px; font-size: 0.8125rem; }
+    .slider { gap: 8px; }
+    .slider-val { min-width: 2.8em; }
+    .range { height: 24px; }
+    .range::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; }
+    .selwrap select { min-height: 28px; font-size: 0.8125rem; padding-left: 9px; }
+    .switch { gap: 8px; min-height: 28px; }
+    .switch::before { font-size: 0.8125rem; }
+    .btn { font-size: 0.8125rem; min-height: 28px; padding: 0 10px; }
+    .infobar { padding: 8px 10px; column-gap: 10px; row-gap: 8px; }
 
     /*
       THE HAND-OFF. While Viblyy Desktop is linked the music is set up in the app, so the
@@ -128,6 +145,7 @@
     .handoff-sub { margin: 2px 0 0; font-size: 0.75rem; color: var(--text-2); }
     .handoff-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--text-2); }
     #handoff { margin-bottom: 4px; }
+    .handoff-title { font-size: 0.8125rem; }
 
     /* ---------------------------------------------------------- foot */
 
@@ -136,17 +154,17 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 12px;
-      padding-top: 12px;
+      margin-top: 8px;
+      padding-top: 8px;
       border-top: 1px solid var(--line);
     }
     footer .btn .glyph { width: 12px; height: 12px; }
     .keys { display: inline-flex; gap: 3px; }
     kbd {
       font: inherit;
-      font-size: 0.6875rem;
+      font-size: 0.625rem;
       color: var(--text-3);
-      padding: 3px 6px;
+      padding: 1px 5px;
       border-radius: var(--r-control);
       background: var(--card-hover);
       border: 1px solid var(--line);
@@ -226,7 +244,7 @@
   </div>
 
   <div class="level" id="level" aria-hidden="true" hidden>
-    <svg class="level-curve" id="level-curve" viewBox="0 0 300 44" preserveAspectRatio="none">
+    <svg class="level-curve" id="level-curve" viewBox="0 0 300 30" preserveAspectRatio="none">
       <polyline points="0,4 300,4"/>
       <circle r="3" cx="300" cy="4"/>
     </svg>

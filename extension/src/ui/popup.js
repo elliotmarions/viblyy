@@ -135,7 +135,7 @@ let lastDips = [];
 function paintCurve(dips = [], now = Date.now()) {
   lastDips = dips;
   const svg = document.getElementById('level-curve');
-  const W = 300, UP = 4, DOWN = 40, RAMP = 4;
+  const W = 300, UP = 4, DOWN = 26, RAMP = 4;
   const from = now - CURVE_WINDOW_MS;
   const x = t => Math.min(1, Math.max(0, (t - from) / CURVE_WINDOW_MS)) * (W - 4);
 
