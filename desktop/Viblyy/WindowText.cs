@@ -373,4 +373,50 @@ public static class WindowText
         Tip.AsItArrives => "Try As it arrives",
         _ => "Got it",
     };
+
+    // ------------------------------------------------------------ the account (docs/accounts.md)
+
+    /// <summary>The card that stands in for the page while no one is signed in, or the account is overdue a check.</summary>
+    public static string AccountTitle(AccountStatus status) => status == AccountStatus.NeedsCheck
+        ? "Viblyy needs to check your account"
+        : "Sign in to Viblyy";
+
+    public static string AccountBody(AccountStatus status) => status == AccountStatus.NeedsCheck
+        ? "It has been more than 30 days since Viblyy could reach its server. Connect to the internet and it checks by itself. Until then, the music stays where it is."
+        : "Viblyy Desktop is free. Your account is your email address and nothing else: nothing about your music, or what Claude writes, is ever sent.";
+
+    public const string AccountWays = "With Google, Microsoft, or a code by email. It opens in your browser.";
+
+    public static string AccountButton(AccountStatus status) => status == AccountStatus.NeedsCheck ? "Check now" : "Sign in via browser";
+
+    public const string AccountPaste = "Paste code";
+
+    /// <summary>The line under the buttons: where the sign-in stands. Empty before anything was pressed.</summary>
+    public static string AccountProgress(bool waiting, bool busy, string? problem) =>
+        problem ?? (busy ? "Signing in…"
+            : waiting ? "Finish in your browser, then press Open Viblyy Desktop there. If Viblyy doesn't open, press Copy code there and Paste code here."
+            : "");
+
+    public const string AccountNoCode = "The clipboard has no sign-in code. Press Copy code on the web page first.";
+
+    /// <summary>Settings' account row: who is signed in.</summary>
+    public static string AccountHint(AccountStatus status, string? email) => status switch
+    {
+        AccountStatus.SignedIn => $"Signed in as {email}",
+        AccountStatus.NeedsCheck => $"{email} · not checked for more than 30 days",
+        AccountStatus.NotRequired => "No account needed on this build",
+        _ => "Not signed in",
+    };
+
+    public const string DeleteAccountHint = "Removes your account and your email address from Viblyy's server for good";
+
+    public const string DeleteAccountQuestion =
+        "Delete your Viblyy account? Your email address is removed from Viblyy's server for good, and you are signed out on this PC. Your settings on this PC stay.";
+
+    public const string DeleteAccountDone = "Your account was deleted.";
+
+    /// <summary>Settings' Privacy row. With the account, one thing is sent — the address — and the row says so.</summary>
+    public static string PrivacyHint(bool account) => account
+        ? "Your email address, for the account. No analytics, and nothing about your music or Claude is sent"
+        : "No account, no analytics, nothing sent over the network";
 }

@@ -36,7 +36,7 @@ SETTING UP
 The Claude desktop app is followed on its own. For Claude Code, Viblyy copies a short block of hooks that you paste into Claude Code's settings once.
 
 PRIVATE BY DESIGN
-No account, no analytics, no ads, and nothing sent over the network. Viblyy looks only at whether an answer has started and finished, never at what you or Claude wrote. The privacy policy lists everything it looks at.
+Free, with a free account: your email address and nothing else. No analytics, no ads, and nothing about your music or your conversations is ever sent. Viblyy looks only at whether an answer has started and finished, never at what you or Claude wrote. The privacy policy lists everything it looks at.
 
 GOOD TO KNOW
 Viblyy follows Claude Code and the Claude desktop app. For AI assistants and music in your browser, there is the Viblyy extension for Chrome.
@@ -60,7 +60,7 @@ Pause Viblyy for an hour, until tomorrow, or until you resume
 Follow every session, or only the one you pick
 See the music's level over the last fifteen minutes, one dip per answer
 Light and dark, following Windows
-No account, no analytics, nothing sent over the network
+Your account is your email address: nothing about your music or Claude is sent
 ```
 
 ### Screenshots
@@ -72,7 +72,12 @@ No account, no analytics, nothing sent over the network
 | `1-now.png` | Music drops when Claude answers, and comes back the moment you send. |
 | `2-flyout.png` | One click from the clock: see why the music is down, and bring it back up yourself. |
 | `3-welcome.png` | Works with Claude Code and the Claude desktop app. The desktop app is followed on its own; Claude Code takes one paste. |
-| `4-settings.png` | Nothing to learn: no account, nothing sent over the network, every setting on one page. |
+| `4-settings.png` | Nothing to learn: every setting on one page, and an account that is only your email address. |
+
+**The screenshots predate the account** (docs/accounts.md). `4-settings.png` still has the
+old Privacy line, "No account, no analytics, nothing sent over the network", and no Account
+section; retake it (docs/desktop.md, "Store screenshots") before the first upload that
+requires sign-in, and the caption above is already the new one.
 
 ### Short description
 

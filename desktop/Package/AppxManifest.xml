@@ -70,6 +70,14 @@
             <desktop:ExecutionAlias Alias="viblyy.exe" />
           </uap3:AppExecutionAlias>
         </uap3:Extension>
+        <!-- The sign-in page's way back: viblyy://signin?code=... starts viblyy.exe with the
+             link as its argument, and the running app takes the code (Protocol.cs,
+             docs/accounts.md). -->
+        <uap3:Extension Category="windows.protocol" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="viblyy" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Viblyy</uap:DisplayName>
+          </uap3:Protocol>
+        </uap3:Extension>
         <!-- Start with Windows. Off until the person ticks it in the tray's menu; Windows
              lists it under Settings > Apps > Startup. -->
         <desktop:Extension Category="windows.startupTask" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">

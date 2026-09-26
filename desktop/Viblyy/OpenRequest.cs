@@ -8,8 +8,12 @@ namespace Viblyy;
 /// </summary>
 public static class OpenRequest
 {
-    /// <summary>What a second start asks for. Quit is the same as Quit Viblyy in the menu: the music goes back up first.</summary>
-    public enum Page { Now, Settings, Flyout, Quit }
+    /// <summary>
+    /// What a second start asks for. Quit is the same as Quit Viblyy in the menu: the music goes
+    /// back up first. SignIn is the browser's <c>viblyy://</c> link: the code is in a file beside
+    /// the log (<see cref="Protocol"/>), and this says it is there.
+    /// </summary>
+    public enum Page { Now, Settings, Flyout, Quit, SignIn }
 
     private static string Name(string pipeName, Page page) => $@"Local\{pipeName}-open-{page.ToString().ToLowerInvariant()}";
 

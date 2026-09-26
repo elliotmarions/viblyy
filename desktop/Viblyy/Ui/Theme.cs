@@ -116,6 +116,7 @@ internal static class Glyph
     public const string Globe = "\uE774";
     public const string Pause = "\uE769";
     public const string Theme = "\uE790";
+    public const string Contact = "\uE77B";
 
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>
     public static string For(SessionInfo s) => s.Source switch
