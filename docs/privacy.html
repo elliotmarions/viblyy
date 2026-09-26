@@ -73,16 +73,18 @@
 <main>
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 26 September 2026</p>
+<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 27 September 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
   writes an answer, and turns it back up afterwards. Everything it needs to do that stays
-  on your computer. Viblyy has no account, no server, no analytics, and no advertising. It
-  does not collect, transmit, sell or share your personal data. It never keeps what you or
-  an AI assistant write: where it looks at text on the page, it is to answer a yes-or-no
-  question — is the message box empty, has the answer begun — and the text is let go in
-  the same step.</p>
+  on your computer. The Chrome extension has no account, no server, no analytics, and no
+  advertising, and it does not collect, transmit, sell or share your personal data. The
+  Windows app asks you to sign in: your account is your email address, and nothing about
+  your music, your conversations or when you use Viblyy is ever sent with it (see
+  <a href="#account">Your account</a>). Viblyy never keeps what you or an AI assistant
+  write: where it looks at text on the page, it is to answer a yes-or-no question — is the
+  message box empty, has the answer begun — and the text is let go in the same step.</p>
 </div>
 
 <h2>Who is responsible</h2>
@@ -308,9 +310,10 @@ Web Store User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h2>Viblyy for Windows</h2>
 <p>Viblyy is also a Windows app, from the Microsoft Store. It does the same thing for AI
-assistants that run outside the browser: Claude Code and the Claude desktop app. Like the
-extension, it has no account, no server, no analytics and no advertising, and it sends
-nothing over the network.</p>
+assistants that run outside the browser: Claude Code and the Claude desktop app. It has no
+analytics and no advertising. Unlike the extension, it asks you to sign in, and its account
+is the one thing it sends over the network (see <a href="#account">Your account</a>).
+Everything below that it looks at and stores stays on your computer.</p>
 
 <h3>What it looks at</h3>
 <ul>
@@ -352,9 +355,41 @@ nothing over the network.</p>
   button asks the app to open its window.</li>
 </ul>
 
-<h3>What it stores</h3>
-<p>Everything is on your computer and is never sent anywhere:</p>
+<h3 id="account">Your account</h3>
+<p>The account exists so that Viblyy Desktop can be yours, and later be paid for. It knows
+who you are, and never what Viblyy did for you.</p>
 <ul>
+  <li><strong>What it holds.</strong> Your email address; an id; which way you signed in
+  (Google, Microsoft or a link by email); when the account was made and when you last signed
+  in. If you sign in with Google or Microsoft, that service also shares the name and the
+  picture on your account with it, and they are stored with it; Viblyy does not use them.</li>
+  <li><strong>Who keeps it.</strong> Supabase, which runs the sign-in and stores the account
+  on Viblyy&rsquo;s behalf, as a processor under a data processing agreement, and uses it
+  for nothing else. Supabase keeps a log of sign-ins, with the IP address they came from,
+  for security; the sign-in emails are sent through it too. Google or Microsoft, if you sign
+  in with them, know that you signed in to Viblyy, under their own privacy policies.</li>
+  <li><strong>What the app sends.</strong> When you sign in, the code from the sign-in page.
+  After that, about twice a day, a request that keeps you signed in and confirms the account
+  still exists. When you sign out or delete the account, that request. Each holds only the
+  account&rsquo;s tokens: nothing about your music, your conversations, which programs are
+  playing, or when you use Viblyy.</li>
+  <li><strong>Offline.</strong> Viblyy keeps working for 30 days without reaching the
+  server, and asks to check the account after that.</li>
+  <li><strong>Delete it.</strong> Settings, &ldquo;Delete account&rdquo;, removes the account
+  and your email address from the server for good, and signs you out on the computer. You
+  can also write to <a href="mailto:support@viblyy.com">support@viblyy.com</a> and it will
+  be deleted for you.</li>
+</ul>
+<p>Viblyy handles your email address because you need it to use the app (the performance of
+a contract, under the GDPR), and you can ask to see, correct or delete it at the address
+above.</p>
+
+<h3>What it stores</h3>
+<p>Everything else is on your computer and is never sent anywhere:</p>
+<ul>
+  <li><strong>Your sign-in</strong>, in the app&rsquo;s folder, encrypted by Windows so that
+  only your Windows user can read it: the tokens that keep you signed in, your account&rsquo;s
+  id and email address, and when the account was last confirmed.</li>
   <li><strong>A log</strong>, in the app&rsquo;s own folder, of what it saw and did: times,
   the events above, conversation ids and folder names. It helps with support when the music
   did not do what you expected, and you can open it from the app&rsquo;s settings. It holds
@@ -378,8 +413,10 @@ nothing over the network.</p>
 </ul>
 
 <h3>Deleting it</h3>
-<p>Uninstalling Viblyy from Windows removes the app and its folder, and with it the log,
-the list of programs it has turned down, the daily counts, and the file for Chrome. Two small things
+<p>Uninstalling Viblyy from Windows removes the app and its folder, and with it your
+sign-in, the log, the list of programs it has turned down, the daily counts, and the file
+for Chrome. It does not delete your account: do that in Settings first, or write to
+support. Two small things
 stay behind, because Windows keeps them outside the app&rsquo;s folder, and neither holds
 anything about you: your settings, under <code>HKEY_CURRENT_USER\Software\Viblyy</code>, and
 Chrome&rsquo;s registry entry, under
@@ -391,8 +428,8 @@ settings file, so otherwise the hooks stay there, calling an app that is gone; y
 then remove the lines that run <code>viblyy</code> from that file by hand.</p>
 
 <h2>Children</h2>
-<p>Viblyy is a volume control. It is not directed at children, and it collects no personal
-information from anyone, of any age.</p>
+<p>Viblyy is a volume control. It is not directed at children. The only personal
+information it collects from anyone is the Windows app&rsquo;s account, described above.</p>
 
 <h2>Changes to this policy</h2>
 <p>If Viblyy ever begins handling data differently, this page will be updated before the

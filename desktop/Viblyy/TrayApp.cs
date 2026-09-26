@@ -35,6 +35,8 @@ public sealed class TrayApp : ApplicationContext
     private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
+    private readonly Account _account;
+    private DateTimeOffset _accountChecked;
 
     private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page, string? inside)
     {
@@ -58,7 +60,8 @@ public sealed class TrayApp : ApplicationContext
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Flyout().Toggle(); };
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
         // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
-        _pauseClock.Tick += (_, _) => ShowState();
+        // So does the account's offline allowance, and its twice-daily check.
+        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); };
         _pauseClock.Start();
 
         var file = _log;
@@ -66,6 +69,12 @@ public sealed class TrayApp : ApplicationContext
         // Written into the container's copy of the log, like everything from this start; the
         // window says it where a person looks.
         if (inside is not null) file.Write($"[viblyy] started inside {inside}'s package and could not get out: Chrome will not find this start");
+        // The account comes before the host: the host asks it, at every signal, whether the
+        // music may move (docs/accounts.md).
+        Protocol.Register(exe, file.Write);
+        _account = new Account(AccountStore.Default(), new AccountClient(), file.Write);
+        _account.Changed += OnAccountChanged;
+
         _host = new AppHost(
             log: file.Write,
             onSignal: s =>
@@ -95,16 +104,19 @@ public sealed class TrayApp : ApplicationContext
             {
                 var player = Ui.Players.Of(outcome);
                 if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
-            });
+            },
+            mayDuck: () => _account.MayDuck);
 
         OfferAutostart(file);
 
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
+        _ = StartAccountAsync();
 
         // Windows 11 puts a new icon in the overflow, where nobody finds it, so a start by
-        // hand opens the window. A start with Windows is quiet: the icon, nothing more.
-        if (greet || inside is not null) Open(page);
+        // hand opens the window. A start with Windows is quiet: the icon, nothing more —
+        // unless no one is signed in, when a quiet icon would be an app silently doing nothing.
+        if (greet || inside is not null || !_account.MayDuck) Open(page);
         _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
     }
 
@@ -130,6 +142,10 @@ public sealed class TrayApp : ApplicationContext
             case OpenRequest.Page.Settings: Window().ShowSettings(); break;
             case OpenRequest.Page.Flyout: Flyout().Toggle(); break;
             case OpenRequest.Page.Quit: Quit(); break;
+            case OpenRequest.Page.SignIn:
+                Window().ShowNow();
+                _ = _account.PickUpCodeAsync();
+                break;
             default: Window().ShowNow(); break;
         }
     }
@@ -178,6 +194,14 @@ public sealed class TrayApp : ApplicationContext
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Tell: Tell,
         CloseTip: tip => { Tips.Close(tip); _window?.Refresh(State()); },
+        SignIn: () =>
+        {
+            if (_account.Status == AccountStatus.NeedsCheck) _ = _account.CheckAsync();
+            else _account.BeginSignIn(Open);
+        },
+        PasteCode: PasteCode,
+        SignOut: () => _ = _account.SignOutAsync(),
+        DeleteAccount: DeleteAccount,
         Quit: Quit);
 
     private Ui.WindowState State()
@@ -202,7 +226,54 @@ public sealed class TrayApp : ApplicationContext
             Inside: _inside,
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
+            Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
             Now: now);
+    }
+
+    /// <summary>A code a second start left before this one was listening, then the account confirmed once.</summary>
+    private async Task StartAccountAsync()
+    {
+        await _account.PickUpCodeAsync();
+        _accountChecked = DateTimeOffset.Now;
+        await _account.CheckAsync();
+    }
+
+    private void KeepAccount()
+    {
+        _account.Tick();
+        var now = DateTimeOffset.Now;
+        if (_account.Session is null || now - _accountChecked < Account.CheckEvery) return;
+        _accountChecked = now;
+        _ = _account.CheckAsync();
+    }
+
+    // Signed out with the music down, nothing would ever bring it back up: the gate drops the
+    // send that would. So it comes back up the moment the gate closes.
+    private void OnAccountChanged()
+    {
+        var may = _account.MayDuck;
+        if (_mayDuckWas && !may) _host?.BringMusicBack();
+        _mayDuckWas = may;
+        _window?.Refresh(State());
+    }
+
+    private bool _mayDuckWas = true;
+
+    private void PasteCode()
+    {
+        string? text = null;
+        try { text = Clipboard.GetText(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or ThreadStateException) { }
+        if (SignInLink.CodeFrom(text) is { } code) _ = _account.FinishSignInAsync(code);
+        else Tell(WindowText.AccountNoCode);
+    }
+
+    private async void DeleteAccount()
+    {
+        var sure = MessageBox.Show(WindowText.DeleteAccountQuestion, "Viblyy", MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (sure != DialogResult.Yes) return;
+        if (await _account.DeleteAsync()) Tell(WindowText.DeleteAccountDone);
     }
 
     private void SetDuckLevel(int percent)
@@ -299,6 +370,12 @@ public sealed class TrayApp : ApplicationContext
         open.Click += (_, _) => Window().ShowNow();
         menu.Items.Add(open);
         menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view, DateTimeOffset.Now)) { Enabled = false });
+        if (!_account.MayDuck)
+        {
+            var signIn = new ToolStripMenuItem(WindowText.AccountTitle(_account.Status));
+            signIn.Click += (_, _) => Window().ShowNow();
+            menu.Items.Add(signIn);
+        }
         var paused = view.IsPaused(DateTimeOffset.Now);
         if (view.Ducked && !paused)
         {

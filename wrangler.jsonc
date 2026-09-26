@@ -45,6 +45,13 @@
   ],
   "workers_dev": true,
 
+  // The account project (docs/accounts.md). Public, like the URL the app and the sign-in page
+  // carry. The service-role key is a secret, set with `npx wrangler secret put
+  // SUPABASE_SERVICE_ROLE_KEY`, and never written here.
+  "vars": {
+    "SUPABASE_URL": "https://REPLACE_WITH_PROJECT_REF.supabase.co"
+  },
+
   "kv_namespaces": [
     {
       "binding": "NOTIFY",

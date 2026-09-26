@@ -18,6 +18,7 @@ internal sealed record WindowState(
     string? Inside,
     bool AutostartOn,
     bool NothingYet,
+    AccountView Account,
     DateTimeOffset Now);
 
 /// <summary>What the window can ask the app to do. The window decides nothing itself.</summary>
@@ -42,6 +43,10 @@ internal sealed record WindowActions(
     Action OpenPrivacy,
     Action<string> Tell,
     Action<Tip> CloseTip,
+    Action SignIn,
+    Action PasteCode,
+    Action SignOut,
+    Action DeleteAccount,
     Action Quit);
 
 /// <summary>
@@ -65,6 +70,9 @@ internal sealed class StatusWindow : Form
     // alone would count as met before (Setup.IsDone) — does not end the setup under the hand.
     private bool? _setupOpen;
 
+    // Whether Settings shows the account section: false on a build with no account project.
+    private bool _hasAccount;
+
     private readonly SelectorBar _tabs;
     private readonly Panel _now;
     private readonly Panel _settings;
@@ -74,6 +82,7 @@ internal sealed class StatusWindow : Form
     private readonly FluentButton _bringBack;
     private readonly PlayerCard _player;
     private readonly SetupCard _setup;
+    private readonly AccountCard _account;
     private readonly InfoBar _inside;
     private readonly TipCard _tip;
     private readonly StatTile _answers, _quiet, _streak;
@@ -91,8 +100,8 @@ internal sealed class StatusWindow : Form
 
     // Settings
     private readonly TextBlock _settingsTitle;
-    private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _log, _privacy;
+    private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _accountHeader, _aboutHeader;
+    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _accountRow, _deleteRow, _log, _privacy;
     private readonly Segmented _duckAtChoice;
     private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
@@ -135,6 +144,9 @@ internal sealed class StatusWindow : Form
         };
         _player = new PlayerCard(_look);
         _setup = new SetupCard(_look, actions, LayoutPages, FinishSetup);
+        // Signed out, this stands in for the whole page, the setup included: nothing on it
+        // moves the music until someone is signed in (Account.MayDuck).
+        _account = new AccountCard(_look, _do.SignIn, _do.PasteCode) { Visible = false };
         // Started from inside another app's package, and the way out through Explorer did not
         // work (Container). Above everything else: until it is started again, Chrome cannot
         // find it, and nothing else on the page would say why.
@@ -163,7 +175,7 @@ internal sealed class StatusWindow : Form
             () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
         _todayHeader = new SectionHeader(_look, "Today", () => _last is null ? "" : WindowText.TodaySince(_last.Started, _last.Now, TimeZoneInfo.Local));
         _earlier = new TextBlock(_look, () => [new Run(WindowText.Earlier(_earlierCount), _look.T.Caption, _look.P.Text3)]);
-        _now.Controls.AddRange([_header, _bringBack, _player, _setup, _inside, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
+        _now.Controls.AddRange([_header, _bringBack, _player, _account, _setup, _inside, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
             _todayHeader, _earlier]);
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
@@ -225,6 +237,17 @@ internal sealed class StatusWindow : Form
             UseTheme();
         };
         _theme = new SettingRow(_look, Glyph.Theme, "Theme", () => (WindowText.ThemeHint((AppTheme)_themeChoice.Selected), false), _themeChoice);
+        // Who is signed in, the way out, and the way to be forgotten. Hidden on a build with no
+        // account project (AccountConfig.IsConfigured), where there is nothing to show.
+        _accountHeader = new SectionHeader(_look, "Account", () => "");
+        var signOut = new FluentButton(_look, "Sign out");
+        signOut.Click += (_, _) => _do.SignOut();
+        _accountRow = new SettingRow(_look, Glyph.Contact, "Account",
+            () => (WindowText.AccountHint(_last?.Account.Status ?? AccountStatus.NotRequired, _last?.Account.Email), false), signOut);
+        var delete = new FluentButton(_look, "Delete account");
+        delete.Click += (_, _) => _do.DeleteAccount();
+        _deleteRow = new SettingRow(_look, Glyph.Close, "Delete account", () => (WindowText.DeleteAccountHint, false), delete);
+        _accountHeader.Visible = _accountRow.Visible = _deleteRow.Visible = false;
         _aboutHeader = new SectionHeader(_look, "About", () => "");
         var openLog = new FluentButton(_look, "Open");
         openLog.Click += (_, _) => _do.OpenLog();
@@ -233,13 +256,13 @@ internal sealed class StatusWindow : Form
         var privacy = new FluentButton(_look, "viblyy.com/privacy");
         privacy.Click += (_, _) => _do.OpenPrivacy();
         _privacy = new SettingRow(_look, Glyph.Shield, "Privacy",
-            () => ("No account, no analytics, nothing sent over the network", false), privacy);
+            () => (WindowText.PrivacyHint(AccountConfig.IsConfigured), false), privacy);
         _footer = new TextBlock(_look, () =>
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
         _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
-            _appearanceHeader, _theme, _aboutHeader, _log, _privacy, _footer, _quit]);
+            _appearanceHeader, _theme, _accountHeader, _accountRow, _deleteRow, _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
         ShowPage();
@@ -306,24 +329,30 @@ internal sealed class StatusWindow : Form
 
         var v = state.View;
         var paused = v.IsPaused(state.Now);
-        // The setup instead of the page, until it is done or skipped. Only the notice that
-        // Chrome cannot find this start stands above it: nothing in the setup would work.
-        var setup = _setupOpen ??= !Setup.IsDone(state.HooksInstalled);
+        // Signed out, the account card instead of the page; then the setup instead of the
+        // page, until it is done or skipped. Only the notice that Chrome cannot find this
+        // start stands above them: nothing in either would work. The setup is decided only
+        // once the account is settled, so signing in does not skip it.
+        var signIn = state.Account.Blocks;
+        var setup = !signIn && (_setupOpen ??= !Setup.IsDone(state.HooksInstalled));
+        var cover = signIn || setup;
+        _account.Visible = signIn;
+        if (signIn) _account.Show(state.Account);
         _header.Title = WindowText.Title(v, state.Now);
         _header.Since = !paused && v.Ducked && v.DuckedSince is { } since ? WindowText.Since(state.Now - since) : null;
         _header.Why = WindowText.Why(v, state.Now);
         _bringBack.Text = paused ? "Resume" : "Music back up now";
-        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet && !setup;
+        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet && !cover;
         _player.Player = state.Player;
         _player.Ducked = v.Ducked;
-        _player.Visible = state.Player is not null && !state.NothingYet && !setup;
+        _player.Visible = state.Player is not null && !state.NothingYet && !cover;
 
         _setup.Visible = setup;
         if (setup) _setup.Refresh(state);
         _inside.Visible = state.Inside is not null;
-        _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !setup;
+        _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !cover;
 
-        var tip = setup ? null : Tips.Next(Setup.ReadUses(), state.HooksInstalled, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
+        var tip = cover ? null : Tips.Next(Setup.ReadUses(), state.HooksInstalled, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
         _tip.Visible = tip is not null;
         if (tip is { } t && _tip.Tip != t) _tip.Show(t);
 
@@ -335,10 +364,10 @@ internal sealed class StatusWindow : Form
         _curve.Now = state.Now;
         _curve.Ducked = v.Ducked;
 
-        ShowToday(setup ? [] : state.TodayDips, state.Now);
+        ShowToday(cover ? [] : state.TodayDips, state.Now);
 
         var keys = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var s in setup ? [] : v.Sessions)
+        foreach (var s in cover ? [] : v.Sessions)
         {
             keys.Add(s.Key);
             if (!_rows.TryGetValue(s.Key, out var row))
@@ -358,7 +387,11 @@ internal sealed class StatusWindow : Form
             _rows[gone].Dispose();
             _rows.Remove(gone);
         }
-        _noSession.Visible = !setup && v.Sessions.Count == 0;
+        _noSession.Visible = !cover && v.Sessions.Count == 0;
+        // Set from the state, never read back: a control reads as hidden while its page is.
+        _hasAccount = state.Account.Status != AccountStatus.NotRequired;
+        _accountHeader.Visible = _accountRow.Visible = _hasAccount;
+        _deleteRow.Visible = _hasAccount && state.Account.Email is not null;
 
         // "Connect again" went: pointing moved hooks at a moved exe is what Disconnect and
         // Connect do in turn, and the packaged app's hooks call its alias, which never moves.
@@ -542,6 +575,7 @@ internal sealed class StatusWindow : Form
         var stack = new Stack(_now, S(32), S(12), S(24));
 
         if (_inside.Visible) stack.Put(_inside, S(72), gap: S(24));
+        if (_account.Visible) stack.Put(_account, _account.HeightFor(stack.Width), gap: S(20));
         if (_setup.Visible) stack.Put(_setup, _setup.HeightFor(stack.Width), gap: S(20));
         if (_header.Visible)
         {
@@ -614,6 +648,13 @@ internal sealed class StatusWindow : Form
         stack.Put(_autostart, S(64), gap: S(24));
         stack.Put(_appearanceHeader, _appearanceHeader.Natural, gap: S(8));
         stack.Put(_theme, S(64), gap: S(24));
+        if (_hasAccount)
+        {
+            var canDelete = _last?.Account.Email is not null;
+            stack.Put(_accountHeader, _accountHeader.Natural, gap: S(8));
+            stack.Put(_accountRow, S(64), gap: canDelete ? S(4) : S(24));
+            if (canDelete) stack.Put(_deleteRow, S(64), gap: S(24));
+        }
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
         stack.Put(_log, S(64), gap: S(4));
         stack.Put(_privacy, S(64), gap: S(16));

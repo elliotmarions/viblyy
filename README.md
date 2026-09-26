@@ -31,6 +31,11 @@ removed still decide the shape of this one; see
 [Two products, one boundary](docs/architecture.md#two-products-one-boundary) and
 [`docs/desktop.md`](docs/desktop.md), "The browser, through the extension".
 
+**Viblyy Desktop asks for an account; the extension never does** (since 2026-09-27). The
+account is an email address, signed in through the browser; nothing about the music or
+Claude is sent with it. Free for now; a daily allowance and a subscription come later. The
+plan, the flow and the setup of the Supabase project are in [`docs/accounts.md`](docs/accounts.md).
+
 The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in
 [`docs/providers/`](docs/providers/). The Windows app has its own document —

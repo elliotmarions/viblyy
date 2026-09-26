@@ -110,13 +110,19 @@ if (!existsSync(new URL('sitemap.xml', SITE))) {
   problems.push('site/sitemap.xml is missing');
 } else {
   const listed = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]).sort();
-  const expected = pages.map(addressOf).sort();
+  // A page that asks not to be indexed — the sign-in page, which is only for people sent
+  // there by the app — stays out: a sitemap that offers a page the page itself refuses is
+  // two instructions that disagree.
+  const hidden = new Set(pages.filter(f => /<meta name="robots" content="[^"]*noindex/.test(read(f))).map(addressOf));
+  const expected = pages.map(addressOf).filter(u => !hidden.has(u)).sort();
 
   for (const missing of expected.filter(u => !listed.includes(u))) {
     problems.push(`sitemap.xml does not list ${missing}, which site/ serves`);
   }
   for (const extra of listed.filter(u => !expected.includes(u))) {
-    problems.push(`sitemap.xml lists ${extra}, and site/ has no such page`);
+    problems.push(hidden.has(extra)
+      ? `sitemap.xml lists ${extra}, which asks not to be indexed`
+      : `sitemap.xml lists ${extra}, and site/ has no such page`);
   }
 }
 

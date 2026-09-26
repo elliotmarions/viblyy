@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="Sign in to Viblyy Desktop with Google, Microsoft or a link by email, then go back to the app. Your account is your email address.">
+<!-- A page for people who came from the app, not for a search result: nothing here is
+     worth finding, and a crawler following the buttons would only start sign-ins.
+     tools/verify-site-seo.mjs keeps a noindex page out of the sitemap. -->
+<meta name="robots" content="noindex">
+<title>Sign in to Viblyy Desktop</title>
+<link rel="canonical" href="https://viblyy.com/signin">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/signin">
+<meta property="og:title" content="Sign in to Viblyy Desktop">
+<meta property="og:description" content="Sign in to Viblyy Desktop with Google, Microsoft or a link by email, then go back to the app. Your account is your email address.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  /*
+    One card, one of five things in it at a time — which one is decided by the address:
+      ?challenge=…   from the app: the ways to sign in
+      ?code=…        back from Google, Microsoft or the email link: the way back to the app
+      ?error=…       the provider said no
+      (nothing)      opened by hand: sign-in starts in the app
+    and a fifth, when the account project is not set up yet. Every one is in the markup and
+    hidden; the script shows one. docs/accounts.md has the flow end to end.
+  */
+  .card {
+    max-width: 440px;
+    margin: 40px auto 0;
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+  .state { display: none; }
+  .state.on { display: block; }
+  .card h2 { margin: 0 0 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+  .card p { margin: 0 0 16px; font-size: 16px; line-height: 1.55; color: var(--text-2); }
+  .card p:last-child { margin-bottom: 0; }
+  .card b { color: var(--text); font-weight: 600; }
+
+  .ways { display: grid; gap: 10px; }
+  .way, .go, .copy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 16px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font: 600 16px/1.2 var(--font);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.18s, background 0.18s;
+  }
+  .way:hover, .copy:hover { border-color: var(--text-3); background: var(--surface-2); }
+  .way svg { width: 20px; height: 20px; flex: none; }
+  .way:disabled, .go[aria-disabled="true"] { opacity: 0.55; cursor: progress; }
+
+  /* The one thing to press when back from the provider: the brand's plate, as the app's primary button. */
+  .go { background: var(--plate); border-color: #4a4585; color: #fff; font-size: 17px; }
+  .go:hover { background: #3a3572; }
+
+  .or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 18px 0;
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  .or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+
+  .mail label { display: block; margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+  .field {
+    display: flex;
+    gap: 8px;
+    padding: 5px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+  }
+  .field:focus-within { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgb(152 149 187 / 22%); }
+  .field input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: 500 16px/1.2 var(--font);
+    outline: none;
+  }
+  .field input::placeholder { color: var(--text-3); }
+  .field button {
+    flex: none;
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--text);
+    color: var(--bg);
+    font: 700 15px/1.2 var(--font);
+    cursor: pointer;
+  }
+  .field button:disabled { opacity: 0.55; cursor: progress; }
+
+  .status { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+  .status:empty { display: none; }
+  .status.ok { color: var(--play); }
+  .status.bad { color: var(--svc-claude); }
+
+  .code {
+    margin: 16px 0 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    font: 500 14px/1.4 var(--mono);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .fine { margin: 18px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-3); }
+  .fine a { color: var(--text-2); text-underline-offset: 2px; }
+</style>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main>
+  <section class="page-head">
+    <h1>Sign in to Viblyy Desktop</h1>
+    <p class="lead lede">Your account is your email address. Nothing about your music, or what Claude writes, is ever sent.</p>
+  </section>
+
+  <div class="card" aria-live="polite">
+    <!-- From the app: the three ways in. -->
+    <div class="state" id="choose">
+      <div class="ways">
+        <button type="button" class="way" data-provider="google">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+          Continue with Google
+        </button>
+        <button type="button" class="way" data-provider="azure">
+          <svg viewBox="0 0 21 21" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#F25022"/><rect x="11" y="1" width="9" height="9" fill="#7FBA00"/><rect x="1" y="11" width="9" height="9" fill="#00A4EF"/><rect x="11" y="11" width="9" height="9" fill="#FFB900"/></svg>
+          Continue with Microsoft
+        </button>
+      </div>
+      <div class="or">or</div>
+      <form class="mail" id="mail" novalidate>
+        <label for="email">Get a sign-in link by email</label>
+        <div class="field">
+          <input type="email" id="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+          <button type="submit">Send link</button>
+        </div>
+        <p class="status" id="mail-status" role="status"></p>
+      </form>
+      <p class="fine">Open the email&rsquo;s link on this computer: it comes back here, and this page
+      opens Viblyy. By signing in you agree to the <a href="privacy.html">privacy policy</a>.</p>
+    </div>
+
+    <!-- Back from the provider: the way back to the app, and the way around it. -->
+    <div class="state" id="back">
+      <h2>You&rsquo;re signed in</h2>
+      <p>Go back to Viblyy to finish. If your browser asks whether to open Viblyy, allow it.</p>
+      <a class="go" id="open-app" href="#">Open Viblyy Desktop</a>
+      <p class="fine">Viblyy didn&rsquo;t open? Copy the code, then press <b>Paste code</b> in Viblyy.</p>
+      <div class="code" id="code"></div>
+      <button type="button" class="copy" id="copy">Copy code</button>
+      <p class="status" id="copy-status" role="status"></p>
+    </div>
+
+    <!-- The provider refused, or the link had run out. -->
+    <div class="state" id="failed">
+      <h2>That didn&rsquo;t work</h2>
+      <p id="failed-why">The sign-in was cancelled or has expired.</p>
+      <p>Go back to Viblyy Desktop and press <b>Sign in via browser</b> to start again.</p>
+    </div>
+
+    <!-- Opened by hand. -->
+    <div class="state" id="start">
+      <h2>Start in the app</h2>
+      <p>Sign-in begins in Viblyy Desktop, so that the account lands in the app on this computer.
+      Open Viblyy and press <b>Sign in via browser</b>.</p>
+      <p>No Viblyy Desktop yet? <a href="windows.html">Get it for Windows</a>.</p>
+    </div>
+
+    <!-- Before the account project exists. -->
+    <div class="state" id="closed">
+      <h2>Sign-in isn&rsquo;t open yet</h2>
+      <p>Viblyy Desktop works without an account for now. Nothing to do here.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>Your account is your email address. Nothing you listen to, read or type is sent.</span>
+  <nav aria-label="Footer">
+    <a href="start.html">Get started</a>
+    <a href="works-with.html">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app</a>
+  </nav>
+</footer>
+
+<script>
+  // The account project. Public by design, like the same two values in the app
+  // (desktop/Viblyy/AccountConfig.cs): what protects the account is the PKCE secret the app
+  // never lets out, and Supabase's own rules, not these.
+  const SUPABASE_URL = 'https://REPLACE_WITH_PROJECT_REF.supabase.co';
+  const SUPABASE_ANON_KEY = 'REPLACE_WITH_ANON_KEY';
+  // Where Supabase sends the browser back to. It has to be on the project's list of
+  // redirect URLs (docs/accounts.md, step 3).
+  const BACK = 'https://viblyy.com/signin';
+
+  const configured = !SUPABASE_URL.includes('REPLACE_') && !SUPABASE_ANON_KEY.includes('REPLACE_');
+  const query = new URLSearchParams(location.search);
+  // Supabase puts an error in the fragment on some routes and in the query on others.
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const param = name => query.get(name) ?? fragment.get(name);
+
+  const show = id => {
+    for (const el of document.querySelectorAll('.state')) el.classList.toggle('on', el.id === id);
+  };
+
+  const code = query.get('code');
+  const challenge = query.get('challenge');
+  const error = param('error_description') || param('error');
+
+  if (code) {
+    // Back from the provider. The code is worth nothing without the verifier that stayed in
+    // the app, so it is fine on screen and on the clipboard. It is taken out of the address
+    // bar so a reload does not offer a spent code again.
+    history.replaceState(null, '', location.pathname);
+    show('back');
+    const link = `viblyy://signin?code=${encodeURIComponent(code)}`;
+    const open = document.getElementById('open-app');
+    open.href = link;
+    document.getElementById('code').textContent = code;
+    // Tried once by itself, as Wispr Flow does; the button stays for a browser that asks first.
+    setTimeout(() => { location.href = link; }, 400);
+
+    document.getElementById('copy').addEventListener('click', async () => {
+      const status = document.getElementById('copy-status');
+      try {
+        await navigator.clipboard.writeText(code);
+        status.textContent = 'Copied. Now press Paste code in Viblyy.';
+        status.className = 'status ok';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('code'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        status.textContent = 'Press Ctrl+C to copy the selected code.';
+        status.className = 'status';
+      }
+    });
+  } else if (error) {
+    history.replaceState(null, '', location.pathname);
+    document.getElementById('failed-why').textContent = error.replace(/\+/g, ' ');
+    show('failed');
+  } else if (!configured) {
+    show('closed');
+  } else if (challenge && /^[A-Za-z0-9_-]{43,128}$/.test(challenge)) {
+    show('choose');
+
+    // Google and Microsoft: straight to Supabase's authorize endpoint with the app's own
+    // challenge. No library — this page never holds a session, only passes the challenge on.
+    for (const button of document.querySelectorAll('[data-provider]')) {
+      button.addEventListener('click', () => {
+        const to = new URL(`${SUPABASE_URL}/auth/v1/authorize`);
+        to.searchParams.set('provider', button.dataset.provider);
+        to.searchParams.set('redirect_to', BACK);
+        to.searchParams.set('code_challenge', challenge);
+        to.searchParams.set('code_challenge_method', 's256');
+        // Microsoft's accounts only share the address when asked for it.
+        if (button.dataset.provider === 'azure') to.searchParams.set('scopes', 'email');
+        for (const b of document.querySelectorAll('.way')) b.disabled = true;
+        location.href = to;
+      });
+    }
+
+    // Email: a magic link, tied to the same challenge, so the link comes back here with a
+    // code only the app can use.
+    const form = document.getElementById('mail');
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const status = document.getElementById('mail-status');
+      const input = document.getElementById('email');
+      const button = form.querySelector('button');
+      const email = input.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        status.textContent = 'That doesn’t look like an email address.';
+        status.className = 'status bad';
+        input.focus();
+        return;
+      }
+      button.disabled = true;
+      status.textContent = '';
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/otp?redirect_to=${encodeURIComponent(BACK)}`, {
+          method: 'POST',
+          headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, create_user: true, code_challenge: challenge, code_challenge_method: 's256' }),
+        });
+        if (res.ok) {
+          status.textContent = `Sent. Open the link in the email to ${email} on this computer.`;
+          status.className = 'status ok';
+          input.disabled = true;
+          return;
+        }
+        status.textContent = res.status === 429
+          ? 'Too many emails just now. Wait a minute and try again.'
+          : 'The link could not be sent. Check the address and try again.';
+        status.className = 'status bad';
+      } catch {
+        status.textContent = 'Could not reach the server. Check your connection and try again.';
+        status.className = 'status bad';
+      }
+      button.disabled = false;
+    });
+  } else {
+    show('start');
+  }
+</script>
+</body>
+</html>

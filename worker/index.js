@@ -1,5 +1,5 @@
 /*
- * Viblyy — the website's two server-side routes.
+ * Viblyy — the website's server-side routes.
  *
  * GET /providers.json is the provider registry, and it runs through the Worker for one
  * header the assets do not send: `Access-Control-Allow-Origin: *`. The extension fetches
@@ -27,6 +27,13 @@
  * page, and the page reads ?notify= to say how it went. With JavaScript the page asks for
  * JSON and stays where it is.
  *
+ * POST /api/account/delete is Viblyy Desktop's "Delete account" (docs/accounts.md).
+ * The app sends the person's own access token; the Worker asks Supabase whose it is, and
+ * deletes that user with the service-role key — the one key that may, and the reason this
+ * is here and not in the app. The key is a Worker secret, never in this repository:
+ *   npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+ * Nothing is kept about the request. Until the project and the secret exist, it answers 503.
+ *
  * Every other request goes straight to the assets without running any of this. worker/ sits
  * outside site/ so its source is never served as a file.
  */
@@ -45,6 +52,8 @@ export default {
       res.headers.set("Access-Control-Allow-Origin", "*");
       return res;
     }
+
+    if (url.pathname === "/api/account/delete") return deleteAccount(request, env);
 
     if (url.pathname !== "/api/notify") return env.ASSETS.fetch(request);
     if (request.method !== "POST") {
@@ -78,3 +87,53 @@ export default {
     return answer("ok", 200);
   },
 };
+
+/**
+ * Deletes the account whose access token came with the request, and only that one: the id
+ * is Supabase's answer about the token, never something the caller says.
+ */
+async function deleteAccount(request, env) {
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  }
+  const base = env.SUPABASE_URL;
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || base.includes("REPLACE_") || !key) {
+    return Response.json({ error: "accounts are not set up" }, { status: 503 });
+  }
+
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return Response.json({ error: "no access token" }, { status: 401 });
+
+  let user;
+  try {
+    const who = await fetch(`${base}/auth/v1/user`, {
+      headers: { apikey: key, Authorization: `Bearer ${token}` },
+    });
+    if (who.status === 401 || who.status === 403) {
+      return Response.json({ error: "the access token is not valid" }, { status: 401 });
+    }
+    if (!who.ok) return Response.json({ error: "could not reach the account service" }, { status: 502 });
+    user = await who.json();
+  } catch {
+    return Response.json({ error: "could not reach the account service" }, { status: 502 });
+  }
+  if (!user || typeof user.id !== "string" || !user.id) {
+    return Response.json({ error: "the access token is not valid" }, { status: 401 });
+  }
+
+  try {
+    const gone = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+      method: "DELETE",
+      headers: { apikey: key, Authorization: `Bearer ${key}` },
+    });
+    // Already gone is what was asked for.
+    if (!gone.ok && gone.status !== 404) {
+      return Response.json({ error: "the account could not be deleted" }, { status: 502 });
+    }
+  } catch {
+    return Response.json({ error: "could not reach the account service" }, { status: 502 });
+  }
+  return Response.json({ deleted: true });
+}

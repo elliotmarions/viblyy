@@ -12,7 +12,8 @@ public sealed class AppHost(
     Action<Signal>? onSignal = null,
     Action<TurnCommand>? onCommand = null,
     Action<TrackerView>? onChanged = null,
-    Action<DuckOutcome>? onDucked = null)
+    Action<DuckOutcome>? onDucked = null,
+    Func<bool>? mayDuck = null)
 {
     private TurnLoop? _loop;
     private DuckOrchestrator? _orchestrator;
@@ -131,17 +132,32 @@ public sealed class AppHost(
         // being written, which "As it arrives" ducks on — in any window state and in a
         // terminal too. It follows a session from the hooks' send to its answer, so every
         // signal from the inbox passes by it.
-        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+        // Signed out, the signals are heard and logged but move nothing (Account.MayDuck): the
+        // one gate for Claude Code, Claude Desktop and the linked tabs alike, since all three
+        // arrive here. Said once each way in the log, not at every signal.
+        var gateOpen = true;
+        void Take(Signal s)
+        {
+            var open = mayDuck?.Invoke() ?? true;
+            if (open != gateOpen)
+            {
+                gateOpen = open;
+                log(open ? "[viblyy] signed in: the music follows the answers again" : "[viblyy] not signed in: the music stays where it is");
+            }
+            if (open) loop.Post(s);
+        }
+
+        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); Take(s); },
             message => log($"[viblyy/transcript] {message}"),
             follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
         var watchingTranscripts = transcripts.RunAsync(ct);
 
-        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); transcripts.Observe(s); loop.Post(s); },
+        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); transcripts.Observe(s); Take(s); },
             message => log($"[viblyy/inbox] {message}"));
 
         // Claude Desktop's chat, which no hook reaches (D6a). It posts into the same loop as
         // the inbox, so to the tracker it is one more session.
-        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); Take(s); },
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
 

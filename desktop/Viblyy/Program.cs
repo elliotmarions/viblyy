@@ -20,6 +20,11 @@ var rest = args.Skip(1).ToArray();
 // the console: here stdin and stdout are Chrome's pipes.
 if (NativeHost.IsLaunch(args)) return NativeHost.Serve(Inbox.PipeNameForCurrentUser());
 
+// The sign-in page handing its code back through viblyy://. The code waits beside the log for
+// the app, which is asked to look, or started to (Protocol). Before the command: the link is
+// the first argument, and would otherwise read as an unknown command.
+if (Protocol.LinkOf(args) is { } link) return SignedIn(link);
+
 if (command is not ("tray" or "settings" or "flyout" or "quit")) Terminal.Attach();
 
 return command switch
@@ -34,6 +39,12 @@ return command switch
     "hooks" => PrintHooks(),
     _ => Usage(),
 };
+
+static int SignedIn(string link)
+{
+    if (SignInLink.CodeFrom(link) is { } code) AccountStore.Default().LeaveCode(code);
+    return OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.SignIn) ? 0 : Tray(["--signin"]);
+}
 
 static int Tray(string[] rest)
 {
@@ -51,6 +62,7 @@ static int Tray(string[] rest)
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
     var page = rest.Contains("--settings") ? OpenRequest.Page.Settings
         : rest.Contains("--flyout") ? OpenRequest.Page.Flyout
+        : rest.Contains("--signin") ? OpenRequest.Page.SignIn
         : OpenRequest.Page.Now;
     if (single is null)
     {
