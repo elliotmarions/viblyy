@@ -149,8 +149,10 @@ sign-in can be sent, and this is the only one.
 
 ### 4. What AuthKit looks like
 
-**Branding**: the name Viblyy, the logo (`tools/vibly.svg`), the dark background
-`#0b0f17` and the navy `#2e2a5d`, so the page the app opens looks like the app. A custom
+**Branding**: the name Viblyy, the images in `store/workos/` (the icon, and the logo with
+the name in a version for a dark page and one for a light page, all made from
+`tools/vibly.svg`), the dark background `#0b0f17` and the navy `#2e2a5d`, so the page the
+app opens looks like the app. A custom
 domain for it (`auth.viblyy.com`) is optional and can come later.
 
 ### 5. The client id and the API key
