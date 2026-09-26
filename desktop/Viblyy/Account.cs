@@ -3,7 +3,7 @@ namespace Viblyy;
 /// <summary>Where the person stands with their account, which decides what the window shows and whether the music moves.</summary>
 public enum AccountStatus
 {
-    /// <summary>No project set up (<see cref="AccountConfig.IsConfigured"/>): Viblyy runs as it did before accounts.</summary>
+    /// <summary>No WorkOS environment set up (<see cref="AccountConfig.IsConfigured"/>): Viblyy runs as it did before accounts.</summary>
     NotRequired,
     /// <summary>No account on this PC. The window asks for one, and the music is not moved.</summary>
     SignedOut,
@@ -89,7 +89,7 @@ public sealed class Account
         Waiting = true;
         Problem = null;
         _log("[viblyy/account] sign-in opened in the browser");
-        openUrl(SignInLink.PageUrl(SignInLink.Challenge(verifier)));
+        openUrl(SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier)));
         Settle();
     }
 
@@ -121,7 +121,7 @@ public sealed class Account
                 _log($"[viblyy/account] signed in as {result.Session!.Email}");
                 break;
             case AccountReply.Refused:
-                // The code is spent or expired (they live five minutes); a new one needs a new start.
+                // The code is spent or expired (they live minutes); a new one needs a new start.
                 _store.DeleteVerifier();
                 Waiting = false;
                 Problem = "That sign-in has expired. Press Sign in via browser to try again.";

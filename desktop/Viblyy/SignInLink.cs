@@ -8,8 +8,8 @@ namespace Viblyy;
 /// secret the app keeps (the PKCE verifier) and the code the browser hands back.
 ///
 /// PKCE (RFC 7636) is what makes a code in a URL safe to pass around. The app sends only
-/// the SHA-256 of its secret to the browser; Supabase gives the code back only to someone
-/// who shows the secret itself. A code that is copied, logged or read by another program
+/// the SHA-256 of its secret to the browser; WorkOS gives a session for the code only to
+/// someone who shows the secret itself. A code that is copied, logged or read by another program
 /// on the machine is useless on its own — the secret never left this app.
 /// </summary>
 public static partial class SignInLink
@@ -23,15 +23,23 @@ public static partial class SignInLink
     /// <summary>The S256 challenge: base64url of the verifier's SHA-256.</summary>
     public static string Challenge(string verifier) => Base64Url(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
 
-    /// <summary>The page the browser opens, carrying the challenge and nothing else.</summary>
-    public static string PageUrl(string challenge) =>
-        $"{AccountConfig.SignInPage}?challenge={Uri.EscapeDataString(challenge)}";
+    /// <summary>
+    /// AuthKit's sign-in, which the browser opens: its own page with Google, Microsoft and a
+    /// code by email, carrying the challenge. It sends the browser back to
+    /// <see cref="AccountConfig.RedirectUri"/> with the code.
+    /// </summary>
+    public static string AuthorizeUrl(string challenge) =>
+        $"{AccountConfig.Api}/user_management/authorize"
+        + $"?client_id={Uri.EscapeDataString(AccountConfig.ClientId)}"
+        + $"&redirect_uri={Uri.EscapeDataString(AccountConfig.RedirectUri)}"
+        + "&response_type=code&provider=authkit"
+        + $"&code_challenge={Uri.EscapeDataString(challenge)}&code_challenge_method=S256";
 
     /// <summary>
     /// The code from what the web page handed over: the whole link, <c>viblyy://signin?code=…</c>,
-    /// or the code alone, as its "Copy code" button puts it on the clipboard. Supabase's codes
-    /// are UUIDs; anything else is refused rather than sent, so a clipboard holding some
-    /// unrelated text is never posted to the token endpoint.
+    /// or the code alone, as its "Copy code" button puts it on the clipboard. WorkOS's codes are
+    /// one word of letters and digits; anything else is refused rather than sent, so a clipboard
+    /// holding some unrelated text is never posted to the token endpoint.
     /// </summary>
     public static string? CodeFrom(string? text)
     {
@@ -60,6 +68,6 @@ public static partial class SignInLink
     private static string Base64Url(byte[] bytes) =>
         Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    [GeneratedRegex("^[A-Za-z0-9-]{8,128}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{8,256}$")]
     private static partial Regex Code();
 }

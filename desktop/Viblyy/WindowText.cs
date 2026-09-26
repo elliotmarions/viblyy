@@ -385,7 +385,7 @@ public static class WindowText
         ? "It has been more than 30 days since Viblyy could reach its server. Connect to the internet and it checks by itself. Until then, the music stays where it is."
         : "Viblyy Desktop is free. Your account is your email address and nothing else: nothing about your music, or what Claude writes, is ever sent.";
 
-    public const string AccountWays = "With Google, Microsoft, or a link by email. It opens in your browser.";
+    public const string AccountWays = "With Google, Microsoft, or a code by email. It opens in your browser.";
 
     public static string AccountButton(AccountStatus status) => status == AccountStatus.NeedsCheck ? "Check now" : "Sign in via browser";
 

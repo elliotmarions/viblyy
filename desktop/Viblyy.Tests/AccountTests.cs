@@ -4,7 +4,7 @@ using System.Text;
 namespace Viblyy.Tests;
 
 /// <summary>
-/// The account, without Supabase: the PKCE pair against the RFC's own example, the code the
+/// The account, without WorkOS: the PKCE pair against the RFC's own example, the code the
 /// browser hands back in each of its two shapes, the rule that decides whether the music
 /// may move, and the sign-in, check and sign-out against a server this file answers for.
 /// The session file is real and DPAPI-encrypted, in a folder of its own per test.
@@ -41,11 +41,14 @@ public sealed class AccountTests : IDisposable
     }
 
     [Fact]
-    public void The_page_is_given_the_challenge_and_not_the_verifier()
+    public void The_browser_is_given_the_challenge_and_not_the_verifier()
     {
         var verifier = SignInLink.NewVerifier();
-        var url = SignInLink.PageUrl(SignInLink.Challenge(verifier));
-        Assert.StartsWith("https://viblyy.com/signin?challenge=", url);
+        var url = SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier));
+        Assert.StartsWith("https://api.workos.com/user_management/authorize?client_id=", url);
+        Assert.Contains("&redirect_uri=https%3A%2F%2Fviblyy.com%2Fsignin&", url);
+        Assert.Contains("&provider=authkit", url);
+        Assert.Contains($"&code_challenge={SignInLink.Challenge(verifier)}&code_challenge_method=S256", url);
         Assert.DoesNotContain(verifier, url);
     }
 
@@ -107,18 +110,29 @@ public sealed class AccountTests : IDisposable
         Assert.Equal(AccountStatus.NeedsCheck, Account.StatusOf(session, T0.AddDays(30).AddMinutes(1), required: true));
     }
 
-    // ------------------------------------------------------------ Supabase's answers
+    // ------------------------------------------------------------ AuthKit's answers
 
     [Fact]
-    public void A_session_is_read_from_Supabase_token_answer()
+    public void A_session_is_read_from_AuthKit_answer_with_the_expiry_from_the_token_itself()
     {
-        var session = AccountClient.ParseSession(TokenJson("access-1", "refresh-1"), T0);
+        var session = AccountClient.ParseSession(TokenJson(Jwt("sess-1", T0.AddMinutes(5)), "refresh-1"), T0);
         Assert.NotNull(session);
-        Assert.Equal("user-1", session.UserId);
+        Assert.Equal("user_01", session.UserId);
         Assert.Equal("elliot@example.com", session.Email);
         Assert.Equal("refresh-1", session.RefreshToken);
-        Assert.Equal(T0.AddHours(1), session.AccessExpires);
+        Assert.Equal(T0.AddMinutes(5), session.AccessExpires);
         Assert.Equal(T0, session.Verified);
+    }
+
+    [Fact]
+    public void A_claim_is_read_from_a_token_and_nothing_from_what_is_not_one()
+    {
+        var jwt = Jwt("sess-9", T0.AddMinutes(5));
+        Assert.Equal("sess-9", AccountClient.Claim(jwt, "sid"));
+        Assert.Equal(T0.AddMinutes(5).ToUnixTimeSeconds().ToString(), AccountClient.Claim(jwt, "exp"));
+        Assert.Null(AccountClient.Claim(jwt, "email"));
+        Assert.Null(AccountClient.Claim("not-a-token", "sid"));
+        Assert.Null(AccountClient.Claim("a.%%%.c", "sid"));
     }
 
     [Theory]
@@ -131,10 +145,10 @@ public sealed class AccountTests : IDisposable
     }
 
     [Fact]
-    public void Both_of_Supabase_error_shapes_give_their_sentence()
+    public void The_server_own_sentence_is_kept_for_the_log()
     {
-        Assert.Equal("Invalid Refresh Token: Already Used", AccountClient.ErrorText("{\"code\":400,\"error_code\":\"refresh_token_already_used\",\"msg\":\"Invalid Refresh Token: Already Used\"}"));
-        Assert.Equal("invalid flow state", AccountClient.ErrorText("{\"error\":\"invalid_grant\",\"error_description\":\"invalid flow state\"}"));
+        Assert.Equal("The code has expired.", AccountClient.ErrorText("{\"error\":\"invalid_grant\",\"error_description\":\"The code has expired.\"}"));
+        Assert.Equal("Unauthorized", AccountClient.ErrorText("{\"message\":\"Unauthorized\"}"));
         Assert.Equal("refused", AccountClient.ErrorText("<html>"));
     }
 
@@ -144,7 +158,7 @@ public sealed class AccountTests : IDisposable
     public async Task Signing_in_exchanges_the_code_with_the_verifier_the_browser_never_saw()
     {
         var server = new Server();
-        server.Answer("grant_type=pkce", HttpStatusCode.OK, TokenJson("access-1", "refresh-1"));
+        server.Answer(Grant.Code, HttpStatusCode.OK, TokenJson(Access1, "refresh-1"));
         var store = new AccountStore(_folder);
         var account = new Account(store, new AccountClient(server), _log.Add, () => T0, required: true);
 
@@ -160,7 +174,9 @@ public sealed class AccountTests : IDisposable
         Assert.Equal(AccountStatus.SignedIn, account.Status);
         Assert.True(account.MayDuck);
         Assert.False(account.Waiting);
-        Assert.Contains($"\"auth_code\":\"{Code}\"", server.Bodies.Single());
+        Assert.Contains($"\"code\":\"{Code}\"", server.Bodies.Single());
+        Assert.Contains("\"client_id\":", server.Bodies.Single());
+        Assert.DoesNotContain("client_secret", server.Bodies.Single());
         Assert.Contains($"\"code_verifier\":\"{verifier}\"", server.Bodies.Single());
         Assert.Null(store.LoadVerifier());
         Assert.Equal("refresh-1", new AccountStore(_folder).LoadSession()?.RefreshToken);
@@ -170,7 +186,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_code_that_went_stale_asks_for_a_new_start()
     {
         var server = new Server();
-        server.Answer("grant_type=pkce", HttpStatusCode.BadRequest, "{\"error_code\":\"flow_state_expired\",\"msg\":\"invalid flow state, flow state has expired\"}");
+        server.Answer(Grant.Code, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\",\"error_description\":\"The code is invalid or has expired.\"}");
         var account = new Account(new AccountStore(_folder), new AccountClient(server), _log.Add, () => T0, required: true);
         account.BeginSignIn(_ => { });
 
@@ -197,7 +213,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_second_start_leaves_the_code_and_the_running_app_takes_it_once()
     {
         var server = new Server();
-        server.Answer("grant_type=pkce", HttpStatusCode.OK, TokenJson("access-1", "refresh-1"));
+        server.Answer(Grant.Code, HttpStatusCode.OK, TokenJson(Access1, "refresh-1"));
         var store = new AccountStore(_folder);
         var account = new Account(store, new AccountClient(server), _log.Add, () => T0, required: true);
         account.BeginSignIn(_ => { });
@@ -214,7 +230,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_check_keeps_the_rotated_refresh_token()
     {
         var server = new Server();
-        server.Answer("grant_type=refresh_token", HttpStatusCode.OK, TokenJson("access-2", "refresh-2"));
+        server.Answer(Grant.Refresh, HttpStatusCode.OK, TokenJson(Access2, "refresh-2"));
         var store = new AccountStore(_folder);
         store.SaveSession(Session(verified: T0));
         var later = T0.AddDays(3);
@@ -232,7 +248,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_check_the_server_refuses_signs_out()
     {
         var server = new Server();
-        server.Answer("grant_type=refresh_token", HttpStatusCode.BadRequest, "{\"error_code\":\"refresh_token_not_found\",\"msg\":\"Invalid Refresh Token: Refresh Token Not Found\"}");
+        server.Answer(Grant.Refresh, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\",\"error_description\":\"Session has already ended.\"}");
         var store = new AccountStore(_folder);
         store.SaveSession(Session(verified: T0));
         var account = new Account(store, new AccountClient(server), _log.Add, () => T0.AddHours(13), required: true);
@@ -251,7 +267,7 @@ public sealed class AccountTests : IDisposable
     public async Task A_check_with_no_real_answer_changes_nothing(HttpStatusCode status)
     {
         var server = new Server();
-        server.Answer("grant_type=refresh_token", status, "");
+        server.Answer(Grant.Refresh, status, "");
         var store = new AccountStore(_folder);
         store.SaveSession(Session(verified: T0));
         var account = new Account(store, new AccountClient(server), _log.Add, () => T0.AddDays(2), required: true);
@@ -284,14 +300,14 @@ public sealed class AccountTests : IDisposable
     public async Task Signing_out_ends_the_session_on_the_server_and_forgets_it_here()
     {
         var server = new Server();
-        server.Answer("/logout", HttpStatusCode.NoContent, "");
+        server.Answer("/user_management/sessions/logout", HttpStatusCode.OK, "");
         var store = new AccountStore(_folder);
         store.SaveSession(Session(verified: T0));
-        var account = new Account(store, new AccountClient(server), _log.Add, () => T0.AddMinutes(5), required: true);
+        var account = new Account(store, new AccountClient(server), _log.Add, () => T0.AddMinutes(1), required: true);
 
         await account.SignOutAsync();
 
-        Assert.Equal("Bearer access-1", server.Authorizations.Single());
+        Assert.EndsWith("/user_management/sessions/logout?session_id=sess-1", server.Urls.Single());
         Assert.Equal(AccountStatus.SignedOut, account.Status);
         Assert.Null(new AccountStore(_folder).LoadSession());
     }
@@ -325,16 +341,16 @@ public sealed class AccountTests : IDisposable
     public async Task A_delete_goes_to_the_Worker_with_a_fresh_access_token()
     {
         var server = new Server();
-        server.Answer("grant_type=refresh_token", HttpStatusCode.OK, TokenJson("access-2", "refresh-2"));
+        server.Answer(Grant.Refresh, HttpStatusCode.OK, TokenJson(Access2, "refresh-2"));
         server.Answer("/api/account/delete", HttpStatusCode.OK, "{\"deleted\":true}");
         var store = new AccountStore(_folder);
         store.SaveSession(Session(verified: T0));
-        // Two hours on, the hour-long access token has run out and is refreshed first.
+        // Two hours on, the five-minute access token has run out and is refreshed first.
         var account = new Account(store, new AccountClient(server), _log.Add, () => T0.AddHours(2), required: true);
 
         Assert.True(await account.DeleteAsync());
 
-        Assert.Equal("Bearer access-2", server.Authorizations.Last());
+        Assert.Equal($"Bearer {Access2}", server.Authorizations.Last());
         Assert.Equal(AccountStatus.SignedOut, account.Status);
         Assert.Null(new AccountStore(_folder).LoadSession());
     }
@@ -349,15 +365,32 @@ public sealed class AccountTests : IDisposable
 
     // ------------------------------------------------------------ helpers
 
+    private static readonly string Access1 = Jwt("sess-1", T0.AddMinutes(5));
+    private static readonly string Access2 = Jwt("sess-2", T0.AddHours(2).AddMinutes(5));
+
     private static AccountSession Session(DateTimeOffset verified) =>
-        new("user-1", "elliot@example.com", "access-1", verified.AddHours(1), "refresh-1", verified);
+        new("user_01", "elliot@example.com", Jwt("sess-1", verified.AddMinutes(5)), verified.AddMinutes(5), "refresh-1", verified);
+
+    /// <summary>An access token as AuthKit's are shaped: the app reads its session id and expiry, and nothing checks the signature here.</summary>
+    private static string Jwt(string sid, DateTimeOffset exp)
+    {
+        static string B64(string json) => Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        return $"{B64("{\"alg\":\"RS256\",\"kid\":\"sso_oidc_key_pair_01\"}")}.{B64($"{{\"sub\":\"user_01\",\"sid\":\"{sid}\",\"iat\":{exp.AddMinutes(-5).ToUnixTimeSeconds()},\"exp\":{exp.ToUnixTimeSeconds()}}}")}.c2lnbmF0dXJl";
+    }
 
     private static string TokenJson(string access, string refresh) => $$$"""
-        {"access_token":"{{{access}}}","token_type":"bearer","expires_in":3600,"expires_at":1790000000,
-         "refresh_token":"{{{refresh}}}","user":{"id":"user-1","aud":"authenticated","email":"elliot@example.com"}}
+        {"user":{"object":"user","id":"user_01","email":"elliot@example.com","email_verified":true},
+         "organization_id":null,"access_token":"{{{access}}}","refresh_token":"{{{refresh}}}","authentication_method":"GoogleOAuth"}
         """;
 
-    /// <summary>Supabase and the Worker, as far as this file needs them: canned answers by the URL's end.</summary>
+    /// <summary>The two grants, as they appear in the body AuthKit's one authenticate endpoint receives.</summary>
+    private static class Grant
+    {
+        public const string Code = "\"grant_type\":\"authorization_code\"";
+        public const string Refresh = "\"grant_type\":\"refresh_token\"";
+    }
+
+    /// <summary>WorkOS and the Worker, as far as this file needs them: canned answers by what the URL or the body contains.</summary>
     private sealed class Server : HttpMessageHandler
     {
         private readonly List<(string Match, HttpStatusCode Status, string Body)> _answers = [];
@@ -365,18 +398,20 @@ public sealed class AccountTests : IDisposable
         public bool Offline { get; init; }
         public List<string> Bodies { get; } = [];
         public List<string> Authorizations { get; } = [];
+        public List<string> Urls { get; } = [];
 
         public void Answer(string urlContains, HttpStatusCode status, string body) => _answers.Add((urlContains, status, body));
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (Offline) throw new HttpRequestException("No such host is known.");
-            if (request.Content is not null) Bodies.Add(await request.Content.ReadAsStringAsync(ct));
+            var sent = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
+            if (request.Content is not null) Bodies.Add(sent);
             Authorizations.Add(request.Headers.Authorization?.ToString() ?? "");
-            Assert.True(request.Headers.Contains("apikey"));
             var url = request.RequestUri!.ToString();
+            Urls.Add(url);
             foreach (var (match, status, body) in _answers)
-                if (url.Contains(match, StringComparison.Ordinal))
+                if (url.Contains(match, StringComparison.Ordinal) || sent.Contains(match, StringComparison.Ordinal))
                     return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
             return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("") };
         }

@@ -34,7 +34,7 @@ removed still decide the shape of this one; see
 **Viblyy Desktop asks for an account; the extension never does** (since 2026-09-27). The
 account is an email address, signed in through the browser; nothing about the music or
 Claude is sent with it. Free for now; a daily allowance and a subscription come later. The
-plan, the flow and the setup of the Supabase project are in [`docs/accounts.md`](docs/accounts.md).
+plan, the flow and the setup of WorkOS AuthKit, which runs the sign-in, are in [`docs/accounts.md`](docs/accounts.md).
 
 The architecture and the reasons behind it are in
 [`docs/architecture.md`](docs/architecture.md). Verified measurements per service in

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -23,10 +24,14 @@ public sealed record AccountResult(AccountReply Reply, AccountSession? Session =
 }
 
 /// <summary>
-/// The four calls the app makes about an account: Supabase's token endpoint twice (a code
-/// for a session, a refresh token for a fresh one), its logout, and the Worker's delete.
+/// The four calls the app makes about an account: AuthKit's authenticate endpoint twice (a
+/// code for a session, a refresh token for a fresh one), its logout, and the Worker's delete.
 /// Nothing else is ever sent. No call carries anything about the music or Claude — the
 /// account knows who you are, never what Viblyy did (docs/accounts.md, "What the account knows").
+///
+/// The app is a public client: it sends its client id and never a secret. PKCE's verifier
+/// stands in for the secret at the first exchange, and AuthKit takes a refresh token with the
+/// client id alone — the same calls WorkOS's own browser client makes (authkit-js).
 ///
 /// The handler is a parameter so the tests can answer in the server's place.
 /// </summary>
@@ -37,28 +42,47 @@ public sealed class AccountClient(HttpMessageHandler? handler = null)
         Timeout = TimeSpan.FromSeconds(20),
     };
 
+    private static string Authenticate => $"{AccountConfig.Api}/user_management/authenticate";
+
     /// <summary>The browser's code and this app's verifier, for a first session.</summary>
     public Task<AccountResult> ExchangeAsync(string code, string verifier, DateTimeOffset now, CancellationToken ct = default) =>
-        TokenAsync("pkce", new JsonObject { ["auth_code"] = code, ["code_verifier"] = verifier }, now, ct);
+        AuthenticateAsync(new JsonObject
+        {
+            ["client_id"] = AccountConfig.ClientId,
+            ["grant_type"] = "authorization_code",
+            ["code"] = code,
+            ["code_verifier"] = verifier,
+        }, now, ct);
 
     /// <summary>
-    /// A fresh session for the refresh token. Supabase rotates it: the old one is spent the
+    /// A fresh session for the refresh token. AuthKit rotates it: the old one is spent the
     /// moment this answers, so the caller has to keep the new one before anything else.
     /// </summary>
     public Task<AccountResult> RefreshAsync(string refreshToken, DateTimeOffset now, CancellationToken ct = default) =>
-        TokenAsync("refresh_token", new JsonObject { ["refresh_token"] = refreshToken }, now, ct);
+        AuthenticateAsync(new JsonObject
+        {
+            ["client_id"] = AccountConfig.ClientId,
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = refreshToken,
+        }, now, ct);
 
-    /// <summary>Ends this session on the server, so the refresh token on disk is worthless even if it was copied.</summary>
+    /// <summary>
+    /// Ends this session on the server, so the refresh token on disk is worthless even if it
+    /// was copied. AuthKit's logout takes the session's id, which is in the access token.
+    /// </summary>
     public async Task<AccountReply> SignOutAsync(string accessToken, CancellationToken ct = default)
     {
-        using var request = Request(HttpMethod.Post, $"{AccountConfig.SupabaseUrl}/auth/v1/logout?scope=local", accessToken);
+        if (Claim(accessToken, "sid") is not { } session) return AccountReply.Refused;
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"{AccountConfig.Api}/user_management/sessions/logout?session_id={Uri.EscapeDataString(session)}");
         return await SendAsync(request, ct).ConfigureAwait(false);
     }
 
     /// <summary>Deletes the account for good, through the Worker, which holds the key that may.</summary>
     public async Task<AccountReply> DeleteAsync(string accessToken, CancellationToken ct = default)
     {
-        using var request = Request(HttpMethod.Post, AccountConfig.DeleteEndpoint, accessToken);
+        using var request = new HttpRequestMessage(HttpMethod.Post, AccountConfig.DeleteEndpoint);
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
         return await SendAsync(request, ct).ConfigureAwait(false);
     }
 
@@ -73,10 +97,9 @@ public sealed class AccountClient(HttpMessageHandler? handler = null)
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return AccountReply.Unreachable; }
     }
 
-    private async Task<AccountResult> TokenAsync(string grant, JsonObject body, DateTimeOffset now, CancellationToken ct)
+    private async Task<AccountResult> AuthenticateAsync(JsonObject body, DateTimeOffset now, CancellationToken ct)
     {
-        using var request = Request(HttpMethod.Post, $"{AccountConfig.SupabaseUrl}/auth/v1/token?grant_type={grant}", bearer: null);
-        request.Content = JsonContent.Create(body);
+        using var request = new HttpRequestMessage(HttpMethod.Post, Authenticate) { Content = JsonContent.Create(body) };
         try
         {
             using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
@@ -95,23 +118,16 @@ public sealed class AccountClient(HttpMessageHandler? handler = null)
         }
     }
 
-    private static HttpRequestMessage Request(HttpMethod method, string url, string? bearer)
-    {
-        var request = new HttpRequestMessage(method, url);
-        request.Headers.Add("apikey", AccountConfig.AnonKey);
-        // Only a person's own token goes in Authorization. The token endpoint needs the apikey
-        // alone, and leaving the key out of Authorization works with Supabase's legacy anon key
-        // and its newer publishable key alike.
-        if (bearer is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
-        return request;
-    }
-
     // A 4xx is the server's answer about this token; 408 and 429 are about the moment, not
     // the token, and a 5xx is the server's own trouble. Only the first signs anyone out.
+    // The same split authkit-js makes (RETRYABLE_REFRESH_STATUS_CODES).
     private static bool IsRefusal(HttpStatusCode status) =>
         (int)status is >= 400 and < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
 
-    /// <summary>Supabase's session JSON, as its token endpoint answers it. Null when a field the app needs is missing.</summary>
+    /// <summary>
+    /// AuthKit's authentication answer. Null when a field the app needs is missing. The access
+    /// token's lifetime is its own <c>exp</c>; AuthKit's answer carries no <c>expires_in</c>.
+    /// </summary>
     public static AccountSession? ParseSession(string json, DateTimeOffset now)
     {
         try
@@ -123,19 +139,39 @@ public sealed class AccountClient(HttpMessageHandler? handler = null)
             var id = user?["id"]?.GetValue<string>();
             if (access is null || refresh is null || id is null) return null;
             var email = user?["email"]?.GetValue<string>() ?? "";
-            var expiresIn = o?["expires_in"]?.GetValue<int>() ?? 3600;
-            return new AccountSession(id, email, access, now.AddSeconds(expiresIn), refresh, now);
+            var expires = long.TryParse(Claim(access, "exp"), out var exp)
+                ? DateTimeOffset.FromUnixTimeSeconds(exp)
+                : now.AddMinutes(5);
+            return new AccountSession(id, email, access, expires, refresh, now);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
-    /// <summary>The server's own sentence for a refusal, whichever of its two error shapes it used.</summary>
+    /// <summary>
+    /// One claim of a JWT, read without checking its signature: the app only reads its own
+    /// token's expiry and session id, and the server checks the signature on every use.
+    /// </summary>
+    public static string? Claim(string jwt, string name)
+    {
+        var parts = jwt.Split('.');
+        if (parts.Length != 3) return null;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload = payload.PadRight(payload.Length + (4 - payload.Length % 4) % 4, '=');
+            var claims = JsonNode.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)))?.AsObject();
+            return claims?[name] is JsonValue v ? v.ToString() : null;
+        }
+        catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The server's own sentence for a refusal.</summary>
     public static string ErrorText(string json)
     {
         try
         {
             var o = JsonNode.Parse(json)?.AsObject();
-            return o?["msg"]?.GetValue<string>() ?? o?["error_description"]?.GetValue<string>()
+            return o?["error_description"]?.GetValue<string>() ?? o?["message"]?.GetValue<string>()
                 ?? o?["error"]?.GetValue<string>() ?? "refused";
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException) { return "refused"; }

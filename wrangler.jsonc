@@ -45,11 +45,11 @@
   ],
   "workers_dev": true,
 
-  // The account project (docs/accounts.md). Public, like the URL the app and the sign-in page
-  // carry. The service-role key is a secret, set with `npx wrangler secret put
-  // SUPABASE_SERVICE_ROLE_KEY`, and never written here.
+  // The account's WorkOS client (docs/accounts.md). Public, like the same id in the app. The
+  // API key is a secret, set with `npx wrangler secret put WORKOS_API_KEY`, and never
+  // written here.
   "vars": {
-    "SUPABASE_URL": "https://REPLACE_WITH_PROJECT_REF.supabase.co"
+    "WORKOS_CLIENT_ID": "client_REPLACE_WITH_WORKOS_CLIENT_ID"
   },
 
   "kv_namespaces": [

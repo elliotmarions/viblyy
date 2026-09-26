@@ -8,7 +8,7 @@ namespace Viblyy;
 /// <summary>
 /// A signed-in account as the app keeps it. The refresh token is what keeps the person
 /// signed in; the access token lives an hour and is only used for the few calls that act on
-/// the account (sign out, delete). <see cref="Verified"/> is the last time Supabase said the
+/// the account (sign out, delete). <see cref="Verified"/> is the last time WorkOS said the
 /// account still exists — what the offline allowance is counted from.
 /// </summary>
 public sealed record AccountSession(
