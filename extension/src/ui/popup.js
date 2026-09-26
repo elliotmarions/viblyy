@@ -502,13 +502,15 @@ function paintVolume() {
   slider.setAttribute('aria-valuetext', `${value} percent of the volume`);
   slider.style.setProperty('--pct', `${(value / Number(slider.max)) * 100}%`);
 
-  // The line under the row's name is the app's: what the number means, and at the
-  // floor why it stops there — someone dragging all the way down to get silence ends up
-  // at 1 % and wonders why, and the answer belongs where the hand is.
+  // The line under the row's name: that a drag is heard, and at the floor why it stops
+  // there — someone dragging all the way down to get silence ends up at 1 % and wonders
+  // why, and the answer belongs where the hand is. It does not repeat the number, since
+  // 2026-09-26: the value beside the slider already says it, and saying it twice in a
+  // row this short was one line too many.
   const atFloor = value <= Number(slider.min);
   document.getElementById('volumeHelp').textContent = atFloor
     ? 'The lowest level is 1%. For silence, choose Pause above.'
-    : `${value} % of the music's volume. Drag to hear it`;
+    : 'Drag to hear it';
 }
 
 /** The line under "What to do", in the app's words for the choice that is on. */
