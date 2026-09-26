@@ -49,7 +49,7 @@
   // API key is a secret, set with `npx wrangler secret put WORKOS_API_KEY`, and never
   // written here.
   "vars": {
-    "WORKOS_CLIENT_ID": "client_REPLACE_WITH_WORKOS_CLIENT_ID"
+    "WORKOS_CLIENT_ID": "client_01M3ETRZ5M1PR4WAGBWYY4V70J"
   },
 
   "kv_namespaces": [

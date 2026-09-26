@@ -16,8 +16,11 @@ namespace Viblyy;
 /// </summary>
 public static class AccountConfig
 {
-    /// <summary>The WorkOS environment's client id, <c>client_…</c>. Production's, not Staging's, in a release.</summary>
-    public const string ClientId = "client_REPLACE_WITH_WORKOS_CLIENT_ID";
+    /// <summary>
+    /// The WorkOS environment's client id, <c>client_…</c>. This is Staging's (2026-09-27), for
+    /// trying the sign-in end to end; a Store release ships Production's (docs/accounts.md, step 1).
+    /// </summary>
+    public const string ClientId = "client_01M3ETRZ5M1PR4WAGBWYY4V70J";
 
     /// <summary>WorkOS's API, where AuthKit's authorize and authenticate endpoints are.</summary>
     public const string Api = "https://api.workos.com";
