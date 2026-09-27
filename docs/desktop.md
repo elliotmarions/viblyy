@@ -694,6 +694,18 @@ appears is `turn-start`, disappears is `turn-end`. Its labels are per language â
 registry already has "Stoppa svar" from another service â€” so they belong in data next to
 the providers, not in code.
 
+**Not built yet; said instead, 2026-09-27.** Found in the launch review: in any language but
+English the watcher finds no button, the chat and the Code tab's cloud sessions are never
+followed, and nothing said so. Claude Desktop 2.9939 ships eleven languages (`*.json` next
+to its exe: de-DE, en-US, es-419, es-ES, fr-FR, hi-IN, id-ID, it-IT, ja-JP, ko-KR, pt-BR).
+Its code keeps the choice as `locale` in `%APPDATA%\Claude\config.json`, and without one
+takes the first of Windows' preferred languages it has, by the whole tag and then by the
+language alone, else en-US. `ClaudeLanguage` works it out the same way, reading only that
+key. Not English, and Viblyy says "You need to use Claude in English": once as a
+notification per start, as a bar on Now until the language changes or it is hidden (for that
+language only), and in the setup's Claude Desktop row. The Where step says "set to English"
+from the start. The labels as data per language are still the real fix.
+
 The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 
 ### Build order

@@ -31,6 +31,10 @@ public sealed class TrayApp : ApplicationContext
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
     private (IReadOnlyList<string> Distros, DateTimeOffset ReadAt) _wslDistros = (Array.Empty<string>(), DateTimeOffset.MinValue);
     private bool _wslBusy;
+    // Claude Desktop's language, read every few seconds, and the last one a notification was
+    // shown for, so each language not English is said once per start (ClaudeLanguage).
+    private (string? Locale, DateTimeOffset ReadAt) _claudeLanguage;
+    private string? _toldLanguage;
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
@@ -63,7 +67,7 @@ public sealed class TrayApp : ApplicationContext
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
         // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
         // So does the account's offline allowance, and its twice-daily check.
-        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); };
+        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); };
         _pauseClock.Start();
 
         var file = _log;
@@ -198,6 +202,7 @@ public sealed class TrayApp : ApplicationContext
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Tell: Tell,
         CloseTip: tip => { Tips.Close(tip); _window?.Refresh(State()); },
+        DismissLanguage: locale => { ClaudeLanguage.Dismiss(locale); _window?.Refresh(State()); },
         SignIn: () =>
         {
             if (_account.Status == AccountStatus.NeedsCheck) _ = _account.CheckAsync();
@@ -214,6 +219,7 @@ public sealed class TrayApp : ApplicationContext
         // The settings file is read at most every few seconds; the window refreshes every second.
         if (now - _hooks.ReadAt > TimeSpan.FromSeconds(5)) _hooks = (HooksStatus.IsInstalled(), now);
         if (now - _wslDistros.ReadAt > TimeSpan.FromSeconds(5)) _wslDistros = (Wsl.Distros(), now);
+        if (now - _claudeLanguage.ReadAt > TimeSpan.FromSeconds(5)) _claudeLanguage = (ClaudeLanguage.Read(), now);
         var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
         var today = _totals.Today(day, _history.Open, now, TimeZoneInfo.Local);
         return new Ui.WindowState(
@@ -230,6 +236,7 @@ public sealed class TrayApp : ApplicationContext
             Wsl: new Ui.WslView(_wslDistros.Distros, Prefs.ReadWslHooks(), _wslBusy),
             BrowserLinked: _host.BrowserListeners > 0,
             Inside: _inside,
+            ClaudeLocale: _claudeLanguage.Locale,
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
@@ -562,6 +569,21 @@ public sealed class TrayApp : ApplicationContext
         }
         _icon.Visible = false;
         ExitThread();
+    }
+
+    /// <summary>
+    /// Claude Desktop not in English: said once in a notification, for someone who never opens
+    /// the window, and after that by the window until it is changed or hidden.
+    /// </summary>
+    private void CheckClaudeLanguage()
+    {
+        var now = DateTimeOffset.Now;
+        var locale = ClaudeLanguage.Read();
+        _claudeLanguage = (locale, now);
+        if (!ClaudeLanguage.Warn(locale) || locale == _toldLanguage) return;
+        _toldLanguage = locale;
+        _log.Write($"[viblyy] Claude Desktop is in {locale}: its buttons are found by their English names, so its chat is not followed");
+        Tell(WindowText.LanguageNotice(ClaudeLanguage.Name(locale!)));
     }
 
     private void Tell(string text) => _icon.ShowBalloonTip(5000, "Viblyy", text, ToolTipIcon.None);
