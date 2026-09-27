@@ -341,8 +341,10 @@ program's session is now never ducked, and pause mode never pauses its media ses
 builds, Teams (new and classic), Zoom, Skype, Slack, WhatsApp, Telegram, Signal, Webex,
 TeamSpeak, Mumble, Element, Guilded, RingCentral, GoTo and Phone Link. By process name, so
 anything Discord plays besides the call is left alone too; one session carries both, and a
-voice turned down is worse than a video left up. A call in a browser tab (Discord on the
-web, Meet) is the extension's side and was not looked at here.
+voice turned down is worse than a video left up. The extension does the same for tabs
+(`extension/src/background/calls.js`, `tools/verify-call-tabs.mjs`): no call site is in the
+manifest, but one granted on the options page, or every site granted in Chrome, made an
+audible Discord or Meet tab a tab like any other.
 
 ### And back: the tabs follow the app
 

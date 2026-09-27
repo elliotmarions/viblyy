@@ -18,6 +18,7 @@ import {
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
 import { tellDesktop, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { isCallTab } from './calls.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -254,6 +255,8 @@ async function findAudibleTabs() {
   const granted = [], blocked = [];
   for (const t of tabs) {
     if (t.id == null) continue;
+    // A call is people talking, not music: never ours to turn down (calls.js).
+    if (t.url && isCallTab(t.url)) continue;
     if (t.url && /^https?:/.test(t.url)) granted.push(t);
     else blocked.push(t);
   }
