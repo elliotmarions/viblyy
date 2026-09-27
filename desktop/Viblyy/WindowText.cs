@@ -134,7 +134,7 @@ public static class WindowText
     /// </summary>
     public static string Detail(SessionInfo s, IReadOnlyList<SessionInfo> all)
     {
-        if (IsDesktop(s)) return "Chat window";
+        if (IsDesktop(s)) return s.Session == ClaudeDesktopWatcher.CodeSession ? "Code tab" : "Chat window";
         if (IsBrowser(s)) return "Browser · through the Viblyy extension";
         var folder = ShortPath(s.Cwd);
         // Twins are rows that would read the same, not only sessions in the same folder:

@@ -626,7 +626,10 @@ Decided 2026-09-19: both. **D6a**, the stop button, is built. `ClaudeDesktopWatc
 for "Stop response" in Claude Desktop's window every half second and posts turn-start and
 turn-end as the session `claude-desktop/chat`. Nothing counts while the window is minimised,
 and a button that goes away within 2 s of a restore is the tree catching up, not an answer
-ending (`StopButtonTurns`). The Code tab's button is called "Stop" and is left to the hooks.
+ending (`StopButtonTurns`). The Code tab's button is called "Stop" and was left to the hooks
+until 2026-09-27. Since then it is read too, as `claude-desktop/code`, for sessions in the
+cloud, and a local session's hooks win over it (see
+[`architecture.md`](architecture.md#claude-desktops-code-tab-with-a-cloud-session--measured-2026-09-27)).
 Verified the same night: three chat turns ducked 1.2 s after the answer, and a minimised one
 left the music where it was. **D6b**, the notification, was measured and does not carry the
 signal. The listener works, but the answer is announced on the phone, not on Windows (see

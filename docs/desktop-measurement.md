@@ -207,6 +207,11 @@ these two candidates.
 
 ## The Code tab with a cloud session
 
+**Run 2026-09-27.** The result is in
+[`architecture.md`](architecture.md#claude-desktops-code-tab-with-a-cloud-session--measured-2026-09-27).
+Question 4, what tells cloud from local, is still open, and so is question 3 for a minimised
+turn. The steps below still apply to both.
+
 A Claude Code session that runs in the cloud has no hook on this machine. Whether it is opened
 in Claude Desktop, in the browser or on a phone, Viblyy Desktop hears nothing of it, and Now
 says "No session yet". In Chrome the extension follows `claude.ai/code` and passes it on

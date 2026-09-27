@@ -66,6 +66,23 @@ public sealed class TurnTracker
     /// </summary>
     public static readonly TimeSpan ForgetAfter = TimeSpan.FromHours(24);
 
+    /// <summary>
+    /// How close a Claude Code hook's <c>turn-start</c> and the Code tab's stop button come for
+    /// the two to be one turn. The watcher reads the Code tab for sessions in the cloud, where
+    /// no hook runs; a local session in the tab is heard through both. The hooks are the better
+    /// source — the folder, the permission prompt, the answer being written — so the tab gives
+    /// way. The hook runs at the send, and on claude.ai/code the button showed 0.26-3.6 s after
+    /// it (providers.json); the pair has not been measured in Claude Desktop.
+    ///
+    /// The price: a cloud turn sent within this of a local one is taken for its twin and not
+    /// followed. The local session is working then too, so the music is up either way.
+    /// </summary>
+    public static readonly TimeSpan HookTwin = TimeSpan.FromSeconds(5);
+
+    private static readonly string CodeTabKey = $"{ClaudeDesktopWatcher.Source}/{ClaudeDesktopWatcher.CodeSession}";
+    private DateTimeOffset? _hookStartAt;
+    private bool _codeTabTwin;
+
     private readonly TimeSpan _grace;
     private readonly TimeSpan _waitingGrace;
     private readonly Dictionary<string, SessionInfo> _sessions = new(StringComparer.Ordinal);
@@ -133,6 +150,8 @@ public sealed class TurnTracker
         if (!_paused) PausedUntil = null;
 
         var key = KeyOf(signal);
+        if (key == CodeTabKey && IsCodeTabTwin(signal.Event, now)) return [];
+        if (signal.Source == ClaudeCodeHooks.Source && signal.Event == "turn-start") DropCodeTabTwin(now);
         var reason = $"{key} {signal.Event}";
         _sessions.TryGetValue(key, out var known);
 
@@ -279,6 +298,35 @@ public sealed class TurnTracker
     {
         PausedUntil = null;
         _paused = false;
+    }
+
+    /// <summary>
+    /// The Code tab's turn, when a hook said the same moments ago: ignored, and its end with it.
+    /// See <see cref="HookTwin"/>.
+    /// </summary>
+    private bool IsCodeTabTwin(string ev, DateTimeOffset now)
+    {
+        switch (ev)
+        {
+            case "turn-start":
+                _codeTabTwin = _hookStartAt is { } at && now - at <= HookTwin;
+                return _codeTabTwin;
+            case "turn-end":
+                if (!_codeTabTwin) return false;
+                _codeTabTwin = false;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>A hook's send that comes just after the Code tab's: the tab's turn was this one, heard first.</summary>
+    private void DropCodeTabTwin(DateTimeOffset now)
+    {
+        _hookStartAt = now;
+        if (!_sessions.TryGetValue(CodeTabKey, out var tab) || tab.Phase != SessionPhase.Working || now - tab.LastSeen > HookTwin) return;
+        _sessions.Remove(CodeTabKey);
+        _codeTabTwin = true;
     }
 
     private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);

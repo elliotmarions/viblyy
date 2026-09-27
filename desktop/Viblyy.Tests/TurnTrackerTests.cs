@@ -454,4 +454,70 @@ public class TurnTrackerTests
         Send(S("answer"), 5000);
         IsOnly(CommandKind.Duck, Tick(5000));
     }
+
+    // The Code tab: a session in the cloud is heard only through its stop button, and a local
+    // one through its hooks as well, which win (TurnTracker.HookTwin).
+    private static Signal Tab(string ev) => new(ClaudeDesktopWatcher.Source, ev, ClaudeDesktopWatcher.CodeSession, null);
+    private static readonly string TabKey = $"{ClaudeDesktopWatcher.Source}/{ClaudeDesktopWatcher.CodeSession}";
+
+    [Fact]
+    public void A_cloud_session_in_the_Code_tab_ducks_at_its_end_like_the_chat()
+    {
+        Assert.Empty(Send(Tab("turn-start"), 0));
+        Assert.Empty(Send(Tab("turn-end"), 25_700));
+        IsOnly(CommandKind.Duck, Tick(25_700 + TurnTracker.GraceMs));
+        Assert.Equal(TabKey, _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_local_session_heard_by_its_hook_first_is_not_followed_again_through_the_tab()
+    {
+        Send(S("turn-start"), 0);
+        Assert.Empty(Send(Tab("turn-start"), 400));
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == TabKey);
+
+        // The tab's end says nothing; the hook's is the one that ducks.
+        Assert.Empty(Send(Tab("turn-end"), 30_000));
+        Assert.Null(_tracker.NextDue);
+        DuckedAfter(30_100);
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_local_session_seen_in_the_tab_first_gives_way_when_its_hook_arrives()
+    {
+        Send(Tab("turn-start"), 0);
+        Send(S("turn-start"), 300);
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == TabKey);
+
+        Assert.Empty(Send(Tab("turn-end"), 30_000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void A_cloud_turn_well_apart_from_a_local_one_is_followed()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 10_000);
+        Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
+
+        // And a hook's send long after the tab's is another session, not its twin.
+        Send(S("turn-start", "b"), 20_000);
+        Assert.Contains(_tracker.Sessions, s => s.Key == TabKey);
+
+        Send(S("turn-end"), 21_000);
+        Assert.Empty(Send(Tab("turn-end"), 21_500));
+        IsOnly(CommandKind.Duck, Tick(21_000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void After_a_twin_the_tabs_next_cloud_turn_is_followed()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 300);
+        Send(Tab("turn-end"), 30_000);
+
+        Send(Tab("turn-start"), 60_000);
+        Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
+    }
 }
