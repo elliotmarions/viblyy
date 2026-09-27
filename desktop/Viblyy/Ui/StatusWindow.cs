@@ -64,7 +64,16 @@ internal sealed class StatusWindow : Form
     private readonly WindowActions _do;
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
     private WindowState? _last;
-    private bool _fitted;
+
+    // What Now showed when the window was last fitted to it, and whether someone has dragged
+    // the window to a size of their own, which is then kept (see FitToNow).
+    private Cover _shows;
+    private Cover? _fittedTo;
+    private bool _sizedByHand;
+    private Size _sizeBeforeDrag;
+
+    /// <summary>What stands on Now: the sign-in card, the setup, or the page itself.</summary>
+    private enum Cover { SignIn, Setup, None }
 
     // Decided at the first look and kept, so connecting Claude Code halfway through — which
     // alone would count as met before (Setup.IsDone) — does not end the setup under the hand.
@@ -336,6 +345,7 @@ internal sealed class StatusWindow : Form
         var signIn = state.Account.Blocks;
         var setup = !signIn && (_setupOpen ??= !Setup.IsDone(state.HooksInstalled));
         var cover = signIn || setup;
+        _shows = signIn ? Cover.SignIn : setup ? Cover.Setup : Cover.None;
         _account.Visible = signIn;
         if (signIn) _account.Show(state.Account);
         _header.Title = WindowText.Title(v, state.Now);
@@ -403,6 +413,7 @@ internal sealed class StatusWindow : Form
         _duckLevel.Visible = !pause;
 
         LayoutPages();
+        FitToNow();
         InvalidateAll(this);
     }
 
@@ -441,6 +452,7 @@ internal sealed class StatusWindow : Form
         _now.Visible = _tabs.Selected == 0;
         _settings.Visible = _tabs.Selected == 1;
         LayoutPages();
+        FitToNow();
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -454,28 +466,51 @@ internal sealed class StatusWindow : Form
     }
 
     /// <summary>
-    /// Opens as tall as Now is, once: Now is what opens, and at Settings' height it stood
-    /// half empty. Settings scrolls instead. Only the first opening, so a size someone
-    /// dragged to is kept, and only on Now — Now's rows cannot be measured from Settings.
+    /// As tall as Now is, so nothing on it has to be scrolled to: at every opening, and again
+    /// when what stands on Now changes. Fitted only once, the window kept the sign-in card's
+    /// height after signing in, and the page under it was cut off. Settings scrolls instead,
+    /// and only Now is measured — its rows cannot be measured from Settings. A size someone
+    /// dragged to is kept, and so is a maximised window. Only a page taller than the screen
+    /// still scrolls.
     /// </summary>
     private void FitToNow()
     {
-        if (_fitted || _tabs.Selected != 0) return;
-        _fitted = true;
+        if (_fittedTo == _shows || _tabs.Selected != 0 || _sizedByHand || WindowState != FormWindowState.Normal) return;
+        _fittedTo = _shows;
         var S = _look.S;
         var area = Screen.FromControl(this).WorkingArea;
-        var cap = Math.Min(S(760), area.Height - (Height - ClientSize.Height) - S(48));
-        var height = Math.Clamp(S(48) + _now.AutoScrollMinSize.Height, S(440), Math.Max(S(440), cap));
-        if (height == ClientSize.Height) return;
-        var size = SizeFromClientSize(new Size(ClientSize.Width, height));
-        var x = area.Left + (area.Width - size.Width) / 2;
-        var y = area.Top + (area.Height - size.Height) / 2;
-        Bounds = new Rectangle(x, y, size.Width, size.Height);
+        var cap = Math.Max(S(440), area.Height - (Height - ClientSize.Height) - S(48));
+        // Twice at most: once the page stops scrolling it is wider by the scroll bar, and a line
+        // that wrapped may not any more.
+        for (var i = 0; i < 2; i++)
+        {
+            var height = Math.Clamp(S(48) + _now.AutoScrollMinSize.Height, S(440), cap);
+            if (height == ClientSize.Height) return;
+            var size = SizeFromClientSize(new Size(ClientSize.Width, height));
+            // Around the same middle, the way it opened centred, and inside the screen.
+            var y = Math.Clamp(Top + (Height - size.Height) / 2, area.Top, Math.Max(area.Top, area.Bottom - size.Height));
+            Bounds = new Rectangle(Left, y, size.Width, size.Height);
+        }
+    }
+
+    protected override void OnResizeBegin(EventArgs e)
+    {
+        base.OnResizeBegin(e);
+        _sizeBeforeDrag = Size;
+    }
+
+    // Also raised by a move; only a new size counts as sized by hand.
+    protected override void OnResizeEnd(EventArgs e)
+    {
+        base.OnResizeEnd(e);
+        if (Size != _sizeBeforeDrag) _sizedByHand = true;
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e);
+        // Dragged onto a screen of another scale, Windows sizes the window; that is not a size by hand.
+        _sizeBeforeDrag = Size;
         Rescale(e.DeviceDpiNew);
         LayoutPages();
     }
@@ -520,8 +555,11 @@ internal sealed class StatusWindow : Form
     {
         base.OnVisibleChanged(e);
         _tick.Enabled = Visible;
-        if (Visible && _last is not null) Refresh(_last);
-        if (Visible) FitToNow();
+        if (!Visible) return;
+        // Each opening is fitted again: what Now held when it was closed says nothing of now.
+        _fittedTo = null;
+        if (_last is not null) Refresh(_last);
+        FitToNow();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
