@@ -43,9 +43,15 @@ public static class ClaudeCodeHooks
     /// quotes: on Windows, Claude Code may run hooks through Git Bash, where a backslash
     /// is an escape and <c>C:\Tools\viblyy.exe</c> arrives as <c>C:Toolsviblyy.exe</c>. Forward
     /// slashes work in Bash, cmd and PowerShell alike, and the quotes carry a path with spaces.
+    ///
+    /// In WSL (<paramref name="wsl"/> is the distribution) the path is already the one Linux
+    /// sees, and <c>--wsl</c> tells the app which distribution the transcript's path is in.
+    /// <c>|| true</c>, because a Linux shell says "not found" for an exe that is gone and Claude
+    /// Code would show that after every message: Windows' own uninstall cannot reach these.
     /// </summary>
-    public static string Command(string exePath, string ev) =>
-        $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {Source}";
+    public static string Command(string exePath, string ev, string? wsl = null) => wsl is null
+        ? $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {Source}"
+        : $"\"{exePath}\" signal {ev} --source {Source} --wsl \"{wsl}\" || true";
 
     /// <summary>Quotes as quotes and letters as letters: the file is one a person opens.</summary>
     private static readonly JsonSerializerOptions Written = new()
@@ -62,14 +68,14 @@ public static class ClaudeCodeHooks
         return new JsonObject { ["hooks"] = hooks }.ToJsonString(Written);
     }
 
-    private static JsonObject Entry(string exePath, string ev, string? matcher)
+    private static JsonObject Entry(string exePath, string ev, string? matcher, string? wsl = null)
     {
         var entry = new JsonObject();
         if (matcher is not null) entry["matcher"] = matcher;
         entry["hooks"] = new JsonArray(new JsonObject
         {
             ["type"] = "command",
-            ["command"] = Command(exePath, ev),
+            ["command"] = Command(exePath, ev, wsl),
         });
         return entry;
     }
@@ -83,12 +89,12 @@ public static class ClaudeCodeHooks
     /// connect never overwrites the person's own version with one that already has ours).
     /// Written to a temporary file and moved over, so a crash halfway leaves the old file.
     /// </summary>
-    public static Outcome Install(string settingsPath, string exePath)
+    public static Outcome Install(string settingsPath, string exePath, string? wsl = null)
     {
         try
         {
             var before = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
-            var merged = Merge(before, exePath, out var problem);
+            var merged = Merge(before, exePath, out var problem, wsl);
             if (merged is null) return new Outcome(false, problem ?? "Viblyy could not read Claude Code's settings.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
@@ -119,7 +125,7 @@ public static class ClaudeCodeHooks
     /// either way. The person is told, and "Copy the hooks" still works.</item>
     /// </list>
     /// </summary>
-    public static string? Merge(string? settingsJson, string exePath, out string? problem)
+    public static string? Merge(string? settingsJson, string exePath, out string? problem, string? wsl = null)
     {
         problem = null;
         JsonObject root;
@@ -160,7 +166,7 @@ public static class ClaudeCodeHooks
                 return null;
             }
             TakeOutOurs(list);
-            list.Add(Entry(exePath, ev, matcher));
+            list.Add(Entry(exePath, ev, matcher, wsl));
         }
 
         return root.ToJsonString(Written) + Environment.NewLine;

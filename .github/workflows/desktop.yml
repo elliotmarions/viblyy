@@ -10,12 +10,14 @@ on:
       - 'desktop/**'
       - 'tools/measure-signal.ps1'
       - 'tools/pack-msix.ps1'
+      - 'tools/verify-wsl-signal.ps1'
       - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
       - 'tools/measure-signal.ps1'
       - 'tools/pack-msix.ps1'
+      - 'tools/verify-wsl-signal.ps1'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
@@ -143,3 +145,31 @@ jobs:
             msix-dev/*.msix
           retention-days: 1
           if-no-files-found: error
+
+  # Claude Code in WSL (Wsl.cs): a hook run by a Linux shell calls viblyy.exe by its Linux
+  # path, and the line must reach the app on the Windows side. That trip crosses WSL's
+  # interop, which no unit test can, so it is made here on a real distribution. The runner
+  # has WSL 1; a laptop mostly has WSL 2, where interop works the same way.
+  wsl:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish the app
+        run: >
+          dotnet publish desktop/Viblyy/Viblyy.csproj
+          -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true
+          -o publish-app
+
+      - uses: Vampire/setup-wsl@v5
+        with:
+          distribution: Ubuntu-24.04
+
+      - name: A hook from WSL reaches the app
+        run: pwsh tools/verify-wsl-signal.ps1 -Exe publish-app/viblyy.exe -Distro Ubuntu-24.04

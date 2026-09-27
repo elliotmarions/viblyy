@@ -159,6 +159,38 @@ public static class WindowText
         return locked is null ? "Every session moves the music" : $"Only {TrayText.Name(locked)} moves the music";
     }
 
+    /// <summary>The line under "Claude Code in WSL" in Settings.</summary>
+    public static string Wsl(IReadOnlyList<string> distros, IReadOnlyList<string> connected, bool busy)
+    {
+        if (busy) return "Connecting… starting WSL can take a few seconds";
+        var on = distros.Where(d => connected.Contains(d, StringComparer.OrdinalIgnoreCase)).ToList();
+        var off = distros.Where(d => !connected.Contains(d, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (on.Count == 0) return $"Not connected · found {And(off)}";
+        return off.Count == 0 ? $"Connected in {And(on)}" : $"Connected in {And(on)} · not in {And(off)}";
+    }
+
+    /// <summary>What the app says once the hooks are in, and where they could not go.</summary>
+    public static string WslConnected(IReadOnlyList<string> connected, IReadOnlyList<(string Distro, string Why)> failed)
+    {
+        var said = connected.Count > 0
+            ? $"Claude Code in {And(connected)} is connected. It picks the hooks up from its next message."
+            : "";
+        foreach (var (distro, why) in failed) said += (said.Length > 0 ? " " : "") + $"Not in {distro}: {why}";
+        return said.Length > 0 ? said : "There is no WSL distribution to connect.";
+    }
+
+    public static string WslDisconnected(IReadOnlyList<(string Distro, string Why)> failed) =>
+        failed.Count == 0
+            ? "Claude Code in WSL is disconnected. It stops calling Viblyy from its next message."
+            : string.Join(" ", failed.Select(f => $"Still connected in {f.Distro}: {f.Why}"));
+
+    private static string And(IReadOnlyList<string> names) => names.Count switch
+    {
+        0 => "",
+        1 => names[0],
+        _ => string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1],
+    };
+
     public static string Hooks(bool installed, DateTimeOffset? lastSignal, DateTimeOffset now) =>
         !installed ? "Not connected"
         : lastSignal is { } at ? $"Connected · last signal {Duration(now - at, seconds: true)} ago"

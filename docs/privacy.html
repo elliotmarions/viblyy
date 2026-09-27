@@ -323,10 +323,12 @@ Everything below that it looks at and stores stays on your computer.</p>
   Code tells the app when you send a message, when an answer is finished, and when it waits
   for your approval. Each message holds the kind of event, Claude Code&rsquo;s id for the
   conversation, the folder it runs in, and where Claude Code keeps the conversation&rsquo;s
-  transcript on your computer. It never holds what you or Claude wrote.</li>
+  transcript on your computer. It never holds what you or Claude wrote. If you connect Claude Code in WSL, the Linux inside Windows, the same hooks go into
+  Claude Code&rsquo;s own settings in each WSL distribution.</li>
   <li><strong>The Claude desktop app&rsquo;s buttons.</strong> Through Windows&rsquo;
   accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop response&rdquo;
-  button is showing, and whether its &ldquo;Send message&rdquo; button is on. It checks
+  button is showing, and whether its &ldquo;Send message&rdquo; button is on; in its Code
+  tab, the same for its &ldquo;Stop&rdquo; and &ldquo;Send&rdquo; buttons. It checks
   whether the buttons are there, and never reads the text of the conversation or of what you
   are typing.</li>
   <li><strong>The Claude desktop app&rsquo;s cache on your computer.</strong> While the
@@ -423,8 +425,9 @@ anything about you: your settings, under <code>HKEY_CURRENT_USER\Software\Viblyy
 Chrome&rsquo;s registry entry, under
 <code>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop</code>.
 You can delete both with the Registry Editor.</p>
-<p>If you connected Claude Code, press &ldquo;Disconnect&rdquo; next to Claude Code hooks in
-the app&rsquo;s settings before you uninstall. An uninstall cannot reach Claude Code&rsquo;s
+<p>If you connected Claude Code, press &ldquo;Disconnect&rdquo; next to Claude Code hooks, and
+next to Claude Code in WSL if you connected that too, in the app&rsquo;s settings before you
+uninstall. An uninstall cannot reach Claude Code&rsquo;s
 settings file, so otherwise the hooks stay there, calling an app that is gone; you can
 then remove the lines that run <code>viblyy</code> from that file by hand.</p>
 
