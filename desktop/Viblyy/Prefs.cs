@@ -27,6 +27,7 @@ public static class Prefs
     private const string DuckLevelValue = "DuckLevel";
     private const string ModeValue = "Mode";
     private const string ThemeValue = "Theme";
+    private const string WslHooksValue = "WslHooks";
 
     /// <summary>
     /// How far the music goes down, in percent of what is playing: the extension's
@@ -142,5 +143,31 @@ public static class Prefs
     {
         using var key = Registry.CurrentUser.CreateSubKey(Key);
         key.SetValue(DuckAtValue, Word(mode), RegistryValueKind.String);
+    }
+
+    /// <summary>
+    /// The WSL distributions Viblyy's hooks were written into (<see cref="Wsl"/>). Kept here
+    /// rather than read from each one's settings, because reading them starts the Linux
+    /// behind it, and the window asks every few seconds.
+    /// </summary>
+    public static IReadOnlyList<string> ReadWslHooks()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(Key);
+            return key?.GetValue(WslHooksValue) is string[] names ? names : [];
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return [];
+        }
+    }
+
+    public static void WriteWslHooks(IEnumerable<string> distros)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(Key);
+        var names = distros.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (names.Length == 0) key.DeleteValue(WslHooksValue, throwOnMissingValue: false);
+        else key.SetValue(WslHooksValue, names, RegistryValueKind.MultiString);
     }
 }

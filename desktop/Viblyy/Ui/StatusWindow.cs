@@ -14,12 +14,26 @@ internal sealed record WindowState(
     PlayerInfo? Player,
     bool HooksInstalled,
     DateTimeOffset? LastHookSignal,
+    WslView Wsl,
     bool BrowserLinked,
     string? Inside,
     bool AutostartOn,
     bool NothingYet,
     AccountView Account,
     DateTimeOffset Now);
+
+/// <summary>
+/// Claude Code in WSL: the distributions installed, the ones Viblyy's hooks are in, and
+/// whether a connect is under way, which can take seconds while WSL starts.
+/// </summary>
+internal sealed record WslView(IReadOnlyList<string> Distros, IReadOnlyList<string> Connected, bool Busy)
+{
+    /// <summary>Shown only where there is WSL, or hooks left in one that has since gone.</summary>
+    public bool Shown => Distros.Count > 0 || Connected.Count > 0;
+
+    /// <summary>Every distribution has the hooks: the button takes them out. Otherwise it puts them in.</summary>
+    public bool AllConnected => Connected.Count > 0 && Distros.All(d => Connected.Contains(d, StringComparer.OrdinalIgnoreCase));
+}
 
 /// <summary>What the window can ask the app to do. The window decides nothing itself.</summary>
 internal sealed record WindowActions(
@@ -39,6 +53,8 @@ internal sealed record WindowActions(
     Func<Task> EndPreview,
     Action ConnectHooks,
     Action DisconnectHooks,
+    Action ConnectWsl,
+    Action DisconnectWsl,
     Action OpenLog,
     Action OpenPrivacy,
     Action<string> Tell,
@@ -110,7 +126,7 @@ internal sealed class StatusWindow : Form
     // Settings
     private readonly TextBlock _settingsTitle;
     private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _accountHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _accountRow, _deleteRow, _log, _privacy;
+    private readonly SettingRow _hooks, _wsl, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _accountRow, _deleteRow, _log, _privacy;
     private readonly Segmented _duckAtChoice;
     private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
@@ -121,6 +137,10 @@ internal sealed class StatusWindow : Form
     private Task _levelWork = Task.CompletedTask;
     private int? _pendingLevel;
     private readonly FluentButton _connectHooks;
+    private readonly FluentButton _connectWsl;
+
+    // Set from the state, never read back, like _hasAccount.
+    private bool _hasWsl;
     private readonly ToggleSwitch _autostartSwitch;
     private readonly TextBlock _footer;
     private readonly FluentButton _quit;
@@ -200,6 +220,16 @@ internal sealed class StatusWindow : Form
         _hooks = new SettingRow(_look, Glyph.Terminal, "Claude Code hooks",
             () => _last is null ? ("", false) : (WindowText.Hooks(_last.HooksInstalled, _last.LastHookSignal, _last.Now), _last.HooksInstalled),
             _connectHooks);
+        _connectWsl = new FluentButton(_look, "Connect");
+        _connectWsl.Click += (_, _) =>
+        {
+            if (_last is null || _last.Wsl.Busy) return;
+            if (_last.Wsl.AllConnected) _do.DisconnectWsl();
+            else _do.ConnectWsl();
+        };
+        _wsl = new SettingRow(_look, Glyph.Terminal, "Claude Code in WSL",
+            () => _last is null ? ("", false) : (WindowText.Wsl(_last.Wsl.Distros, _last.Wsl.Connected, _last.Wsl.Busy), _last.Wsl.AllConnected),
+            _connectWsl);
         _desktop = new SettingRow(_look, Glyph.Chat, WindowText.ClaudeDesktop,
             () => ("Followed automatically, whether its window is open or minimised", false), null);
         _browser = new SettingRow(_look, Glyph.Globe, WindowText.BrowserMusic,
@@ -270,7 +300,7 @@ internal sealed class StatusWindow : Form
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
-        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
+        _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _wsl, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
             _appearanceHeader, _theme, _accountHeader, _accountRow, _deleteRow, _aboutHeader, _log, _privacy, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
@@ -362,7 +392,9 @@ internal sealed class StatusWindow : Form
         _inside.Visible = state.Inside is not null;
         _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !cover;
 
-        var tip = cover ? null : Tips.Next(Setup.ReadUses(), state.HooksInstalled, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
+        // Hooks in WSL are Claude Code connected too: no tip asks someone who uses only WSL to connect.
+        var codeConnected = state.HooksInstalled || state.Wsl.Connected.Count > 0;
+        var tip = cover ? null : Tips.Next(Setup.ReadUses(), codeConnected, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
         _tip.Visible = tip is not null;
         if (tip is { } t && _tip.Tip != t) _tip.Show(t);
 
@@ -406,6 +438,10 @@ internal sealed class StatusWindow : Form
         // "Connect again" went: pointing moved hooks at a moved exe is what Disconnect and
         // Connect do in turn, and the packaged app's hooks call its alias, which never moves.
         _connectHooks.Text = state.HooksInstalled ? "Disconnect" : "Connect";
+        _hasWsl = state.Wsl.Shown;
+        _wsl.Visible = _hasWsl;
+        _connectWsl.Text = state.Wsl.AllConnected ? "Disconnect" : "Connect";
+        _connectWsl.Enabled = !state.Wsl.Busy;
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
         var pause = Prefs.ReadMode() == MusicMode.Pause;
@@ -676,6 +712,7 @@ internal sealed class StatusWindow : Form
         stack.Put(_settingsTitle, _look.T.Title.Height, gap: S(16));
         stack.Put(_whereHeader, _whereHeader.Natural, gap: S(8));
         stack.Put(_hooks, S(64), gap: S(4));
+        if (_hasWsl) stack.Put(_wsl, S(64), gap: S(4));
         stack.Put(_desktop, S(64), gap: S(4));
         stack.Put(_browser, S(64), gap: S(24));
         stack.Put(_behaviourHeader, _behaviourHeader.Natural, gap: S(8));

@@ -609,6 +609,35 @@ the same rule as the provider registry. Some only signal the end of a turn; then
 has no source and the music would stay down, so an agent with only one hook is not
 supported until something stands in for the other.
 
+
+**Claude Code in WSL, 2026-09-27.** Found in the launch review: Claude Code run in WSL reads
+the Linux home's `~/.claude/settings.json`, not the Windows one "Connect" writes, so it called
+nothing and Viblyy heard nothing. Before native Windows support, WSL was the only way to run
+Claude Code on Windows, so it is not a corner.
+
+A program in WSL can start a Windows exe through WSL's interop, and the exe runs as the
+Windows user, so `viblyy signal` reaches the same pipe. `Wsl` finds the distributions in the
+registry (`HKCU\...\Lxss`, which starts nothing) and leaves out Docker's and Rancher's.
+Settings shows **Claude Code in WSL** where there is one, and Connect writes the same six
+hooks into each distribution's settings through `\\wsl$`:
+- The exe by its Linux path, `/mnt/c/.../viblyy.exe`, under the mount root wsl.conf gives.
+- `--wsl <distro>`, so the transcript's Linux path is read from Windows under `\\wsl$`.
+  Only "As it arrives" needs it.
+- `|| true`, because Windows' uninstall cannot reach these either, and a Linux shell would
+  say "not found" after every message.
+
+The home is the default user's: `[user] default` in `/etc/wsl.conf`, or else `DefaultUid`
+in the registry, looked up in `/etc/passwd`. Reaching those files starts the distribution,
+so it happens only on Connect and Disconnect. Which distributions are connected is kept in
+`HKCU\Software\Viblyy\WslHooks` rather than read back every few seconds.
+
+CI proves the trip on a real distribution (`tools/verify-wsl-signal.ps1`, the `wsl` job):
+the path `wslpath` gives, every signal from a Linux shell arriving, and a hook whose exe has
+gone exiting 0. The runner has WSL 1, and a laptop mostly has WSL 2. What it costs per hook
+there is not measured.
+
+Claude Code over SSH or in a dev container runs on another machine as far as the pipe is
+concerned. It stays out of reach, like a session in the cloud outside Claude Desktop.
 ### Source 2 — AI in its own program
 
 **Measured 2026-09-19 for Claude Desktop.** The full result is in

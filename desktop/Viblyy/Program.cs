@@ -129,7 +129,7 @@ static async Task<int> RunAsync()
 
 static void Print(Signal s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {LogFile.Line(s)}");
 
-// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]`
+// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]`
 //
 // Never fails a hook over the app being closed: that exits 0 without a word. Only a
 // malformed command line exits non-zero, because that is a mistake in the hook's
@@ -143,7 +143,7 @@ static int SendSignal(string[] rest)
     }
 
     var ev = rest[0];
-    string? source = null, session = null, cwd = null, transcript = null;
+    string? source = null, session = null, cwd = null, transcript = null, wsl = null;
     for (var i = 1; i < rest.Length; i++)
     {
         var value = i + 1 < rest.Length ? rest[i + 1] : null;
@@ -152,6 +152,7 @@ static int SendSignal(string[] rest)
             case "--source" when value is not null: source = value; i++; break;
             case "--session" when value is not null: session = value; i++; break;
             case "--cwd" when value is not null: cwd = value; i++; break;
+            case "--wsl" when value is not null: wsl = value; i++; break;
             default:
                 Console.Error.WriteLine($"viblyy signal: did not understand '{rest[i]}'.");
                 return 2;
@@ -173,6 +174,10 @@ static int SendSignal(string[] rest)
         session ??= hookSession;
         cwd ??= hookCwd;
     }
+
+    // From WSL the transcript's path is Linux's, and the app reads it from Windows. The
+    // folder stays as Linux wrote it: it is only shown, and /home/me/app reads as app.
+    if (wsl is not null && transcript is not null) transcript = Wsl.ToWindows(transcript, wsl);
 
     var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript));
 
@@ -217,9 +222,10 @@ static int Usage()
           viblyy settings | flyout       The same, opening Settings or the flyout
           viblyy quit                    Quit the running app; the music goes back up first
           viblyy run                    The same app in this console, printing every signal
-          viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
+          viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
+                                         --wsl names the WSL distribution a hook runs in.
           viblyy hooks                   Print the Claude Code hooks, with this exe's path in them
           viblyy hooks install           Write them into ~/.claude/settings.json, keeping what is there
         """);

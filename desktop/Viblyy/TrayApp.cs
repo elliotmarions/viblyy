@@ -29,6 +29,8 @@ public sealed class TrayApp : ApplicationContext
     private Ui.PlayerInfo? _player;
     private DateTimeOffset? _lastHook;
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
+    private (IReadOnlyList<string> Distros, DateTimeOffset ReadAt) _wslDistros = (Array.Empty<string>(), DateTimeOffset.MinValue);
+    private bool _wslBusy;
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
@@ -190,6 +192,8 @@ public sealed class TrayApp : ApplicationContext
         EndPreview: _host.EndPreview,
         ConnectHooks: ConnectHooks,
         DisconnectHooks: DisconnectHooks,
+        ConnectWsl: ConnectWsl,
+        DisconnectWsl: DisconnectWsl,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
         Tell: Tell,
@@ -209,6 +213,7 @@ public sealed class TrayApp : ApplicationContext
         var now = DateTimeOffset.Now;
         // The settings file is read at most every few seconds; the window refreshes every second.
         if (now - _hooks.ReadAt > TimeSpan.FromSeconds(5)) _hooks = (HooksStatus.IsInstalled(), now);
+        if (now - _wslDistros.ReadAt > TimeSpan.FromSeconds(5)) _wslDistros = (Wsl.Distros(), now);
         var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
         var today = _totals.Today(day, _history.Open, now, TimeZoneInfo.Local);
         return new Ui.WindowState(
@@ -222,6 +227,7 @@ public sealed class TrayApp : ApplicationContext
             Player: _player,
             HooksInstalled: _hooks.Installed,
             LastHookSignal: _lastHook,
+            Wsl: new Ui.WslView(_wslDistros.Distros, Prefs.ReadWslHooks(), _wslBusy),
             BrowserLinked: _host.BrowserListeners > 0,
             Inside: _inside,
             AutostartOn: Autostart.IsOn(_exe),
@@ -320,6 +326,58 @@ public sealed class TrayApp : ApplicationContext
         _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
         _window?.Refresh(State());
         Tell(outcome.Message);
+    }
+
+    /// <summary>
+    /// The hooks into every WSL distribution (<see cref="Wsl"/>). Off the window's thread:
+    /// reaching a distribution's files starts it, and that can take seconds.
+    /// </summary>
+    private async void ConnectWsl()
+    {
+        var exe = Packaged.HookCommandPath(_exe);
+        var distros = Wsl.Distros();
+        _wslBusy = true;
+        _window?.Refresh(State());
+        var outcomes = await Task.Run(() => distros.Select(d => (Distro: d, Outcome: ConnectWslOne(d, exe))).ToList());
+        _wslBusy = false;
+
+        var connected = outcomes.Where(o => o.Outcome.Ok).Select(o => o.Distro).ToList();
+        try { Prefs.WriteWslHooks(Prefs.ReadWslHooks().Concat(connected)); }
+        catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+        foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] connect Claude Code in WSL ({distro}): {outcome.Message}");
+        _window?.Refresh(State());
+        Tell(WindowText.WslConnected(connected, outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList()));
+    }
+
+    private static ClaudeCodeHooks.Outcome ConnectWslOne(string distro, string exe)
+    {
+        var settings = Wsl.SettingsPath(distro);
+        if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
+        return ClaudeCodeHooks.Install(settings, Wsl.ToLinux(exe, Wsl.MountRoot(distro)), distro);
+    }
+
+    private async void DisconnectWsl()
+    {
+        var connected = Prefs.ReadWslHooks();
+        _wslBusy = true;
+        _window?.Refresh(State());
+        var outcomes = await Task.Run(() => connected.Select(d => (Distro: d, Outcome: DisconnectWslOne(d))).ToList());
+        _wslBusy = false;
+
+        // One that has gone from WSL has no settings left to hold the hooks.
+        var left = outcomes.Where(o => !o.Outcome.Ok && Wsl.Distros().Contains(o.Distro, StringComparer.OrdinalIgnoreCase)).Select(o => o.Distro);
+        try { Prefs.WriteWslHooks(left); }
+        catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+        foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] disconnect Claude Code in WSL ({distro}): {outcome.Message}");
+        _window?.Refresh(State());
+        Tell(WindowText.WslDisconnected(outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList()));
+    }
+
+    private static ClaudeCodeHooks.Outcome DisconnectWslOne(string distro)
+    {
+        var settings = Wsl.SettingsPath(distro);
+        if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
+        return ClaudeCodeHooks.Uninstall(settings);
     }
 
     private void CopyHooks()
