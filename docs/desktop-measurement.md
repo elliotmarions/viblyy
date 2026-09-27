@@ -202,3 +202,77 @@ flashes were logged within a second, each followed by a redraw.
 every time, and does not come while the answer is still streaming (the cpu column shows
 when it streams). One turn with nothing proves little. Three turns with nothing closes
 these two candidates.
+
+---
+
+## The Code tab with a cloud session
+
+A Claude Code session that runs in the cloud has no hook on this machine. Whether it is opened
+in Claude Desktop, in the browser or on a phone, Viblyy Desktop hears nothing of it, and Now
+says "No session yet". In Chrome the extension follows `claude.ai/code` and passes it on
+through Native Messaging, so the browser is covered. Claude Desktop is not. There the
+Code tab's stop button, "Stop", was left to the hooks on purpose (`ClaudeDesktopWatcher.StopLabels`):
+a local session is followed through its hooks, and two sources for one turn say the same
+thing at different times.
+
+This run decides whether the chat's way can follow a cloud session in the Code tab too. It
+reads only the button, not the answer. The first Code tab reader that read the answer was
+removed on 2026-09-23 (see [`desktop.md`](desktop.md)). The probe is
+[`tools/measure-code-tab.ps1`](../tools/measure-code-tab.ps1). Every 0.4 s it logs whether
+"Stop", "Stop response", "Send" and "Send message" are there and enabled, and where the window
+is: in front, behind another one, or minimised. On request it snapshots the controls on
+screen.
+
+**The questions:**
+
+1. **Does "Stop" come and go with a cloud session's turn?** It did in the Code tab on
+   2026-09-19, but for a local session.
+2. **Behind another window and minimised.** The chat's button holds behind another window and
+   stands still while minimised (see [`architecture.md`](architecture.md#claude-desktops-chat-read-from-outside--measured-2026-09-19)).
+   The Code tab's first reader found a covered window as still as a minimised one. That was
+   for the answer's text, and the button may differ. Which is it here?
+3. **Does a Windows notification come when a cloud turn ends?** Claude Desktop sent toasts
+   for Code sessions, and none for the chat (architecture.md, D6b). If one comes at the end,
+   even minimised, it is the end signal for a minimised window, through
+   `UserNotificationListener`.
+4. **What tells a cloud session from a local one?** The product must take "Stop" only for
+   sessions the hooks do not follow. Alternatively, it must take it only while no hook session
+   is working, which needs nothing from the tree.
+
+**The run.** About twenty minutes.
+
+1. `powershell -ExecutionPolicy Bypass -File tools/measure-code-tab.ps1`
+2. **The snapshots.**
+   - In Claude Desktop's Code tab, open a local session. Type `l` + Enter in the probe.
+   - Open the cloud session. Type `c` + Enter.
+   - The probe prints what is in one snapshot and not the other.
+3. **Three turns in the cloud session**, each a prompt that takes a minute, such as
+   "read the repo and summarise it". For each turn:
+   - Type `s` + Enter as you send.
+   - Type `d` + Enter when the answer is visibly done.
+   - Type `t` + Enter if a Windows notification comes.
+
+   The three turns:
+   - **In front.** Leave the window where it is.
+   - **Behind another window.** Right after sending, click another window so that it covers
+     Claude Desktop, and keep it covered until the notification or a generous minute.
+     Then bring Claude Desktop forward and mark `d`.
+   - **Minimised.** The same, but minimise Claude Desktop right after sending.
+4. `q` + Enter. The log's path is printed, and the snapshot files lie beside it.
+
+**Privacy.** The log holds times, window states and four button names, never text.
+Each snapshot file holds the names of the buttons, tabs and links on screen, cut at 60
+characters. These are labels, not the answer. But a session's title or a file's name can be
+one of them, so read the files before sharing them.
+
+**What decides it.**
+
+| If | Then |
+|---|---|
+| "Stop" appears within a second of `sent` and goes within a second or two of `d`, in front and behind | Covered and focused windows are followed, as in the chat. |
+| "Stop" stands still while minimised | A minimised window needs another end, like the chat's cache: the notification if `t` came each time, otherwise the CPU. |
+| The snapshots differ in a label that names the cloud, such as an environment's or a branch's name | The product can tell the two apart. Otherwise it takes "Stop" only while no hook session is working. |
+| "Stop" never appears | The button idea falls for cloud sessions. What is left is a relay through viblyy.com. |
+
+The results go into [`architecture.md`](architecture.md), in the same form as the chat's
+table.
