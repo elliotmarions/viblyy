@@ -42,8 +42,20 @@ public sealed record AudioSource
     /// </summary>
     public required bool IsBrowser { get; init; }
 
+    /// <summary>
+    /// A call: Discord, Teams, Zoom and the like (<see cref="AudioSessionController.IsVoiceProcess"/>).
+    /// The voices in it are people talking to you, not music, and are never turned down.
+    /// </summary>
+    public bool IsVoice => AudioSessionController.IsVoiceProcess(ProcessName);
+
     /// <summary>Is it actually playing audio right now, not just "has an open session"?</summary>
     public bool IsPlaying => Active && !Muted && !IsSystemSounds && Peak > SilenceThreshold;
+
+    /// <summary>
+    /// Playing, and ours to turn down: not a browser, which the extension handles from inside
+    /// the page, and not a call.
+    /// </summary>
+    public bool IsDuckable => IsPlaying && !IsBrowser && !IsVoice;
 
     /// <summary>
     /// The package family name, for apps installed from the Microsoft Store - otherwise null.
@@ -107,6 +119,25 @@ public sealed class AudioSessionController : IDisposable
     /// tab, and tabs are controlled from inside the page by the extension. One truth, not two.
     /// </summary>
     internal static bool IsBrowserProcess(string name) => BrowserProcesses.Contains(name);
+
+    /// <summary>
+    /// Programs for talking to people. Until 2026-09-27 everything playing outside a browser
+    /// was turned down, and a Discord call went down with the music: Elliot's friends were
+    /// suddenly quiet whenever Claude answered. A call's voices are left alone, the whole
+    /// program's, since its session mixes the call with anything else it plays.
+    ///
+    /// By process name, as WASAPI gives it (no <c>.exe</c>). The new Teams is <c>ms-teams</c>,
+    /// the classic one <c>Teams</c>; Discord's test builds have names of their own.
+    /// </summary>
+    private static readonly HashSet<string> VoiceProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Discord", "DiscordPTB", "DiscordCanary", "DiscordDevelopment",
+        "ms-teams", "Teams", "Zoom", "Skype", "Slack", "WhatsApp", "WhatsApp.Root", "Telegram", "Signal",
+        "CiscoCollabHost", "webexmta", "Webex", "TeamSpeak", "ts3client_win64", "ts3client_win32",
+        "mumble", "Element", "Guilded", "RingCentral", "GoTo", "g2mcomm", "PhoneExperienceHost",
+    };
+
+    public static bool IsVoiceProcess(string name) => VoiceProcesses.Contains(name);
 
     private readonly MMDeviceEnumerator _enumerator = new();
 
@@ -710,9 +741,10 @@ public sealed class AudioSessionController : IDisposable
     }
 
     /// <summary>
-    /// Ducks everything actually playing outside the browser. Browsers are skipped on
+    /// Ducks everything actually playing outside the browser and calls. Browsers are skipped on
     /// purpose: their tab audio is mixed into a shared session, so a duck here would have
-    /// hit video calls too. They are controlled from inside the page by the extension.
+    /// hit video calls too. They are controlled from inside the page by the extension. Call
+    /// programs are skipped for the same reason, the other way round (<see cref="IsVoiceProcess"/>).
     /// </summary>
     public async Task<IReadOnlyList<AudioSource>> DuckPlayingAsync(
         float duckFactor, int fadeMs, CancellationToken ct = default)
@@ -721,7 +753,7 @@ public sealed class AudioSessionController : IDisposable
         // measured here and now, as before - slow, but better late than on the wrong process.
         var sources = Warmed ?? await ListWithPeakAsync(ct: ct).ConfigureAwait(false);
 
-        var targets = sources.Where(s => s.IsPlaying && !s.IsBrowser).ToList();
+        var targets = sources.Where(s => s.IsDuckable).ToList();
 
         await Task.WhenAll(targets.Select(t => DuckAsync(t.ProcessId, duckFactor, fadeMs, ct)))
             .ConfigureAwait(false);
