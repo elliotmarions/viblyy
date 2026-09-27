@@ -237,7 +237,7 @@ internal sealed class SetupCard : Surface
         _codeRow = new SettingRow(look, Glyph.Terminal, WindowText.ClaudeCode,
             () => _last?.HooksInstalled == true ? ("Connected", true) : (WindowText.ConnectHint, false), _connect);
         _desktopRow = new SettingRow(look, Glyph.Chat, WindowText.ClaudeDesktop,
-            () => ("Nothing to set up. Viblyy notices when an answer in the chat starts and ends", true), null);
+            () => DesktopRow(), null);
         _browserRow = new SettingRow(look, Glyph.Globe, WindowText.BrowserMusic,
             () => (WindowText.BrowserHint(_last?.BrowserLinked == true), _last?.BrowserLinked == true),
             new TextBlock(look, () => [new Run(WindowText.BrowserStatus(_last?.BrowserLinked == true), L.T.Body,
@@ -323,6 +323,15 @@ internal sealed class SetupCard : Surface
     }
 
     private DuckAt CurrentDuckAt => _last?.View.DuckAt ?? Prefs.ReadDuckAt();
+
+    /// <summary>
+    /// Claude Desktop needs nothing connected, only English (<see cref="ClaudeLanguage"/>).
+    /// Said here whatever it is set to, and as a problem when it is set to another language.
+    /// </summary>
+    private (string, bool) DesktopRow() =>
+        _last?.ClaudeLocale is { } locale && !ClaudeLanguage.IsEnglish(locale)
+            ? (WindowText.DesktopSetup(ClaudeLanguage.Name(locale)), false)
+            : (WindowText.DesktopSetup(null), true);
 
     /// <summary>Shows the controls of the step, with its choices as they are saved now.</summary>
     private void ShowStep()

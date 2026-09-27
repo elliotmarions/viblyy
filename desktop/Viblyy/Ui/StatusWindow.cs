@@ -17,6 +17,7 @@ internal sealed record WindowState(
     WslView Wsl,
     bool BrowserLinked,
     string? Inside,
+    string? ClaudeLocale,
     bool AutostartOn,
     bool NothingYet,
     AccountView Account,
@@ -59,6 +60,7 @@ internal sealed record WindowActions(
     Action OpenPrivacy,
     Action<string> Tell,
     Action<Tip> CloseTip,
+    Action<string> DismissLanguage,
     Action SignIn,
     Action PasteCode,
     Action SignOut,
@@ -109,6 +111,7 @@ internal sealed class StatusWindow : Form
     private readonly SetupCard _setup;
     private readonly AccountCard _account;
     private readonly InfoBar _inside;
+    private readonly InfoBar _language;
     private readonly TipCard _tip;
     private readonly StatTile _answers, _quiet, _streak;
     private readonly CurveView _curve;
@@ -186,6 +189,15 @@ internal sealed class StatusWindow : Form
             new Run(WindowText.InsideTitle(_last?.Inside ?? "another app"), _look.T.BodyStrong, _look.P.Text),
             new Run(WindowText.InsideHint, _look.T.Body, _look.P.Text),
         ], quitFromBar);
+        // Claude Desktop in another language than English (ClaudeLanguage): nothing else on the
+        // page would say why its chat is not followed. Hidden by hand for that language only.
+        var hideLanguage = new FluentButton(_look, "Hide");
+        hideLanguage.Click += (_, _) => { if (_last?.ClaudeLocale is { } locale) _do.DismissLanguage(locale); };
+        _language = new InfoBar(_look, () =>
+        [
+            new Run(WindowText.LanguageTitle, _look.T.BodyStrong, _look.P.Text),
+            new Run(WindowText.LanguageHint(ClaudeLanguage.Name(_last?.ClaudeLocale ?? "")), _look.T.Body, _look.P.Text),
+        ], hideLanguage);
         // The one next step (Tips): Claude Code's hooks, the link with Chrome, the other moment
         // for the music, the icon onto the taskbar. Its button does it; its cross closes it.
         _tip = new TipCard(_look, tip =>
@@ -204,7 +216,7 @@ internal sealed class StatusWindow : Form
             () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
         _todayHeader = new SectionHeader(_look, "Today", () => _last is null ? "" : WindowText.TodaySince(_last.Started, _last.Now, TimeZoneInfo.Local));
         _earlier = new TextBlock(_look, () => [new Run(WindowText.Earlier(_earlierCount), _look.T.Caption, _look.P.Text3)]);
-        _now.Controls.AddRange([_header, _bringBack, _player, _account, _setup, _inside, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
+        _now.Controls.AddRange([_header, _bringBack, _player, _account, _setup, _inside, _language, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
             _todayHeader, _earlier]);
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
@@ -390,6 +402,7 @@ internal sealed class StatusWindow : Form
         _setup.Visible = setup;
         if (setup) _setup.Refresh(state);
         _inside.Visible = state.Inside is not null;
+        _language.Visible = !signIn && ClaudeLanguage.Warn(state.ClaudeLocale);
         _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !cover;
 
         // Hooks in WSL are Claude Code connected too: no tip asks someone who uses only WSL to connect.
@@ -649,6 +662,7 @@ internal sealed class StatusWindow : Form
         var stack = new Stack(_now, S(32), S(12), S(24));
 
         if (_inside.Visible) stack.Put(_inside, S(72), gap: S(24));
+        if (_language.Visible) stack.Put(_language, S(72), gap: S(24));
         if (_account.Visible) stack.Put(_account, _account.HeightFor(stack.Width), gap: S(20));
         if (_setup.Visible) stack.Put(_setup, _setup.HeightFor(stack.Width), gap: S(20));
         if (_header.Visible)

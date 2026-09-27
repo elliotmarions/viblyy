@@ -33,6 +33,23 @@ public static class WindowText
     public const string InsideHint =
         "Chrome can't find it from there. Quit, then start Viblyy from the Start menu or by double-clicking viblyy.exe.";
 
+    /// <summary>
+    /// Claude Desktop in another language than English (<see cref="ClaudeLanguage"/>): its
+    /// buttons are found by their English names, so its chat is not followed.
+    /// </summary>
+    public const string LanguageTitle = "You need to use Claude in English. ";
+
+    public static string LanguageHint(string language) =>
+        $"Claude Desktop is set to {language}, and Viblyy only follows it in English. Change the language to English in Claude's settings.";
+
+    public static string LanguageNotice(string language) =>
+        $"You need to use Claude in English. Claude Desktop is set to {language}, so Viblyy can't follow its chat.";
+
+    /// <summary>The Claude Desktop row in the setup: nothing to connect, but the language has to be English.</summary>
+    public static string DesktopSetup(string? language) => language is null
+        ? "Nothing to set up, as long as Claude is in English. Viblyy notices when an answer in the chat starts and ends"
+        : $"Claude is set to {language}. Change it to English in Claude's settings, or Viblyy can't follow the chat";
+
     /// <summary>The choices for pausing, in the order the menu offers them.</summary>
     public enum PauseChoice { OneHour, UntilTomorrow, UntilResumed }
 
@@ -285,7 +302,7 @@ public static class WindowText
     public const string WhereTitle = "Where do you use Claude?";
     public const string WhereBody = "Pick every place. Viblyy sets up only those.";
     public const string WhereCode = "In a terminal or your editor";
-    public const string WhereDesktop = "The Claude app for Windows";
+    public const string WhereDesktop = "The Claude app for Windows, set to English";
     public const string WhereBrowser = "claude.ai, with the Viblyy extension";
     public const string ClaudeInChrome = "Claude in Chrome";
 
