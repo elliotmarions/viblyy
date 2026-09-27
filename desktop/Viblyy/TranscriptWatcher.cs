@@ -58,6 +58,13 @@ public static class TranscriptAnswers
 /// answer is seen or the turn ends. Nothing is read while no turn is running, and nothing
 /// at all unless <paramref name="follow"/> says so — "As it arrives" is chosen, which is
 /// what the privacy policy promises.
+///
+/// **The choice is asked at every look, not at the send.** Every turn is kept track of by
+/// its path and the file's length at the send, which reads nothing in it; a look reads only
+/// while "As it arrives" is on. Asked only at the send, a switch to "As it arrives" in the
+/// middle of an answer did nothing until the next message: the turn running then was not
+/// followed, and its end ducked after the grace as under "When it's done". Found by Elliot,
+/// 2026-09-27.
 /// </summary>
 public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, Func<bool>? follow = null)
 {
@@ -97,7 +104,7 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
         {
             switch (s.Event)
             {
-                case "turn-start" when IsTranscript(s.Transcript) && (follow?.Invoke() ?? true):
+                case "turn-start" when IsTranscript(s.Transcript):
                     _tails[s.Session] = new Tail(s.Transcript!, LengthOf(s.Transcript!));
                     break;
                 case "turn-end" when _tails.Remove(s.Session, out var tail):
@@ -110,7 +117,7 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
         }
 
         // Seen by a look that then found the session let go: it is ours to say.
-        if (ended is not null && (ended.Seen || Answered(ended)))
+        if (ended is not null && Following && (ended.Seen || Answered(ended)))
         {
             log($"answer written ({Short(s.Session)}), read at the end");
             post(new Signal(ClaudeCodeHooks.Source, "answer", s.Session));
@@ -129,6 +136,7 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
     /// <summary>One look at every followed transcript. Public for the tests.</summary>
     public void Poll()
     {
+        if (!Following) return;
         List<KeyValuePair<string, Tail>> tails;
         lock (_gate) tails = [.. _tails];
 
@@ -145,6 +153,9 @@ public sealed class TranscriptWatcher(Action<Signal> post, Action<string> log, F
             post(new Signal(ClaudeCodeHooks.Source, "answer", session));
         }
     }
+
+    /// <summary>"As it arrives" is chosen now: the one gate before any transcript is read.</summary>
+    private bool Following => follow?.Invoke() ?? true;
 
     /// <summary>Reads what was appended since the last look, a line at a time, and says whether the answer is among it.</summary>
     private bool Answered(Tail tail)

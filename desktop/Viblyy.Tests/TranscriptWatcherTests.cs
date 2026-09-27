@@ -153,6 +153,61 @@ public class TranscriptWatcherTests : IDisposable
         Assert.Empty(_posted);
     }
 
+    // Found by Elliot, 2026-09-27: a switch in the middle of an answer waited for the next message.
+    [Fact]
+    public void As_it_arrives_chosen_mid_turn_follows_the_turn_already_running()
+    {
+        var path = Transcript(Assistant("end_turn", Text) + "\n");   // the turn before
+        var asItArrives = false;
+        var watcher = new TranscriptWatcher(_posted.Add, _ => { }, follow: () => asItArrives);
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-start", Session, null, path));
+
+        Append(path, Assistant("tool_use", Text + "," + ToolUse) + "\n");
+        watcher.Poll();
+        Assert.Empty(_posted);
+
+        asItArrives = true;
+        watcher.Poll();
+        Assert.Empty(_posted);   // neither the turn before nor the aside is this turn's answer
+
+        Append(path, Assistant("end_turn", Text) + "\n");
+        watcher.Poll();
+        Assert.Equal(new Signal(ClaudeCodeHooks.Source, "answer", Session), Assert.Single(_posted));
+    }
+
+    [Fact]
+    public void As_it_arrives_chosen_after_the_answer_was_written_finds_it()
+    {
+        var path = Transcript("");
+        var asItArrives = false;
+        var watcher = new TranscriptWatcher(_posted.Add, _ => { }, follow: () => asItArrives);
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-start", Session, null, path));
+
+        Append(path, Assistant("end_turn", Text) + "\n");
+        watcher.Poll();
+        Assert.Empty(_posted);
+
+        asItArrives = true;
+        watcher.Poll();
+        Assert.Single(_posted);
+    }
+
+    [Fact]
+    public void When_its_done_chosen_mid_turn_stops_reading_at_once()
+    {
+        var path = Transcript("");
+        var asItArrives = true;
+        var watcher = new TranscriptWatcher(_posted.Add, _ => { }, follow: () => asItArrives);
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-start", Session, null, path));
+        watcher.Poll();
+
+        asItArrives = false;
+        Append(path, Assistant("end_turn", Text) + "\n");
+        watcher.Poll();
+        watcher.Observe(new Signal(ClaudeCodeHooks.Source, "turn-end", Session));
+        Assert.Empty(_posted);
+    }
+
     [Theory]
     [InlineData("relative/path.jsonl")]
     [InlineData("C:\\Windows\\win.ini")]
