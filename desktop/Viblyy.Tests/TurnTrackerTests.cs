@@ -320,6 +320,18 @@ public class TurnTrackerTests
     }
 
     [Fact]
+    public void As_it_arrives_chosen_mid_turn_ducks_on_that_turns_answer()
+    {
+        Send(S("turn-start"), 0);
+        AsItArrives();
+
+        Assert.Empty(Send(S("answer"), 30_000));
+        IsOnly(CommandKind.Duck, Tick(30_000));
+        Assert.Empty(Send(S("turn-end"), 31_100));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
     public void As_it_arrives_the_end_after_the_answer_moves_nothing()
     {
         AsItArrives();
