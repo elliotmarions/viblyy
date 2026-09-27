@@ -91,20 +91,20 @@ public static class ClaudeLanguage
     public static bool IsEnglish(string locale) =>
         locale == "en" || locale.StartsWith("en-", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The language by its English name, "German" for <c>de-DE</c>, for the window to say.</summary>
-    public static string Name(string locale)
+    /// <summary>
+    /// The languages of <see cref="Catalogs"/> by their English names. Written out, because
+    /// the app is built with invariant globalization (Directory.Build.props), where .NET
+    /// knows no culture's name.
+    /// </summary>
+    private static readonly Dictionary<string, string> Names = new(StringComparer.OrdinalIgnoreCase)
     {
-        try
-        {
-            var culture = CultureInfo.GetCultureInfo(locale);
-            var name = (culture.IsNeutralCulture || culture.Parent == CultureInfo.InvariantCulture ? culture : culture.Parent).EnglishName;
-            return string.IsNullOrEmpty(name) ? locale : name;
-        }
-        catch (CultureNotFoundException)
-        {
-            return locale;
-        }
-    }
+        ["de"] = "German", ["en"] = "English", ["es"] = "Spanish", ["fr"] = "French", ["hi"] = "Hindi",
+        ["id"] = "Indonesian", ["it"] = "Italian", ["ja"] = "Japanese", ["ko"] = "Korean", ["pt"] = "Portuguese",
+    };
+
+    /// <summary>The language by its English name, "German" for <c>de-DE</c>, for the window to say; the tag itself for one Claude did not have.</summary>
+    public static string Name(string locale) =>
+        Names.TryGetValue(locale.Split('-')[0], out var name) ? name : locale;
 
     /// <summary>
     /// Windows' preferred languages, in order: Settings' language list, which is what

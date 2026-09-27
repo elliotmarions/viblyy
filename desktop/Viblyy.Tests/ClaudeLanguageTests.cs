@@ -63,6 +63,13 @@ public class ClaudeLanguageTests
         Assert.Equal(name, ClaudeLanguage.Name(locale));
 
     [Fact]
+    public void Every_language_Claude_has_is_named() =>
+        Assert.All(ClaudeLanguage.Catalogs, c => Assert.NotEqual(c, ClaudeLanguage.Name(c)));
+
+    [Fact]
+    public void A_language_Claude_did_not_have_is_named_by_its_tag() => Assert.Equal("sv-SE", ClaudeLanguage.Name("sv-SE"));
+
+    [Fact]
     public void Every_language_Claude_has_but_English_is_warned_about() =>
         Assert.Equal(new[] { "en-US" }, ClaudeLanguage.Catalogs.Where(ClaudeLanguage.IsEnglish));
 }
