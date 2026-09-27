@@ -332,6 +332,18 @@ at submission; the reason to give is the sentence above. **Check from here:** `r
 run inside the Claude app sees the Claude package's merged view — the real key shows, but a
 key written only to another package's hive never does, which is what makes it a fair test.
 
+### Calls are left alone
+
+**2026-09-27, found by Elliot in a Discord call:** everything playing outside a browser was
+turned down, so the friends on the call went quiet whenever Claude answered. A call
+program's session is now never ducked, and pause mode never pauses its media session
+(`AudioSessionController.IsVoiceProcess`, `MediaSession.IsVoiceId`): Discord and its test
+builds, Teams (new and classic), Zoom, Skype, Slack, WhatsApp, Telegram, Signal, Webex,
+TeamSpeak, Mumble, Element, Guilded, RingCentral, GoTo and Phone Link. By process name, so
+anything Discord plays besides the call is left alone too; one session carries both, and a
+voice turned down is worse than a video left up. A call in a browser tab (Discord on the
+web, Meet) is the extension's side and was not looked at here.
+
 ### And back: the tabs follow the app
 
 **Built 2026-09-24, on Elliot's request:** someone without the Spotify app plays music in a
