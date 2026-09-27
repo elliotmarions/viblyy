@@ -495,6 +495,42 @@ The format belongs to claude.ai, not to anyone who publishes it. If anything in 
 
 A draft minimised in a hurry is then taken for a send. The music comes up, and the turn closes quietly when the window is back.
 
+### Claude Desktop's Code tab with a cloud session — measured 2026-09-27
+
+A Claude Code session that runs in the cloud has no hook on this machine. Opened in Claude
+Desktop, Viblyy Desktop heard nothing of it, and Now said "No session yet". The run is in
+[`desktop-measurement.md`](desktop-measurement.md#the-code-tab-with-a-cloud-session), with
+the probe [`tools/measure-code-tab.ps1`](../tools/measure-code-tab.ps1).
+
+**Setup.** Elliot's machine, Claude Desktop with its interface in English. The session was a
+cloud session in the Code tab. The probe read the window's buttons every 0.4 s and logged
+"Stop", "Send" and the window's state, never text. There were five turns: one in front, three
+behind another window, and one minimised.
+
+| Question | Answer |
+|---|---|
+| 1: "Stop" with a cloud session | **Yes.** It showed at the send (2.2–2.6 s before the hand's mark, which lags) and went at the end, 1.5 s before the hand saw the answer done. Turns were 6–32 s. |
+| 2, behind another window | **Holds.** All three turns ended while the window was covered. |
+| 2, minimised | **Falls, as in the chat.** "Stop" stood from 22:35:57.8 until the window came back at 22:36:55.6, and went 0.12 s later. |
+| 3: a Windows notification at the end | **Not shown.** One was marked in the first run, 17 s after a short turn ended, and none in the minimised turn. |
+| 4: what tells cloud from local | **Not answered.** The local snapshot was not taken. |
+| "Send" | On while there is text in the box and gone at the send, like the chat's "Send message". |
+| The cost | 71–243 ms a read, 38–204 buttons. |
+| The CPU | **Useless here.** Claude Desktop ran at 3–5 % idle and 10–30 % through a cloud turn, with nothing that marks the end. |
+
+**What was built.** `ClaudeDesktopWatcher` reads "Stop" and "Send" in the same look as the
+chat's buttons and posts them as the session `claude-desktop/code` through a
+`StopButtonTurns` of its own. That gives the same rules as the chat: nothing counts
+minimised, and the catch-up after a restore is quiet. It has no cache and no CPU rule, so a
+cloud turn that ends minimised leaves the music where it was.
+
+A local session in the Code tab is heard twice, through its hooks and through the tab. The
+tracker keeps the hooks: a tab turn-start within 5 s of a hook's `turn-start` is ignored with
+its end, and a hook `turn-start` within 5 s of the tab's removes the tab's session
+(`TurnTracker.HookTwin`). The gap is not measured in Claude Desktop. On claude.ai/code the
+button showed 0.26–3.6 s after the send. The price is that a cloud turn sent within 5 s of a
+local one is not followed.
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed

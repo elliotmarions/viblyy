@@ -86,6 +86,14 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_Code_tab_is_named_as_Claude_Desktop_in_its_Code_tab()
+    {
+        var code = new SessionInfo("claude-desktop/code", ClaudeDesktopWatcher.Source, ClaudeDesktopWatcher.CodeSession, null, SessionPhase.Answered, T0);
+        Assert.Equal("Claude Desktop", WindowText.Why(Down(code, T0)).Bold);
+        Assert.Equal("Code tab", WindowText.Detail(code, [code]));
+    }
+
+    [Fact]
     public void While_the_music_plays_the_sentence_names_who_is_working()
     {
         var a = Code("a", "C:/w/registry", SessionPhase.Working);
