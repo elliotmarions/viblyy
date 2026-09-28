@@ -195,7 +195,8 @@ function grantedPill(label, title, origin) {
   return el;
 }
 
-const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '');
+// `*://*.svtplay.se/*`, as the popup's "Allow on svtplay.se" asks for it, reads svtplay.se.
+const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '').replace(/^\*\./, '');
 
 async function render() {
   const granted = await grantedOrigins();

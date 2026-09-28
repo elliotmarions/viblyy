@@ -243,7 +243,7 @@ async function renderStatus() {
   // opening Viblyy on any page must not read as a request for it.
   const site = s.activeSite;
   if (site?.audible && !site.allowed && !site.call) {
-    const name = site.host.replace(/^www\./, '');
+    const name = site.name;
     showStatus({
       state: 'warn',
       line: `Music on ${name} isn't followed yet`,
@@ -259,12 +259,27 @@ async function renderStatus() {
     // without a way out is a dead end, hence the button: Viblyy cannot read which site
     // a tab it may not touch is on, so it takes the person there, and opening the popup
     // on that tab offers the site by name (above).
+    //
+    // The tab may be a call: its address is hidden like any other, so it cannot be told
+    // apart here. The line therefore promises only what the tab will show, and says that a
+    // call is left alone, so landing on Meet and being offered nothing is not a surprise.
     const tab = s.blockedTabs[0];
     showStatus({
       state: 'warn',
       line: "Something is playing, but Viblyy can't reach the tab",
-      sub: 'Go to that tab and open Viblyy there to allow the site.',
+      sub: 'Go to that tab and open Viblyy there. Calls are always left alone.',
       fix: { label: 'Go to the tab', onClick: () => goToTab(tab) },
+    });
+    return;
+  }
+
+  // Opened on a call that is the only sound: say so, rather than "No music playing" with
+  // people talking, or a way to a tab that has nothing to offer. The call's own address is
+  // visible here (`activeTab`), so it is not among the blocked tabs above.
+  if (site?.audible && site.call && !music.length) {
+    showStatus({
+      line: `Viblyy leaves calls on ${site.name} alone`,
+      sub: 'Music in other tabs still goes down while AI answers.',
     });
     return;
   }

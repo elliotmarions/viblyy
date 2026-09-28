@@ -991,20 +991,27 @@ async function recoverAfterReload() {
  * offer appears when they open Viblyy on it. `allowed` is the lasting grant, not
  * `activeTab`'s, which ends when the tab navigates. A call site is never offered
  * (calls.js). Nothing here is logged or stored.
+ *
+ * THE NAME AND THE GRANT SAY THE SAME SITE. The button reads "Allow on svtplay.se", so a
+ * `www.` host asks for `*://*.svtplay.se/*`: the site without www, with www, and its other
+ * subdomains, which is what the name promises. A host without www is asked for exactly.
+ * `allowed` asks about the tab's own host, so a grant made before 1.1.0 for the exact
+ * `www.` host still counts and the site is not offered twice.
  */
 async function activeSite() {
   try {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if (!tab?.url || !/^https?:/.test(tab.url)) return null;
     const host = new URL(tab.url).hostname;
-    const pattern = `*://${host}/*`;
+    const name = host.replace(/^www\./, '');
     return {
       tabId: tab.id,
       host,
-      pattern,
+      name,
+      pattern: name === host ? `*://${host}/*` : `*://*.${name}/*`,
       audible: tab.audible === true,
       call: isCallTab(tab.url),
-      allowed: await chrome.permissions.contains({ origins: [pattern] }),
+      allowed: await chrome.permissions.contains({ origins: [`*://${host}/*`] }),
     };
   } catch {
     return null;   // rule 4

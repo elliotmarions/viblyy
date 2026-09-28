@@ -180,7 +180,8 @@ Paste one per field. Each is what the code actually does.
 **Optional host permissions (`*://*/*`, requested one site at a time, since 1.1.0)**
 > Nothing is granted at install. When music plays on a site outside the list, the popup
 > offers that one site, and only a click on "Allow on <site>" asks Chrome for it: Chrome
-> then shows its own prompt for exactly that site (for example `*://www.svtplay.se/*`).
+> then shows its own prompt for exactly that site (for example `*://*.svtplay.se/*`, the
+> site the button names, with and without www).
 > The extension never requests the whole pattern and never asks without that click; the
 > pattern is declared wide only because the sites people play music on cannot be listed in
 > advance. Once allowed, the site is treated like the listed music services — the

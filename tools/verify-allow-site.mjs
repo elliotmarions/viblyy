@@ -105,11 +105,18 @@ const ask = cmd => new Promise((resolve, reject) => {
 {
   asked = [];
   const site = (await ask('status')).activeSite;
-  const want = { tabId: 5, host: 'www.svtplay.se', pattern: '*://www.svtplay.se/*', audible: true, call: false, allowed: false };
+  const want = { tabId: 5, host: 'www.svtplay.se', name: 'svtplay.se', pattern: '*://*.svtplay.se/*', audible: true, call: false, allowed: false };
   if (JSON.stringify(site) !== JSON.stringify(want)) {
     problems.push(`the worker's activeSite for SVT Play was ${JSON.stringify(site)}, not ${JSON.stringify(want)}`);
   }
   if (!asked.includes('*://www.svtplay.se/*')) problems.push('the worker did not ask Chrome whether the site is allowed for good');
+
+  // Without www the name is the host, and so is the grant: nothing wider than the button says.
+  activeTab = { ...SVT, url: 'https://open.spotify.com/track/x' };
+  const spotify = (await ask('status')).activeSite;
+  if (spotify?.name !== 'open.spotify.com' || spotify?.pattern !== '*://open.spotify.com/*') {
+    problems.push(`a host without www was named "${spotify?.name}" and asked for as ${spotify?.pattern}`);
+  }
 
   activeTab = { ...SVT, url: 'https://meet.google.com/abc-defg-hij' };
   if ((await ask('status')).activeSite?.call !== true) problems.push('a Meet tab was not marked as a call');
@@ -203,7 +210,7 @@ async function mount(patch) {
   return { byId, calls, button, line: byId.get('status-line')?.text ?? '' };
 }
 
-const svt = { tabId: 5, host: 'www.svtplay.se', pattern: '*://www.svtplay.se/*', audible: true, call: false, allowed: false };
+const svt = { tabId: 5, host: 'www.svtplay.se', name: 'svtplay.se', pattern: '*://*.svtplay.se/*', audible: true, call: false, allowed: false };
 const svtAudible = [{ id: 5, origin: 'https://www.svtplay.se', active: true }];
 
 {
@@ -214,14 +221,14 @@ const svtAudible = [{ id: 5, origin: 'https://www.svtplay.se', active: true }];
     page.button._on.click[0]();
     await new Promise(r => setTimeout(r, 50));
     const req = JSON.stringify(page.calls.requested);
-    if (req !== JSON.stringify([{ origins: ['*://www.svtplay.se/*'] }])) {
+    if (req !== JSON.stringify([{ origins: ['*://*.svtplay.se/*'] }])) {
       problems.push(`the button asked Chrome for ${req}, not for SVT Play alone`);
     }
   }
 }
 
 for (const [what, site] of [
-  ['a call site', { ...svt, host: 'meet.google.com', pattern: '*://meet.google.com/*', call: true }],
+  ['a call site', { ...svt, host: 'meet.google.com', name: 'meet.google.com', pattern: '*://meet.google.com/*', call: true }],
   ['a silent tab', { ...svt, audible: false }],
   ['a site already allowed', { ...svt, allowed: true }],
 ]) {
@@ -238,6 +245,25 @@ for (const [what, site] of [
     if (JSON.stringify(page.calls.updated) !== JSON.stringify([[9, { active: true }]])) problems.push('"Go to the tab" did not bring that tab forward');
     if (JSON.stringify(page.calls.focused) !== JSON.stringify([[2, { focused: true }]])) problems.push('"Go to the tab" did not focus its window');
     if (!page.calls.closed) problems.push('"Go to the tab" left the popup open over the wrong tab');
+  }
+}
+
+{
+  // Opened on a call that is the only sound: said plainly, with nothing to click.
+  const meet = { ...svt, host: 'meet.google.com', name: 'meet.google.com', pattern: '*://meet.google.com/*', call: true };
+  const page = await mount({ activeSite: meet });
+  if (page.line !== 'Viblyy leaves calls on meet.google.com alone') {
+    problems.push(`opened on a call, the line read "${page.line}"`);
+  }
+  if (page.button && !page.button.hidden) problems.push(`opened on a call, a button was offered: "${page.button.textContent}"`);
+}
+
+{
+  // A tab it cannot see into may be a call, so the way there promises no offer.
+  const page = await mount({ blockedTabs: [{ id: 9, windowId: 2, needsPermission: true }] });
+  const sub = page.byId.get('status-sub')?.text ?? '';
+  if (/allow the site/i.test(sub) || !/calls/i.test(sub)) {
+    problems.push(`the way to an unseen tab said "${sub}", which promises an offer a call never gets`);
   }
 }
 
