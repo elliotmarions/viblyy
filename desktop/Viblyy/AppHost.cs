@@ -167,6 +167,12 @@ public sealed class AppHost(
             message => log($"[viblyy/codex] {message}"));
         var watchingCodex = codex.RunAsync(ct);
 
+        // The ChatGPT app's Chat mode, which writes no session file: its stop button, and its
+        // CPU while hidden. A Work mode turn shows the same button; the tracker keeps the file's.
+        var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            message => log($"[viblyy/chatgpt] {message}"));
+        var watchingChatGpt = chatGpt.RunAsync(ct);
+
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
@@ -177,6 +183,7 @@ public sealed class AppHost(
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingCodex.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try { await watchingChatGpt.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which

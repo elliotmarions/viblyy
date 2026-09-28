@@ -100,7 +100,7 @@ public class WindowTests
         var why = WindowText.Why(Down(app, T0));
         Assert.Equal("ChatGPT", why.Bold);
         Assert.Equal(" answered. The music comes back when you send your next message.", why.Rest);
-        Assert.Equal("ChatGPT app", WindowText.Detail(app, [app]));
+        Assert.Equal("ChatGPT app · Work", WindowText.Detail(app, [app]));
 
         var cli = new SessionInfo("codex/b", CodexRollout.CodexSource, "f6e5d4c3b2", @"C:\Users\you\Documents\site", SessionPhase.Answered, T0);
         why = WindowText.Why(Down(cli, T0));

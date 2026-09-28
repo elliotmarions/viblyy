@@ -38,8 +38,13 @@ public sealed class StopButtonTurns
     /// </summary>
     public static readonly TimeSpan TextThenMinimise = TimeSpan.FromSeconds(1);
 
-    private readonly MinimisedAnswer _answer = new();
+    private readonly MinimisedAnswer _answer;
     private bool _saved;
+    private bool _covered;
+    private bool _endedCovered;
+
+    /// <param name="shape">How this app's CPU looks while it streams and idles; Claude Desktop's by default.</param>
+    public StopButtonTurns(MinimisedAnswer.Shape? shape = null) => _answer = new MinimisedAnswer(shape);
     private bool _sendReady;
     private DateTimeOffset? _sentAt;
     private DateTimeOffset? _lastShownLook;
@@ -51,9 +56,38 @@ public sealed class StopButtonTurns
     /// One look at the window. <paramref name="present"/> is ignored while
     /// <paramref name="minimised"/>, because the tree it comes from is standing still; then
     /// <paramref name="cpu"/>, one second of Claude Desktop's CPU, is what is read instead.
+    ///
+    /// <paramref name="covered"/> is for an app whose tree may stand still behind another
+    /// window too, as the ChatGPT app's did (2026-09-28): Chromium stops drawing a window
+    /// that is fully covered. The button is still read, since a tree that moves is right, and
+    /// <paramref name="cpu"/> can end the turn as when minimised. An end taken that way leaves
+    /// the stale button standing, so it is not read again until the window is in front, and
+    /// the catch-up then is quiet, as after a restore.
     /// </summary>
-    public string? Observe(bool present, bool minimised, DateTimeOffset now, double? cpu = null, bool sendReady = false)
+    public string? Observe(bool present, bool minimised, DateTimeOffset now, double? cpu = null, bool sendReady = false, bool covered = false)
     {
+        if (!minimised && _covered != covered)
+        {
+            if (!covered)
+            {
+                // In front again: what the tree says for a moment is catch-up.
+                _restoredAt = now;
+                _endedCovered = false;
+                _answer.Restored();
+            }
+            _covered = covered;
+        }
+        if (!minimised && covered && _present)
+        {
+            if (cpu is { } sample && _answer.Sample(sample, now))
+            {
+                End();
+                _endedCovered = true;
+                return "turn-end";
+            }
+        }
+        if (!minimised && covered && _endedCovered) return null;
+
         if (minimised)
         {
             var justMinimised = !_minimised;
@@ -78,7 +112,7 @@ public sealed class StopButtonTurns
             }
             // Saved while the window was up and the screen still typing: minimising now
             // leaves nothing to wait for.
-            var quiet = CacheIsRead ? MinimisedAnswer.QuietBehindCache : MinimisedAnswer.Quiet;
+            var quiet = CacheIsRead ? MinimisedAnswer.QuietBehindCache : _answer.QuietSeconds;
             if (!_saved && (cpu is not { } sample || !_answer.Sample(sample, now, quiet))) return null;
             End();
             return "turn-end";
@@ -146,6 +180,8 @@ public sealed class StopButtonTurns
         _sendReady = false;
         _sentAt = null;
         _lastShownLook = null;
+        _covered = false;
+        _endedCovered = false;
         _answer.Reset();
     }
 

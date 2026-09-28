@@ -1,0 +1,267 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using Interop.UIAutomationClient;
+
+namespace Viblyy;
+
+/// <summary>
+/// The ChatGPT app's Chat mode, read from its window as Claude Desktop's chat is
+/// (<see cref="ClaudeDesktopWatcher"/>). The app's Work mode is Codex and is followed through
+/// its session files (<see cref="CodexWatcher"/>); the Chat mode is plain ChatGPT and writes
+/// none (live 2026-09-28), so its stop button is what is left.
+///
+/// Measured 2026-09-28 with tools/measure-chatgpt-app.ps1, the app in Swedish, three turns
+/// in Chat mode (architecture.md, "The ChatGPT app for Windows"):
+///
+/// <list type="bullet">
+/// <item>"Stoppa" shows at the send and "Skicka" goes, in both modes.</item>
+/// <item>In front it goes at the end.</item>
+/// <item>Behind another window it went at the end once, and once stood until the window came
+/// forward: Chromium stops drawing a window that is fully covered, and its tree stands still
+/// with it. Minimised, it stood as Claude's does.</item>
+/// <item>Hidden either way, the app streamed at 2.2–9 % of the machine and idled at 0.6–2.3 %
+/// afterwards, so the CPU ends a hidden answer (<see cref="Cpu"/>). n=2, on one machine.</item>
+/// <item>No file the app writes marks the end.</item>
+/// </list>
+///
+/// A turn in Work mode shows the same button, and the session file says the same sooner and
+/// in every window state. The tracker drops the button's turn when the file's comes within a
+/// few seconds of it (<see cref="TurnTracker.HookTwin"/>).
+///
+/// Nothing is read but the buttons' presence. The conversation is in the same tree, and it
+/// is never asked for.
+/// </summary>
+public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
+{
+    public const string Source = CodexRollout.ChatGptSource;
+
+    /// <summary>One session for the window, as for Claude Desktop's chat: there is one window to read.</summary>
+    public const string Session = "chat";
+
+    /// <summary>
+    /// The stop button. "Stoppa" is measured, in Swedish. "Stop" is the English one guessed
+    /// from the Swedish, not measured.
+    /// </summary>
+    public static readonly string[] StopLabels = ["Stoppa", "Stop"];
+
+    /// <summary>The send button: "Skicka" measured, "Send" guessed.</summary>
+    public static readonly string[] SendLabels = ["Skicka", "Send"];
+
+    /// <summary>
+    /// The ChatGPT app's CPU, hidden: a stream at 2.2–9 % (spikes to 19 % at a minimise, which
+    /// the settle skips) and 0.6–2.3 % after it. The floor of the band sits above the idle's
+    /// top, and one sample under it is a gap, not an end.
+    /// </summary>
+    public static readonly MinimisedAnswer.Shape Cpu = new(StreamingFrom: 2.5, StreamingTo: 30, QuietAt: 2.4, Plateau: 5, Quiet: 3);
+
+    /// <summary>The process name, from the package <c>OpenAI.Codex</c>.</summary>
+    public const string ProcessName = "ChatGPT";
+
+    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan LookWhileTyping = TimeSpan.FromMilliseconds(150);
+    private static readonly TimeSpan LookForWindow = TimeSpan.FromSeconds(5);
+
+    private const int ButtonControlType = 50000; // UIA_ButtonControlTypeId
+    private const int ClassNameProperty = 30012; // UIA_ClassNamePropertyId
+    private const int ControlTypeProperty = 30003; // UIA_ControlTypePropertyId
+    private const int NameProperty = 30005; // UIA_NamePropertyId
+
+    public Task RunAsync(CancellationToken ct) =>
+        Task.Factory.StartNew(() => Run(ct), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    private void Run(CancellationToken ct)
+    {
+        var uia = new CUIAutomation8();
+        var windowCondition = uia.CreatePropertyCondition(ClassNameProperty, "Chrome_WidgetWin_1");
+        var buttonCondition = uia.CreateAndCondition(
+            uia.CreatePropertyCondition(ControlTypeProperty, ButtonControlType),
+            uia.CreateOrConditionFromArray(StopLabels.Concat(SendLabels)
+                .Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
+
+        var turns = new StopButtonTurns(Cpu);
+        var cpu = new AppCpu();
+        IUIAutomationElement? window = null;
+        nint handle = 0;
+        bool? wasPresent = null, wasMinimised = null, wasCovered = null;
+
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (window is null || !IsWindow(handle))
+                {
+                    if (window is not null)
+                    {
+                        log("the ChatGPT app closed");
+                        turns.Forget();
+                    }
+                    (window, handle) = FindWindow(uia, windowCondition);
+                    if (window is null)
+                    {
+                        ct.WaitHandle.WaitOne(LookForWindow);
+                        continue;
+                    }
+                    log("following the ChatGPT app's window");
+                }
+
+                var minimised = IsIconic(handle);
+                var covered = !minimised && GetForegroundWindow() != handle;
+                var present = false;
+                var sendReady = false;
+                if (!minimised)
+                {
+                    var buttons = window.FindAll(TreeScope.TreeScope_Descendants, buttonCondition);
+                    for (var i = 0; i < buttons.Length; i++)
+                    {
+                        var button = buttons.GetElement(i);
+                        var name = button.CurrentName;
+                        if (SendLabels.Contains(name)) sendReady |= button.CurrentIsEnabled != 0;
+                        else present = true;
+                    }
+                }
+
+                if (minimised != wasMinimised) log(minimised ? "window minimised" : "window shown");
+                if (!minimised && covered != wasCovered) log(covered ? "window behind another" : "window in front");
+                if (!minimised && present != wasPresent) log(present ? "stop button showed" : "stop button gone");
+                wasMinimised = minimised;
+                if (!minimised)
+                {
+                    wasCovered = covered;
+                    wasPresent = present;
+                }
+
+                var now = DateTimeOffset.UtcNow;
+                double? sample = null;
+                if ((minimised || covered) && turns.InTurn)
+                {
+                    sample = cpu.Sample(handle, now);
+                    if (sample is { } s) log($"cpu {s:F2} %");
+                }
+                else cpu.Pause();
+
+                if (turns.Observe(present, minimised, now, sample, sendReady, covered) is { } ev)
+                {
+                    if (minimised && ev == "turn-start") log("sent, then minimised before the stop button showed");
+                    else if ((minimised || covered) && ev == "turn-end" && sample is not null)
+                        log($"the answer looks done from the ChatGPT app's CPU ({sample:F2} %), {(minimised ? "minimised" : "behind another window")}");
+                    post(new Signal(Source, ev, Session, null));
+                }
+            }
+            catch (COMException e)
+            {
+                log($"lost the ChatGPT app's window ({e.HResult:X8}), looking again");
+                window = null;
+            }
+
+            ct.WaitHandle.WaitOne(turns.Typing ? LookWhileTyping : Look);
+        }
+    }
+
+    private static (IUIAutomationElement? Window, nint Handle) FindWindow(CUIAutomation8 uia, IUIAutomationCondition condition)
+    {
+        var candidates = uia.GetRootElement().FindAll(TreeScope.TreeScope_Children, condition);
+        for (var i = 0; i < candidates.Length; i++)
+        {
+            var element = candidates.GetElement(i);
+            if (!IsChatGpt(element.CurrentProcessId)) continue;
+            var handle = (nint)element.CurrentNativeWindowHandle;
+            if (handle != 0 && IsWindowVisible(handle)) return (element, handle);
+        }
+        return (null, 0);
+    }
+
+    private static bool IsChatGpt(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return string.Equals(process.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// The app's CPU, one second at a time, as a share of the whole machine, summed over the
+    /// processes in the window's own folder: the measure the probe logged.
+    /// </summary>
+    private sealed class AppCpu
+    {
+        private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
+        private readonly Dictionary<int, bool> _isApp = [];
+        private TimeSpan _lastTotal;
+        private DateTimeOffset? _lastAt;
+
+        public double? Sample(nint window, DateTimeOffset now)
+        {
+            if (_lastAt is { } last && now - last < Every) return null;
+
+            var total = Total(window);
+            double? share = _lastAt is { } at
+                ? (total - _lastTotal).TotalMilliseconds / (now - at).TotalMilliseconds / Environment.ProcessorCount * 100
+                : null;
+            _lastTotal = total;
+            _lastAt = now;
+            return share;
+        }
+
+        public void Pause() => _lastAt = null;
+
+        private TimeSpan Total(nint window)
+        {
+            GetWindowThreadProcessId(window, out var windowPid);
+            var folder = Folder((int)windowPid);
+            var total = TimeSpan.Zero;
+            var alive = new HashSet<int>();
+
+            foreach (var process in Process.GetProcessesByName(ProcessName))
+            {
+                using (process)
+                {
+                    alive.Add(process.Id);
+                    if (!_isApp.TryGetValue(process.Id, out var app))
+                        _isApp[process.Id] = app = folder is not null && Folder(process.Id) == folder;
+                    if (!app) continue;
+                    try { total += process.TotalProcessorTime; }
+                    catch (InvalidOperationException) { }
+                    catch (Win32Exception) { }
+                }
+            }
+
+            foreach (var gone in _isApp.Keys.Where(id => !alive.Contains(id)).ToList())
+                _isApp.Remove(gone);
+            return total;
+        }
+
+        private static string? Folder(int processId)
+        {
+            try
+            {
+                using var process = Process.GetProcessById(processId);
+                return Path.GetDirectoryName(process.MainModule?.FileName);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException or Win32Exception)
+            {
+                return null;
+            }
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint window);
+}

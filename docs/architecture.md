@@ -639,12 +639,37 @@ its folder while the app held it open, so the file was read only at the 5 s scan
 Codex) made no session file, and Viblyy heard nothing of it. Work mode is Codex, and only
 Codex writes these files.
 
+**The Chat mode, measured 2026-09-28** with the probe, three turns in Chat mode, the app in
+Swedish. The probe now watches `%APPDATA%\Codex` and `%USERPROFILE%\.codex` too.
+
+| Question | Answer |
+|---|---|
+| The stop button | **"Stoppa", as in Work mode.** It showed at the send, as "Skicka" went, in front. |
+| Behind another window | **Mixed.** Turn 1 was sent in front and covered 2 s later; "Stoppa" went at 13:59:25.6 while covered, 2.4 s before the hand's mark. Turn 2 was covered throughout, and "Stoppa" stood until the window came forward at 14:00:16.4, then went 0.15 s later. Chromium stops drawing a window that is fully covered, and the tree stands still with it. |
+| Minimised | **Falls**, as everywhere: "Stoppa" stood until the window came back. |
+| A file at the end | **None.** The app rewrites `.codex-global-state.json` at focus changes and Chromium writes its cookies and Sentry files, none at an answer's end. |
+| The CPU, hidden | **A usable shape.** Covered or minimised, the app ran at 2.2–9 % while the answer streamed (spikes of 12–19 % at the send and the minimise) and fell to 0.6–2.3 % after it, 17–18 s after the send in both hidden turns. In front it idles at 4.7–8.9 %, so the CPU says nothing there. |
+| A notification | None was marked. |
+
+**What was built.** `ChatGptWatcher` reads the window as `ClaudeDesktopWatcher` does: the
+top-level `Chrome_WidgetWin_1` of `ChatGPT.exe`, and a button named "Stoppa" or "Skicka"
+("Stop" and "Send" are guessed for English, not measured). It posts `chatgpt/chat` through
+`StopButtonTurns`, which now takes the app's CPU shape (`MinimisedAnswer.Shape`: streaming
+2.5–30 %, quiet at or under 2.4 % for 3 s after 5 s of streaming) and a `covered` flag. While
+the window is not in front, the button still counts if it goes, and the CPU can end the
+turn as when minimised. An end taken that way leaves the stale button standing, so it is
+not read again until the window is in front, and the catch-up then is quiet. The CPU rule
+rests on two turns on one machine.
+
+A Work mode turn shows the same button. The tracker's `HookTwin` rule, written for the
+Code tab and Claude Code's hooks, now covers this pair too: a `chatgpt` session-file send
+within 5 s of the button's takes the turn, and the button's turn and its end are dropped.
+
 **Not yet known.**
-- How to follow the Chat mode. Its stop button is the candidate, as for Claude Desktop, but
-  it is not measured in that mode.
+- The Chat mode tried live with the new build: an answer in front, covered and minimised.
+- The English labels.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
   `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
-- The English labels, and "Stoppa" after a restore from minimised.
 
 ### The sensor ran everywhere, and its signals counted everywhere
 

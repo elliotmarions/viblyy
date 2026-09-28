@@ -163,7 +163,8 @@ public static class WindowText
         var twin = all.Any(o => o.Key != s.Key && Surface(o) == surface &&
             string.Equals(ShortPath(o.Cwd), folder, StringComparison.OrdinalIgnoreCase));
         var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
-        if (IsChatGpt(s)) return $"ChatGPT app{id}";
+        // The window's button follows the Chat mode; the session files follow the Work mode.
+        if (IsChatGpt(s)) return s.Session == ChatGptWatcher.Session ? "ChatGPT app · Chat" : $"ChatGPT app · Work{id}";
         return folder is null ? $"{surface}{id}" : $"{surface} · {folder}{id}";
     }
 

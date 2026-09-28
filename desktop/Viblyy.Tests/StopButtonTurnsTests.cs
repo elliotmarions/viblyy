@@ -91,4 +91,50 @@ public class StopButtonTurnsTests
         Assert.Equal("Music down — Claude Desktop answered",
             TrayText.Status(new TrackerView(true, chat.Key, null, [chat])));
     }
+    // The ChatGPT app (2026-09-28): behind another window its tree may stand still too, and
+    // its CPU ends the answer. Hidden, it streamed at 2.2-9 % and idled at 0.6-2.3 %.
+    [Fact]
+    public void Covered_the_CPU_ends_the_answer_and_the_stale_button_starts_nothing()
+    {
+        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(0)));
+
+        // Behind another window from 1 s: the button stands, the CPU streams, then idles.
+        double[] cpu = [12.2, 5.7, 2.2, 5.5, 4.1, 4.2, 3.0, 4.0, 7.1, 3.0, 3.0, 3.9, 9.2, 7.2, 4.2, 1.6, 2.3, 0.7, 1.6, 1.3];
+        string? ended = null;
+        var at = 0;
+        for (var i = 0; i < cpu.Length && ended is null; i++)
+        {
+            at = 1 + i;
+            ended = turns.Observe(present: true, minimised: false, At(at), cpu[i], covered: true);
+        }
+        Assert.Equal("turn-end", ended);
+        Assert.Equal(18, at);   // the third quiet second after the stream
+
+        // Still covered, the tree still shows the button: not a new send.
+        Assert.Null(turns.Observe(present: true, minimised: false, At(20), 1.0, covered: true));
+        // In front, it catches up quietly.
+        Assert.Null(turns.Observe(present: true, minimised: false, At(40)));
+        Assert.Null(turns.Observe(present: false, minimised: false, At(40.2)));
+    }
+
+    [Fact]
+    public void Covered_a_tree_that_moves_still_ends_the_answer()
+    {
+        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        turns.Observe(present: true, minimised: false, At(0));
+        Assert.Null(turns.Observe(present: true, minimised: false, At(2), 5.0, covered: true));
+        Assert.Equal("turn-end", turns.Observe(present: false, minimised: false, At(11), 4.0, covered: true));
+    }
+
+    [Fact]
+    public void Covered_the_idle_of_an_app_in_front_is_not_quiet()
+    {
+        // In front the app idles at 4.7-8.9 %; nothing is sampled then, and covered or not,
+        // numbers in the band never end a turn.
+        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        turns.Observe(present: true, minimised: false, At(0));
+        for (var i = 1; i < 40; i++)
+            Assert.Null(turns.Observe(present: true, minimised: false, At(i), 6.0, covered: true));
+    }
 }

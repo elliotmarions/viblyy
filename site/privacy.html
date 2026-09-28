@@ -406,6 +406,13 @@ Everything below that it looks at and stores stays on your computer.</p>
   anywhere. If you connect WSL, Viblyy also adds hooks to Codex&rsquo;s own settings in each
   WSL distribution that has Codex, which tell the app when you send a message and when an
   answer is finished, in the same way as Claude Code&rsquo;s hooks.</li>
+  <li><strong>The ChatGPT app&rsquo;s buttons, and how busy it is.</strong> The ChatGPT
+  app&rsquo;s Chat mode keeps no such file. So, as for the Claude desktop app, Viblyy
+  checks through Windows&rsquo; accessibility interface whether its stop button is showing
+  and whether its send button is on, and never reads the text of the conversation or of
+  what you are typing. While the window is minimised or behind another one, it also
+  checks how busy the app is, as a share of the processor, to tell when the answer is
+  finished.</li>
   <li><strong>The Viblyy extension, if you link them.</strong> If you have both and turn on
   &ldquo;Link with Viblyy Desktop&rdquo; in the extension&rsquo;s settings, the two talk on
   your computer, through Chrome, and nowhere else. The extension tells the app when it turned
