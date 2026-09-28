@@ -175,7 +175,9 @@
         range.selectNodeContents(document.getElementById('code'));
         getSelection().removeAllRanges();
         getSelection().addRange(range);
-        status.textContent = 'Press Ctrl+C to copy the selected code.';
+        // The Mac app signs in through this page too (docs/macos.md): its copy key is ⌘C.
+        const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+        status.textContent = `Press ${mac ? '⌘C' : 'Ctrl+C'} to copy the selected code.`;
         status.className = 'status';
       }
     });

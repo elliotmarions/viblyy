@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 
@@ -24,6 +25,20 @@ public sealed class SettingsWindow : Window
     private readonly TextBlock _whenHint = Hint();
     private readonly TextBlock _hooks = Hint();
     private readonly Button _connect = new() { Content = "Connect Claude Code" };
+
+    // The account: a card at the top while nobody is signed in, a row at the bottom once someone is.
+    private readonly StackPanel _accountCard = new() { Spacing = 8 };
+    private readonly TextBlock _accountTitle = new() { FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _accountBody = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly Button _signIn = new() { Classes = { "accent" } };
+    private readonly Button _paste = new() { Content = WindowText.AccountPaste };
+    private readonly TextBlock _accountProgress = Hint();
+    private readonly StackPanel _accountRow = new() { Spacing = 8 };
+    private readonly TextBlock _accountHint = Hint();
+    private readonly Button _signOut = new() { Content = "Sign out" };
+    private readonly Button _delete = new() { Content = "Delete account…" };
+    private readonly StackPanel _settingsBody = new() { Spacing = 10 };
+    private bool _deleteAsked;
 
     public SettingsWindow(MenuBarApp app)
     {
@@ -73,6 +88,26 @@ public sealed class SettingsWindow : Window
         var login = new CheckBox { Content = "Open at login", IsChecked = LoginItem.IsOn() };
         login.IsCheckedChanged += (_, _) => LoginItem.Set(login.IsChecked == true, Environment.ProcessPath ?? "viblyy");
 
+        _signIn.Click += (_, _) =>
+        {
+            if (_app.Account.Status == AccountStatus.NeedsCheck) _ = _app.Account.CheckAsync();
+            else _app.Account.BeginSignIn(MenuBarApp.OpenUrl);
+        };
+        _paste.Click += async (_, _) => await PasteCodeAsync();
+        _signOut.Click += (_, _) => _ = _app.Account.SignOutAsync();
+        _delete.Click += async (_, _) => await DeleteAsync();
+        _accountCard.Children.AddRange([
+            _accountTitle,
+            _accountBody,
+            Hint(WindowText.AccountWays),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _signIn, _paste } },
+            _accountProgress,
+        ]);
+        _accountRow.Children.AddRange([
+            _accountHint,
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _signOut, _delete } },
+        ]);
+
         var openLog = new Button { Content = "Open the log" };
         openLog.Click += (_, _) => Open(Path.GetDirectoryName(_app.LogPath)!);
 
@@ -82,8 +117,11 @@ public sealed class SettingsWindow : Window
             {
                 Margin = new Thickness(24),
                 Spacing = 10,
-                Children =
-                {
+                Children = { _accountCard, _settingsBody },
+            },
+        };
+        _settingsBody.Children.AddRange(
+                [
                     _title,
                     _why,
                     Section("Turn down to"),
@@ -102,15 +140,15 @@ public sealed class SettingsWindow : Window
                     Hint("Spotify and Apple Music are turned down here. The first time, macOS asks whether Viblyy may control them. Music in Chrome follows through the Viblyy extension."),
                     Section("Viblyy"),
                     login,
+                    _accountRow,
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { openLog, Hint($"Version {MenuBarApp.Version}") } },
-                },
-            },
-        };
+                ]);
         Refresh();
     }
 
     public void Refresh()
     {
+        RefreshAccount();
         var view = _app.View;
         _title.Text = WindowText.Title(view);
         var why = WindowText.Why(view);
@@ -119,6 +157,55 @@ public sealed class SettingsWindow : Window
         if (installed || string.IsNullOrEmpty(_hooks.Text))
             _hooks.Text = WindowText.Hooks(installed, _app.LastHook, DateTimeOffset.Now);
         _connect.IsVisible = !installed;
+    }
+
+    // While the account blocks, the card is the page: the settings would only be choices for
+    // music that does not move. The Windows window does the same (AccountView.Blocks).
+    private void RefreshAccount()
+    {
+        var account = _app.Account;
+        var status = account.Status;
+        var blocks = status is AccountStatus.SignedOut or AccountStatus.NeedsCheck;
+        _accountCard.IsVisible = blocks;
+        _settingsBody.IsVisible = !blocks;
+        _accountTitle.Text = WindowText.AccountTitle(status);
+        _accountBody.Text = WindowText.AccountBody(status);
+        _signIn.Content = WindowText.AccountButton(status);
+        _signIn.IsEnabled = _paste.IsEnabled = !account.Busy;
+        _paste.IsVisible = status == AccountStatus.SignedOut;
+        _accountProgress.Text = WindowText.AccountProgress(account.Waiting, account.Busy, account.Problem);
+
+        _accountHint.Text = WindowText.AccountHint(status, account.Session?.Email);
+        _signOut.IsVisible = _delete.IsVisible = status == AccountStatus.SignedIn;
+        if (status != AccountStatus.SignedIn) ResetDelete();
+    }
+
+    private async Task PasteCodeAsync()
+    {
+        var text = GetTopLevel(this)?.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
+        if (SignInLink.CodeFrom(text) is { } code) await _app.Account.FinishSignInAsync(code);
+        else _accountProgress.Text = WindowText.AccountNoCode;
+    }
+
+    // Asked in the button itself, the second press deletes: there is no system dialog to borrow
+    // in Avalonia, and a question that has to be answered twice is the same safeguard.
+    private async Task DeleteAsync()
+    {
+        if (!_deleteAsked)
+        {
+            _deleteAsked = true;
+            _accountHint.Text = WindowText.DeleteAccountQuestion.Replace("this PC", "this Mac", StringComparison.Ordinal);
+            _delete.Content = "Delete for good";
+            return;
+        }
+        ResetDelete();
+        if (await _app.Account.DeleteAsync()) _accountHint.Text = WindowText.DeleteAccountDone;
+    }
+
+    private void ResetDelete()
+    {
+        _deleteAsked = false;
+        _delete.Content = "Delete account…";
     }
 
     private void ShowLevel(int percent)

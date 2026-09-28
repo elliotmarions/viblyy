@@ -8,6 +8,16 @@ using Viblyy.Mac;
 
 MacPlatform.Install();
 
+// A sign-in link given as an argument: `viblyy "viblyy://signin?code=…"` from a terminal, for
+// when the browser cannot open the app. macOS itself hands the link to the running app as an
+// event (MenuBarApp); this is the same road the Windows app takes, a code left beside the log
+// for the app, which is told to look, or started to.
+if (args.Length > 0 && args[0].StartsWith($"{SignInLink.Scheme}:", StringComparison.OrdinalIgnoreCase))
+{
+    if (SignInLink.CodeFrom(args[0]) is { } code) AccountStore.Default().LeaveCode(code);
+    return SocketSignalClient.TrySendControl(MacPlatform.SocketPath, MenuBarApp.SignIn) ? 0 : Tray(["--settings"]);
+}
+
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
 var rest = args.Skip(1).ToArray();
 

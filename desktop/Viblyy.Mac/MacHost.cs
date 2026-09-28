@@ -14,13 +14,17 @@ public sealed class MacHost(
     Action<Signal>? onSignal = null,
     Action<TurnCommand>? onCommand = null,
     Action<TrackerView>? onChanged = null,
-    Action<string>? onControl = null)
+    Action<string>? onControl = null,
+    Func<bool>? mayDuck = null)
 {
     public const string DuckJournalFile = "ducks.json";
 
     private TurnLoop? _loop;
 
     public PlayerHands? Hands { get; private set; }
+
+    /// <summary>The music back up now, whatever the turn: for a sign-out while it is down, as on Windows.</summary>
+    public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
 
     public void SetDuckAt(DuckAt mode)
     {
@@ -46,9 +50,23 @@ public sealed class MacHost(
         }, onChanged: view => onChanged?.Invoke(view));
         _loop = loop;
 
+        // Signed out, the signals are heard and logged but move nothing (Account.MayDuck), the
+        // one gate for every source, as in the Windows AppHost. Said once each way in the log.
+        var gateOpen = true;
+        void Take(Signal s)
+        {
+            var open = mayDuck?.Invoke() ?? true;
+            if (open != gateOpen)
+            {
+                gateOpen = open;
+                log(open ? "[viblyy] signed in: the music follows the answers again" : "[viblyy] not signed in: the music stays where it is");
+            }
+            if (open) loop.Post(s);
+        }
+
         // Claude Code's transcript, for "As it arrives" and for an answer in a terminal: the
         // same watcher as on Windows, following a session from the hooks' send.
-        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); Take(s); },
             m => log($"[viblyy/transcript] {m}"),
             follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
         var watchingTranscripts = transcripts.RunAsync(ct);
@@ -58,12 +76,12 @@ public sealed class MacHost(
             onSignal?.Invoke(s);
             if (s.Event == Signal.Music) return;
             transcripts.Observe(s);
-            loop.Post(s);
+            Take(s);
         }, onControl, m => log($"[viblyy/inbox] {m}"));
 
         // The Codex CLI and the ChatGPT app's Work mode, through the session files Codex writes
         // in ~/.codex/sessions on macOS as on Windows.
-        var codex = new CodexWatcher(s => { onSignal?.Invoke(s); loop.Post(s); }, m => log($"[viblyy/codex] {m}"));
+        var codex = new CodexWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/codex] {m}"));
         var watchingCodex = codex.RunAsync(ct);
 
         var carrying = executor.RunAsync(CancellationToken.None);
