@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Viblyy</string>
+  <key>CFBundleDisplayName</key>
+  <string>Viblyy</string>
+  <key>CFBundleIdentifier</key>
+  <string>com.viblyy.desktop</string>
+  <key>CFBundleExecutable</key>
+  <string>viblyy</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$(Version)</string>
+  <key>CFBundleVersion</key>
+  <string>$(Build)</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>$(MinimumSystemVersion)</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Viblyy turns Spotify and Apple Music down while an AI answers, and back up when you send.</string>
+</dict>
+</plist>

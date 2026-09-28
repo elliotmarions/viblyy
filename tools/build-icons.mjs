@@ -143,6 +143,18 @@ const MSIX = {
   ],
 };
 
+/**
+ * The macOS app's icons (desktop/Viblyy.Mac/Assets). The app icon at 1024, which
+ * tools/pack-macos.sh turns into an .icns with sips and iconutil on the Mac runner; the mark
+ * sits at 824 of 1024, the margin Apple's icon grid keeps around a macOS app icon. And the
+ * menu bar's icon at 36, the 18-point bar at twice the pixels.
+ */
+const MAC = {
+  dir: join(ROOT, "desktop", "Viblyy.Mac", "Assets"),
+  icon: { size: 1024, art: 824, pad: 100, file: "AppIcon-1024.png" },
+  tray: { size: 36, file: "TrayIcon.png" },
+};
+
 function die(message) {
   console.error(message);
   process.exit(1);
@@ -641,10 +653,20 @@ function main() {
   }
   console.log(`MSIX assets    ${MSIX.files.length} logos`);
 
+  mkdirSync(MAC.dir, { recursive: true });
+  {
+    const { size, art, pad, file } = MAC.icon;
+    writeFileSync(join(MAC.dir, file), encodePng(size, size, render(size, size, side, shapes, { art, padX: pad, padY: pad })));
+    const tray = MAC.tray;
+    writeFileSync(join(MAC.dir, tray.file), encodePng(tray.size, tray.size, render(tray.size, tray.size, side, shapes)));
+  }
+  console.log(`macOS assets   ${MAC.icon.file}, ${MAC.tray.file}`);
+
   console.log(`done — ${OUT}`);
   console.log(`     — ${STORE}`);
   console.log(`     — ${dirname(ICO.file)}`);
   console.log(`     — ${MSIX.dir}`);
+  console.log(`     — ${MAC.dir}`);
 }
 
 // Only when run, not when imported: verify-icons.mjs imports this file, and a build that
