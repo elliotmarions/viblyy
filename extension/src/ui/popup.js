@@ -238,15 +238,33 @@ async function renderStatus() {
     return;
   }
 
+  // Opened on a tab that plays on a site Viblyy may not touch yet: the site is offered by
+  // name, once (the worker's `activeSite`). Not for a call, and not for a silent tab —
+  // opening Viblyy on any page must not read as a request for it.
+  const site = s.activeSite;
+  if (site?.audible && !site.allowed && !site.call) {
+    const name = site.host.replace(/^www\./, '');
+    showStatus({
+      state: 'warn',
+      line: `Music on ${name} isn't followed yet`,
+      sub: 'Allow Viblyy on this site once, and it turns the music down here too.',
+      fix: { label: `Allow on ${name}`, onClick: () => allowSite(site.pattern) },
+    });
+    return;
+  }
+
   if (!music.length && blocked) {
     // An important distinction: something is playing, but Viblyy may not touch it.
     // Without this text it looks as if no music was found at all. And a warning
-    // without a way out is a dead end, hence the button.
+    // without a way out is a dead end, hence the button: Viblyy cannot read which site
+    // a tab it may not touch is on, so it takes the person there, and opening the popup
+    // on that tab offers the site by name (above).
+    const tab = s.blockedTabs[0];
     showStatus({
       state: 'warn',
       line: "Something is playing, but Viblyy can't reach the tab",
-      sub: 'Allow the service and Viblyy can control the volume.',
-      fix: { label: 'Grant access', onClick: () => chrome.runtime.openOptionsPage() },
+      sub: 'Go to that tab and open Viblyy there to allow the site.',
+      fix: { label: 'Go to the tab', onClick: () => goToTab(tab) },
     });
     return;
   }
@@ -318,6 +336,26 @@ async function renderStatus() {
       answering: 'Writing the answer.',
     }[phase],
   });
+}
+
+/**
+ * Chrome asks "Read and change your data on <site>?", and a yes lasts. request() is called
+ * in the click itself: an await before it and Chrome no longer counts the gesture (the same
+ * rule as options.js `toggle`). The worker hears the grant (`permissions.onAdded`),
+ * registers its scripts for the site, and reaches the open tab at the next duck.
+ */
+function allowSite(pattern) {
+  chrome.permissions.request({ origins: [pattern] })
+    .then(() => renderStatus())
+    .catch(() => {});
+}
+
+/** Brings a tab Viblyy cannot reach to the front, so the popup can be opened on it. */
+function goToTab(tab) {
+  if (!tab) return;
+  chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  if (tab.windowId != null) chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  window.close();
 }
 
 // ------------------------------------------------------------ controlling tab
