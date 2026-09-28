@@ -51,8 +51,9 @@ public static class HooksStatus
         return false;
     }
 
-    public static bool IsOurs(string command) =>
+    /// <summary>One of Viblyy's hook commands for <paramref name="source"/>: Claude Code's by default, or Codex's.</summary>
+    public static bool IsOurs(string command, string source = ClaudeCodeHooks.Source) =>
         command.Contains(" signal ", StringComparison.Ordinal) &&
-        command.Contains($"--source {ClaudeCodeHooks.Source}", StringComparison.Ordinal) &&
+        command.Contains($"--source {source}", StringComparison.Ordinal) &&
         command.Contains("viblyy", StringComparison.OrdinalIgnoreCase);
 }

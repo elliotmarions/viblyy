@@ -48,6 +48,22 @@ public sealed class MinimisedAnswer
     /// <summary>Minimising costs 3–12 % for a second or two; this is how long that is left to settle.</summary>
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// The numbers the rule reads by, for one app. Claude Desktop's are the constants above.
+    /// Another app streams at another level: the ChatGPT app at 2.2–9 % and idles at 0.6–2.3 %
+    /// (<see cref="ChatGptWatcher"/>).
+    /// </summary>
+    public sealed record Shape(double StreamingFrom, double StreamingTo, double QuietAt, int Plateau, int Quiet);
+
+    public static readonly Shape Claude = new(StreamingFrom, StreamingTo, QuietAt, Plateau, Quiet);
+
+    private readonly Shape _shape;
+
+    public MinimisedAnswer(Shape? shape = null) => _shape = shape ?? Claude;
+
+    /// <summary>The seconds of quiet that end an answer for this app, when nothing else says so.</summary>
+    public int QuietSeconds => _shape.Quiet;
+
     private bool _streamed;
     private int _run;
     private bool _gap;
@@ -58,16 +74,16 @@ public sealed class MinimisedAnswer
     /// One second of Claude Desktop's CPU while it is minimised, in percent of the whole
     /// machine. True when the answer has ended; the turn is then over and this starts again.
     /// </summary>
-    public bool Sample(double cpu, DateTimeOffset now, int quiet = Quiet)
+    public bool Sample(double cpu, DateTimeOffset now, int? quiet = null)
     {
         _minimisedAt ??= now;
         if (now - _minimisedAt < Settle) return false;
 
-        if (cpu > StreamingFrom && cpu < StreamingTo)
+        if (cpu > _shape.StreamingFrom && cpu < _shape.StreamingTo)
         {
             _quiet = 0;
             _gap = false;
-            if (++_run >= Plateau) _streamed = true;
+            if (++_run >= _shape.Plateau) _streamed = true;
             return false;
         }
 
@@ -77,14 +93,14 @@ public sealed class MinimisedAnswer
         // rule that wanted 5 s in a row never saw it stream at all.
         if (_gap) _run = 0;
         _gap = true;
-        if (cpu >= StreamingTo) return false;   // a spike says nothing either way
-        if (cpu > QuietAt || !_streamed)
+        if (cpu >= _shape.StreamingTo) return false;   // a spike says nothing either way
+        if (cpu > _shape.QuietAt || !_streamed)
         {
             _quiet = 0;
             return false;
         }
 
-        if (++_quiet < quiet) return false;
+        if (++_quiet < (quiet ?? _shape.Quiet)) return false;
         Reset();
         return true;
     }

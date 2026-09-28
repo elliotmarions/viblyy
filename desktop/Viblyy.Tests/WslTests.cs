@@ -105,6 +105,41 @@ public class WslTests
         Assert.Equal(said, WindowText.Wsl(distros, connected, busy));
 
     [Fact]
+    public void Codex_in_WSL_gets_its_own_hooks_beside_its_own_and_Claude_Codes_are_left_alone()
+    {
+        // Someone's own hook stays; a Claude Code hook of Viblyy's is not Codex's to take out.
+        var claudeCommand = ClaudeCodeHooks.Command(Wsl.ToLinux(Alias), "turn-end", "Ubuntu");
+        var before = $$"""{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "notify-send done" } ] }, { "hooks": [ { "type": "command", "command": "{{claudeCommand.Replace("\"", "\\\"")}}" } ] } ] } }""";
+
+        var merged = CodexHooks.Merge(before, Wsl.ToLinux(Alias), out var problem, "Ubuntu");
+        Assert.Null(problem);
+        var hooks = JsonNode.Parse(merged!)!["hooks"]!.AsObject();
+        Assert.Equal(CodexHooks.Map.Select(m => m.Hook).Order(), hooks.Select(p => p.Key).Order());
+
+        var stop = hooks["Stop"]!.AsArray().Select(e => e!["hooks"]![0]!["command"]!.GetValue<string>()).ToList();
+        Assert.Equal(3, stop.Count);
+        Assert.Equal("notify-send done", stop[0]);
+        Assert.Equal(claudeCommand, stop[1]);
+        Assert.Equal("\"/mnt/c/Users/ellio/AppData/Local/Microsoft/WindowsApps/viblyy.exe\" signal turn-end --source codex --wsl \"Ubuntu\" || true", stop[2]);
+        Assert.Contains("signal turn-end --source codex", hooks["Interrupt"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+
+        // Connecting again replaces rather than adds.
+        var again = CodexHooks.Merge(merged, Wsl.ToLinux(Alias), out _, "Ubuntu");
+        Assert.Equal(3, JsonNode.Parse(again!)!["hooks"]!["Stop"]!.AsArray().Count);
+
+        var after = CodexHooks.Remove(again!, out problem);
+        Assert.Null(problem);
+        var left = JsonNode.Parse(after!)!["hooks"]!.AsObject();
+        Assert.Equal(new[] { "Stop" }, left.Select(p => p.Key));
+        Assert.Equal(2, left["Stop"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public void A_connect_says_that_Codex_needs_its_hooks_trusted() =>
+        Assert.Equal("Claude Code in Ubuntu is connected. It picks the hooks up from its next message. Codex in Ubuntu too: trust Viblyy's hooks once with /hooks in Codex.",
+            WindowText.WslConnected(["Ubuntu"], [], ["Ubuntu"]));
+
+    [Fact]
     public void What_a_connect_says_names_where_it_failed_too() =>
         Assert.Equal("Claude Code in Ubuntu is connected. It picks the hooks up from its next message. Not in Debian: Viblyy could not find its home folder.",
             WindowText.WslConnected(["Ubuntu"], [("Debian", "Viblyy could not find its home folder.")]));

@@ -11,6 +11,8 @@ public static class WindowText
 {
     public const string ClaudeCode = "Claude Code";
     public const string ClaudeDesktop = "Claude Desktop";
+    public const string ChatGpt = "ChatGPT";
+    public const string Codex = "Codex";
     public const string BrowserMusic = "Music in Chrome";
 
     /// <summary>What connecting Claude Code does, said before the button is pressed.</summary>
@@ -127,9 +129,9 @@ public static class WindowText
 
     /// <summary>
     /// The mode only reaches Claude Code, whose answer is seen being written to its transcript.
-    /// Claude Desktop's chat goes on ducking when the answer is done.
+    /// Claude Desktop's chat, the ChatGPT app and Codex go on ducking when the answer is done.
     /// </summary>
-    private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && !IsDesktop(s);
+    private static bool AsItArrives(TrackerView view, SessionInfo s) => view.DuckAt == DuckAt.AsItArrives && IsClaudeCode(s);
 
     /// <summary>The line under "When the music goes down" in Settings.</summary>
     public static string DuckAtHint(DuckAt mode) => mode == DuckAt.AsItArrives
@@ -140,7 +142,8 @@ public static class WindowText
     public static string Who(TrackerView view) =>
         view.Sessions.FirstOrDefault(s => s.Key == view.DuckedFor) is { } who ? TrayText.Name(who) : "Claude";
 
-    public static string Surface(SessionInfo s) => IsDesktop(s) ? ClaudeDesktop : IsBrowser(s) ? Browser : ClaudeCode;
+    public static string Surface(SessionInfo s) =>
+        IsDesktop(s) ? ClaudeDesktop : IsBrowser(s) ? Browser : IsChatGpt(s) ? ChatGpt : IsCodex(s) ? Codex : ClaudeCode;
 
     public const string Browser = "Browser";
 
@@ -154,12 +157,15 @@ public static class WindowText
         if (IsDesktop(s)) return s.Session == ClaudeDesktopWatcher.CodeSession ? "Code tab" : "Chat window";
         if (IsBrowser(s)) return "Browser · through the Viblyy extension";
         var folder = ShortPath(s.Cwd);
+        var surface = Surface(s);
         // Twins are rows that would read the same, not only sessions in the same folder:
         // C:\a\Documents\vibly and D:\b\Documents\vibly both show as Documents\vibly.
-        var twin = all.Any(o => o.Key != s.Key && !IsDesktop(o) && !IsBrowser(o) &&
+        var twin = all.Any(o => o.Key != s.Key && Surface(o) == surface &&
             string.Equals(ShortPath(o.Cwd), folder, StringComparison.OrdinalIgnoreCase));
         var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
-        return folder is null ? $"{ClaudeCode}{id}" : $"{ClaudeCode} · {folder}{id}";
+        // The window's button follows the Chat mode; the session files follow the Work mode.
+        if (IsChatGpt(s)) return s.Session == ChatGptWatcher.Session ? "ChatGPT app · Chat" : $"ChatGPT app · Work{id}";
+        return folder is null ? $"{surface}{id}" : $"{surface} · {folder}{id}";
     }
 
     public static string Phase(SessionPhase phase) => phase switch
@@ -187,11 +193,13 @@ public static class WindowText
     }
 
     /// <summary>What the app says once the hooks are in, and where they could not go.</summary>
-    public static string WslConnected(IReadOnlyList<string> connected, IReadOnlyList<(string Distro, string Why)> failed)
+    public static string WslConnected(IReadOnlyList<string> connected, IReadOnlyList<(string Distro, string Why)> failed, IReadOnlyList<string>? codex = null)
     {
         var said = connected.Count > 0
             ? $"Claude Code in {And(connected)} is connected. It picks the hooks up from its next message."
             : "";
+        if (codex is { Count: > 0 })
+            said += (said.Length > 0 ? " " : "") + $"Codex in {And(codex)} too: trust Viblyy's hooks once with /hooks in Codex.";
         foreach (var (distro, why) in failed) said += (said.Length > 0 ? " " : "") + $"Not in {distro}: {why}";
         return said.Length > 0 ? said : "There is no WSL distribution to connect.";
     }
@@ -271,8 +279,21 @@ public static class WindowText
 
     private static bool IsBrowser(SessionInfo s) => s.Source == NativeHost.Source;
 
-    /// <summary>Where a session runs, as the end of a sentence: nothing for the chat, which is Claude Desktop itself.</summary>
-    private static string Where(SessionInfo s) => IsDesktop(s) ? "" : IsBrowser(s) ? " in the browser" : $" in {ClaudeCode}";
+    private static bool IsChatGpt(SessionInfo s) => s.Source == CodexRollout.ChatGptSource;
+
+    private static bool IsCodex(SessionInfo s) => s.Source == CodexRollout.CodexSource;
+
+    private static bool IsClaudeCode(SessionInfo s) => s.Source == ClaudeCodeHooks.Source;
+
+    /// <summary>
+    /// Where a session runs, as the end of a sentence: nothing for the chat and the ChatGPT
+    /// app, whose names already say it, and nothing for Codex without a folder, named "Codex".
+    /// </summary>
+    private static string Where(SessionInfo s) =>
+        IsDesktop(s) || IsChatGpt(s) ? ""
+        : IsBrowser(s) ? " in the browser"
+        : IsCodex(s) ? (s.Cwd is null ? "" : $" in {Codex}")
+        : $" in {ClaudeCode}";
 
     private static bool Counts(TrackerView view, SessionInfo s) => view.LockedTo is null || view.LockedTo == s.Key;
 

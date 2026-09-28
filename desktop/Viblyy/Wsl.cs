@@ -65,14 +65,30 @@ public static class Wsl
     /// the one a terminal opens as. Null when that user cannot be told. Reads files inside
     /// the distribution, so it starts it: only for a Connect, never for a look.
     /// </summary>
-    public static string? SettingsPath(string distro)
+    public static string? SettingsPath(string distro) =>
+        Home(distro) is { } home ? ToWindows(home + "/.claude/settings.json", distro) : null;
+
+    /// <summary>
+    /// Where Codex's hooks go in the distribution, <c>~/.codex/hooks.json</c>, or null when
+    /// Codex has no folder there: a distribution without Codex gets no file of its own.
+    /// Starts the distribution, as <see cref="SettingsPath"/> does.
+    /// </summary>
+    public static string? CodexHooksPath(string distro)
+    {
+        if (Home(distro) is not { } home) return null;
+        var folder = ToWindows(home + "/.codex", distro);
+        try { return Directory.Exists(folder) ? Path.Combine(folder, "hooks.json") : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The default user's home, as Linux writes it, or null when it cannot be told.</summary>
+    private static string? Home(string distro)
     {
         var root = Root(distro);
         var passwd = ReadOrNull(Path.Combine(root, "etc", "passwd"));
         if (passwd is null) return null;
         // No DefaultUid in the registry is root, as for WSL itself.
-        var home = HomeOf(passwd, DefaultUser(ReadOrNull(Path.Combine(root, "etc", "wsl.conf"))), DefaultUid(distro) ?? 0);
-        return home is null ? null : ToWindows(home + "/.claude/settings.json", distro);
+        return HomeOf(passwd, DefaultUser(ReadOrNull(Path.Combine(root, "etc", "wsl.conf"))), DefaultUid(distro) ?? 0);
     }
 
     /// <summary>Where Windows' drives are mounted: <c>/mnt/</c> unless wsl.conf moves them.</summary>

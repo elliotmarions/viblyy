@@ -281,3 +281,79 @@ one of them, so read the files before sharing them.
 
 The results go into [`architecture.md`](architecture.md), in the same form as the chat's
 table.
+
+---
+
+## The ChatGPT app for Windows
+
+**Run 2026-09-28; the results are in
+[`architecture.md`](architecture.md#the-chatgpt-app-for-windows--measured-2026-09-28).** In
+short, the app is Codex, "Stoppa" is its stop button and falls when minimised, and its
+session files in `%USERPROFILE%\.codex\sessions` mark each turn's start and end in every
+window state. The probe watches the package's folder, and the app writes elsewhere, so it
+logged no files. Viblyy Desktop follows Claude Desktop only: the watcher
+looks at `claude.exe`'s window, for Claude's own button names, and ends a minimised answer
+through Claude's cache and CPU. None of that carries over by itself. Whether the same idea
+holds for the ChatGPT app (a stop button that shows while the answer is written) is what
+this run decides, before anything is built. Copilot follows the same way afterwards.
+
+Nothing is known in advance, so the probe,
+[`tools/measure-chatgpt-app.ps1`](../tools/measure-chatgpt-app.ps1), looks for no names. It
+finds the app by its process (`-Process`, `ChatGPT` by default) or a window titled ChatGPT,
+and logs what it is built with. Every 0.3 s it logs every button that comes, goes or turns on
+or off, and where the window is. Once a second it logs the app's CPU. It also logs the names
+of files the app writes in its data folders. Two snapshots, one idle and one while an
+answer is written, print what differs between them.
+
+Dry-run against Claude Desktop on 2026-09-28 (`-Process claude`): it found the window
+(`Chrome_WidgetWin_1`), followed its buttons and data folder, and took and compared both
+snapshots.
+
+**The questions:**
+
+1. **What is the app?** Process name, and whether its window is Chromium
+   (`Chrome_WidgetWin_1`, like Claude Desktop) or native (WinUI or XAML). A native app has
+   an accessibility tree without asking for one, and Chromium builds it only when asked.
+2. **Is there a button that shows only while an answer is written?** The idle and working
+   snapshots show it. Then the log shows when it comes and goes, and how close that is to
+   `s` and `d`.
+3. **Behind another window and minimised.** Claude's button holds behind another window and
+   stands still while minimised. Which is it here?
+4. **An end for a minimised window.** A notification (`t`), a file written at the end (the
+   `file` lines around `d`), or the CPU falling.
+
+**The run.** About twenty minutes.
+
+1. Install the ChatGPT app from the Microsoft Store, sign in, and leave it open.
+2. From your own PowerShell window, **not from inside Claude**:
+   `powershell -ExecutionPolicy Bypass -File tools/measure-chatgpt-app.ps1`
+   If it says the app is not open, look up its process name in Task Manager and pass it
+   with `-Process`.
+3. **The snapshots.** With nothing being written, type `i` + Enter. Then send a prompt that
+   takes a while, such as "write a 600-word story", and type `w` + Enter while the answer is
+   still coming. The probe prints what is only there while writing.
+4. **Three turns**, each a prompt that takes half a minute or more. For each: `s` + Enter as
+   you send, `d` + Enter when the answer is visibly done, and `t` + Enter if a Windows
+   notification comes.
+   - **In front.** Leave the window where it is.
+   - **Behind another window.** Right after sending, click another window that covers the
+     app, and keep it covered for a generous minute. Then bring the app forward and mark `d`.
+   - **Minimised.** The same, but minimise the app right after sending.
+5. `q` + Enter. The log's path is printed, and the snapshot files lie beside it.
+
+**Privacy.** The log holds times, window states, button labels and file names, never the
+text of a conversation. But the sidebar's conversations can be buttons or links, so a label
+can be a conversation's title, and the snapshot files hold every label on screen. Read the
+log and the files before sharing them, and cut what you would rather keep.
+
+**What decides it.**
+
+| If | Then |
+|---|---|
+| A button shows only while writing, and comes within a second of `s` and goes within a second or two of `d`, in front and behind | The chat's idea holds. The watcher gets a second app: its process, its labels. |
+| The button stands still while minimised | A minimised window needs another end: the notification if `t` came each time, a file written at the end, otherwise the CPU. |
+| No button differs, but something else does (a progress bar, an image, a label) | That is the signal instead, if it comes and goes as cleanly. |
+| Nothing in the tree differs | The button idea falls for this app. The CPU and the files are what is left. |
+
+The results go into [`architecture.md`](architecture.md), in the same form as Claude
+Desktop's table.

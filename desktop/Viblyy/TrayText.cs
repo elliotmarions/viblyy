@@ -74,17 +74,19 @@ public static class TrayText
             SessionPhase.Waiting => "waiting for approval",
             _ => "answered",
         };
-        var id = string.IsNullOrEmpty(s.Session) || s.Source is ClaudeDesktopWatcher.Source or NativeHost.Source ? "" : $"  ({Short(s.Session)})";
+        var id = string.IsNullOrEmpty(s.Session) || s.Source is ClaudeDesktopWatcher.Source or NativeHost.Source || s.Session == ChatGptWatcher.Session ? "" : $"  ({Short(s.Session)})";
         return $"{Name(s)} — {doing}{id}";
     }
 
     /// <summary>
     /// What a person calls the session: its folder for a terminal agent, and the program's
-    /// name for the Claude Desktop chat, which has no folder to show.
+    /// name for the Claude Desktop chat and the ChatGPT app, which have no folder to show.
     /// </summary>
     public static string Name(SessionInfo s) =>
         s.Cwd is not null ? Folder(s.Cwd)
-        : s.Source == ClaudeDesktopWatcher.Source ? "Claude Desktop"
+        : s.Source == ClaudeDesktopWatcher.Source ? WindowText.ClaudeDesktop
+        : s.Source == CodexRollout.ChatGptSource ? WindowText.ChatGpt
+        : s.Source == CodexRollout.CodexSource ? WindowText.Codex
         : s.Source;
 
     public static string Short(string? session) =>

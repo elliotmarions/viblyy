@@ -80,8 +80,26 @@ public sealed class TurnTracker
     public static readonly TimeSpan HookTwin = TimeSpan.FromSeconds(5);
 
     private static readonly string CodeTabKey = $"{ClaudeDesktopWatcher.Source}/{ClaudeDesktopWatcher.CodeSession}";
-    private DateTimeOffset? _hookStartAt;
-    private bool _codeTabTwin;
+    private static readonly string ChatGptKey = $"{ChatGptWatcher.Source}/{ChatGptWatcher.Session}";
+
+    /// <summary>
+    /// A stop button read from a window, and the better source for the same turns. The Code
+    /// tab's button and Claude Code's hooks; the ChatGPT app's button and Codex's session
+    /// files, which follow its Work mode in every window state (<see cref="CodexWatcher"/>).
+    /// </summary>
+    private sealed class Twin(string buttonKey, Func<Signal, bool> isPartner)
+    {
+        public string ButtonKey { get; } = buttonKey;
+        public Func<Signal, bool> IsPartner { get; } = isPartner;
+        public DateTimeOffset? PartnerStartAt { get; set; }
+        public bool Dropping { get; set; }
+    }
+
+    private readonly Twin[] _twins =
+    [
+        new(CodeTabKey, s => s.Source == ClaudeCodeHooks.Source),
+        new(ChatGptKey, s => s.Source == CodexRollout.ChatGptSource && s.Session != ChatGptWatcher.Session),
+    ];
 
     private readonly TimeSpan _grace;
     private readonly TimeSpan _waitingGrace;
@@ -150,8 +168,11 @@ public sealed class TurnTracker
         if (!_paused) PausedUntil = null;
 
         var key = KeyOf(signal);
-        if (key == CodeTabKey && IsCodeTabTwin(signal.Event, now)) return [];
-        if (signal.Source == ClaudeCodeHooks.Source && signal.Event == "turn-start") DropCodeTabTwin(now);
+        foreach (var twin in _twins)
+            if (key == twin.ButtonKey && IsTwin(twin, signal.Event, now)) return [];
+        if (signal.Event == "turn-start")
+            foreach (var twin in _twins)
+                if (twin.IsPartner(signal)) DropTwin(twin, now);
         var reason = $"{key} {signal.Event}";
         _sessions.TryGetValue(key, out var known);
 
@@ -301,32 +322,32 @@ public sealed class TurnTracker
     }
 
     /// <summary>
-    /// The Code tab's turn, when a hook said the same moments ago: ignored, and its end with it.
-    /// See <see cref="HookTwin"/>.
+    /// A stop button's turn, when the better source said the same moments ago: ignored, and
+    /// its end with it. See <see cref="HookTwin"/>.
     /// </summary>
-    private bool IsCodeTabTwin(string ev, DateTimeOffset now)
+    private static bool IsTwin(Twin twin, string ev, DateTimeOffset now)
     {
         switch (ev)
         {
             case "turn-start":
-                _codeTabTwin = _hookStartAt is { } at && now - at <= HookTwin;
-                return _codeTabTwin;
+                twin.Dropping = twin.PartnerStartAt is { } at && now - at <= HookTwin;
+                return twin.Dropping;
             case "turn-end":
-                if (!_codeTabTwin) return false;
-                _codeTabTwin = false;
+                if (!twin.Dropping) return false;
+                twin.Dropping = false;
                 return true;
             default:
                 return false;
         }
     }
 
-    /// <summary>A hook's send that comes just after the Code tab's: the tab's turn was this one, heard first.</summary>
-    private void DropCodeTabTwin(DateTimeOffset now)
+    /// <summary>The better source's send just after the button's: the button's turn was this one, heard first.</summary>
+    private void DropTwin(Twin twin, DateTimeOffset now)
     {
-        _hookStartAt = now;
-        if (!_sessions.TryGetValue(CodeTabKey, out var tab) || tab.Phase != SessionPhase.Working || now - tab.LastSeen > HookTwin) return;
-        _sessions.Remove(CodeTabKey);
-        _codeTabTwin = true;
+        twin.PartnerStartAt = now;
+        if (!_sessions.TryGetValue(twin.ButtonKey, out var button) || button.Phase != SessionPhase.Working || now - button.LastSeen > HookTwin) return;
+        _sessions.Remove(twin.ButtonKey);
+        twin.Dropping = true;
     }
 
     private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);

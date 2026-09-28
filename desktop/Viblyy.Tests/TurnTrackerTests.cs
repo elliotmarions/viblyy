@@ -532,4 +532,42 @@ public class TurnTrackerTests
         Send(Tab("turn-start"), 60_000);
         Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
     }
+    // The ChatGPT app: its Chat mode is heard only through its stop button, and its Work mode
+    // through Codex's session files as well, which win.
+    private static Signal ChatButton(string ev) => new(ChatGptWatcher.Source, ev, ChatGptWatcher.Session, null);
+    private static Signal WorkFile(string ev) => new(CodexRollout.ChatGptSource, ev, "01a0e7b0-a727-7311-a6b4-e63d38c661cb", null);
+    private static readonly string ChatKey = $"{ChatGptWatcher.Source}/{ChatGptWatcher.Session}";
+
+    [Fact]
+    public void A_Chat_mode_turn_in_the_ChatGPT_app_ducks_at_the_buttons_end()
+    {
+        Assert.Empty(Send(ChatButton("turn-start"), 0));
+        Assert.Empty(Send(ChatButton("turn-end"), 12_000));
+        IsOnly(CommandKind.Duck, Tick(12_000 + TurnTracker.GraceMs));
+        Assert.Equal(ChatKey, _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_Work_mode_turn_is_the_files_and_its_button_is_not_heard_again()
+    {
+        Send(ChatButton("turn-start"), 0);
+        Send(WorkFile("turn-start"), 250);
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == ChatKey);
+
+        Assert.Empty(Send(WorkFile("turn-end"), 90_000));
+        IsOnly(CommandKind.Duck, Tick(90_000 + TurnTracker.GraceMs));
+        // The button goes seconds later, while the screen still types; it adds nothing.
+        Assert.Empty(Send(ChatButton("turn-end"), 97_000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void A_Work_mode_file_heard_first_keeps_the_buttons_turn_out()
+    {
+        Send(WorkFile("turn-start"), 0);
+        Assert.Empty(Send(ChatButton("turn-start"), 300));
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == ChatKey);
+        Assert.Empty(Send(ChatButton("turn-end"), 60_000));
+        Assert.Null(_tracker.NextDue);
+    }
 }
