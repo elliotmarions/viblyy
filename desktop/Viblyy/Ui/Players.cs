@@ -29,6 +29,27 @@ internal static class Players
         return new PlayerInfo(WindowText.PlayerName(description, source.DisplayName, source.ProcessName), icon);
     }
 
+    /// <summary>
+    /// A tab's favicon, as the extension sends it (<see cref="Signal.Icon"/>). Null when it is
+    /// missing or not an image GDI+ can read; the card then shows the music note.
+    /// </summary>
+    public static Image? FromDataUrl(string? url)
+    {
+        var at = url?.IndexOf(";base64,", StringComparison.Ordinal) ?? -1;
+        if (at < 0) return null;
+        try
+        {
+            using var stream = new MemoryStream(Convert.FromBase64String(url![(at + ";base64,".Length)..]));
+            using var loaded = Image.FromStream(stream);
+            // A copy: an image read from a stream needs the stream for as long as it lives.
+            return new Bitmap(loaded);
+        }
+        catch (Exception e) when (e is FormatException or ArgumentException or System.Runtime.InteropServices.ExternalException)
+        {
+            return null;
+        }
+    }
+
     private static string? PathOf(uint processId)
     {
         try

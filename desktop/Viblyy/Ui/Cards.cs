@@ -250,8 +250,8 @@ internal sealed class PlayerCard : Surface
 }
 
 /// <summary>
-/// What was turned down: a name to show and the program's own icon, when it has one. A tab
-/// has none, and is drawn with the music note. <see cref="Side"/> says who named it (<see cref="NowPlaying"/>).
+/// What was turned down: a name to show and the program's own icon, or a tab's favicon, when
+/// there is one; otherwise the music note. <see cref="Side"/> says who named it (<see cref="NowPlaying"/>).
 /// </summary>
 internal sealed record PlayerInfo(string Name, Image? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs);
 

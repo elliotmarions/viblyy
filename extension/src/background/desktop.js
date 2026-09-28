@@ -172,11 +172,11 @@ export function tellDesktop(event, providerId = null, host = null) {
  * the app never touches a browser's audio, and without this it named only the programs it
  * had turned down itself (NativeHost.ToSignal, NowPlaying). Sent after every duck, an empty
  * list too, which says the tabs held nothing. Names only — the registry's label or the
- * host — never a title or a URL.
+ * host — never a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
  */
-export function tellDesktopMusic(names) {
+export function tellDesktopMusic(names, icon = null) {
   (async () => {
-    const result = await send({ v: 1, event: 'music', names });
+    const result = await send({ v: 1, event: 'music', names, icon: icon ?? undefined });
     if (result.error !== 'off') await remember(result);
   })().catch(() => {});
 }

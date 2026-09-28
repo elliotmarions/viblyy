@@ -68,11 +68,39 @@ public class NativeHostTests
     }
 
     [Fact]
-    public void The_music_word_crosses_the_pipe()
+    public void The_music_word_crosses_the_pipe_with_its_icon()
     {
-        var line = new Signal(NativeHost.Source, Signal.Music, NativeHost.TabsSession, "YouTube").ToLine();
+        var icon = "data:image/png;base64," + Convert.ToBase64String(new byte[2000]);
+        var line = new Signal(NativeHost.Source, Signal.Music, NativeHost.TabsSession, "YouTube", Icon: icon).ToLine();
         Assert.True(Signal.TryParse(line, out var back, out _));
         Assert.Equal("YouTube", back.Cwd);
+        Assert.Equal(icon, back.Icon);
+    }
+
+    [Fact]
+    public void A_favicon_comes_along_when_it_is_an_image()
+    {
+        var signal = NativeHost.ToSignal("""{"event":"music","names":["YouTube"],"icon":"data:image/png;base64,iVBORw0KGgo="}""");
+        Assert.Equal("data:image/png;base64,iVBORw0KGgo=", signal?.Icon);
+    }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/favicon.ico")]
+    [InlineData("data:text/html;base64,PGgxPg==")]
+    [InlineData("data:image/svg+xml,<svg/>")]
+    public void Anything_but_a_small_image_is_left_out(string icon)
+    {
+        var signal = NativeHost.ToSignal($$"""{"event":"music","names":["YouTube"],"icon":"{{icon}}"}""");
+        Assert.Equal("YouTube", signal?.Cwd);
+        Assert.Null(signal?.Icon);
+    }
+
+    [Fact]
+    public void A_favicon_past_the_limit_is_left_out_not_cut()
+    {
+        var icon = "data:image/png;base64," + new string('A', Signal.MaxIcon);
+        var signal = NativeHost.ToSignal($$"""{"event":"music","names":["YouTube"],"icon":"{{icon}}"}""");
+        Assert.Null(signal?.Icon);
     }
 
     [Theory]

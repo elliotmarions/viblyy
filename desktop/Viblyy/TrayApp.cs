@@ -91,7 +91,7 @@ public sealed class TrayApp : ApplicationContext
                 if (s.Source == ClaudeCodeHooks.Source) OnUi(() => _lastHook = DateTimeOffset.Now);
                 if (s.Event == Signal.Music)
                 {
-                    var tabs = s.Cwd is { } names ? new Ui.PlayerInfo(names, null, NowPlaying.Side.Tabs) : null;
+                    var tabs = s.Cwd is { } names ? new Ui.PlayerInfo(names, Ui.Players.FromDataUrl(s.Icon), NowPlaying.Side.Tabs) : null;
                     OnUi(() => ShowPlayer(tabs, NowPlaying.Side.Tabs));
                 }
             },

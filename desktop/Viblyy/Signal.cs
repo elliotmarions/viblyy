@@ -17,9 +17,10 @@ namespace Viblyy;
 /// <c>cwd</c> is only for showing the session to a person — the tray lists sessions by
 /// folder, because nobody recognises a session id. <c>transcript</c> is the path of Claude
 /// Code's transcript for the session, which <see cref="TranscriptWatcher"/> watches for the
-/// answer being written.
+/// answer being written. <c>icon</c> rides only on <see cref="Music"/>: the favicon of the
+/// tab turned down, as a <c>data:image/…</c> URL, for the window's player.
 /// </summary>
-public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null)
+public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null, string? Icon = null)
 {
     public const int Version = 1;
 
@@ -27,8 +28,12 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     /// A line longer than this is not a signal. The pipe admits only the current user, so
     /// this is not a defence against an attacker — it is what keeps a mistake, such as a
     /// hook that pipes a whole transcript into the client, from being parsed at all.
+    /// 16 KB since 2026-09-28, for a tab's favicon (<see cref="MaxIcon"/>); 4 KB before.
     /// </summary>
-    public const int MaxLineLength = 4096;
+    public const int MaxLineLength = 16 * 1024;
+
+    /// <summary>A favicon larger than this, as its data URL, is left out rather than cut.</summary>
+    public const int MaxIcon = 12 * 1024;
 
     /// <summary>
     /// The six words, and one more. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
@@ -53,7 +58,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     };
 
     public string ToLine() =>
-        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript }, WriteOptions);
+        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript, icon = Icon }, WriteOptions);
 
     /// <summary>
     /// Read by hand rather than deserialised, so that each way a line can be wrong gives its
@@ -85,7 +90,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
             var ev = Text(root, "event");
             if (ev is null || !Events.Contains(ev)) { error = $"unknown event '{ev}'"; return false; }
 
-            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"));
+            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"), Text(root, "icon"));
             return true;
         }
         catch (JsonException)

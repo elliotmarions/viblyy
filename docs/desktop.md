@@ -285,7 +285,10 @@ browser's own audio, so its player card could only name the programs it turned d
 itself. With YouTube playing in Chrome it showed no card at all, or went on naming the
 last program it had ever ducked ("Spotify · 15 %") for music it never touched. Now the
 extension says after every duck which tabs it moved, by the registry's label (`YouTube`)
-or the host, never a title or a URL. An empty list means the tabs held nothing. The word
+or the host, never a title or a URL, with the first tab's favicon as a `data:image` URL
+from Chrome's own cache (`_favicon`, the `favicon` permission; at most 12 KB, so the
+pipe's line limit went from 4 to 16 KB). The card draws it where a program's own icon
+would be. An empty list means the tabs held nothing. The word
 never reaches the tracker (`AppHost`), and the window picks between the two sides with
 `NowPlaying`: a name from either side is shown, and a duck that named nothing clears only
 what the same side named. An extension older than 1.0.8 sends no names, and the window

@@ -146,12 +146,19 @@ Paste one per field. Each is what the code actually does.
 > `other` request types on the granted hosts only, and the extension then matches against
 > a handful of specific completion endpoints and ignores everything else.
 
+**`favicon`**
+> Reads a music tab's site icon from Chrome's own favicon cache, so Viblyy Desktop can show
+> it beside the name of what was turned down ("YouTube"). Nothing is fetched from the site.
+> Used only when the extension is linked with the app; without the link it is never read.
+
 **`nativeMessaging` (optional, requested only from the switch in Settings)**
 > Lets the extension talk to Viblyy Desktop, the companion Windows app on the same
 > computer, and to nothing else. The extension tells the app when it turned the music in
 > the browser down or back up, so the app can do the same for music playing in other
 > programs such as the Spotify app: only fixed words are sent — duck, restore, release —
-> with the name of the AI site, and nothing from the page is read or sent. The app tells
+> with the name of the AI site, and after a duck the names of the music sites it turned
+> down ("YouTube") with the first one's icon. Nothing from the page is read or sent: no
+> address, no title. The app tells
 > the extension what it is doing (Claude Code or the Claude desktop app; working, waiting
 > or finished) and its three music settings, so the popup can show that the music is set
 > up in the app; no folder names, conversation ids or text. The popup's "Open Viblyy
