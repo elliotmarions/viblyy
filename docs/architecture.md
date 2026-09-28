@@ -605,15 +605,30 @@ setting, and with no `.codex` folder it reads nothing.
 - **When.** "As it arrives" does not reach these sessions: the end ducks after the grace,
   as for Claude Desktop's chat. `task_complete` comes 0.6 s after the final message, so
   there is little to gain.
-- The extension does not know the surfaces `chatgpt` and `codex` yet, and shows nothing
-  for them.
+- The extension keeps the surfaces `chatgpt` and `codex` (`desktop.js`). Its popup
+  reads only the phase, so it showed these turns before that too.
+
+**Codex in WSL.** The ChatGPT app ships a Linux `codex` beside `codex.exe`, so a chat can run
+in WSL, and the CLI can too. Its session files are then in the Linux home. Reading them from
+Windows (`\\wsl$`) starts the distribution, and a read every 250 ms would keep it running,
+so the files are not read there. Codex has hooks instead, in Claude Code's shape
+(`~/.codex/hooks.json`, events `UserPromptSubmit`, `Stop`, `Interrupt`, `PermissionRequest`,
+`PostToolUse`, `SessionEnd`, and `session_id`, `cwd` and `transcript_path` on stdin;
+learn.chatgpt.com/docs/hooks, read 2026-09-28). Settings' WSL "Connect" now writes them
+too, in each distribution where `~/.codex` exists (`CodexHooks`, the merge of
+`ClaudeCodeHooks` with its own map). `Stop` is only a completed turn, and a stop by hand is
+`Interrupt`, so both are a `turn-end`. Codex runs a hook only once someone trusts it with
+`/hooks`, and again after it changes, and the connect says so. Written without a WSL to try
+it in, and not yet run live.
 
 **Not yet known.**
 - Whether a plain chat (the app's "Chat" mode, without tools) writes a session file too.
   The measured file's `originator` was `codex_work_desktop`, which suggests Work mode.
   These turns ran commands ("Kommando körs"), so they may have been agent turns.
-- Whether `CODEX_HOME` moves the folder for the app as it does for the CLI.
-- What a stopped turn writes (`turn_aborted` or nothing).
+- Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
+  `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
+- What a stopped turn writes. `codex.exe` has `turn_aborted`, and the hooks name a stop
+  `Interrupt`; whether the file gets it is for the live run.
 - The English labels, and "Stoppa" after a restore from minimised.
 
 ### The sensor ran everywhere, and its signals counted everywhere

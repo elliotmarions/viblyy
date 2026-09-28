@@ -49,9 +49,9 @@ public static class ClaudeCodeHooks
     /// <c>|| true</c>, because a Linux shell says "not found" for an exe that is gone and Claude
     /// Code would show that after every message: Windows' own uninstall cannot reach these.
     /// </summary>
-    public static string Command(string exePath, string ev, string? wsl = null) => wsl is null
-        ? $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {Source}"
-        : $"\"{exePath}\" signal {ev} --source {Source} --wsl \"{wsl}\" || true";
+    public static string Command(string exePath, string ev, string? wsl = null, string source = Source) => wsl is null
+        ? $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {source}"
+        : $"\"{exePath}\" signal {ev} --source {source} --wsl \"{wsl}\" || true";
 
     /// <summary>Quotes as quotes and letters as letters: the file is one a person opens.</summary>
     private static readonly JsonSerializerOptions Written = new()
@@ -68,14 +68,14 @@ public static class ClaudeCodeHooks
         return new JsonObject { ["hooks"] = hooks }.ToJsonString(Written);
     }
 
-    private static JsonObject Entry(string exePath, string ev, string? matcher, string? wsl = null)
+    private static JsonObject Entry(string exePath, string ev, string? matcher, string? wsl = null, string source = Source)
     {
         var entry = new JsonObject();
         if (matcher is not null) entry["matcher"] = matcher;
         entry["hooks"] = new JsonArray(new JsonObject
         {
             ["type"] = "command",
-            ["command"] = Command(exePath, ev, wsl),
+            ["command"] = Command(exePath, ev, wsl, source),
         });
         return entry;
     }
@@ -84,18 +84,36 @@ public static class ClaudeCodeHooks
     public sealed record Outcome(bool Ok, string Message);
 
     /// <summary>
+    /// Whose hooks: Claude Code's in <c>~/.claude/settings.json</c>, or Codex's in
+    /// <c>~/.codex/hooks.json</c> (<see cref="CodexHooks"/>), which has the same shape. The
+    /// merge, the take-out and their rules are the same for both; only the events, the source
+    /// and the words differ.
+    /// </summary>
+    public sealed record Flavor(
+        string Name,
+        string Source,
+        IReadOnlyList<(string Hook, string Event, string? Matcher)> Map,
+        string Connected,
+        string Disconnected);
+
+    public static readonly Flavor Claude = new("Claude Code", Source, Map,
+        "Claude Code is connected. It picks the hooks up from its next message.",
+        "Claude Code is disconnected. It stops calling Viblyy from its next message.");
+
+    /// <summary>
     /// Viblyy's six hooks written into the settings file, with a copy of the file as it was
     /// kept beside it (<c>settings.json.before-viblyy</c>, the first time only, so a second
     /// connect never overwrites the person's own version with one that already has ours).
     /// Written to a temporary file and moved over, so a crash halfway leaves the old file.
     /// </summary>
-    public static Outcome Install(string settingsPath, string exePath, string? wsl = null)
+    public static Outcome Install(string settingsPath, string exePath, string? wsl = null, Flavor? flavor = null)
     {
+        var f = flavor ?? Claude;
         try
         {
             var before = File.Exists(settingsPath) ? File.ReadAllText(settingsPath) : null;
-            var merged = Merge(before, exePath, out var problem, wsl);
-            if (merged is null) return new Outcome(false, problem ?? "Viblyy could not read Claude Code's settings.");
+            var merged = Merge(before, exePath, out var problem, wsl, f);
+            if (merged is null) return new Outcome(false, problem ?? $"Viblyy could not read {f.Name}'s settings.");
 
             Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
             var backup = settingsPath + ".before-viblyy";
@@ -103,11 +121,11 @@ public static class ClaudeCodeHooks
             var temporary = settingsPath + ".viblyy.tmp";
             File.WriteAllText(temporary, merged);
             File.Move(temporary, settingsPath, overwrite: true);
-            return new Outcome(true, "Claude Code is connected. It picks the hooks up from its next message.");
+            return new Outcome(true, f.Connected);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new Outcome(false, $"Viblyy could not write Claude Code's settings: {e.Message}");
+            return new Outcome(false, $"Viblyy could not write {f.Name}'s settings: {e.Message}");
         }
     }
 
@@ -125,8 +143,9 @@ public static class ClaudeCodeHooks
     /// either way. The person is told, and "Copy the hooks" still works.</item>
     /// </list>
     /// </summary>
-    public static string? Merge(string? settingsJson, string exePath, out string? problem, string? wsl = null)
+    public static string? Merge(string? settingsJson, string exePath, out string? problem, string? wsl = null, Flavor? flavor = null)
     {
+        var f = flavor ?? Claude;
         problem = null;
         JsonObject root;
         if (string.IsNullOrWhiteSpace(settingsJson))
@@ -139,12 +158,12 @@ public static class ClaudeCodeHooks
             try { parsed = JsonNode.Parse(settingsJson); }
             catch (JsonException)
             {
-                problem = "Claude Code's settings file is not plain JSON, so Viblyy left it alone. Copy the hooks and add them by hand.";
+                problem = $"{f.Name}'s settings file is not plain JSON, so Viblyy left it alone. Copy the hooks and add them by hand.";
                 return null;
             }
             if (parsed is not JsonObject found)
             {
-                problem = "Claude Code's settings file does not hold an object, so Viblyy left it alone.";
+                problem = $"{f.Name}'s settings file does not hold an object, so Viblyy left it alone.";
                 return null;
             }
             root = found;
@@ -153,20 +172,20 @@ public static class ClaudeCodeHooks
         root["hooks"] ??= new JsonObject();
         if (root["hooks"] is not JsonObject hooks)
         {
-            problem = "\"hooks\" in Claude Code's settings is not an object, so Viblyy left the file alone.";
+            problem = $"\"hooks\" in {f.Name}'s settings is not an object, so Viblyy left the file alone.";
             return null;
         }
 
-        foreach (var (hook, ev, matcher) in Map)
+        foreach (var (hook, ev, matcher) in f.Map)
         {
             hooks[hook] ??= new JsonArray();
             if (hooks[hook] is not JsonArray list)
             {
-                problem = $"\"{hook}\" in Claude Code's settings is not a list, so Viblyy left the file alone.";
+                problem = $"\"{hook}\" in {f.Name}'s settings is not a list, so Viblyy left the file alone.";
                 return null;
             }
-            TakeOutOurs(list);
-            list.Add(Entry(exePath, ev, matcher, wsl));
+            TakeOutOurs(list, f.Source);
+            list.Add(Entry(exePath, ev, matcher, wsl, f.Source));
         }
 
         return root.ToJsonString(Written) + Environment.NewLine;
@@ -176,7 +195,7 @@ public static class ClaudeCodeHooks
     /// Viblyy's commands out of one event's entries, and an entry that held only those with
     /// them. How many commands went.
     /// </summary>
-    private static int TakeOutOurs(JsonArray entries)
+    private static int TakeOutOurs(JsonArray entries, string source)
     {
         var taken = 0;
         for (var i = entries.Count - 1; i >= 0; i--)
@@ -184,7 +203,7 @@ public static class ClaudeCodeHooks
             if (entries[i]?["hooks"] is not JsonArray commands) continue;
             var had = commands.Count;
             for (var j = commands.Count - 1; j >= 0; j--)
-                if (commands[j]?["command"] is JsonValue v && v.TryGetValue<string>(out var text) && HooksStatus.IsOurs(text))
+                if (commands[j]?["command"] is JsonValue v && v.TryGetValue<string>(out var text) && HooksStatus.IsOurs(text, source))
                 {
                     commands.RemoveAt(j);
                     taken++;
@@ -207,24 +226,25 @@ public static class ClaudeCodeHooks
     /// temporary file and move as <see cref="Install"/>. A file with none of ours is left as
     /// it is and said so.
     /// </summary>
-    public static Outcome Uninstall(string settingsPath)
+    public static Outcome Uninstall(string settingsPath, Flavor? flavor = null)
     {
+        var f = flavor ?? Claude;
         try
         {
-            if (!File.Exists(settingsPath)) return new Outcome(true, "Claude Code has no Viblyy hooks to take out.");
+            if (!File.Exists(settingsPath)) return new Outcome(true, $"{f.Name} has no Viblyy hooks to take out.");
             var before = File.ReadAllText(settingsPath);
-            var after = Remove(before, out var problem);
-            if (after is null) return new Outcome(false, problem ?? "Viblyy could not read Claude Code's settings.");
-            if (after == before) return new Outcome(true, "Claude Code has no Viblyy hooks to take out.");
+            var after = Remove(before, out var problem, f);
+            if (after is null) return new Outcome(false, problem ?? $"Viblyy could not read {f.Name}'s settings.");
+            if (after == before) return new Outcome(true, $"{f.Name} has no Viblyy hooks to take out.");
 
             var temporary = settingsPath + ".viblyy.tmp";
             File.WriteAllText(temporary, after);
             File.Move(temporary, settingsPath, overwrite: true);
-            return new Outcome(true, "Claude Code is disconnected. It stops calling Viblyy from its next message.");
+            return new Outcome(true, f.Disconnected);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new Outcome(false, $"Viblyy could not write Claude Code's settings: {e.Message}");
+            return new Outcome(false, $"Viblyy could not write {f.Name}'s settings: {e.Message}");
         }
     }
 
@@ -241,14 +261,15 @@ public static class ClaudeCodeHooks
     /// <item>A file with none of ours comes back exactly as it was, not rewritten.</item>
     /// </list>
     /// </summary>
-    public static string? Remove(string settingsJson, out string? problem)
+    public static string? Remove(string settingsJson, out string? problem, Flavor? flavor = null)
     {
+        var f = flavor ?? Claude;
         problem = null;
         JsonNode? parsed;
         try { parsed = JsonNode.Parse(settingsJson); }
         catch (JsonException)
         {
-            problem = "Claude Code's settings file is not plain JSON, so Viblyy left it alone. Take out the lines that run viblyy by hand.";
+            problem = $"{f.Name}'s settings file is not plain JSON, so Viblyy left it alone. Take out the lines that run viblyy by hand.";
             return null;
         }
         if (parsed is not JsonObject root || root["hooks"] is not JsonObject hooks) return settingsJson;
@@ -257,7 +278,7 @@ public static class ClaudeCodeHooks
         foreach (var hook in hooks.Select(p => p.Key).ToList())
         {
             if (hooks[hook] is not JsonArray list || list.Count == 0) continue;
-            var ours = TakeOutOurs(list);
+            var ours = TakeOutOurs(list, f.Source);
             taken += ours;
             if (ours > 0 && list.Count == 0) hooks.Remove(hook);
         }

@@ -192,11 +192,13 @@ public static class WindowText
     }
 
     /// <summary>What the app says once the hooks are in, and where they could not go.</summary>
-    public static string WslConnected(IReadOnlyList<string> connected, IReadOnlyList<(string Distro, string Why)> failed)
+    public static string WslConnected(IReadOnlyList<string> connected, IReadOnlyList<(string Distro, string Why)> failed, IReadOnlyList<string>? codex = null)
     {
         var said = connected.Count > 0
             ? $"Claude Code in {And(connected)} is connected. It picks the hooks up from its next message."
             : "";
+        if (codex is { Count: > 0 })
+            said += (said.Length > 0 ? " " : "") + $"Codex in {And(codex)} too: trust Viblyy's hooks once with /hooks in Codex.";
         foreach (var (distro, why) in failed) said += (said.Length > 0 ? " " : "") + $"Not in {distro}: {why}";
         return said.Length > 0 ? said : "There is no WSL distribution to connect.";
     }

@@ -345,15 +345,20 @@ public sealed class TrayApp : ApplicationContext
         var distros = Wsl.Distros();
         _wslBusy = true;
         _window?.Refresh(State());
-        var outcomes = await Task.Run(() => distros.Select(d => (Distro: d, Outcome: ConnectWslOne(d, exe))).ToList());
+        var outcomes = await Task.Run(() => distros.Select(d => (Distro: d, Outcome: ConnectWslOne(d, exe), Codex: ConnectCodexInWsl(d, exe))).ToList());
         _wslBusy = false;
 
         var connected = outcomes.Where(o => o.Outcome.Ok).Select(o => o.Distro).ToList();
         try { Prefs.WriteWslHooks(Prefs.ReadWslHooks().Concat(connected)); }
         catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
-        foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] connect Claude Code in WSL ({distro}): {outcome.Message}");
+        foreach (var (distro, outcome, codex) in outcomes)
+        {
+            _log.Write($"[viblyy] connect Claude Code in WSL ({distro}): {outcome.Message}");
+            if (codex is not null) _log.Write($"[viblyy] connect Codex in WSL ({distro}): {codex.Message}");
+        }
         _window?.Refresh(State());
-        Tell(WindowText.WslConnected(connected, outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList()));
+        Tell(WindowText.WslConnected(connected, outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList(),
+            outcomes.Where(o => o.Codex?.Ok == true).Select(o => o.Distro).ToList()));
     }
 
     private static ClaudeCodeHooks.Outcome ConnectWslOne(string distro, string exe)
@@ -361,6 +366,13 @@ public sealed class TrayApp : ApplicationContext
         var settings = Wsl.SettingsPath(distro);
         if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
         return ClaudeCodeHooks.Install(settings, Wsl.ToLinux(exe, Wsl.MountRoot(distro)), distro);
+    }
+
+    /// <summary>Codex's hooks too, where Codex has a folder (<see cref="CodexHooks"/>). Null where it has none.</summary>
+    private static ClaudeCodeHooks.Outcome? ConnectCodexInWsl(string distro, string exe)
+    {
+        var hooks = Wsl.CodexHooksPath(distro);
+        return hooks is null ? null : CodexHooks.Install(hooks, Wsl.ToLinux(exe, Wsl.MountRoot(distro)), distro);
     }
 
     private async void DisconnectWsl()
@@ -384,6 +396,8 @@ public sealed class TrayApp : ApplicationContext
     {
         var settings = Wsl.SettingsPath(distro);
         if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
+        // Codex's go with Claude Code's. Not kept apart in the prefs: one Connect wrote both.
+        if (Wsl.CodexHooksPath(distro) is { } codex && File.Exists(codex)) CodexHooks.Uninstall(codex);
         return ClaudeCodeHooks.Uninstall(settings);
     }
 
