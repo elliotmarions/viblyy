@@ -185,19 +185,34 @@ public sealed class AppHost(
         var carrying = executor.RunAsync(CancellationToken.None);
         // Closing the outbox is how the extension hears the app is gone: its relay says so,
         // and a duck the app decided in the tabs comes back up with the rest of the music.
-        await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
-        try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        try { await watchingCodex.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        try { await watchingChatGpt.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try
+        {
+            await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A watcher that failed is said here and nothing more: on 2026-09-28 the ChatGPT
+            // watcher's fault was rethrown at this point, and the restore below never ran.
+            await Settle(watching, "claude-desktop").ConfigureAwait(false);
+            await Settle(watchingTranscripts, "transcript").ConfigureAwait(false);
+            await Settle(watchingCodex, "codex").ConfigureAwait(false);
+            await Settle(watchingChatGpt, "chatgpt").ConfigureAwait(false);
 
-        // Stopping must not leave the music down. The extension once did exactly that — turning
-        // Viblyy off left the duck standing — and a closed app is the one state from which
-        // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
-        executor.Complete();
-        await carrying.ConfigureAwait(false);
-        await hands.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
-        try { await watch.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            // Stopping must not leave the music down. The extension once did exactly that — turning
+            // Viblyy off left the duck standing — and a closed app is the one state from which
+            // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
+            executor.Complete();
+            await carrying.ConfigureAwait(false);
+            await hands.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
+            await Settle(watch, "audio").ConfigureAwait(false);
+        }
+    }
+
+    private async Task Settle(Task task, string what)
+    {
+        try { await task.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { log($"[viblyy/{what}] had stopped with an error: {e.GetType().Name}: {e.Message}"); }
     }
 
     /// <summary>

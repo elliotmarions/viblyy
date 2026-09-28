@@ -84,7 +84,27 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     public Task RunAsync(CancellationToken ct) =>
         Task.Factory.StartNew(() => Run(ct), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    // Setting up UI Automation can fail too: on 2026-09-28 the ChatGPT watcher's twin threw
+    // E_FAIL there at a start, died before its first log line, and the fault only surfaced at
+    // Quit. The loop below catches what the look throws; this catches what comes before it.
     private void Run(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                Follow(ct);
+                return;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log($"could not start UI Automation ({e.GetType().Name}: {e.Message}), trying again");
+                ct.WaitHandle.WaitOne(LookForWindow);
+            }
+        }
+    }
+
+    private void Follow(CancellationToken ct)
     {
         var uia = new CUIAutomation8();
         var windowCondition = uia.CreatePropertyCondition(ClassNameProperty, "Chrome_WidgetWin_1");

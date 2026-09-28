@@ -581,6 +581,7 @@ public sealed class TrayApp : ApplicationContext
         catch (Exception e)
         {
             _exitCode = 1;
+            _log.Write($"[viblyy] stopped: {e.GetType().Name}: {e.Message}");
             MessageBox.Show($"Viblyy stopped: {e.Message}", "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         _icon.Visible = false;
