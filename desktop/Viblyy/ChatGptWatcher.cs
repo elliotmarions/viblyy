@@ -95,6 +95,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         IUIAutomationElement? window = null;
         nint handle = 0;
         bool? wasPresent = null, wasMinimised = null, wasCovered = null;
+        log("looking for the ChatGPT app's window");
 
         while (!ct.IsCancellationRequested)
         {
@@ -166,6 +167,14 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                 log($"lost the ChatGPT app's window ({e.HResult:X8}), looking again");
                 window = null;
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Anything else would end this thread without a word, and the ChatGPT app's window would
+                // go unheard until Viblyy is restarted. Said, and looked for again.
+                log($"could not read the ChatGPT app's window ({e.GetType().Name}: {e.Message}), looking again");
+                window = null;
+                ct.WaitHandle.WaitOne(LookForWindow);
+            }
 
             ct.WaitHandle.WaitOne(turns.Typing ? LookWhileTyping : Look);
         }
@@ -191,7 +200,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
             using var process = Process.GetProcessById(processId);
             return string.Equals(process.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return false;
         }
