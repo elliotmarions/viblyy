@@ -42,6 +42,7 @@ public sealed class TrayApp : ApplicationContext
     private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
+    private readonly Hotkey _hotkey;
     private readonly Account _account;
     private DateTimeOffset _accountChecked;
 
@@ -115,6 +116,14 @@ public sealed class TrayApp : ApplicationContext
             mayDuck: () => _account.MayDuck);
 
         OfferAutostart(file);
+
+        // The keys do what the button does, and only that: pressed while Viblyy is paused, the
+        // music is already up and the pause stays.
+        _hotkey = new Hotkey(() =>
+        {
+            file.Write($"[viblyy] {Hotkey.Keys} pressed");
+            _host.BringMusicBack();
+        }, file.Write);
 
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
@@ -460,7 +469,7 @@ public sealed class TrayApp : ApplicationContext
         var paused = view.IsPaused(DateTimeOffset.Now);
         if (view.Ducked && !paused)
         {
-            var back = new ToolStripMenuItem("Music back up now");
+            var back = new ToolStripMenuItem("Music back up now") { ShortcutKeyDisplayString = _hotkey.Registered ? Hotkey.Keys : null };
             back.Click += (_, _) => _host.BringMusicBack();
             menu.Items.Add(back);
         }
@@ -629,6 +638,7 @@ public sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             _opens.Dispose();
+            _hotkey.Dispose();
             _pauseClock.Dispose();
             _flyout?.Dispose();
             _window?.Dispose();
