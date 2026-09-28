@@ -4,9 +4,10 @@
  * Found 2026-09-27 in a Discord call. Viblyy Desktop turned the call down with the music,
  * so the people on it went quiet whenever Claude answered, and it now leaves call
  * programs alone (desktop/Viblyy.Audio, `IsVoiceProcess`). The extension does the same
- * for tabs. None of these sites is in the manifest, but a person can grant one on the
+ * for tabs. None of these sites is in the manifest, but a person could grant one on the
  * options page, or give Viblyy every site in Chrome's own settings, and from then on an
- * audible call tab was a tab like any other to `findAudibleTabs`.
+ * audible call tab was a tab like any other to `findAudibleTabs`. The popup's "Allow on
+ * <site>" (1.1.0) never offers one of these.
  *
  * By host, and a subdomain counts: `ptb.discord.com`, `app.zoom.us`, `us02web.zoom.us`.
  * The whole site is left alone, not only the call, because a tab's sound cannot be told

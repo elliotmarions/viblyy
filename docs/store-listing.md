@@ -169,7 +169,25 @@ Paste one per field. Each is what the code actually does.
 > Fourteen named origins, no wildcards over the web. The five AI hosts are needed to see
 > when an answer starts and finishes. The music hosts are needed to find which tab is
 > playing and to change its volume. `<all_urls>` is deliberately not requested — the
-> extension has rights to named domains and asks to see no more than those.
+> extension has rights to named domains and asks to see no more than those at install.
+
+**`activeTab`**
+> When the user clicks the Viblyy button, lets the popup read which site the current tab is
+> on, so that a tab playing music on a site outside the list can be offered by name
+> ("Allow on svtplay.se"). Only the tab the button was clicked on, only its site's name, and
+> nothing is stored or sent.
+
+**Optional host permissions (`*://*/*`, requested one site at a time, since 1.1.0)**
+> Nothing is granted at install. When music plays on a site outside the list, the popup
+> offers that one site, and only a click on "Allow on <site>" asks Chrome for it: Chrome
+> then shows its own prompt for exactly that site (for example `*://*.svtplay.se/*`, the
+> site the button names, with and without www).
+> The extension never requests the whole pattern and never asks without that click; the
+> pattern is declared wide only because the sites people play music on cannot be listed in
+> advance. Once allowed, the site is treated like the listed music services — the
+> extension finds the playing tab and changes its volume — and the settings page lists it
+> under "Added by you" with a button that removes it. Sites for calls (Meet, Teams, Zoom,
+> Discord and others) are never offered.
 
 ### Remote code
 

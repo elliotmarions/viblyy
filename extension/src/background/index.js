@@ -977,6 +977,47 @@ async function recoverAfterReload() {
   return sweepStrandedTabs();
 }
 
+/**
+ * The tab the popup was opened on, when it plays on a site Viblyy is not allowed on yet.
+ *
+ * ALLOW ON THIS SITE, since 1.1.0. A site outside the manifest used to be a dead end: the
+ * popup said something was playing that Viblyy could not reach, and its button opened a
+ * settings page whose field for adding a site had been parked before the first release.
+ * Now the popup offers the site itself, and Chrome asks once (`optional_host_permissions`).
+ *
+ * The host is known only because the popup was opened: `activeTab` lets Viblyy read the
+ * address of the tab it was clicked on, and no other. That is why a blocked tab in the
+ * background is not offered by name — the popup can only take the person there, and the
+ * offer appears when they open Viblyy on it. `allowed` is the lasting grant, not
+ * `activeTab`'s, which ends when the tab navigates. A call site is never offered
+ * (calls.js). Nothing here is logged or stored.
+ *
+ * THE NAME AND THE GRANT SAY THE SAME SITE. The button reads "Allow on svtplay.se", so a
+ * `www.` host asks for `*://*.svtplay.se/*`: the site without www, with www, and its other
+ * subdomains, which is what the name promises. A host without www is asked for exactly.
+ * `allowed` asks about the tab's own host, so a grant made before 1.1.0 for the exact
+ * `www.` host still counts and the site is not offered twice.
+ */
+async function activeSite() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab?.url || !/^https?:/.test(tab.url)) return null;
+    const host = new URL(tab.url).hostname;
+    const name = host.replace(/^www\./, '');
+    return {
+      tabId: tab.id,
+      host,
+      name,
+      pattern: name === host ? `*://${host}/*` : `*://*.${name}/*`,
+      audible: tab.audible === true,
+      call: isCallTab(tab.url),
+      allowed: await chrome.permissions.contains({ origins: [`*://${host}/*`] }),
+    };
+  } catch {
+    return null;   // rule 4
+  }
+}
+
 async function status() {
   const { granted, blocked } = await findAudibleTabs();
   const perTab = await broadcast({ cmd: 'status' });
@@ -985,8 +1026,10 @@ async function status() {
     session: await getState(),
     audibleTabs: granted.map(t => ({ id: t.id, origin: safeOrigin(t.url), active: t.active })),
     // Tabs that make sound but that we have not been granted access to. The origin is
-    // unknown precisely because the access is missing — we can only count them.
-    blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
+    // unknown precisely because the access is missing — we can only count them, and take
+    // the person to one (`windowId`), where opening Viblyy shows what it is.
+    blockedTabs: blocked.map(t => ({ id: t.id, windowId: t.windowId, needsPermission: true })),
+    activeSite: await activeSite(),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
     // The same list the picker in the popup is drawn from. It sits here so `viblyStatus()`
