@@ -137,4 +137,13 @@ public class StopButtonTurnsTests
         for (var i = 1; i < 40; i++)
             Assert.Null(turns.Observe(present: true, minimised: false, At(i), 6.0, covered: true));
     }
+    [Fact]
+    public void A_send_just_after_the_window_comes_forward_is_a_send()
+    {
+        // Live 2026-09-28: the window clicked forward at 14:29:24.2 and "Stop" showed at 25.2.
+        var turns = new StopButtonTurns(ChatGptWatcher.MinimisedCpu, covered: ChatGptWatcher.Cpu);
+        Assert.Null(turns.Observe(present: false, minimised: false, At(0), covered: true));
+        Assert.Null(turns.Observe(present: false, minimised: false, At(10)));
+        Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(11)));
+    }
 }
