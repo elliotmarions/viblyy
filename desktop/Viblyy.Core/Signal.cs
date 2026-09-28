@@ -106,6 +106,6 @@ public sealed record Signal(string Source, string Event, string? Session = null,
         }
     }
 
-    internal static string? Text(JsonElement obj, string name) =>
+    public static string? Text(JsonElement obj, string name) =>
         obj.TryGetProperty(name, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
 }

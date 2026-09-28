@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
+    <ProjectReference Include="..\Viblyy.Core\Viblyy.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

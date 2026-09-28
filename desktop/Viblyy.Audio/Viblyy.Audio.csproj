@@ -15,4 +15,9 @@
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The duck journal, which outlives a crash, is shared with the macOS app. -->
+    <ProjectReference Include="..\Viblyy.Core\Viblyy.Core.csproj" />
+  </ItemGroup>
+
 </Project>

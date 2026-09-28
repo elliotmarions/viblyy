@@ -30,13 +30,13 @@ namespace Viblyy;
 /// </summary>
 public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log)
 {
-    public const string Source = "claude-desktop";
+    public const string Source = Sources.ClaudeDesktop;
 
     /// <summary>
     /// One conversation, not one per chat. The chat has no id to read from outside, and there
     /// is one window to look at, so everything it says is one session to the tracker.
     /// </summary>
-    public const string Session = "chat";
+    public const string Session = Sources.ClaudeDesktopChat;
 
     /// <summary>
     /// The chat's stop button, as measured. A Swedish label has not been measured; a label
@@ -50,7 +50,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     /// session in the tab has hooks too, and the tracker drops the tab's turn when the hooks
     /// say the same (<see cref="TurnTracker.HookTwin"/>).
     /// </summary>
-    public const string CodeSession = "code";
+    public const string CodeSession = Sources.ClaudeDesktopCode;
 
     /// <summary>
     /// The Code tab's stop and send buttons, as measured 2026-09-27 with a cloud session

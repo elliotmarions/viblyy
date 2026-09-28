@@ -14,8 +14,12 @@ public class CodexWatcherTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("viblyy-codex-").FullName;
     private readonly List<Signal> _posted = [];
 
-    private static string Meta(string originator, string cwd = "C:/work/site", string source = "\"cli\"", string thread = "user") =>
-        $$$"""{"timestamp":"2026-09-28T11:05:14.689Z","type":"session_meta","payload":{"id":"{{{Id}}}","cwd":"{{{cwd}}}","originator":"{{{originator}}}","source":{{{source}}},"thread_source":"{{{thread}}}"}}""";
+    // A working folder as the system writes one: the CLI's folder is only kept when it is a
+    // full path on the system the app runs on (CodexWatcher.Describe).
+    private static readonly string Work = OperatingSystem.IsWindows() ? "C:/work/site" : "/work/site";
+
+    private static string Meta(string originator, string? cwd = null, string source = "\"cli\"", string thread = "user") =>
+        $$$"""{"timestamp":"2026-09-28T11:05:14.689Z","type":"session_meta","payload":{"id":"{{{Id}}}","cwd":"{{{cwd ?? Work}}}","originator":"{{{originator}}}","source":{{{source}}},"thread_source":"{{{thread}}}"}}""";
 
     private static string Event(string type) =>
         $$$"""{"timestamp":"2026-09-28T11:05:14.691Z","type":"event_msg","payload":{"type":"{{{type}}}","turn_id":"t1"}}""";
@@ -41,7 +45,7 @@ public class CodexWatcherTests : IDisposable
         var meta = Read(Meta("codex_work_desktop"));
         Assert.Equal(CodexRollout.Kind.Meta, meta.Kind);
         Assert.Equal("codex_work_desktop", meta.Originator);
-        Assert.Equal("C:/work/site", meta.Cwd);
+        Assert.Equal(Work, meta.Cwd);
         Assert.False(meta.Subagent);
     }
 
@@ -76,8 +80,9 @@ public class CodexWatcherTests : IDisposable
     [Fact]
     public void The_folder_is_CODEX_HOME_or_the_profiles()
     {
-        Assert.Equal(@"D:\codex\sessions", CodexRollout.SessionsFolder(@"D:\codex", @"C:\Users\you"));
-        Assert.Equal(@"C:\Users\you\.codex\sessions", CodexRollout.SessionsFolder(" ", @"C:\Users\you"));
+        var (home, profile) = OperatingSystem.IsWindows() ? (@"D:\codex", @"C:\Users\you") : ("/codex", "/Users/you");
+        Assert.Equal(Path.Combine(home, "sessions"), CodexRollout.SessionsFolder(home, profile));
+        Assert.Equal(Path.Combine(profile, ".codex", "sessions"), CodexRollout.SessionsFolder(" ", profile));
     }
 
     [Fact]
@@ -116,7 +121,7 @@ public class CodexWatcherTests : IDisposable
         File.AppendAllText(path, Event("task_started") + "\n");
         watcher.Poll(now);
         // Who wrote it came from the first line, read on its own.
-        Assert.Equal(new Signal(CodexRollout.CodexSource, "turn-start", Id, "C:/work/site"), Assert.Single(_posted));
+        Assert.Equal(new Signal(CodexRollout.CodexSource, "turn-start", Id, Work), Assert.Single(_posted));
     }
 
     [Fact]

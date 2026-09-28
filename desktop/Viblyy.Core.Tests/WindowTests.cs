@@ -6,6 +6,9 @@ namespace Viblyy.Tests;
 /// </summary>
 public class WindowTests
 {
+    // The window shows a folder with the separator of the system it runs on.
+    private static readonly char Sep = Path.DirectorySeparatorChar;
+
     private static readonly DateTimeOffset T0 = new(2026, 9, 21, 12, 0, 0, TimeSpan.Zero);
 
     private static SessionInfo Code(string id, string cwd, SessionPhase phase) =>
@@ -78,7 +81,7 @@ public class WindowTests
     [Fact]
     public void The_chat_is_named_without_a_folder()
     {
-        var chat = new SessionInfo("claude-desktop/chat", ClaudeDesktopWatcher.Source, "chat", null, SessionPhase.Answered, T0);
+        var chat = new SessionInfo("claude-desktop/chat", Sources.ClaudeDesktop, "chat", null, SessionPhase.Answered, T0);
         var why = WindowText.Why(Down(chat, T0));
         Assert.Equal("Claude Desktop", why.Bold);
         Assert.Equal(" answered. The music comes back when you send your next message.", why.Rest);
@@ -88,7 +91,7 @@ public class WindowTests
     [Fact]
     public void The_Code_tab_is_named_as_Claude_Desktop_in_its_Code_tab()
     {
-        var code = new SessionInfo("claude-desktop/code", ClaudeDesktopWatcher.Source, ClaudeDesktopWatcher.CodeSession, null, SessionPhase.Answered, T0);
+        var code = new SessionInfo("claude-desktop/code", Sources.ClaudeDesktop, Sources.ClaudeDesktopCode, null, SessionPhase.Answered, T0);
         Assert.Equal("Claude Desktop", WindowText.Why(Down(code, T0)).Bold);
         Assert.Equal("Code tab", WindowText.Detail(code, [code]));
     }
@@ -106,7 +109,7 @@ public class WindowTests
         why = WindowText.Why(Down(cli, T0));
         Assert.Equal("site", why.Bold);
         Assert.Equal(" answered in Codex. The music comes back when you send your next message.", why.Rest);
-        Assert.Equal(@"Codex · Documents\site", WindowText.Detail(cli, [app, cli]));
+        Assert.Equal($"Codex · Documents{Sep}site", WindowText.Detail(cli, [app, cli]));
     }
 
     [Fact]
@@ -125,12 +128,12 @@ public class WindowTests
         var b = Code("f6e5d4c3b2", @"C:\Users\you\Documents\vibly\", SessionPhase.Answered);
         var c = Code("0000000000", "C:/Users/you/Documents/site", SessionPhase.Answered);
 
-        Assert.Equal(@"Claude Code · Documents\site", WindowText.Detail(c, [a, b, c]));
-        Assert.Equal(@"Claude Code · Documents\vibly · a1b2c3d4", WindowText.Detail(a, [a, b, c]));
+        Assert.Equal($"Claude Code · Documents{Sep}site", WindowText.Detail(c, [a, b, c]));
+        Assert.Equal($"Claude Code · Documents{Sep}vibly · a1b2c3d4", WindowText.Detail(a, [a, b, c]));
 
         // Two users' folders that end alike read alike, so they are twins too.
         var d = Code("dddd0000ee", @"D:\Other\Documents\vibly", SessionPhase.Answered);
-        Assert.Equal(@"Claude Code · Documents\vibly · dddd0000", WindowText.Detail(d, [c, d, a]));
+        Assert.Equal($"Claude Code · Documents{Sep}vibly · dddd0000", WindowText.Detail(d, [c, d, a]));
     }
 
     [Theory]

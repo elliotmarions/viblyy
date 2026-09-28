@@ -21,7 +21,7 @@ public sealed class LogFile
     {
         // Packaged, writes to %LOCALAPPDATA% are redirected into the package anyway; the
         // package's own folder is where they land, said outright so "Open the log" finds it.
-        folder ??= Packaged.DataFolder;
+        folder ??= AppPlatform.DataFolder;
         _path = Path.Combine(folder, "viblyy.log");
         _old = Path.Combine(folder, "viblyy.old.log");
     }

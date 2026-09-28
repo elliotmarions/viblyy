@@ -37,7 +37,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     public const string Source = CodexRollout.ChatGptSource;
 
     /// <summary>One session for the window, as for Claude Desktop's chat: there is one window to read.</summary>
-    public const string Session = "chat";
+    public const string Session = Sources.ChatGptWindow;
 
     /// <summary>
     /// The stop button, in Swedish and in English, both measured on 2026-09-28. Another

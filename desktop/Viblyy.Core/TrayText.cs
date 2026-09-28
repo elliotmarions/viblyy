@@ -74,7 +74,7 @@ public static class TrayText
             SessionPhase.Waiting => "waiting for approval",
             _ => "answered",
         };
-        var id = string.IsNullOrEmpty(s.Session) || s.Source is ClaudeDesktopWatcher.Source or NativeHost.Source || s.Session == ChatGptWatcher.Session ? "" : $"  ({Short(s.Session)})";
+        var id = string.IsNullOrEmpty(s.Session) || s.Source is Sources.ClaudeDesktop or Sources.Browser || s.Session == Sources.ChatGptWindow ? "" : $"  ({Short(s.Session)})";
         return $"{Name(s)} — {doing}{id}";
     }
 
@@ -84,7 +84,7 @@ public static class TrayText
     /// </summary>
     public static string Name(SessionInfo s) =>
         s.Cwd is not null ? Folder(s.Cwd)
-        : s.Source == ClaudeDesktopWatcher.Source ? WindowText.ClaudeDesktop
+        : s.Source == Sources.ClaudeDesktop ? WindowText.ClaudeDesktop
         : s.Source == CodexRollout.ChatGptSource ? WindowText.ChatGpt
         : s.Source == CodexRollout.CodexSource ? WindowText.Codex
         : s.Source;
@@ -92,8 +92,15 @@ public static class TrayText
     public static string Short(string? session) =>
         string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
 
-    public static string Folder(string? cwd) =>
-        string.IsNullOrEmpty(cwd) ? "-" : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : cwd;
+    public static string Folder(string? cwd)
+    {
+        if (string.IsNullOrEmpty(cwd)) return "-";
+        // Either separator on either system: GetFileName knows only its own system's, and a
+        // folder written the other way (WSL, a test) would be shown whole.
+        var trimmed = cwd.TrimEnd('\\', '/');
+        var name = trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
+        return name.Length > 0 ? name : cwd;
+    }
 
     private static string Down(TrackerView view)
     {

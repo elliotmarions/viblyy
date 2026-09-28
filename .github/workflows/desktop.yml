@@ -22,6 +22,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The shared code (Viblyy.Core) ships in the macOS app as well, so its tests run on a Mac
+  # too: a path, a line ending or a file lock that only Windows forgives is found here rather
+  # than on someone's Mac.
+  core-macos:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Test the shared code
+        run: dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
+
   build:
     runs-on: windows-latest
 
@@ -51,7 +67,9 @@ jobs:
       # runner. A failure here stops the publish below, so a broken inbox never becomes
       # an artefact someone tests by hand.
       - name: Test
-        run: dotnet test desktop/Viblyy.Tests/Viblyy.Tests.csproj -c Release
+        run: |
+          dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
+          dotnet test desktop/Viblyy.Tests/Viblyy.Tests.csproj -c Release
 
       # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
