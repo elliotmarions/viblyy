@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using Viblyy;
 
 // Viblyy Desktop. The plan and its order are in docs/desktop.md, under "Viblyy Desktop -
@@ -136,48 +134,28 @@ static async Task<int> RunAsync()
 
 static void Print(Signal s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {LogFile.Line(s)}");
 
-// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]`
+// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]`,
+// read by SignalCommand, which the macOS app shares.
 //
 // Never fails a hook over the app being closed: that exits 0 without a word. Only a
-// malformed command line exits non-zero, because that is a mistake in the hook's
-// configuration and the only moment anyone will see it.
+// malformed command line exits non-zero (SignalCommand).
 static int SendSignal(string[] rest)
 {
-    if (rest.Length == 0 || !Signal.Events.Contains(rest[0]))
+    if (SignalCommand.Parse(rest, out var error) is not { } command)
     {
-        Console.Error.WriteLine($"viblyy signal: the first argument must be one of {string.Join(", ", Signal.Events)}.");
+        Console.Error.WriteLine(error);
         return 2;
     }
 
-    var ev = rest[0];
-    string? source = null, session = null, cwd = null, transcript = null, wsl = null;
-    for (var i = 1; i < rest.Length; i++)
-    {
-        var value = i + 1 < rest.Length ? rest[i + 1] : null;
-        switch (rest[i])
-        {
-            case "--source" when value is not null: source = value; i++; break;
-            case "--session" when value is not null: session = value; i++; break;
-            case "--cwd" when value is not null: cwd = value; i++; break;
-            case "--wsl" when value is not null: wsl = value; i++; break;
-            default:
-                Console.Error.WriteLine($"viblyy signal: did not understand '{rest[i]}'.");
-                return 2;
-        }
-    }
-
-    if (string.IsNullOrWhiteSpace(source))
-    {
-        Console.Error.WriteLine("viblyy signal: --source is required, e.g. --source claude-code.");
-        return 2;
-    }
+    var (ev, source, session, cwd, wsl) = command;
+    string? transcript = null;
 
     // A hook hands its context over stdin. Arguments win over it, so the command can be
     // tried by hand with a made-up session.
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = ReadHookInput();
+        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
@@ -193,32 +171,6 @@ static int SendSignal(string[] rest)
     if (interactive)
         Console.Error.WriteLine(delivered ? $"viblyy: {ev} delivered." : "viblyy: the app is not running - nothing was sent.");
     return 0;
-}
-
-// Claude Code writes one JSON object to the hook's stdin and closes it. The wait is bounded
-// anyway: a caller that leaves stdin open would otherwise hang the user's terminal on a
-// read that never ends, and a signal without a session is better than a stuck prompt.
-static (string? Session, string? Cwd, string? Transcript) ReadHookInput()
-{
-    var read = Task.Run(() =>
-    {
-        using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-        return reader.ReadToEnd();
-    });
-    if (!read.Wait(TimeSpan.FromMilliseconds(300)) || string.IsNullOrWhiteSpace(read.Result))
-        return (null, null, null);
-
-    try
-    {
-        using var doc = JsonDocument.Parse(read.Result);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null, null);
-        var root = doc.RootElement;
-        return (Signal.Text(root, "session_id"), Signal.Text(root, "cwd"), Signal.Text(root, "transcript_path"));
-    }
-    catch (JsonException)
-    {
-        return (null, null, null);
-    }
 }
 
 static int Usage()

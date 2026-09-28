@@ -1,0 +1,112 @@
+# Viblyy Desktop for macOS
+
+The Windows app, cloned for the Mac. Decided 2026-09-28: built in .NET with Avalonia on the
+same shared code as the Windows app, music turned down through AppleScript first, and
+distributed as a download from viblyy.com rather than through the Mac App Store. Everything
+is built from Windows and in CI; the only Mac in the project is an old one.
+
+Why the tier looks the way it does — no per-app volume on macOS, what process taps can and
+cannot do — is in [`architecture.md`](architecture.md#platform). This file is the plan and the
+state of the build.
+
+## Shape
+
+```
+desktop/Viblyy.Core   net8.0, shared    TurnTracker, TurnLoop, transcripts, Codex, hooks,
+                                        Signal, account, texts, settings, the duck journal
+desktop/Viblyy        net8.0-windows    WASAPI + SMTC, UIA watchers, named pipes, the tray
+desktop/Viblyy.Mac    net8.0, Avalonia  AppleScript players, Unix socket, the menu bar
+```
+
+What the shared code needs from the system it runs on is given to it by each app's Program
+before anything is read:
+
+| | Windows | macOS |
+|---|---|---|
+| Choices (`SettingsStore`) | `HKCU\Software\Viblyy` | `~/Library/Application Support/Viblyy/settings.json` |
+| Files (`AppPlatform.DataFolder`) | `%LOCALAPPDATA%\Viblyy`, or the package's LocalState | `~/Library/Application Support/Viblyy` |
+| The account's tokens (`AppPlatform.Secrets`) | DPAPI | a key in the login Keychain, AES-CBC + HMAC on disk |
+| Hooks to app | named pipe `viblyy-<SID>` | Unix socket `inbox.sock` in the folder above, 0700 |
+
+## What the first version does
+
+- **Claude Code**, through the same hooks as on Windows (`viblyy hooks install`, or Connect
+  Claude Code in Settings), and its transcript for "As it arrives".
+- **Codex** and the ChatGPT app's Work mode, through `~/.codex/sessions`, as on Windows.
+- **Spotify and Apple Music** (iTunes before macOS 10.15) are turned down to the chosen share
+  of their own volume over 900 ms, or paused, and brought back when you send. The same rules
+  as on Windows: a volume moved by hand while down is left where the hand put it, only what
+  Viblyy paused is played again, and a duck a crash left is put back at the next start
+  (`DuckJournal`, `Recovery`).
+- **Music in Chrome** follows through the extension, as it does without the app today.
+- The menu bar: what the music is doing, Settings, Quit. No Dock icon.
+- Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
+  Open at login (a LaunchAgent), the log.
+- The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`.
+
+## What it does not do yet
+
+In the order they are needed for the launch:
+
+1. **Sign-in.** The Windows app moves nothing until the person is signed in
+   (`Account.MayDuck`); the Mac app does not ask yet. Needs the `viblyy://` link registered
+   in Info.plist (`CFBundleURLTypes`) and the sign-in card.
+2. **Developer ID and notarization.** Apple Developer Program (99 USD a year). Without it a
+   downloaded copy is opened with right-click → Open the first time, and macOS 15 hides even
+   that behind System Settings → Privacy & Security → Open Anyway. Signing and notarizing can
+   run in CI (`codesign` + `notarytool` on the runner) once there is a certificate.
+3. **A .dmg** with the app and an Applications link, instead of a zip.
+4. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
+   (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
+   needs its own permission and a measurement like D5's on a Mac — see
+   [`desktop.md`](desktop.md). Until then, Claude Desktop's chat is not followed on the Mac.
+5. **The extension link** ("Music in other apps too"): Chrome's native messaging host is a
+   JSON file in `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` on macOS
+   instead of a registry key.
+6. **Every other player**, through process taps (macOS 14.4+), after the measurements in
+   [`macos-measurement.md`](macos-measurement.md). Until then they are not touched.
+7. **.NET 10.** .NET 8 is supported until 10 November 2026, so the whole desktop side
+   moves to .NET 10 before or soon after the launch. Check the oldest macOS .NET 10 runs on
+   against the Macs that should be supported first; `pack-macos.sh` reads the runtime's own
+   minimum into `LSMinimumSystemVersion`, so the app never claims an older macOS than it runs on.
+
+Avalonia is 11.3, not 12: Avalonia 12's analyzers need a newer compiler than the .NET 8 SDK
+has. It moves with .NET 10.
+
+## Building it
+
+On Windows, to check that it compiles and to run its tests:
+
+```
+dotnet build desktop/Viblyy.Mac/Viblyy.Mac.csproj
+dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj
+dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj
+```
+
+The app itself is packed on a Mac, which in practice is the macOS runner:
+[`desktop-macos.yml`](../.github/workflows/desktop-macos.yml) runs both test projects, packs
+an `.app` for Apple silicon and for Intel with [`tools/pack-macos.sh`](../tools/pack-macos.sh)
+(self-contained, icon from `tools/build-icons.mjs`, signed ad hoc), and starts it: the CLI
+answers, the app listens, a signal arrives, `quit` takes it down.
+
+The zips are uploaded as `viblyy-macos` on a manual run (Actions → desktop-macos → Run
+workflow) and on pull requests, for two days.
+
+## Testing it on a Mac
+
+1. Download `viblyy-macos`, unzip the zip for the Mac's chip (`arm64` for Apple silicon,
+   `x64` for Intel; `uname -m` says which), and move Viblyy.app to Applications.
+2. Right-click → Open, and Open again in the warning. Settings opens, and the icon is in the
+   menu bar.
+3. Connect Claude Code in Settings. `~/.claude/settings.json` gets the hooks with the app's
+   path in them.
+4. Play something in Spotify, send Claude Code a message, and wait for the answer. The first
+   time, macOS asks whether Viblyy may control Spotify: allow it. The music goes down; send
+   the next message and it comes back.
+5. Try Apple Music, Pause, and As it arrives the same way. Move the volume by hand while the
+   music is down: it must stay where you put it.
+6. Quit from the menu bar while the music is down: it comes back first.
+
+Write what happened into this file, with the Mac, the macOS version and the chip, the way the
+Windows measurements are written into `desktop.md`. The log is in
+`~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).

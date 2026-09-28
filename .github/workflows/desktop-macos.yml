@@ -1,0 +1,80 @@
+name: desktop-macos
+
+# Builds Viblyy Desktop for macOS. Nobody on the project has a Mac new enough to build on,
+# so this runner is where the app is packed, signed ad hoc and started for the first time;
+# the hardware test is a download of the artifact (docs/macos.md).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/Viblyy.Core/**'
+      - 'desktop/Viblyy.Core.Tests/**'
+      - 'desktop/Viblyy.Mac/**'
+      - 'desktop/Viblyy.Mac.Tests/**'
+      - 'desktop/Directory.Build.props'
+      - 'tools/pack-macos.sh'
+      - '.github/workflows/desktop-macos.yml'
+  pull_request:
+    paths:
+      - 'desktop/Viblyy.Core/**'
+      - 'desktop/Viblyy.Core.Tests/**'
+      - 'desktop/Viblyy.Mac/**'
+      - 'desktop/Viblyy.Mac.Tests/**'
+      - 'desktop/Directory.Build.props'
+      - 'tools/pack-macos.sh'
+      - '.github/workflows/desktop-macos.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Test
+        run: |
+          dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
+          dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj -c Release
+
+      - name: Pack
+        run: |
+          tools/pack-macos.sh arm64
+          tools/pack-macos.sh x64
+
+      # The packed app, started the way a hook and a person start it: the CLI answers, the
+      # app listens on its socket, a signal reaches it, and quit takes it down. What it cannot
+      # show is the menu bar and the players, which need someone at the screen.
+      - name: Start the app
+        # Stdin is not a terminal here, so the CLI answers as it does to a hook: in its exit
+        # code and in the app's log, not in words. That is what is checked.
+        run: |
+          exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
+          "$exe" signal turn-start --source claude-code --session nobody < /dev/null
+
+          "$exe" run > run.log 2>&1 &
+          app=$!
+          for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
+          "$exe" signal turn-start --source claude-code --session smoke < /dev/null
+          sleep 1
+          "$exe" quit
+          for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
+          cat run.log
+          grep -q "smoke.*turn-start" run.log
+          ! kill -0 $app 2>/dev/null
+
+      # On a manual run and on pull requests, for two days: the zips are what gets tried on
+      # a Mac, and a manual run is only possible once this file is on main. Never on a push to
+      # main — the MSIX taught that artifacts on every push fill the account's quota
+      # (desktop.yml). Download "viblyy-macos" from the run.
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+        with:
+          name: viblyy-macos
+          path: dist/macos/*.zip
+          retention-days: 2
