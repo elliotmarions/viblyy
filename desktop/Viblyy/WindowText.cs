@@ -47,6 +47,18 @@ public static class WindowText
     public static string LanguageNotice(string language) =>
         $"You need to use Claude in English. Claude Desktop is set to {language}, so Viblyy can't follow its chat.";
 
+    /// <summary>
+    /// The ChatGPT app's Chat mode is followed by its buttons' English and Swedish names
+    /// (ChatGptWatcher). Its Work mode is followed by Codex's files, in any language.
+    /// </summary>
+    public const string ChatGptLanguageTitle = "Use the ChatGPT app in English or Swedish. ";
+
+    public const string ChatGptLanguageHint =
+        "Viblyy can't find the ChatGPT app's buttons, so it doesn't follow its Chat mode. Its Work mode is followed in any language.";
+
+    public const string ChatGptLanguageNotice =
+        "Viblyy can't find the ChatGPT app's buttons. Use the app in English or Swedish, or Viblyy can't follow its Chat mode.";
+
     /// <summary>The Claude Desktop row in the setup: nothing to connect, but the language has to be English.</summary>
     public static string DesktopSetup(string? language) => language is null
         ? "Nothing to set up, as long as Claude is in English. Viblyy notices when an answer in the chat starts and ends"
