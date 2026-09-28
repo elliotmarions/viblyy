@@ -33,7 +33,7 @@ public static class NativeHost
     /// <summary>The host's name, as the extension asks for it and as the registry key is named.</summary>
     public const string Name = "com.viblyy.desktop";
 
-    public const string Source = "browser";
+    public const string Source = Sources.Browser;
 
     /// <summary>
     /// The Chrome Web Store's id, and the id an unpacked copy gets from the manifest's

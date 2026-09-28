@@ -469,8 +469,8 @@ public class TurnTrackerTests
 
     // The Code tab: a session in the cloud is heard only through its stop button, and a local
     // one through its hooks as well, which win (TurnTracker.HookTwin).
-    private static Signal Tab(string ev) => new(ClaudeDesktopWatcher.Source, ev, ClaudeDesktopWatcher.CodeSession, null);
-    private static readonly string TabKey = $"{ClaudeDesktopWatcher.Source}/{ClaudeDesktopWatcher.CodeSession}";
+    private static Signal Tab(string ev) => new(Sources.ClaudeDesktop, ev, Sources.ClaudeDesktopCode, null);
+    private static readonly string TabKey = $"{Sources.ClaudeDesktop}/{Sources.ClaudeDesktopCode}";
 
     [Fact]
     public void A_cloud_session_in_the_Code_tab_ducks_at_its_end_like_the_chat()
@@ -534,9 +534,9 @@ public class TurnTrackerTests
     }
     // The ChatGPT app: its Chat mode is heard only through its stop button, and its Work mode
     // through Codex's session files as well, which win.
-    private static Signal ChatButton(string ev) => new(ChatGptWatcher.Source, ev, ChatGptWatcher.Session, null);
+    private static Signal ChatButton(string ev) => new(CodexRollout.ChatGptSource, ev, Sources.ChatGptWindow, null);
     private static Signal WorkFile(string ev) => new(CodexRollout.ChatGptSource, ev, "01a0e7b0-a727-7311-a6b4-e63d38c661cb", null);
-    private static readonly string ChatKey = $"{ChatGptWatcher.Source}/{ChatGptWatcher.Session}";
+    private static readonly string ChatKey = $"{CodexRollout.ChatGptSource}/{Sources.ChatGptWindow}";
 
     [Fact]
     public void A_Chat_mode_turn_in_the_ChatGPT_app_ducks_at_the_buttons_end()

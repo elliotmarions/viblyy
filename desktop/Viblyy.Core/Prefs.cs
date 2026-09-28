@@ -1,5 +1,3 @@
-using Microsoft.Win32;
-
 namespace Viblyy;
 
 /// <summary>
@@ -16,13 +14,11 @@ public enum MusicMode { TurnDown, Pause }
 public enum AppTheme { Light, Dark }
 
 /// <summary>
-/// What a person chose in Settings, kept in <c>HKCU\Software\Viblyy</c> next to the setup's
-/// flags (Setup). Packaged, it is the real key since the package turned registry
-/// virtualization off for Chrome's sake (AppxManifest.xml), so it stays after an uninstall.
+/// What a person chose in Settings, kept next to the setup's flags (Setup) in the
+/// platform's <see cref="SettingsStore"/>: the registry on Windows, a file on macOS.
 /// </summary>
 public static class Prefs
 {
-    public const string Key = @"Software\Viblyy";
     private const string DuckAtValue = "DuckAt";
     private const string DuckLevelValue = "DuckLevel";
     private const string ModeValue = "Mode";
@@ -44,8 +40,7 @@ public static class Prefs
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return key?.GetValue(DuckAtValue) as string == Word(DuckAt.AsItArrives) ? DuckAt.AsItArrives : DuckAt.WhenDone;
+            return SettingsStore.Current.Get(DuckAtValue) as string == Word(DuckAt.AsItArrives) ? DuckAt.AsItArrives : DuckAt.WhenDone;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -62,8 +57,7 @@ public static class Prefs
         if (_duckLevel is { } known) return known;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return (_duckLevel = key?.GetValue(DuckLevelValue) is int level ? ClampDuckLevel(level) : DefaultDuckLevel).Value;
+            return (_duckLevel = SettingsStore.Current.Get(DuckLevelValue) is int level ? ClampDuckLevel(level) : DefaultDuckLevel).Value;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -74,8 +68,7 @@ public static class Prefs
     public static void WriteDuckLevel(int percent)
     {
         var level = ClampDuckLevel(percent);
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
-        key.SetValue(DuckLevelValue, level, RegistryValueKind.DWord);
+        SettingsStore.Current.Set(DuckLevelValue, level);
         _duckLevel = level;
     }
 
@@ -93,8 +86,7 @@ public static class Prefs
         if (_mode is { } known) return known;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return (_mode = key?.GetValue(ModeValue) as string == Word(MusicMode.Pause) ? MusicMode.Pause : MusicMode.TurnDown).Value;
+            return (_mode = SettingsStore.Current.Get(ModeValue) as string == Word(MusicMode.Pause) ? MusicMode.Pause : MusicMode.TurnDown).Value;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -104,8 +96,7 @@ public static class Prefs
 
     public static void WriteMode(MusicMode mode)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
-        key.SetValue(ModeValue, Word(mode), RegistryValueKind.String);
+        SettingsStore.Current.Set(ModeValue, Word(mode));
         _mode = mode;
     }
 
@@ -123,8 +114,7 @@ public static class Prefs
         if (_theme is { } known) return known;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return (_theme = ParseTheme(key?.GetValue(ThemeValue) as string)).Value;
+            return (_theme = ParseTheme(SettingsStore.Current.Get(ThemeValue) as string)).Value;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -134,15 +124,13 @@ public static class Prefs
 
     public static void WriteTheme(AppTheme theme)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
-        key.SetValue(ThemeValue, Word(theme), RegistryValueKind.String);
+        SettingsStore.Current.Set(ThemeValue, Word(theme));
         _theme = theme;
     }
 
     public static void WriteDuckAt(DuckAt mode)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
-        key.SetValue(DuckAtValue, Word(mode), RegistryValueKind.String);
+        SettingsStore.Current.Set(DuckAtValue, Word(mode));
     }
 
     /// <summary>
@@ -154,8 +142,7 @@ public static class Prefs
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return key?.GetValue(WslHooksValue) is string[] names ? names : [];
+            return SettingsStore.Current.Get(WslHooksValue) is string[] names ? names : [];
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -165,9 +152,8 @@ public static class Prefs
 
     public static void WriteWslHooks(IEnumerable<string> distros)
     {
-        using var key = Registry.CurrentUser.CreateSubKey(Key);
         var names = distros.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-        if (names.Length == 0) key.DeleteValue(WslHooksValue, throwOnMissingValue: false);
-        else key.SetValue(WslHooksValue, names, RegistryValueKind.MultiString);
+        if (names.Length == 0) SettingsStore.Current.Delete(WslHooksValue);
+        else SettingsStore.Current.Set(WslHooksValue, names);
     }
 }

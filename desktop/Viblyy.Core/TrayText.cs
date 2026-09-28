@@ -74,7 +74,7 @@ public static class TrayText
             SessionPhase.Waiting => "waiting for approval",
             _ => "answered",
         };
-        var id = string.IsNullOrEmpty(s.Session) || s.Source is ClaudeDesktopWatcher.Source or NativeHost.Source || s.Session == ChatGptWatcher.Session ? "" : $"  ({Short(s.Session)})";
+        var id = string.IsNullOrEmpty(s.Session) || s.Source is Sources.ClaudeDesktop or Sources.Browser || s.Session == Sources.ChatGptWindow ? "" : $"  ({Short(s.Session)})";
         return $"{Name(s)} — {doing}{id}";
     }
 
@@ -84,7 +84,7 @@ public static class TrayText
     /// </summary>
     public static string Name(SessionInfo s) =>
         s.Cwd is not null ? Folder(s.Cwd)
-        : s.Source == ClaudeDesktopWatcher.Source ? WindowText.ClaudeDesktop
+        : s.Source == Sources.ClaudeDesktop ? WindowText.ClaudeDesktop
         : s.Source == CodexRollout.ChatGptSource ? WindowText.ChatGpt
         : s.Source == CodexRollout.CodexSource ? WindowText.Codex
         : s.Source;

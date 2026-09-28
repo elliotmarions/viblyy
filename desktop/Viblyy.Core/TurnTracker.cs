@@ -79,8 +79,8 @@ public sealed class TurnTracker
     /// </summary>
     public static readonly TimeSpan HookTwin = TimeSpan.FromSeconds(5);
 
-    private static readonly string CodeTabKey = $"{ClaudeDesktopWatcher.Source}/{ClaudeDesktopWatcher.CodeSession}";
-    private static readonly string ChatGptKey = $"{ChatGptWatcher.Source}/{ChatGptWatcher.Session}";
+    private static readonly string CodeTabKey = $"{Sources.ClaudeDesktop}/{Sources.ClaudeDesktopCode}";
+    private static readonly string ChatGptKey = $"{CodexRollout.ChatGptSource}/{Sources.ChatGptWindow}";
 
     /// <summary>
     /// A stop button read from a window, and the better source for the same turns. The Code
@@ -98,7 +98,7 @@ public sealed class TurnTracker
     private readonly Twin[] _twins =
     [
         new(CodeTabKey, s => s.Source == ClaudeCodeHooks.Source),
-        new(ChatGptKey, s => s.Source == CodexRollout.ChatGptSource && s.Session != ChatGptWatcher.Session),
+        new(ChatGptKey, s => s.Source == CodexRollout.ChatGptSource && s.Session != Sources.ChatGptWindow),
     ];
 
     private readonly TimeSpan _grace;
@@ -220,7 +220,7 @@ public sealed class TurnTracker
             {
                 // From the extension, a duck it has already decided: its own duckAt and
                 // grace chose the moment, so it is carried out at once, under either mode.
-                if (signal.Source == NativeHost.Source)
+                if (signal.Source == Sources.Browser)
                 {
                     Remember(signal, key, SessionPhase.Answered, now);
                     _answering.Add(key);

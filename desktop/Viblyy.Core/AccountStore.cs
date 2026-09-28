@@ -48,7 +48,7 @@ public sealed class AccountStore(string folder)
 
     public string Folder { get; } = folder;
 
-    public static AccountStore Default() => new(Packaged.DataFolder);
+    public static AccountStore Default() => new(AppPlatform.DataFolder);
 
     /// <summary>Null when there is none, or it cannot be read — which is the same as signed out.</summary>
     public AccountSession? LoadSession()
@@ -97,7 +97,7 @@ public sealed class AccountStore(string folder)
         try
         {
             if (!File.Exists(path)) return null;
-            var plain = ProtectedData.Unprotect(File.ReadAllBytes(path), Entropy, DataProtectionScope.CurrentUser);
+            var plain = AppPlatform.Secrets.Unprotect(File.ReadAllBytes(path), Entropy);
             return Encoding.UTF8.GetString(plain);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or CryptographicException)
@@ -114,7 +114,7 @@ public sealed class AccountStore(string folder)
         Directory.CreateDirectory(Folder);
         var path = Path.Combine(Folder, name);
         var temp = path + ".new";
-        File.WriteAllBytes(temp, ProtectedData.Protect(Encoding.UTF8.GetBytes(text), Entropy, DataProtectionScope.CurrentUser));
+        File.WriteAllBytes(temp, AppPlatform.Secrets.Protect(Encoding.UTF8.GetBytes(text), Entropy));
         File.Move(temp, path, overwrite: true);
     }
 

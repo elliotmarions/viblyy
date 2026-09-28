@@ -166,7 +166,7 @@ public static class WindowText
     /// </summary>
     public static string Detail(SessionInfo s, IReadOnlyList<SessionInfo> all)
     {
-        if (IsDesktop(s)) return s.Session == ClaudeDesktopWatcher.CodeSession ? "Code tab" : "Chat window";
+        if (IsDesktop(s)) return s.Session == Sources.ClaudeDesktopCode ? "Code tab" : "Chat window";
         if (IsBrowser(s)) return "Browser · through the Viblyy extension";
         var folder = ShortPath(s.Cwd);
         var surface = Surface(s);
@@ -176,7 +176,7 @@ public static class WindowText
             string.Equals(ShortPath(o.Cwd), folder, StringComparison.OrdinalIgnoreCase));
         var id = twin ? $" · {TrayText.Short(s.Session)}" : "";
         // The window's button follows the Chat mode; the session files follow the Work mode.
-        if (IsChatGpt(s)) return s.Session == ChatGptWatcher.Session ? "ChatGPT app · Chat" : $"ChatGPT app · Work{id}";
+        if (IsChatGpt(s)) return s.Session == Sources.ChatGptWindow ? "ChatGPT app · Chat" : $"ChatGPT app · Work{id}";
         return folder is null ? $"{surface}{id}" : $"{surface} · {folder}{id}";
     }
 
@@ -287,9 +287,9 @@ public static class WindowText
         return minutes == 0 ? $"{(int)t.TotalHours} h" : $"{(int)t.TotalHours} h {minutes} min";
     }
 
-    private static bool IsDesktop(SessionInfo s) => s.Source == ClaudeDesktopWatcher.Source;
+    private static bool IsDesktop(SessionInfo s) => s.Source == Sources.ClaudeDesktop;
 
-    private static bool IsBrowser(SessionInfo s) => s.Source == NativeHost.Source;
+    private static bool IsBrowser(SessionInfo s) => s.Source == Sources.Browser;
 
     private static bool IsChatGpt(SessionInfo s) => s.Source == CodexRollout.ChatGptSource;
 

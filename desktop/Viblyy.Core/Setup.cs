@@ -1,5 +1,3 @@
-using Microsoft.Win32;
-
 namespace Viblyy;
 
 /// <summary>The steps of the first start, in order. Not every step is shown to everyone; see <see cref="Setup.Next"/>.</summary>
@@ -107,8 +105,7 @@ public static class Setup
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Prefs.Key);
-            return key?.GetValueNames().Any(n => n is "DuckAt" or "DuckLevel" or "Mode") == true;
+            return SettingsStore.Current.Names().Any(n => n is "DuckAt" or "DuckLevel" or "Mode");
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -123,8 +120,7 @@ public static class Setup
         if (uses is null || Preview) return;
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(Prefs.Key);
-            key.SetValue(UsesValue, uses.Word(), RegistryValueKind.String);
+            SettingsStore.Current.Set(UsesValue, uses.Word());
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }
@@ -134,8 +130,7 @@ public static class Setup
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Prefs.Key);
-            return SetupUses.Parse(key?.GetValue(UsesValue) as string);
+            return SetupUses.Parse(SettingsStore.Current.Get(UsesValue) as string);
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -177,8 +172,7 @@ public static class Setup
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Prefs.Key);
-            return key?.GetValue(name) is int on && on == 1;
+            return SettingsStore.Current.Get(name) is int on && on == 1;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -191,8 +185,7 @@ public static class Setup
         if (Preview) return;
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(Prefs.Key);
-            key.SetValue(name, 1, RegistryValueKind.DWord);
+            SettingsStore.Current.Set(name, 1);
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }

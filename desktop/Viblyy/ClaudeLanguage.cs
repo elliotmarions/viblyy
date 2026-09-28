@@ -133,8 +133,7 @@ public static class ClaudeLanguage
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Prefs.Key);
-            return key?.GetValue(DismissedValue) as string;
+            return SettingsStore.Current.Get(DismissedValue) as string;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -146,8 +145,7 @@ public static class ClaudeLanguage
     {
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(Prefs.Key);
-            key.SetValue(DismissedValue, locale, RegistryValueKind.String);
+            SettingsStore.Current.Set(DismissedValue, locale);
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }

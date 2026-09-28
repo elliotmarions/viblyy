@@ -11,6 +11,13 @@ using Viblyy;
 // hook opens a console window. The commands that print attach to the console they were
 // started from; see Terminal.
 
+// What the shared code (Viblyy.Core) is given from Windows, before anything reads a setting,
+// a file or a token: the registry for choices, the package's or the user's folder for files,
+// and DPAPI for the account.
+SettingsStore.Current = new RegistrySettingsStore();
+AppPlatform.DataFolder = Packaged.DataFolder;
+AppPlatform.Secrets = new DpapiSecretBox();
+
 // No arguments at all is the common case — a double-click, or Windows at login — so the
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";

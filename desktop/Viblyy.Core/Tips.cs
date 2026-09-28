@@ -1,5 +1,3 @@
-using Microsoft.Win32;
-
 namespace Viblyy;
 
 /// <summary>The suggestions the Now page can make, one at a time, in the order they matter.</summary>
@@ -49,8 +47,7 @@ public static class Tips
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(Prefs.Key);
-            return ParseClosed(key?.GetValue(ClosedValue) as string);
+            return ParseClosed(SettingsStore.Current.Get(ClosedValue) as string);
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
         {
@@ -63,8 +60,7 @@ public static class Tips
         var closed = ReadClosed().Append(tip).Distinct().Select(Word);
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(Prefs.Key);
-            key.SetValue(ClosedValue, string.Join(",", closed), RegistryValueKind.String);
+            SettingsStore.Current.Set(ClosedValue, string.Join(",", closed));
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }

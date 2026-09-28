@@ -78,7 +78,7 @@ public class WindowTests
     [Fact]
     public void The_chat_is_named_without_a_folder()
     {
-        var chat = new SessionInfo("claude-desktop/chat", ClaudeDesktopWatcher.Source, "chat", null, SessionPhase.Answered, T0);
+        var chat = new SessionInfo("claude-desktop/chat", Sources.ClaudeDesktop, "chat", null, SessionPhase.Answered, T0);
         var why = WindowText.Why(Down(chat, T0));
         Assert.Equal("Claude Desktop", why.Bold);
         Assert.Equal(" answered. The music comes back when you send your next message.", why.Rest);
@@ -88,7 +88,7 @@ public class WindowTests
     [Fact]
     public void The_Code_tab_is_named_as_Claude_Desktop_in_its_Code_tab()
     {
-        var code = new SessionInfo("claude-desktop/code", ClaudeDesktopWatcher.Source, ClaudeDesktopWatcher.CodeSession, null, SessionPhase.Answered, T0);
+        var code = new SessionInfo("claude-desktop/code", Sources.ClaudeDesktop, Sources.ClaudeDesktopCode, null, SessionPhase.Answered, T0);
         Assert.Equal("Claude Desktop", WindowText.Why(Down(code, T0)).Bold);
         Assert.Equal("Code tab", WindowText.Detail(code, [code]));
     }
