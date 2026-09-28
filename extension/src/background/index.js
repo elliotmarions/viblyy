@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, tellDesktopMusic, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 import { isCallTab } from './calls.js';
 
 const SESSION_KEY = 'vibly/session';
@@ -633,6 +633,7 @@ async function duck(source = null, mode = null) {
     // setting is on the line above in the same blob.
     noteDuck(s.duckAt);
     noteFor('duck', source);
+    musicToDesktop(results);
     return results;
   }
 
@@ -655,7 +656,29 @@ async function duck(source = null, mode = null) {
   // the music, never to hold it up.
   noteDuck(s.duckAt);
   noteFor('duck', source);
+  musicToDesktop(results);
   return results;
+}
+
+/**
+ * The tabs a duck moved, by the names a person reads, to Viblyy Desktop's window
+ * (desktop.js, `tellDesktopMusic`). Not awaited, like the log: the music has already moved.
+ * The registry's label where it knows the player, else the host; the loudest first is not
+ * known here, so the order is the tabs'.
+ */
+function musicToDesktop(results) {
+  (async () => {
+    const names = [];
+    for (const r of results.filter(r => r.affected > 0 && r.origin)) {
+      const provider = await musicProviderFor(`${r.origin}/`).catch(() => null);
+      let name = provider?.label;
+      if (!name) {
+        try { name = new URL(r.origin).hostname.replace(/^www\./, ''); } catch { /* not a url we can read */ }
+      }
+      if (name && !names.includes(name)) names.push(name);
+    }
+    tellDesktopMusic(names);
+  })().catch(() => {});
 }
 
 /**

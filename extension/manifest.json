@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Viblyy — Turn music down while AI answers",
   "short_name": "Viblyy",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Never touch the volume again. Music drops when an answer lands, back when you send.",
 
   "minimum_chrome_version": "116",

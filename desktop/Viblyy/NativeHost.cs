@@ -51,10 +51,21 @@ public static class NativeHost
     public static bool IsLaunch(string[] args) =>
         args.Length > 0 && args[0].StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The session a <see cref="Signal.Music"/> word names. It is never a session to the tracker.</summary>
+    public const string TabsSession = "tabs";
+
+    /// <summary>More names than a window line holds are dropped; the loudest come first.</summary>
+    public const int MaxNames = 3;
+
     /// <summary>
     /// One message from the extension as the pipe's word. <c>provider</c> is the extension's
     /// id for the AI (claude, chatgpt) and names the session; <c>host</c> is what a person
     /// reads (claude.ai). Null for anything else.
+    ///
+    /// <c>music</c> says which tabs the extension turned down or paused at its last duck, by
+    /// the names its registry gives them (<c>YouTube</c>) or their host, never a title or a
+    /// URL. It rides in <c>cwd</c>, joined as the window writes a list; none named is a duck
+    /// that found nothing playing in the tabs, and says so with a null.
     /// </summary>
     public static Signal? ToSignal(string json)
     {
@@ -63,6 +74,8 @@ public static class NativeHost
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
+            if (Signal.Text(root, "event") == Signal.Music)
+                return new Signal(Source, Signal.Music, TabsSession, NamesOf(root));
             var ev = Signal.Text(root, "event") switch
             {
                 "duck" => "answer",
@@ -79,6 +92,19 @@ public static class NativeHost
         {
             return null;
         }
+    }
+
+    private static string? NamesOf(JsonElement root)
+    {
+        if (!root.TryGetProperty("names", out var list) || list.ValueKind != JsonValueKind.Array) return null;
+        var names = list.EnumerateArray()
+            .Where(n => n.ValueKind == JsonValueKind.String)
+            .Select(n => n.GetString()!.Trim())
+            .Where(n => n.Length is > 0 and <= 40)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(MaxNames)
+            .ToList();
+        return names.Count == 0 ? null : WindowText.And(names);
     }
 
     public static bool IsPing(string json)

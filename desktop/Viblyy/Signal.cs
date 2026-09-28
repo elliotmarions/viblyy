@@ -31,16 +31,21 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     public const int MaxLineLength = 4096;
 
     /// <summary>
-    /// The six words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
+    /// The six words, and one more. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
     /// from <c>turn-end</c> and <c>turn-start</c> because <c>resumed</c> arrives after every tool
     /// call and only the state machine knows whether that session was waiting.
     /// <c>session-end</c> is what releases a lock on a conversation that no longer exists.
     /// <c>answer</c> is the answer written to Claude Code's transcript (<see cref="TranscriptWatcher"/>),
     /// or a duck the extension has decided (<see cref="NativeHost"/>).
+    /// <see cref="Music"/> is not a turn: it is what the extension turned down in its tabs,
+    /// named in <c>cwd</c> for the window, and it never reaches the state machine.
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer" };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music };
+
+    /// <summary>What the extension turned down in its tabs, for the window's player (<see cref="NativeHost.ToSignal"/>).</summary>
+    public const string Music = "music";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
