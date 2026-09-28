@@ -95,6 +95,9 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         IUIAutomationElement? window = null;
         nint handle = 0;
         bool? wasPresent = null, wasMinimised = null, wasCovered = null;
+        log("looking for the ChatGPT app's window");
+        var seen = new List<string>();
+        string? lastSeen = null;
 
         while (!ct.IsCancellationRequested)
         {
@@ -107,9 +110,15 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                         log("the ChatGPT app closed");
                         turns.Forget();
                     }
-                    (window, handle) = FindWindow(uia, windowCondition);
+                    (window, handle) = FindWindow(uia, windowCondition, seen);
                     if (window is null)
                     {
+                        // Once, and again whenever what is open changes: which programs have a
+                        // Chromium window, by process name only, so a window that is never found
+                        // can be told apart from a watcher that is not looking.
+                        var open = string.Join(", ", seen);
+                        if (open != lastSeen) log($"no ChatGPT window among the Chromium windows of: {(open.Length > 0 ? open : "nothing")}");
+                        lastSeen = open;
                         ct.WaitHandle.WaitOne(LookForWindow);
                         continue;
                     }
@@ -166,22 +175,46 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                 log($"lost the ChatGPT app's window ({e.HResult:X8}), looking again");
                 window = null;
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Anything else would end this thread without a word, and the ChatGPT app's window would
+                // go unheard until Viblyy is restarted. Said, and looked for again.
+                log($"could not read the ChatGPT app's window ({e.GetType().Name}: {e.Message}), looking again");
+                window = null;
+                ct.WaitHandle.WaitOne(LookForWindow);
+            }
 
             ct.WaitHandle.WaitOne(turns.Typing ? LookWhileTyping : Look);
         }
     }
 
-    private static (IUIAutomationElement? Window, nint Handle) FindWindow(CUIAutomation8 uia, IUIAutomationCondition condition)
+    private static (IUIAutomationElement? Window, nint Handle) FindWindow(CUIAutomation8 uia, IUIAutomationCondition condition, List<string> seen)
     {
+        seen.Clear();
         var candidates = uia.GetRootElement().FindAll(TreeScope.TreeScope_Children, condition);
         for (var i = 0; i < candidates.Length; i++)
         {
             var element = candidates.GetElement(i);
-            if (!IsChatGpt(element.CurrentProcessId)) continue;
+            var processId = element.CurrentProcessId;
+            seen.Add(NameOf(processId));
+            if (!IsChatGpt(processId)) continue;
             var handle = (nint)element.CurrentNativeWindowHandle;
             if (handle != 0 && IsWindowVisible(handle)) return (element, handle);
         }
         return (null, 0);
+    }
+
+    private static string NameOf(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            return process.ProcessName;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return $"#{processId}";
+        }
     }
 
     private static bool IsChatGpt(int processId)
@@ -191,7 +224,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
             using var process = Process.GetProcessById(processId);
             return string.Equals(process.ProcessName, ProcessName, StringComparison.OrdinalIgnoreCase);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return false;
         }

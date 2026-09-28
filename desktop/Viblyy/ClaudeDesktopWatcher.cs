@@ -206,6 +206,14 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 log($"lost Claude Desktop's window ({e.HResult:X8}), looking again");
                 window = null;
             }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Anything else would end this thread without a word, and Claude Desktop's window would
+                // go unheard until Viblyy is restarted. Said, and looked for again.
+                log($"could not read Claude Desktop's window ({e.GetType().Name}: {e.Message}), looking again");
+                window = null;
+                ct.WaitHandle.WaitOne(LookForWindow);
+            }
 
             ct.WaitHandle.WaitOne(turns.Typing || code.Typing ? LookWhileTyping : Look);
         }
@@ -233,7 +241,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             using var process = Process.GetProcessById(processId);
             return string.Equals(process.ProcessName, "claude", StringComparison.OrdinalIgnoreCase);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return false;
         }
