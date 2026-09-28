@@ -665,8 +665,27 @@ A Work mode turn shows the same button. The tracker's `HookTwin` rule, written f
 Code tab and Claude Code's hooks, now covers this pair too: a `chatgpt` session-file send
 within 5 s of the button's takes the turn, and the button's turn and its end are dropped.
 
+**Tried live 2026-09-28** with the CI build of 79a7947, in Chat mode and one Work mode turn:
+
+- **In front:** "Stoppa" showed at 14:14:19.0 and went at 14:14:26.0; the music went down 1.2 s later.
+- **Covered:** the CPU ended the answer at 14:14:57.1 (5.99, 3.61, 2.16, … 17.71, 4.38, then
+  1.46, 1.09, 1.09 %). The stale button went quietly when the window came forward at 14:15:02.
+- **Work mode, covered:** the button showed at 14:16:09.9 and the session file's send came
+  3.3 s later, so the tracker dropped the button's turn. The file's end ducked at 14:16:19.5,
+  and the button's end added nothing.
+- **Minimised: never ended.** With nothing reading its tree, the app streamed at 0.4–9.7 % in
+  a ragged few seconds and then sat at 0.00 %, with a lone tick of 0.39 % now and then. The
+  covered numbers came from the probe, which read the tree every 0.3 s even while minimised,
+  and serving those reads cost the app a few percent. The rule wanted five seconds over 2.5 %
+  and never saw a stream. A send made just before a minimise was caught ("sent, then
+  minimised before the stop button showed") and brought the music up.
+
+So minimised has a shape of its own (`ChatGptWatcher.MinimisedCpu`): a stream is two seconds
+above 0.5 %, and three seconds at 0.4 % or less end it. Replayed on the two minimised
+answers, it ends them 3 s after the last streaming second (`MinimisedAnswerTests`).
+
 **Not yet known.**
-- The Chat mode tried live with the new build: an answer in front, covered and minimised.
+- A minimised answer in Chat mode with the new minimised shape, live.
 - The English labels.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
   `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.

@@ -39,12 +39,21 @@ public sealed class StopButtonTurns
     public static readonly TimeSpan TextThenMinimise = TimeSpan.FromSeconds(1);
 
     private readonly MinimisedAnswer _answer;
+    private readonly MinimisedAnswer _coveredAnswer;
     private bool _saved;
     private bool _covered;
     private bool _endedCovered;
 
-    /// <param name="shape">How this app's CPU looks while it streams and idles; Claude Desktop's by default.</param>
-    public StopButtonTurns(MinimisedAnswer.Shape? shape = null) => _answer = new MinimisedAnswer(shape);
+    /// <param name="shape">How this app's CPU looks, minimised, while it streams and idles; Claude Desktop's by default.</param>
+    /// <param name="covered">
+    /// How it looks behind another window, if that differs. The ChatGPT app's does: covered,
+    /// its tree is still read, and serving the reads costs it a few percent.
+    /// </param>
+    public StopButtonTurns(MinimisedAnswer.Shape? shape = null, MinimisedAnswer.Shape? covered = null)
+    {
+        _answer = new MinimisedAnswer(shape);
+        _coveredAnswer = new MinimisedAnswer(covered ?? shape);
+    }
     private bool _sendReady;
     private DateTimeOffset? _sentAt;
     private DateTimeOffset? _lastShownLook;
@@ -73,13 +82,13 @@ public sealed class StopButtonTurns
                 // In front again: what the tree says for a moment is catch-up.
                 _restoredAt = now;
                 _endedCovered = false;
-                _answer.Restored();
+                _coveredAnswer.Restored();
             }
             _covered = covered;
         }
         if (!minimised && covered && _present)
         {
-            if (cpu is { } sample && _answer.Sample(sample, now))
+            if (cpu is { } sample && _coveredAnswer.Sample(sample, now))
             {
                 End();
                 _endedCovered = true;
@@ -108,6 +117,7 @@ public sealed class StopButtonTurns
                 _present = true;
                 _saved = false;
                 _answer.Reset();
+                _coveredAnswer.Reset();
                 return "turn-start";
             }
             // Saved while the window was up and the screen still typing: minimising now
@@ -135,6 +145,7 @@ public sealed class StopButtonTurns
         if (present == _present) return null;
         _present = present;
         _answer.Reset();
+        _coveredAnswer.Reset();
         _saved = false;
 
         if (_restoredAt is { } restored && now - restored < AfterRestore) return null;
@@ -165,6 +176,7 @@ public sealed class StopButtonTurns
         _present = false;
         _saved = false;
         _answer.Reset();
+        _coveredAnswer.Reset();
     }
 
     /// <summary>Whether a turn is open — the one question the caller asks before it measures anything.</summary>
@@ -183,6 +195,7 @@ public sealed class StopButtonTurns
         _covered = false;
         _endedCovered = false;
         _answer.Reset();
+        _coveredAnswer.Reset();
     }
 
     /// <summary>

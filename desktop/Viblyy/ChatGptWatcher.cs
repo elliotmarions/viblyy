@@ -49,11 +49,22 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     public static readonly string[] SendLabels = ["Skicka", "Send"];
 
     /// <summary>
-    /// The ChatGPT app's CPU, hidden: a stream at 2.2–9 % (spikes to 19 % at a minimise, which
-    /// the settle skips) and 0.6–2.3 % after it. The floor of the band sits above the idle's
-    /// top, and one sample under it is a gap, not an end.
+    /// The ChatGPT app's CPU behind another window, where this watcher still reads its tree
+    /// every half second and the app pays a little for each read: a stream at 2.2–9 % (spikes
+    /// to 19 %) and 0.6–2.3 % after it, in the probe run and again live. The floor of the band
+    /// sits above the idle's top, and one sample under it is a gap, not an end.
     /// </summary>
     public static readonly MinimisedAnswer.Shape Cpu = new(StreamingFrom: 2.5, StreamingTo: 30, QuietAt: 2.4, Plateau: 5, Quiet: 3);
+
+    /// <summary>
+    /// Minimised, where nothing reads the tree, the app all but stops: live 2026-09-28 it
+    /// streamed at 0.4–9.7 % in a ragged 2–10 s and then sat at 0.00 %, with a lone tick of
+    /// 0.39 % (one scheduler tick on four cores) now and then. So the band starts above one
+    /// tick, two seconds make a stream, and three at one tick or less end it. The first rule,
+    /// the covered one, wanted five seconds over 2.5 % and never ended a minimised answer.
+    /// Two turns, one machine.
+    /// </summary>
+    public static readonly MinimisedAnswer.Shape MinimisedCpu = new(StreamingFrom: 0.5, StreamingTo: 30, QuietAt: 0.4, Plateau: 2, Quiet: 3);
 
     /// <summary>The process name, from the package <c>OpenAI.Codex</c>.</summary>
     public const string ProcessName = "ChatGPT";
@@ -79,7 +90,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
             uia.CreateOrConditionFromArray(StopLabels.Concat(SendLabels)
                 .Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
 
-        var turns = new StopButtonTurns(Cpu);
+        var turns = new StopButtonTurns(MinimisedCpu, covered: Cpu);
         var cpu = new AppCpu();
         IUIAutomationElement? window = null;
         nint handle = 0;
@@ -143,7 +154,9 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                 if (turns.Observe(present, minimised, now, sample, sendReady, covered) is { } ev)
                 {
                     if (minimised && ev == "turn-start") log("sent, then minimised before the stop button showed");
-                    else if ((minimised || covered) && ev == "turn-end" && sample is not null)
+                    // Covered, a button that went is the tree moving; only one still standing
+                    // was ended by the CPU.
+                    else if (ev == "turn-end" && sample is not null && (minimised || present))
                         log($"the answer looks done from the ChatGPT app's CPU ({sample:F2} %), {(minimised ? "minimised" : "behind another window")}");
                     post(new Signal(Source, ev, Session, null));
                 }
