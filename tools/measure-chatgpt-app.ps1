@@ -307,12 +307,16 @@ public class ChatGptProbe
         var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var family = FamilyOf(exe);
         if (family != null) folders.Add(Path.Combine(Path.Combine(local, "Packages"), family));
-        foreach (var name in new[] { appProcess, "ChatGPT", "OpenAI" })
+        // The app is Codex: its Chromium data is in %APPDATA%\Codex and its sessions in
+        // %USERPROFILE%\.codex (measured 2026-09-28).
+        foreach (var name in new[] { appProcess, "ChatGPT", "OpenAI", "Codex" })
         {
             if (string.IsNullOrEmpty(name)) continue;
             folders.Add(Path.Combine(roaming, name));
             folders.Add(Path.Combine(local, name));
         }
+
+        folders.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
 
         foreach (var folder in folders.Distinct(StringComparer.OrdinalIgnoreCase))
         {
