@@ -233,6 +233,13 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
     problems.push(`unknown words from the app reached the popup: ${JSON.stringify(odd)}`);
   }
 
+  // The ChatGPT app and the Codex CLI, since 2026-09-28.
+  for (const surface of ['chatgpt', 'codex']) {
+    port.say({ v: 1, event: 'state', surface, phase: 'working', ducked: false, paused: false });
+    await settle();
+    if (session.get('vibly/desktop-state')?.surface !== surface) problems.push(`the surface ${surface} was not kept for the popup`);
+  }
+
   port.say({ v: 1, event: 'state', surface: 'claude-desktop', phase: 'answered', ducked: true, paused: false });
   await settle();
 }

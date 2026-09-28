@@ -44,7 +44,8 @@ const STATUS_KEY = 'vibly/desktop-status';
  */
 const STATE_KEY = 'vibly/desktop-state';
 
-const SURFACES = new Set(['claude-code', 'claude-desktop']);
+// chatgpt and codex since 2026-09-28: the ChatGPT app and the Codex CLI, from Codex's session files.
+const SURFACES = new Set(['claude-code', 'claude-desktop', 'chatgpt', 'codex']);
 const PHASES = new Set(['working', 'waiting', 'answered']);
 const MODES = new Set(['duck', 'pause']);
 const DUCK_ATS = new Set(['on-response-start', 'on-response-end']);
