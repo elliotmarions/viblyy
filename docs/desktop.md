@@ -199,17 +199,23 @@ capture of the real app — not a mock-up — made with `tools/msstore-screensho
 
 `VIBLYY_THEME=dark` or `light` picks the look without changing Windows' own setting.
 
-The four, taken 2026-09-21/22 at 125 % scale with Spotify playing:
+The four, taken 2026-09-29 for 1.0.2 at 125 % scale with Spotify playing, all dark:
 
 ```
 compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1080 236
 compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 272 side
-compose.sh 3-welcome.png  welcome-light.png light "Claude Code and Claude Desktop." "Desktop is followed on its own. Claude Code takes one paste." 1180 270
+compose.sh 3-welcome.png  setup1-dark.png   dark  "Tick where you use Claude." "Claude Code, Claude Desktop or Chrome. Viblyy sets up only those." 1180 270
 compose.sh 4-settings.png settings-dark.png dark  "Nothing to learn." "No account. Nothing sent over the network. Every setting on one page." 1010 232
 ```
 
-1 and 2 after `stage.sh`, window at `-Height 880`; 3 on a fresh start, `-Height 590`;
-4 as `viblyy settings`, `-Height 1000`.
+1 and 2 after `stage.sh`, window at `-Height 880`; 3 as `VIBLYY_SETUP=show`, the first step
+with Claude Code and Claude Desktop ticked, `-Height 590`; 4 as `viblyy settings`, `-Height 1000`.
+
+Taken from inside Claude Desktop, three things get into the picture. Viblyy started there
+leaves the container through Explorer and loses its environment, so start it with a `.cmd`
+that sets `VIBLYY_THEME`/`VIBLYY_SETUP`, through `explorer.exe`. The Code tab running the
+session is followed as a session of its own, so minimise Claude first. And the session's own
+hooks add a row, so restart, stage and capture in one command, with no tool call between.
 
 Microsoft's guidance asks for no text on screenshots; it is guidance, not a certification
 rule, and Wispr Flow's listing is all marketing composites. The middle kept here: every

@@ -16,7 +16,7 @@
 # Those values are not secret: every installed copy carries them in its manifest.
 
 param(
-    [string] $Version = '1.0.1.0',
+    [string] $Version = '1.0.2.0',
     [string] $IdentityName = 'Viblyy.Dev',
     [string] $Publisher = 'CN=Viblyy Dev',
     [string] $PublisherDisplayName = 'Viblyy (development)',
