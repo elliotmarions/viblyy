@@ -531,6 +531,66 @@ its end, and a hook `turn-start` within 5 s of the tab's removes the tab's sessi
 button showed 0.26–3.6 s after the send. The price is that a cloud turn sent within 5 s of a
 local one is not followed.
 
+### The ChatGPT app for Windows — measured 2026-09-28
+
+It decides whether Viblyy Desktop can follow the ChatGPT app the way it follows Claude
+Desktop. The run is in
+[`desktop-measurement.md`](desktop-measurement.md#the-chatgpt-app-for-windows), with the probe
+[`tools/measure-chatgpt-app.ps1`](../tools/measure-chatgpt-app.ps1).
+
+**Setup.** Elliot's machine, Windows 10, the ChatGPT app from the Microsoft Store with its
+interface in Swedish. Three turns, each a prompt that took 1–2 minutes: the first sent in
+front and covered by another window after a minute, the second covered throughout, the third
+minimised throughout. The log's clock is local time (UTC+2).
+
+**The app is Codex.** The package is `OpenAI.Codex_2p2nqsd0c76g0` (version 26.924.2738.0), and
+its exe is `app\ChatGPT.exe` in it. The window is Chromium (`Chrome_WidgetWin_1`), like
+Claude Desktop's. The app keeps its Electron data in `%APPDATA%\Codex` and its sessions in
+`%USERPROFILE%\.codex`, the same folder the Codex CLI uses. The probe watched the package's
+folder and `%LOCALAPPDATA%\OpenAI` and saw nothing written there. The files it wrote were found
+afterwards by their times.
+
+| Question | Answer |
+|---|---|
+| 1: what the app is | `ChatGPT.exe`, Chromium, from the package `OpenAI.Codex`. |
+| 2: a button only while writing | **Yes, "Stoppa"** (Swedish; the English label was not measured). It replaces "Skicka" (Send) in the composer. Between them, "Tänker" (Thinking) and "Kommando körs" (Running a command) come and go as the turn works, and at the end "Arbetade i 1m 51s" (Worked for …) is left in the chat. None has an automation id. |
+| 2, behind another window | **Holds.** In turns 1 and 2 "Stoppa" went while the window was covered, 0.7 s and 6.9 s after the session file said the turn was done. |
+| 2, minimised | **Falls, as in Claude Desktop.** Minimised from 13:09:24.7, "Stoppa" stood in the tree until the log ended at 13:10:52, although the turn had ended at 13:10:39.9. What happens on restore was not logged. |
+| 2, in front | The tree stood still for 10 s after the first send (13:05:13–13:05:24, CPU up to 97 %), so "Stoppa" showed only then. Later, while in front, "Tänker" and "Kommando körs" followed within a poll. |
+| 3: a Windows notification | **Came in the two turns that ended unseen:** 0.6 s after "Stoppa" went (covered) and 3.3 s after the turn ended (minimised). The first turn's end was not marked. |
+| 4: the CPU | **Useless.** 1–2 % through thinking, both covered and minimised, with a short 5–30 % blip at the end that is no larger than the blips at other times. |
+| 4: a file at the end | **Yes, and it is the best signal.** See below. |
+| The cost | 40–320 ms a read, 89 buttons; one read of 482 ms saw each button five times over while the window came forward. |
+
+**The session file.** Each chat is a JSONL file in
+`%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-<time>-<id>.jsonl`. Each turn writes an
+`event_msg` with `payload.type` `task_started` when it begins and `task_complete` when it
+ends. All three turns wrote both, minimised too:
+
+| Turn | `task_started` | "Stoppa" came | `task_complete` | "Stoppa" went | Notification |
+|---|---|---|---|---|---|
+| 1, front then covered | 13:05:14.69 | 13:05:24.1 (tree stood still) | 13:07:07.84 | 13:07:08.54 | not marked |
+| 2, covered | 13:07:41.70 | 13:07:42.53 | 13:08:56.00 | 13:09:02.87 | 13:09:03.5 |
+| 3, minimised | 13:09:22.86 | 13:09:23.73 | 13:10:39.95 | never, while minimised | 13:10:43.2 |
+
+`task_complete` follows the final `message` by 0.6 s. The window's "Stoppa" goes 0.7–7 s
+later, while the window still reveals the answer that has already arrived. So the file is a
+little early for the eye, but not for the answer.
+
+**What it means.** The button idea holds for the ChatGPT app as it does for Claude Desktop,
+and falls when minimised in the same way. Its labels follow the app's language, and Viblyy's
+watcher knows only English names today. The session file does not have these problems: it
+is written in every window state and in every language, it names the start and the end, and
+it lies outside the package, where Viblyy Desktop can read it. It also covers the Codex CLI,
+which writes the same files.
+
+**Not yet known.**
+- Whether a plain chat (the app's "Chat" mode, without tools) writes a session file too.
+  These turns ran commands ("Kommando körs"), so they may have been agent turns.
+- Whether `CODEX_HOME` moves the folder for the app as it does for the CLI.
+- What a stopped turn writes (`turn_aborted` or nothing).
+- The English labels, and "Stoppa" after a restore from minimised.
+
 ### The sensor ran everywhere, and its signals counted everywhere
 
 Fixed 2026-08-14, after a report that the music ducked by itself: you started a track, typed

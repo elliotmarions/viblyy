@@ -286,7 +286,12 @@ table.
 
 ## The ChatGPT app for Windows
 
-**Prepared 2026-09-28, not run yet.** Viblyy Desktop follows Claude Desktop only: the watcher
+**Run 2026-09-28; the results are in
+[`architecture.md`](architecture.md#the-chatgpt-app-for-windows--measured-2026-09-28).** In
+short, the app is Codex, "Stoppa" is its stop button and falls when minimised, and its
+session files in `%USERPROFILE%\.codex\sessions` mark each turn's start and end in every
+window state. The probe watches the package's folder, and the app writes elsewhere, so it
+logged no files. Viblyy Desktop follows Claude Desktop only: the watcher
 looks at `claude.exe`'s window, for Claude's own button names, and ends a minimised answer
 through Claude's cache and CPU. None of that carries over by itself. Whether the same idea
 holds for the ChatGPT app (a stop button that shows while the answer is written) is what
