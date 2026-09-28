@@ -621,14 +621,29 @@ too, in each distribution where `~/.codex` exists (`CodexHooks`, the merge of
 `/hooks`, and again after it changes, and the connect says so. Written without a WSL to try
 it in, and not yet run live.
 
+**Tried live 2026-09-28** with the CI build of 3042c85 and the app in Swedish:
+
+| Turn in Work mode | `task_started` | Music up | `task_complete` / `turn_aborted` | Music down |
+|---|---|---|---|---|
+| 1 | 13:46:22.71 | 13:46:27.28 (4.6 s, see below) | 13:48:02.32 | 13:48:03.76 |
+| 2 | 13:48:19.37 | 13:48:19.52 | 13:50:18.08 | 13:50:19.33 |
+| 3 | 13:50:39.08 | 13:50:39.22 | 13:52:12.03 | 13:52:13.33 |
+| 4, stopped by hand | 13:52:36.83 | 13:52:37.01 | 13:52:47.30, `turn_aborted` | 13:52:48.60 |
+
+Every end ducked 1.2 s after the file said it, which is the grace. The first send was heard
+4.6 s late. The file had been written last an hour before, and Windows kept that date in
+its folder while the app held it open, so the file was read only at the 5 s scans. Up to
+32 followed files are now all read every 250 ms (`CodexWatcher.FewFiles`).
+
+**The Chat mode writes nothing.** A turn in the app's Chat mode (plain ChatGPT, without
+Codex) made no session file, and Viblyy heard nothing of it. Work mode is Codex, and only
+Codex writes these files.
+
 **Not yet known.**
-- Whether a plain chat (the app's "Chat" mode, without tools) writes a session file too.
-  The measured file's `originator` was `codex_work_desktop`, which suggests Work mode.
-  These turns ran commands ("Kommando körs"), so they may have been agent turns.
+- How to follow the Chat mode. Its stop button is the candidate, as for Claude Desktop, but
+  it is not measured in that mode.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
   `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
-- What a stopped turn writes. `codex.exe` has `turn_aborted`, and the hooks name a stop
-  `Interrupt`; whether the file gets it is for the live run.
 - The English labels, and "Stoppa" after a restore from minimised.
 
 ### The sensor ran everywhere, and its signals counted everywhere

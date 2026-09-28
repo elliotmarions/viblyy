@@ -147,7 +147,8 @@ public static class CodexRollout
 /// its folder late, and Codex keeps the file open, so a file's length is taken from the
 /// file itself, as <see cref="TranscriptWatcher"/> does.
 ///
-/// **How often.** A file that has grown in the last <see cref="Busy"/> is read every
+/// **How often.** Up to <see cref="FewFiles"/> files are all read every <see cref="Look"/>.
+/// Beyond that, a file that has grown in the last <see cref="Busy"/> is read every
 /// <see cref="Look"/>, the others at each scan. A send starts a turn that runs for seconds
 /// at least, and its end ducks after the grace anyway.
 ///
@@ -160,6 +161,9 @@ public sealed class CodexWatcher(Action<Signal> post, Action<string> log, string
     public static readonly TimeSpan Scan = TimeSpan.FromSeconds(5);
     public static readonly TimeSpan Busy = TimeSpan.FromMinutes(10);
     public const int Recent = 2;
+
+    /// <summary>Up to this many followed files, every one is read at every look.</summary>
+    public const int FewFiles = 32;
 
     /// <summary>A file made this recently is read from its start: it is a new conversation.</summary>
     public static readonly TimeSpan New = TimeSpan.FromSeconds(30);
@@ -263,9 +267,13 @@ public sealed class CodexWatcher(Action<Signal> post, Action<string> log, string
     {
         List<Tail> tails;
         lock (_gate) tails = [.. _tails.Values];
+        // A few files are all read at every look. The folder's date of an open file stands
+        // still (see the class), so a conversation taken up again after a while looked idle,
+        // and its first send was heard only at the next scan: 4.6 s late, live 2026-09-28.
+        var few = tails.Count <= FewFiles;
         foreach (var tail in tails)
         {
-            if (!all && now - tail.Grew > Busy) continue;
+            if (!all && !few && now - tail.Grew > Busy) continue;
             foreach (var line in Read(tail, now)) Say(tail, line);
         }
     }
