@@ -35,6 +35,7 @@ public sealed class TrayApp : ApplicationContext
     // shown for, so each language not English is said once per start (ClaudeLanguage).
     private (string? Locale, DateTimeOffset ReadAt) _claudeLanguage;
     private string? _toldLanguage;
+    private bool _toldChatGpt;
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
@@ -67,7 +68,7 @@ public sealed class TrayApp : ApplicationContext
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
         // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
         // So does the account's offline allowance, and its twice-daily check.
-        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); };
+        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); CheckChatGptLanguage(); };
         _pauseClock.Start();
 
         var file = _log;
@@ -237,6 +238,7 @@ public sealed class TrayApp : ApplicationContext
             BrowserLinked: _host.BrowserListeners > 0,
             Inside: _inside,
             ClaudeLocale: _claudeLanguage.Locale,
+            ChatGptUnrecognised: _host.ChatGptUnrecognised,
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
@@ -598,6 +600,14 @@ public sealed class TrayApp : ApplicationContext
         _toldLanguage = locale;
         _log.Write($"[viblyy] Claude Desktop is in {locale}: its buttons are found by their English names, so its chat is not followed");
         Tell(WindowText.LanguageNotice(ClaudeLanguage.Name(locale!)));
+    }
+
+    /// <summary>The ChatGPT app in a language Viblyy cannot read: said once a run, then by the window.</summary>
+    private void CheckChatGptLanguage()
+    {
+        if (!_host.ChatGptUnrecognised || _toldChatGpt) return;
+        _toldChatGpt = true;
+        Tell(WindowText.ChatGptLanguageNotice);
     }
 
     private void Tell(string text) => _icon.ShowBalloonTip(5000, "Viblyy", text, ToolTipIcon.None);

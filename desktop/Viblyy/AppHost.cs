@@ -25,6 +25,11 @@ public sealed class AppHost(
     /// </summary>
     public int BrowserListeners => _outbox?.Readers ?? 0;
 
+    /// <summary>The ChatGPT app is open in a language the watcher's labels do not know (<see cref="ChatGptWatcher.Unrecognised"/>).</summary>
+    public bool ChatGptUnrecognised => _chatGpt?.Unrecognised ?? false;
+
+    private ChatGptWatcher? _chatGpt;
+
     /// <summary>The ducks standing now, beside the log. Gone when nothing stands.</summary>
     public const string DuckJournalFile = "ducks.json";
 
@@ -171,6 +176,7 @@ public sealed class AppHost(
         // CPU while hidden. A Work mode turn shows the same button; the tracker keeps the file's.
         var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); },
             message => log($"[viblyy/chatgpt] {message}"));
+        _chatGpt = chatGpt;
         var watchingChatGpt = chatGpt.RunAsync(ct);
 
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of

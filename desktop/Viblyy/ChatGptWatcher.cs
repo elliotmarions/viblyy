@@ -54,7 +54,15 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     /// to 19 %) and 0.6–2.3 % after it, in the probe run and again live. The floor of the band
     /// sits above the idle's top, and one sample under it is a gap, not an end.
     /// </summary>
-    public static readonly MinimisedAnswer.Shape Cpu = new(StreamingFrom: 2.5, StreamingTo: 30, QuietAt: 2.4, Plateau: 5, Quiet: 3);
+    public static readonly MinimisedAnswer.Shape Cpu = CpuFor(Environment.ProcessorCount);
+
+    /// <summary>
+    /// <see cref="Cpu"/> on a machine with <paramref name="cores"/> logical processors. The
+    /// numbers were measured on four, where 2.5 % of the machine is 100 ms of CPU a second.
+    /// The rule is held in milliseconds, so the same work reads the same on eight cores, where
+    /// it is half the share.
+    /// </summary>
+    public static MinimisedAnswer.Shape CpuFor(int cores) => InMilliseconds(cores, streamingFrom: 100, streamingTo: 1200, quietAt: 96, plateau: 5, quiet: 3);
 
     /// <summary>
     /// Minimised, where nothing reads the tree, the app all but stops: live 2026-09-28 it
@@ -64,7 +72,34 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     /// the covered one, wanted five seconds over 2.5 % and never ended a minimised answer.
     /// Two turns, one machine.
     /// </summary>
-    public static readonly MinimisedAnswer.Shape MinimisedCpu = new(StreamingFrom: 0.5, StreamingTo: 30, QuietAt: 0.4, Plateau: 2, Quiet: 3);
+    public static readonly MinimisedAnswer.Shape MinimisedCpu = MinimisedCpuFor(Environment.ProcessorCount);
+
+    /// <summary>
+    /// <see cref="MinimisedCpu"/> on <paramref name="cores"/> logical processors. Quiet is one
+    /// scheduler tick a second (15.6 ms), 0.39 % on the four cores it was measured on.
+    /// </summary>
+    public static MinimisedAnswer.Shape MinimisedCpuFor(int cores) => InMilliseconds(cores, streamingFrom: 20, streamingTo: 1200, quietAt: 16, plateau: 2, quiet: 3);
+
+    /// <summary>A rule in CPU milliseconds a second, as the share of the machine the samples come in.</summary>
+    private static MinimisedAnswer.Shape InMilliseconds(int cores, double streamingFrom, double streamingTo, double quietAt, int plateau, int quiet)
+    {
+        var onePercent = Math.Max(1, cores) * 10.0;   // 1 % of the machine for a second, in ms
+        return new(streamingFrom / onePercent, streamingTo / onePercent, quietAt / onePercent, plateau, quiet);
+    }
+
+    /// <summary>
+    /// How long the window may be shown without one known button before the labels are
+    /// called unknown. The composer's send button is there on nearly every page, so a
+    /// minute of none is not someone reading a settings page.
+    /// </summary>
+    public static readonly TimeSpan UnknownAfter = TimeSpan.FromMinutes(1);
+
+    /// <summary>
+    /// No button the watcher knows has been seen in <see cref="UnknownAfter"/> of the window
+    /// being shown: the app is in a language other than English or Swedish. Its Chat mode is
+    /// then not followed; its Work mode is, through the session files, in any language.
+    /// </summary>
+    public bool Unrecognised { get; private set; }
 
     /// <summary>The process name, from the package <c>OpenAI.Codex</c>.</summary>
     public const string ProcessName = "ChatGPT";
@@ -97,6 +132,8 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         bool? wasPresent = null, wasMinimised = null, wasCovered = null;
         log("looking for the ChatGPT app's window");
         var seen = new List<string>();
+        var unknownFor = TimeSpan.Zero;
+        DateTimeOffset? lastLook = null;
         string? lastSeen = null;
 
         while (!ct.IsCancellationRequested)
@@ -139,7 +176,24 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                         if (SendLabels.Contains(name)) sendReady |= button.CurrentIsEnabled != 0;
                         else present = true;
                     }
+
+                    // A button of ours seen at all: the app speaks a language the labels know.
+                    // None for a minute of the window being shown is another language, or
+                    // labels an update renamed. Minimised time does not count; nothing is read.
+                    var step = lastLook is { } before ? DateTimeOffset.UtcNow - before : TimeSpan.Zero;
+                    if (buttons.Length > 0) unknownFor = TimeSpan.Zero;
+                    else if (step < TimeSpan.FromSeconds(5)) unknownFor += step;
+                    var unknown = unknownFor >= UnknownAfter;
+                    if (unknown != Unrecognised)
+                    {
+                        Unrecognised = unknown;
+                        log(unknown
+                            ? $"no button the watcher knows in {UnknownAfter.TotalSeconds:F0} s of the window being shown: the app is in another language, or its labels changed"
+                            : "the ChatGPT app's buttons are known again");
+                    }
+                    lastLook = DateTimeOffset.UtcNow;
                 }
+                else lastLook = null;
 
                 if (minimised != wasMinimised) log(minimised ? "window minimised" : "window shown");
                 if (!minimised && covered != wasCovered) log(covered ? "window behind another" : "window in front");

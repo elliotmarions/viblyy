@@ -18,6 +18,7 @@ internal sealed record WindowState(
     bool BrowserLinked,
     string? Inside,
     string? ClaudeLocale,
+    bool ChatGptUnrecognised,
     bool AutostartOn,
     bool NothingYet,
     AccountView Account,
@@ -112,6 +113,8 @@ internal sealed class StatusWindow : Form
     private readonly AccountCard _account;
     private readonly InfoBar _inside;
     private readonly InfoBar _language;
+    private readonly InfoBar _chatGptLanguage;
+    private bool _chatGptHidden;
     private readonly TipCard _tip;
     private readonly StatTile _answers, _quiet, _streak;
     private readonly CurveView _curve;
@@ -198,6 +201,16 @@ internal sealed class StatusWindow : Form
             new Run(WindowText.LanguageTitle, _look.T.BodyStrong, _look.P.Text),
             new Run(WindowText.LanguageHint(ClaudeLanguage.Name(_last?.ClaudeLocale ?? "")), _look.T.Body, _look.P.Text),
         ], hideLanguage);
+        // The ChatGPT app in a language the watcher's labels do not know (ChatGptWatcher):
+        // its Chat mode goes unfollowed, and nothing else would say why. Hidden until Viblyy
+        // starts again.
+        var hideChatGpt = new FluentButton(_look, "Hide");
+        hideChatGpt.Click += (_, _) => { _chatGptHidden = true; if (_last is { } last) Refresh(last); };
+        _chatGptLanguage = new InfoBar(_look, () =>
+        [
+            new Run(WindowText.ChatGptLanguageTitle, _look.T.BodyStrong, _look.P.Text),
+            new Run(WindowText.ChatGptLanguageHint, _look.T.Body, _look.P.Text),
+        ], hideChatGpt);
         // The one next step (Tips): Claude Code's hooks, the link with Chrome, the other moment
         // for the music, the icon onto the taskbar. Its button does it; its cross closes it.
         _tip = new TipCard(_look, tip =>
@@ -216,7 +229,7 @@ internal sealed class StatusWindow : Form
             () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
         _todayHeader = new SectionHeader(_look, "Today", () => _last is null ? "" : WindowText.TodaySince(_last.Started, _last.Now, TimeZoneInfo.Local));
         _earlier = new TextBlock(_look, () => [new Run(WindowText.Earlier(_earlierCount), _look.T.Caption, _look.P.Text3)]);
-        _now.Controls.AddRange([_header, _bringBack, _player, _account, _setup, _inside, _language, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
+        _now.Controls.AddRange([_header, _bringBack, _player, _account, _setup, _inside, _language, _chatGptLanguage, _tip, _answers, _quiet, _streak, _curve, _following, _noSession,
             _todayHeader, _earlier]);
 
         _settingsTitle = new TextBlock(_look, () => [new Run("Settings", _look.T.Title, _look.P.Text)]);
@@ -403,6 +416,7 @@ internal sealed class StatusWindow : Form
         if (setup) _setup.Refresh(state);
         _inside.Visible = state.Inside is not null;
         _language.Visible = !signIn && ClaudeLanguage.Warn(state.ClaudeLocale);
+        _chatGptLanguage.Visible = !signIn && state.ChatGptUnrecognised && !_chatGptHidden;
         _header.Visible = _curve.Visible = _following.Visible = _answers.Visible = _quiet.Visible = _streak.Visible = !cover;
 
         // Hooks in WSL are Claude Code connected too: no tip asks someone who uses only WSL to connect.
@@ -663,6 +677,7 @@ internal sealed class StatusWindow : Form
 
         if (_inside.Visible) stack.Put(_inside, S(72), gap: S(24));
         if (_language.Visible) stack.Put(_language, S(72), gap: S(24));
+        if (_chatGptLanguage.Visible) stack.Put(_chatGptLanguage, S(72), gap: S(24));
         if (_account.Visible) stack.Put(_account, _account.HeightFor(stack.Width), gap: S(20));
         if (_setup.Visible) stack.Put(_setup, _setup.HeightFor(stack.Width), gap: S(20));
         if (_header.Visible)

@@ -96,7 +96,7 @@ public class StopButtonTurnsTests
     [Fact]
     public void Covered_the_CPU_ends_the_answer_and_the_stale_button_starts_nothing()
     {
-        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        var turns = new StopButtonTurns(ChatGptWatcher.CpuFor(4));
         Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(0)));
 
         // Behind another window from 1 s: the button stands, the CPU streams, then idles.
@@ -121,7 +121,7 @@ public class StopButtonTurnsTests
     [Fact]
     public void Covered_a_tree_that_moves_still_ends_the_answer()
     {
-        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        var turns = new StopButtonTurns(ChatGptWatcher.CpuFor(4));
         turns.Observe(present: true, minimised: false, At(0));
         Assert.Null(turns.Observe(present: true, minimised: false, At(2), 5.0, covered: true));
         Assert.Equal("turn-end", turns.Observe(present: false, minimised: false, At(11), 4.0, covered: true));
@@ -132,7 +132,7 @@ public class StopButtonTurnsTests
     {
         // In front the app idles at 4.7-8.9 %; nothing is sampled then, and covered or not,
         // numbers in the band never end a turn.
-        var turns = new StopButtonTurns(ChatGptWatcher.Cpu);
+        var turns = new StopButtonTurns(ChatGptWatcher.CpuFor(4));
         turns.Observe(present: true, minimised: false, At(0));
         for (var i = 1; i < 40; i++)
             Assert.Null(turns.Observe(present: true, minimised: false, At(i), 6.0, covered: true));
@@ -141,7 +141,7 @@ public class StopButtonTurnsTests
     public void A_send_just_after_the_window_comes_forward_is_a_send()
     {
         // Live 2026-09-28: the window clicked forward at 14:29:24.2 and "Stop" showed at 25.2.
-        var turns = new StopButtonTurns(ChatGptWatcher.MinimisedCpu, covered: ChatGptWatcher.Cpu);
+        var turns = new StopButtonTurns(ChatGptWatcher.MinimisedCpuFor(4), covered: ChatGptWatcher.CpuFor(4));
         Assert.Null(turns.Observe(present: false, minimised: false, At(0), covered: true));
         Assert.Null(turns.Observe(present: false, minimised: false, At(10)));
         Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(11)));

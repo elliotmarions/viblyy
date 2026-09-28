@@ -205,17 +205,17 @@ public class MinimisedAnswerTests
     [Fact]
     public void The_ChatGPT_app_minimised_ends_at_its_third_second_at_one_tick_or_less()
     {
-        var a = new MinimisedAnswer(ChatGptWatcher.MinimisedCpu);
+        var a = new MinimisedAnswer(ChatGptWatcher.MinimisedCpuFor(4));
         Assert.Equal(14, Feed(a, 0, 1.17, 1.17, 0.39, 5.44, 0.39, 3.11, 1.94, 1.95, 4.28, 2.33, 9.72, 1.17, 0.39, 0.39, 0.00, 0.00, 0.39));
 
-        var b = new MinimisedAnswer(ChatGptWatcher.MinimisedCpu);
+        var b = new MinimisedAnswer(ChatGptWatcher.MinimisedCpuFor(4));
         Assert.Equal(11, Feed(b, 0, 0.78, 0.00, 0.00, 0.39, 0.00, 0.00, 0.00, 3.11, 6.22, 0.00, 0.00, 0.00, 0.00));
     }
 
     [Fact]
     public void The_ChatGPT_app_minimised_and_only_ticking_is_not_an_answer_ending()
     {
-        var a = new MinimisedAnswer(ChatGptWatcher.MinimisedCpu);
+        var a = new MinimisedAnswer(ChatGptWatcher.MinimisedCpuFor(4));
         Assert.Null(Feed(a, 0, 0.00, 0.39, 0.00, 0.00, 0.39, 0.78, 0.00, 0.00, 0.39, 0.00, 0.00, 0.00, 0.39, 0.00));
     }
 
@@ -223,7 +223,15 @@ public class MinimisedAnswerTests
     public void The_covered_rule_never_ended_a_minimised_ChatGPT_answer()
     {
         // Why the app has two shapes: the numbers above, read by the covered one.
-        var a = new MinimisedAnswer(ChatGptWatcher.Cpu);
+        var a = new MinimisedAnswer(ChatGptWatcher.CpuFor(4));
         Assert.Null(Feed(a, 0, 1.17, 1.17, 0.39, 5.44, 0.39, 3.11, 1.94, 1.95, 4.28, 2.33, 9.72, 1.17, 0.39, 0.39, 0.00, 0.00, 0.39));
+    }
+    [Fact]
+    public void The_ChatGPT_rule_reads_the_same_work_the_same_on_more_cores()
+    {
+        // The same milliseconds are half the share of the machine on eight cores.
+        double[] fourCores = [1.17, 1.17, 0.39, 5.44, 0.39, 3.11, 1.94, 1.95, 4.28, 2.33, 9.72, 1.17, 0.39, 0.39, 0.00, 0.00, 0.39];
+        var a = new MinimisedAnswer(ChatGptWatcher.MinimisedCpuFor(8));
+        Assert.Equal(14, Feed(a, 0, fourCores.Select(c => c / 2).ToArray()));
     }
 }
