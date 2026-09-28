@@ -14,7 +14,7 @@
     <AssemblyName>viblyy</AssemblyName>
     <!-- Shown in Settings. Kept equal to the package's version in tools/pack-msix.ps1, whose
          fourth number the Store reserves. -->
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <!-- Generated from tools/vibly.svg by tools/build-icons.mjs; never edit it by hand. -->
     <ApplicationIcon>viblyy.ico</ApplicationIcon>
   </PropertyGroup>

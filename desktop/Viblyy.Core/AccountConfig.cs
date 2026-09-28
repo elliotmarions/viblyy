@@ -17,10 +17,12 @@ namespace Viblyy;
 public static class AccountConfig
 {
     /// <summary>
-    /// The WorkOS environment's client id, <c>client_…</c>. This is Staging's (2026-09-27), for
-    /// trying the sign-in end to end; a Store release ships Production's (docs/accounts.md, step 1).
+    /// The WorkOS environment's client id, <c>client_…</c>. A placeholder for 1.0.2 (2026-09-28):
+    /// Production does not exist yet, so the Store build ships with the account off, as 1.0.1 did.
+    /// To try the sign-in end to end, put back Staging's id, <c>client_01M3ETRZ5M1PR4WAGBWYY4V70J</c>
+    /// (2026-09-27); a release that requires the account ships Production's (docs/accounts.md, step 1).
     /// </summary>
-    public const string ClientId = "client_01M3ETRZ5M1PR4WAGBWYY4V70J";
+    public const string ClientId = "client_REPLACE_WITH_PRODUCTION";
 
     /// <summary>WorkOS's API, where AuthKit's authorize and authenticate endpoints are.</summary>
     public const string Api = "https://api.workos.com";
