@@ -653,7 +653,7 @@ Swedish. The probe now watches `%APPDATA%\Codex` and `%USERPROFILE%\.codex` too.
 
 **What was built.** `ChatGptWatcher` reads the window as `ClaudeDesktopWatcher` does: the
 top-level `Chrome_WidgetWin_1` of `ChatGPT.exe`, and a button named "Stoppa" or "Skicka"
-("Stop" and "Send" are guessed for English, not measured). It posts `chatgpt/chat` through
+("Stop" and "Send" in English, measured the same day). It posts `chatgpt/chat` through
 `StopButtonTurns`, which now takes the app's CPU shape (`MinimisedAnswer.Shape`: streaming
 2.5–30 %, quiet at or under 2.4 % for 3 s after 5 s of streaming) and a `covered` flag. While
 the window is not in front, the button still counts if it goes, and the CPU can end the
@@ -694,8 +694,14 @@ answers, it ends them 3 s after the last streaming second (`MinimisedAnswerTests
 Both ended. In the second, stray ticks after the stream held the end back by up to 9 s
 past the first quiet seconds; when the answer really ended there is not known.
 
+**In English** (the app switched to English, 2026-09-28): "Stop" and "Send", as guessed, in
+Chat mode and in Work mode alike; the watcher saw them. The run found a bug of its own: the
+window was clicked forward at 14:29:24.2 and a send followed at 25.2, and the catch-up
+after coming forward took the new button for the old one. The send was not heard, and
+the music, down from the answer before, stayed down. Coming forward now keeps a button
+that shows quiet only when the CPU had ended the turn and left the old one standing.
+
 **Not yet known.**
-- The English labels.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
   `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
 

@@ -61,6 +61,9 @@ public sealed class StopButtonTurns
     private bool _minimised;
     private DateTimeOffset? _restoredAt;
 
+    /// <summary>Whether a button that shows in the catch-up is the old one: after a restore, or after a covered end.</summary>
+    private bool _quietStart;
+
     /// <summary>
     /// One look at the window. <paramref name="present"/> is ignored while
     /// <paramref name="minimised"/>, because the tree it comes from is standing still; then
@@ -79,8 +82,13 @@ public sealed class StopButtonTurns
         {
             if (!covered)
             {
-                // In front again: what the tree says for a moment is catch-up.
+                // In front again: what the tree says for a moment is catch-up. A button that
+                // shows then is new unless the CPU ended the turn and left the old one standing.
+                // Someone who clicks the window forward and sends within a second is common:
+                // live 2026-09-28, a send 1.0 s after the window came forward was taken for
+                // catch-up, and the music, down from the last answer, stayed down.
                 _restoredAt = now;
+                _quietStart = _endedCovered;
                 _endedCovered = false;
                 _coveredAnswer.Restored();
             }
@@ -131,6 +139,7 @@ public sealed class StopButtonTurns
         {
             _minimised = false;
             _restoredAt = now;
+            _quietStart = true;
             _answer.Restored();
         }
 
@@ -148,7 +157,7 @@ public sealed class StopButtonTurns
         _coveredAnswer.Reset();
         _saved = false;
 
-        if (_restoredAt is { } restored && now - restored < AfterRestore) return null;
+        if (_restoredAt is { } restored && now - restored < AfterRestore && (!present || _quietStart)) return null;
         return present ? "turn-start" : "turn-end";
     }
 

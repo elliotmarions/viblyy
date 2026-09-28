@@ -40,12 +40,12 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     public const string Session = "chat";
 
     /// <summary>
-    /// The stop button. "Stoppa" is measured, in Swedish. "Stop" is the English one guessed
-    /// from the Swedish, not measured.
+    /// The stop button, in Swedish and in English, both measured on 2026-09-28. Another
+    /// language is not followed.
     /// </summary>
     public static readonly string[] StopLabels = ["Stoppa", "Stop"];
 
-    /// <summary>The send button: "Skicka" measured, "Send" guessed.</summary>
+    /// <summary>The send button: "Skicka" and "Send", both measured.</summary>
     public static readonly string[] SendLabels = ["Skicka", "Send"];
 
     /// <summary>
