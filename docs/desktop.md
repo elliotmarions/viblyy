@@ -171,10 +171,11 @@ The flyout is the two-second version: the state, a mini curve with the player an
 *Music back up now* (or *Resume* while paused), up to four sessions, *Pause for 1 hour* and
 *Open Viblyy*. It closes when it loses focus, like Windows' own flyouts.
 
-**Ctrl+Alt+M**, anywhere in Windows, is *Music back up now* without opening anything
+**Ctrl+Alt+Shift+M**, anywhere in Windows, is *Music back up now* without opening anything
 (2026-09-28, Elliot's choice; fixed, not a setting). It is a global hotkey (`Hotkey.cs`,
-`RegisterHotKey`), so while Viblyy runs Word's Insert Comment on the same keys does not
-fire. Pressed while paused it changes nothing: the music is already up and the pause stays.
+`RegisterHotKey`). Ctrl+Alt+M was tried first, but another app on Elliot's PC already held
+it (error 1409) and it is Word's Insert Comment too. Pressed while paused it changes
+nothing: the music is already up and the pause stays.
 If another app already holds the keys, the log says so and the menu shows no keys beside
 the command.
 
