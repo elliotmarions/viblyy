@@ -51,19 +51,22 @@ jobs:
       # app listens on its socket, a signal reaches it, and quit takes it down. What it cannot
       # show is the menu bar and the players, which need someone at the screen.
       - name: Start the app
+        # Stdin is not a terminal here, so the CLI answers as it does to a hook: in its exit
+        # code and in the app's log, not in words. That is what is checked.
         run: |
           exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
-          "$exe" signal turn-start --source claude-code --session smoke 2>&1 | tee not-running.txt
-          grep -q "not running" not-running.txt
+          "$exe" signal turn-start --source claude-code --session nobody < /dev/null
 
           "$exe" run > run.log 2>&1 &
+          app=$!
           for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
-          "$exe" signal turn-start --source claude-code --session smoke 2>&1 | tee delivered.txt
-          grep -q "delivered" delivered.txt
+          "$exe" signal turn-start --source claude-code --session smoke < /dev/null
+          sleep 1
           "$exe" quit
-          for i in $(seq 1 50); do kill -0 $! 2>/dev/null || break; sleep 0.2; done
+          for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
           cat run.log
-          grep -q "turn-start" run.log
+          grep -q "smoke.*turn-start" run.log
+          ! kill -0 $app 2>/dev/null
 
       # On a manual run and on pull requests, for two days: the zips are what gets tried on
       # a Mac, and a manual run is only possible once this file is on main. Never on a push to
