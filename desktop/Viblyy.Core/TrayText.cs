@@ -92,8 +92,15 @@ public static class TrayText
     public static string Short(string? session) =>
         string.IsNullOrEmpty(session) ? "-" : session.Length <= 8 ? session : session[..8];
 
-    public static string Folder(string? cwd) =>
-        string.IsNullOrEmpty(cwd) ? "-" : Path.GetFileName(cwd.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : cwd;
+    public static string Folder(string? cwd)
+    {
+        if (string.IsNullOrEmpty(cwd)) return "-";
+        // Either separator on either system: GetFileName knows only its own system's, and a
+        // folder written the other way (WSL, a test) would be shown whole.
+        var trimmed = cwd.TrimEnd('\\', '/');
+        var name = trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..];
+        return name.Length > 0 ? name : cwd;
+    }
 
     private static string Down(TrackerView view)
     {

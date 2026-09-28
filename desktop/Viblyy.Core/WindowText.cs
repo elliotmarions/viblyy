@@ -317,7 +317,7 @@ public static class WindowText
         {
             0 => null,
             1 => parts[0],
-            _ => $@"{parts[^2]}\{parts[^1]}",
+            _ => $"{parts[^2]}{Path.DirectorySeparatorChar}{parts[^1]}",
         };
     }
 
