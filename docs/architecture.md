@@ -684,8 +684,17 @@ So minimised has a shape of its own (`ChatGptWatcher.MinimisedCpu`): a stream is
 above 0.5 %, and three seconds at 0.4 % or less end it. Replayed on the two minimised
 answers, it ends them 3 s after the last streaming second (`MinimisedAnswerTests`).
 
+**Minimised, live with 740df91** (2026-09-28), two Chat mode answers sent and minimised at once:
+
+| Sent | CPU while minimised | Ended | Music down |
+|---|---|---|---|
+| 14:24:21.1 | 12.4, 7.0, 1.6, 4.3, 3.1, 5.1, 14.4, then 0.39, 0.00, 0.00 | 14:24:32.7 | 14:24:33.9 |
+| 14:24:44.7 | 1.9, 2.3, 2.3, 4.7, 3.9, 4.3, then 0.00, 0.00, 2.34, 0.00, 0.78, 0.39, 1.56, 0.00, 0.00, 0.00 | 14:25:02.4 | 14:25:03.6 |
+
+Both ended. In the second, stray ticks after the stream held the end back by up to 9 s
+past the first quiet seconds; when the answer really ended there is not known.
+
 **Not yet known.**
-- A minimised answer in Chat mode with the new minimised shape, live.
 - The English labels.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
   `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
