@@ -24,6 +24,17 @@
   <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>com.viblyy.desktop.signin</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>viblyy</string>
+      </array>
+    </dict>
+  </array>
   <key>NSAppleEventsUsageDescription</key>
   <string>Viblyy turns Spotify and Apple Music down while an AI answers, and back up when you send.</string>
 </dict>

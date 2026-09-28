@@ -43,29 +43,32 @@ before anything is read:
 - Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
   Open at login (a LaunchAgent), the log.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`.
+- **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until
+  someone is signed in. Sign in via browser opens AuthKit; viblyy.com/signin hands the code
+  back through `viblyy://signin` (`CFBundleURLTypes` in Info.plist), which macOS delivers to the
+  running app as an event (Avalonia's `IActivatableLifetime`), or the code is pasted. The
+  account is confirmed every twelve hours, and signing out with the music down brings it back
+  up. Sign out and Delete account are in Settings; the tokens are sealed with the Keychain key.
 
 ## What it does not do yet
 
 In the order they are needed for the launch:
 
-1. **Sign-in.** The Windows app moves nothing until the person is signed in
-   (`Account.MayDuck`); the Mac app does not ask yet. Needs the `viblyy://` link registered
-   in Info.plist (`CFBundleURLTypes`) and the sign-in card.
-2. **Developer ID and notarization.** Apple Developer Program (99 USD a year). Without it a
+1. **Developer ID and notarization.** Apple Developer Program (99 USD a year). Without it a
    downloaded copy is opened with right-click → Open the first time, and macOS 15 hides even
    that behind System Settings → Privacy & Security → Open Anyway. Signing and notarizing can
    run in CI (`codesign` + `notarytool` on the runner) once there is a certificate.
-3. **A .dmg** with the app and an Applications link, instead of a zip.
-4. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
+2. **A .dmg** with the app and an Applications link, instead of a zip.
+3. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
    needs its own permission and a measurement like D5's on a Mac — see
    [`desktop.md`](desktop.md). Until then, Claude Desktop's chat is not followed on the Mac.
-5. **The extension link** ("Music in other apps too"): Chrome's native messaging host is a
+4. **The extension link** ("Music in other apps too"): Chrome's native messaging host is a
    JSON file in `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` on macOS
    instead of a registry key.
-6. **Every other player**, through process taps (macOS 14.4+), after the measurements in
+5. **Every other player**, through process taps (macOS 14.4+), after the measurements in
    [`macos-measurement.md`](macos-measurement.md). Until then they are not touched.
-7. **.NET 10.** .NET 8 is supported until 10 November 2026, so the whole desktop side
+6. **.NET 10.** .NET 8 is supported until 10 November 2026, so the whole desktop side
    moves to .NET 10 before or soon after the launch. Check the oldest macOS .NET 10 runs on
    against the Macs that should be supported first; `pack-macos.sh` reads the runtime's own
    minimum into `LSMinimumSystemVersion`, so the app never claims an older macOS than it runs on.
@@ -96,16 +99,21 @@ workflow) and on pull requests, for two days.
 
 1. Download `viblyy-macos`, unzip the zip for the Mac's chip (`arm64` for Apple silicon,
    `x64` for Intel; `uname -m` says which), and move Viblyy.app to Applications.
-2. Right-click → Open, and Open again in the warning. Settings opens, and the icon is in the
-   menu bar.
-3. Connect Claude Code in Settings. `~/.claude/settings.json` gets the hooks with the app's
+2. Right-click → Open, and Open again in the warning. Settings opens on Sign in to Viblyy,
+   and the icon is in the menu bar.
+3. Sign in via browser. After the web page, the browser asks whether to open Viblyy: allow it,
+   and Settings shows the settings with "Signed in as …" at the bottom. If Viblyy does not open,
+   Copy code on the page and Paste code in Viblyy. Either way is worth noting — whether macOS
+   hands the link to the app is the part that cannot be checked in CI.
+4. Connect Claude Code in Settings. `~/.claude/settings.json` gets the hooks with the app's
    path in them.
-4. Play something in Spotify, send Claude Code a message, and wait for the answer. The first
+5. Play something in Spotify, send Claude Code a message, and wait for the answer. The first
    time, macOS asks whether Viblyy may control Spotify: allow it. The music goes down; send
    the next message and it comes back.
-5. Try Apple Music, Pause, and As it arrives the same way. Move the volume by hand while the
+6. Try Apple Music, Pause, and As it arrives the same way. Move the volume by hand while the
    music is down: it must stay where you put it.
-6. Quit from the menu bar while the music is down: it comes back first.
+7. Sign out while the music is down: it comes back up, and the next answer moves nothing.
+8. Quit from the menu bar while the music is down: it comes back first.
 
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The log is in

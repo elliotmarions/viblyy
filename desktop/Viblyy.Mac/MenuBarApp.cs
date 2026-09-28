@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -12,12 +13,17 @@ namespace Viblyy.Mac;
 /// The app in the menu bar: an icon with a menu that says what the music is doing, Settings,
 /// and Quit. No Dock icon (<c>LSUIElement</c> in Info.plist, and <c>ShowInDock</c> in Program),
 /// the way the Windows app lives in the notification area and nowhere else.
+///
+/// It holds the account as the Windows tray does (docs/accounts.md): nothing moves the music
+/// until someone is signed in, the sign-in finishes through <c>viblyy://signin</c> or a pasted
+/// code, and the account is confirmed every twelve hours while the app runs.
 /// </summary>
 public sealed class MenuBarApp : Application
 {
     /// <summary>The control words the running app understands over its socket (SocketInbox).</summary>
     public const string Quit = "quit";
     public const string OpenSettings = "settings";
+    public const string SignIn = "signin";
 
     /// <summary>Opened by hand rather than at login: then Settings shows, so the start is seen.</summary>
     public static bool OpenSettingsAtStart { get; set; }
@@ -27,10 +33,15 @@ public sealed class MenuBarApp : Application
     private MacHost? _host;
     private Task? _running;
     private NativeMenuItem? _status;
+    private NativeMenuItem? _signInItem;
     private SettingsWindow? _settings;
     private TrackerView _view = TrackerView.Empty;
     private DateTimeOffset? _lastHook;
+    private DateTimeOffset _accountChecked;
+    private bool _mayDuckWas = true;
     private bool _quitting;
+
+    public Account Account { get; private set; } = null!;
 
     public override void Initialize()
     {
@@ -41,7 +52,23 @@ public sealed class MenuBarApp : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        Account = new Account(AccountStore.Default(), new AccountClient(), Log);
+        Account.Changed += OnAccountChanged;
+        _mayDuckWas = Account.MayDuck;
+
+        // viblyy://signin?code=… from the web page. macOS hands a link to the running app as an
+        // event, not as a new start with the link as its argument, which is how it reaches
+        // Windows; Avalonia passes the event on here.
+        if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
+            activatable.Activated += (_, e) =>
+            {
+                if (e is ProtocolActivatedEventArgs { Uri: { } uri } && SignInLink.CodeFrom(uri.ToString()) is { } code)
+                    _ = Account.FinishSignInAsync(code);
+            };
+
         _status = new NativeMenuItem(WindowText.Title(_view)) { IsEnabled = false };
+        _signInItem = new NativeMenuItem(WindowText.AccountTitle(Account.Status)) { IsVisible = !Account.MayDuck };
+        _signInItem.Click += (_, _) => ShowSettings();
         var settings = new NativeMenuItem("Settings…");
         settings.Click += (_, _) => ShowSettings();
         var quit = new NativeMenuItem("Quit Viblyy");
@@ -49,6 +76,7 @@ public sealed class MenuBarApp : Application
 
         var menu = new NativeMenu();
         menu.Add(_status);
+        menu.Add(_signInItem);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(settings);
         menu.Add(new NativeMenuItemSeparator());
@@ -73,10 +101,16 @@ public sealed class MenuBarApp : Application
             },
             onCommand: c => _file.Write(LogFile.Line(c)),
             onChanged: view => Dispatcher.UIThread.Post(() => Show(view)),
-            onControl: word => Dispatcher.UIThread.Post(() => Control(word)));
+            onControl: word => Dispatcher.UIThread.Post(() => Control(word)),
+            mayDuck: () => Account.MayDuck);
         _running = Task.Run(() => _host.RunAsync(_stop.Token));
 
-        if (OpenSettingsAtStart) ShowSettings();
+        // The account is looked at once a minute: the offline allowance is read against the
+        // clock, and every twelve hours it is confirmed with the server (Account.CheckEvery).
+        DispatcherTimer.Run(() => { KeepAccount(); return !_quitting; }, TimeSpan.FromMinutes(1));
+        _ = StartAccountAsync();
+
+        if (OpenSettingsAtStart || !Account.MayDuck) ShowSettings();
         base.OnFrameworkInitializationCompleted();
     }
 
@@ -91,7 +125,45 @@ public sealed class MenuBarApp : Application
 
     public string LogPath => _file.FilePath;
 
-    private void Log(string line) => _file.Write(line);
+    public void Log(string line) => _file.Write(line);
+
+    /// <summary>Opens a link in the person's browser.</summary>
+    public static void OpenUrl(string url)
+    {
+        try { Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { url }, UseShellExecute = false })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    private async Task StartAccountAsync()
+    {
+        await Account.PickUpCodeAsync();
+        _accountChecked = DateTimeOffset.Now;
+        await Account.CheckAsync();
+    }
+
+    private void KeepAccount()
+    {
+        Account.Tick();
+        var now = DateTimeOffset.Now;
+        if (Account.Session is null || now - _accountChecked < Account.CheckEvery) return;
+        _accountChecked = now;
+        _ = Account.CheckAsync();
+    }
+
+    // Signed out with the music down, nothing would ever bring it back up: the gate drops the
+    // send that would. So it comes back up the moment the gate closes, as on Windows.
+    private void OnAccountChanged()
+    {
+        var may = Account.MayDuck;
+        if (_mayDuckWas && !may) _host?.BringMusicBack();
+        _mayDuckWas = may;
+        if (_signInItem is not null)
+        {
+            _signInItem.Header = WindowText.AccountTitle(Account.Status);
+            _signInItem.IsVisible = !may;
+        }
+        _settings?.Refresh();
+    }
 
     private void Show(TrackerView view)
     {
@@ -102,8 +174,13 @@ public sealed class MenuBarApp : Application
 
     private void Control(string word)
     {
-        if (word == Quit) _ = QuitAsync();
-        else if (word == OpenSettings) ShowSettings();
+        switch (word)
+        {
+            case Quit: _ = QuitAsync(); break;
+            case OpenSettings: ShowSettings(); break;
+            // A code left beside the log by `viblyy viblyy://signin?code=…` (Program).
+            case SignIn: _ = Account.PickUpCodeAsync(); ShowSettings(); break;
+        }
     }
 
     private void ShowSettings()
