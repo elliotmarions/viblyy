@@ -133,7 +133,7 @@ public sealed class AppHost(
         // terminal too. It follows a session from the hooks' send to its answer, so every
         // signal from the inbox passes by it.
         // Signed out, the signals are heard and logged but move nothing (Account.MayDuck): the
-        // one gate for Claude Code, Claude Desktop and the linked tabs alike, since all three
+        // one gate for Claude Code, Claude Desktop, Codex and the linked tabs alike, since all
         // arrive here. Said once each way in the log, not at every signal.
         var gateOpen = true;
         void Take(Signal s)
@@ -161,6 +161,12 @@ public sealed class AppHost(
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
 
+        // The ChatGPT app for Windows and the Codex CLI, through the session files Codex
+        // writes: a send and an end for each conversation, minimised too. No hook, no setting.
+        var codex = new CodexWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            message => log($"[viblyy/codex] {message}"));
+        var watchingCodex = codex.RunAsync(ct);
+
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
         var watch = audio.WatchAsync(ct: ct);
@@ -170,6 +176,7 @@ public sealed class AppHost(
         await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
         try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
         try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try { await watchingCodex.ConfigureAwait(false); } catch (OperationCanceledException) { }
 
         // Stopping must not leave the music down. The extension once did exactly that — turning
         // Viblyy off left the duck standing — and a closed app is the one state from which

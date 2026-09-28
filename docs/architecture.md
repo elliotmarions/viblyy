@@ -584,8 +584,33 @@ is written in every window state and in every language, it names the start and t
 it lies outside the package, where Viblyy Desktop can read it. It also covers the Codex CLI,
 which writes the same files.
 
+**What was built.** `CodexWatcher` follows the session files and posts `task_started` as a
+`turn-start` and `task_complete` or `turn_aborted` as a `turn-end`, into the same loop as
+the hooks, so to the tracker each conversation is one more session. It needs no hook and no
+setting, and with no `.codex` folder it reads nothing.
+
+- **Which files.** Those in the day folders of the last two days, scanned every 5 s, and any
+  file a `FileSystemWatcher` reports written. Codex keeps the file open, and Windows updates
+  an open file's size in its folder late, so the length is read from the file itself, as
+  `TranscriptWatcher` does. A file made in the last 30 s is read from its start, so its
+  first send is heard. Any other file is read from its end, so turns from before Viblyy
+  started are not replayed.
+- **How often.** Every 250 ms for a file that grew in the last 10 minutes, and at each scan
+  for the rest.
+- **Who.** The first line's `originator` tells the app (anything with `desktop` in it,
+  `codex_work_desktop` measured) from the CLI. The app is shown as "ChatGPT" with no folder,
+  because its folder is made per conversation and named after the prompt. The CLI is shown
+  by its folder, as Claude Code is. A file whose `source` is an object (a subagent) or whose
+  `thread_source` is not `user` is not followed, since its end is not the answer.
+- **When.** "As it arrives" does not reach these sessions: the end ducks after the grace,
+  as for Claude Desktop's chat. `task_complete` comes 0.6 s after the final message, so
+  there is little to gain.
+- The extension does not know the surfaces `chatgpt` and `codex` yet, and shows nothing
+  for them.
+
 **Not yet known.**
 - Whether a plain chat (the app's "Chat" mode, without tools) writes a session file too.
+  The measured file's `originator` was `codex_work_desktop`, which suggests Work mode.
   These turns ran commands ("Kommando körs"), so they may have been agent turns.
 - Whether `CODEX_HOME` moves the folder for the app as it does for the CLI.
 - What a stopped turn writes (`turn_aborted` or nothing).

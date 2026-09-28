@@ -121,7 +121,7 @@ internal static class Glyph
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>
     public static string For(SessionInfo s) => s.Source switch
     {
-        ClaudeDesktopWatcher.Source => Chat,
+        ClaudeDesktopWatcher.Source or CodexRollout.ChatGptSource => Chat,
         NativeHost.Source => Globe,
         _ => Terminal,
     };

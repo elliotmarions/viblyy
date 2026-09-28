@@ -94,6 +94,22 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_ChatGPT_app_is_named_after_the_app_and_Codex_after_its_folder()
+    {
+        var app = new SessionInfo("chatgpt/a", CodexRollout.ChatGptSource, "a1b2c3d4e5", null, SessionPhase.Answered, T0);
+        var why = WindowText.Why(Down(app, T0));
+        Assert.Equal("ChatGPT", why.Bold);
+        Assert.Equal(" answered. The music comes back when you send your next message.", why.Rest);
+        Assert.Equal("ChatGPT app", WindowText.Detail(app, [app]));
+
+        var cli = new SessionInfo("codex/b", CodexRollout.CodexSource, "f6e5d4c3b2", @"C:\Users\you\Documents\site", SessionPhase.Answered, T0);
+        why = WindowText.Why(Down(cli, T0));
+        Assert.Equal("site", why.Bold);
+        Assert.Equal(" answered in Codex. The music comes back when you send your next message.", why.Rest);
+        Assert.Equal(@"Codex · Documents\site", WindowText.Detail(cli, [app, cli]));
+    }
+
+    [Fact]
     public void While_the_music_plays_the_sentence_names_who_is_working()
     {
         var a = Code("a", "C:/w/registry", SessionPhase.Working);
