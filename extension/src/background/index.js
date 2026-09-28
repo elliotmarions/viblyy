@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, tellDesktopMusic, desktopAllowed, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
 import { isCallTab } from './calls.js';
 
 const SESSION_KEY = 'vibly/session';
@@ -633,6 +633,7 @@ async function duck(source = null, mode = null) {
     // setting is on the line above in the same blob.
     noteDuck(s.duckAt);
     noteFor('duck', source);
+    musicToDesktop(results);
     return results;
   }
 
@@ -655,7 +656,64 @@ async function duck(source = null, mode = null) {
   // the music, never to hold it up.
   noteDuck(s.duckAt);
   noteFor('duck', source);
+  musicToDesktop(results);
   return results;
+}
+
+/**
+ * The tabs a duck moved, by the names a person reads, to Viblyy Desktop's window
+ * (desktop.js, `tellDesktopMusic`). Not awaited, like the log: the music has already moved.
+ * The registry's label where it knows the player, else the host; the loudest first is not
+ * known here, so the order is the tabs'. The first tab's favicon goes with them.
+ */
+function musicToDesktop(results) {
+  (async () => {
+    // Not linked, nothing is named and no icon is read: the privacy page promises it.
+    if (!(await desktopAllowed())) return;
+    const names = [];
+    let icon = null;
+    for (const r of results.filter(r => r.affected > 0 && r.origin)) {
+      const provider = await musicProviderFor(`${r.origin}/`).catch(() => null);
+      let name = provider?.label;
+      if (!name) {
+        try { name = new URL(r.origin).hostname.replace(/^www\./, ''); } catch { /* not a url we can read */ }
+      }
+      if (!name || names.includes(name)) continue;
+      names.push(name);
+      if (names.length === 1) icon = await faviconOf(r.tabId);
+    }
+    tellDesktopMusic(names, icon);
+  })().catch(() => {});
+}
+
+/** Larger than this, as a data URL, and the icon stays behind (Signal.MaxIcon in the app). */
+const MAX_ICON = 12 * 1024;
+
+/**
+ * A tab's favicon as a data URL, from Chrome's own favicon cache (`_favicon`, the `favicon`
+ * permission): nothing is fetched from the site. The page's URL is only the key into the
+ * cache and goes nowhere; what leaves is the picture. Null when Chrome has none or it is
+ * too large — the app then shows its music note.
+ */
+async function faviconOf(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab?.url || !/^https?:/.test(tab.url)) return null;
+    const url = new URL(chrome.runtime.getURL('/_favicon/'));
+    url.searchParams.set('pageUrl', tab.url);
+    url.searchParams.set('size', '32');
+    const res = await fetch(url.toString());
+    if (!res.ok) return null;
+    const type = res.headers.get('content-type') || 'image/png';
+    if (!type.startsWith('image/')) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    const data = `data:${type};base64,${btoa(binary)}`;
+    return data.length <= MAX_ICON ? data : null;
+  } catch {
+    return null;   // rule 4: a missing icon is never worth an exception
+  }
 }
 
 /**

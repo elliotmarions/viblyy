@@ -168,6 +168,20 @@ export function tellDesktop(event, providerId = null, host = null) {
 }
 
 /**
+ * What a duck turned down in the tabs, by name (`YouTube`), so the app's window can say it:
+ * the app never touches a browser's audio, and without this it named only the programs it
+ * had turned down itself (NativeHost.ToSignal, NowPlaying). Sent after every duck, an empty
+ * list too, which says the tabs held nothing. Names only — the registry's label or the
+ * host — never a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
+ */
+export function tellDesktopMusic(names, icon = null) {
+  (async () => {
+    const result = await send({ v: 1, event: 'music', names, icon: icon ?? undefined });
+    if (result.error !== 'off') await remember(result);
+  })().catch(() => {});
+}
+
+/**
  * The popup's "Open Viblyy Desktop": the app opens its own window, where the settings are
  * while the two are linked (NativeHost.IsOpen). `{ ok, error? }` as for `send`.
  */

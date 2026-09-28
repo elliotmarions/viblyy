@@ -8,7 +8,8 @@
  *
  *   1. the port is opened at start, and asks to listen
  *   2. `duck` and `restore` from the app move the tabs, and are not told back to the
- *      app — a decision told back would come round again as the app's own
+ *      app — a decision told back would come round again as the app's own. The duck
+ *      names the tab it moved (`music`), which is not a decision
  *   3. `gone` (the app quit) brings back what the app put down in the tabs
  *   4. `gone` leaves alone what an AI tab put down — quitting the app is not a send
  *
@@ -169,8 +170,16 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
     problems.push('a restore from the app did not reach the music tab');
   }
   if (state().duckedBy != null) problems.push('duckedBy outlived the restore');
-  if (toApp.length) {
-    problems.push(`the app's own decisions were told back to it: ${JSON.stringify(toApp)}`);
+  // `music` is not a decision: it names what the duck moved in the tabs, for the app's
+  // window, and is sent for the app's ducks too (desktop.js, `tellDesktopMusic`).
+  const decisions = toApp.filter(m => m.event !== 'music');
+  if (decisions.length) {
+    problems.push(`the app's own decisions were told back to it: ${JSON.stringify(decisions)}`);
+  }
+  // The registry is not fetched here, so the tab is named by its host.
+  const music = toApp.filter(m => m.event === 'music');
+  if (music.length !== 1 || JSON.stringify(music[0].names) !== '["open.spotify.com"]') {
+    problems.push(`the app's duck did not name the tab it moved, once: ${JSON.stringify(music)}`);
   }
 }
 

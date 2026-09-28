@@ -315,9 +315,15 @@ reason it is kept short.</p>
   started and finished — the earliest and most reliable sign that an answer is coming.
   Observation only: Viblyy does not block, redirect or modify any request, and does not read
   request or response bodies.</td></tr>
+  <tr><td><code>favicon</code></td><td>To read a music tab&rsquo;s small site icon from
+  Chrome&rsquo;s own icon cache, so the Viblyy Windows app can show it next to the name of
+  what was turned down. Nothing is fetched from the site, and the icon is used only when the
+  extension is linked with the app.</td></tr>
   <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Link with
   Viblyy Desktop&rdquo;: to talk to the Viblyy Windows app on your computer, and to nothing
-  else. The extension tells the app when the music went down or back up; the app tells the
+  else. The extension tells the app when the music went down or back up, and which music
+  sites it turned down, by name (such as &ldquo;YouTube&rdquo;) with the site&rsquo;s icon,
+  never a page address or title; the app tells the
   extension what it is doing and which music settings it uses, as listed under
   &ldquo;Viblyy for Windows&rdquo; below; and the popup&rsquo;s &ldquo;Open Viblyy
   Desktop&rdquo; button asks the app to open its window. Not asked for at install.</td></tr>

@@ -157,8 +157,15 @@ public sealed class AppHost(
             follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
         var watchingTranscripts = transcripts.RunAsync(ct);
 
-        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); transcripts.Observe(s); Take(s); },
-            message => log($"[viblyy/inbox] {message}"));
+        // The extension's word for what it turned down in its tabs is for the window alone: it
+        // is no turn, and to the tracker it would be a session named "tabs".
+        var inbox = new Inbox(pipeName, s =>
+        {
+            onSignal?.Invoke(s);
+            if (s.Event == Signal.Music) return;
+            transcripts.Observe(s);
+            Take(s);
+        }, message => log($"[viblyy/inbox] {message}"));
 
         // Claude Desktop's chat, which no hook reaches (D6a). It posts into the same loop as
         // the inbox, so to the tracker it is one more session.

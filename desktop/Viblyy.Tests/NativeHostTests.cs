@@ -44,6 +44,78 @@ public class NativeHostTests
     }
 
     [Fact]
+    public void The_tabs_turned_down_are_named_for_the_window()
+    {
+        var signal = NativeHost.ToSignal("""{"v":1,"event":"music","names":["YouTube"]}""");
+        Assert.Equal(new Signal(NativeHost.Source, Signal.Music, NativeHost.TabsSession, "YouTube"), signal);
+    }
+
+    [Fact]
+    public void Several_tabs_read_as_a_list_without_repeats_or_blanks()
+    {
+        var signal = NativeHost.ToSignal("""{"event":"music","names":["YouTube","soundcloud.com"," ","youtube",7,"Tidal","Deezer"]}""");
+        Assert.Equal("YouTube, soundcloud.com and Tidal", signal?.Cwd);
+    }
+
+    [Theory]
+    [InlineData("""{"event":"music","names":[]}""")]
+    [InlineData("""{"event":"music"}""")]
+    public void A_duck_that_found_no_tab_names_nothing(string json)
+    {
+        var signal = NativeHost.ToSignal(json);
+        Assert.Equal(Signal.Music, signal?.Event);
+        Assert.Null(signal?.Cwd);
+    }
+
+    [Fact]
+    public void The_music_word_crosses_the_pipe_with_its_icon()
+    {
+        var icon = "data:image/png;base64," + Convert.ToBase64String(new byte[2000]);
+        var line = new Signal(NativeHost.Source, Signal.Music, NativeHost.TabsSession, "YouTube", Icon: icon).ToLine();
+        Assert.True(Signal.TryParse(line, out var back, out _));
+        Assert.Equal("YouTube", back.Cwd);
+        Assert.Equal(icon, back.Icon);
+    }
+
+    [Fact]
+    public void A_favicon_comes_along_when_it_is_an_image()
+    {
+        var signal = NativeHost.ToSignal("""{"event":"music","names":["YouTube"],"icon":"data:image/png;base64,iVBORw0KGgo="}""");
+        Assert.Equal("data:image/png;base64,iVBORw0KGgo=", signal?.Icon);
+    }
+
+    [Theory]
+    [InlineData("https://www.youtube.com/favicon.ico")]
+    [InlineData("data:text/html;base64,PGgxPg==")]
+    [InlineData("data:image/svg+xml,<svg/>")]
+    public void Anything_but_a_small_image_is_left_out(string icon)
+    {
+        var signal = NativeHost.ToSignal($$"""{"event":"music","names":["YouTube"],"icon":"{{icon}}"}""");
+        Assert.Equal("YouTube", signal?.Cwd);
+        Assert.Null(signal?.Icon);
+    }
+
+    [Fact]
+    public void A_favicon_past_the_limit_is_left_out_not_cut()
+    {
+        var icon = "data:image/png;base64," + new string('A', Signal.MaxIcon);
+        var signal = NativeHost.ToSignal($$"""{"event":"music","names":["YouTube"],"icon":"{{icon}}"}""");
+        Assert.Null(signal?.Icon);
+    }
+
+    [Theory]
+    [InlineData(NowPlaying.Side.Programs, NowPlaying.Side.Programs, true, true)]
+    [InlineData(NowPlaying.Side.Tabs, NowPlaying.Side.Tabs, true, true)]
+    // The app found no program playing: the YouTube the extension named stays.
+    [InlineData(NowPlaying.Side.Tabs, NowPlaying.Side.Programs, true, false)]
+    // No extension to say it again: the tabs it named once go.
+    [InlineData(NowPlaying.Side.Tabs, NowPlaying.Side.Programs, false, true)]
+    // The tabs held nothing: Spotify, which the app turned down, stays.
+    [InlineData(NowPlaying.Side.Programs, NowPlaying.Side.Tabs, true, false)]
+    public void Nothing_named_clears_only_what_the_same_side_named(NowPlaying.Side shown, NowPlaying.Side told, bool linked, bool clears) =>
+        Assert.Equal(clears, NowPlaying.Clears(shown, told, linked));
+
+    [Fact]
     public void A_message_without_a_provider_still_has_a_session()
     {
         var signal = NativeHost.ToSignal("""{"event":"duck"}""");

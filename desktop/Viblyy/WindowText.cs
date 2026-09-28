@@ -221,7 +221,7 @@ public static class WindowText
             ? "Claude Code in WSL is disconnected. It stops calling Viblyy from its next message."
             : string.Join(" ", failed.Select(f => $"Still connected in {f.Distro}: {f.Why}"));
 
-    private static string And(IReadOnlyList<string> names) => names.Count switch
+    public static string And(IReadOnlyList<string> names) => names.Count switch
     {
         0 => "",
         1 => names[0],

@@ -17,9 +17,10 @@ namespace Viblyy;
 /// <c>cwd</c> is only for showing the session to a person — the tray lists sessions by
 /// folder, because nobody recognises a session id. <c>transcript</c> is the path of Claude
 /// Code's transcript for the session, which <see cref="TranscriptWatcher"/> watches for the
-/// answer being written.
+/// answer being written. <c>icon</c> rides only on <see cref="Music"/>: the favicon of the
+/// tab turned down, as a <c>data:image/…</c> URL, for the window's player.
 /// </summary>
-public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null)
+public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null, string? Icon = null)
 {
     public const int Version = 1;
 
@@ -27,20 +28,29 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     /// A line longer than this is not a signal. The pipe admits only the current user, so
     /// this is not a defence against an attacker — it is what keeps a mistake, such as a
     /// hook that pipes a whole transcript into the client, from being parsed at all.
+    /// 16 KB since 2026-09-28, for a tab's favicon (<see cref="MaxIcon"/>); 4 KB before.
     /// </summary>
-    public const int MaxLineLength = 4096;
+    public const int MaxLineLength = 16 * 1024;
+
+    /// <summary>A favicon larger than this, as its data URL, is left out rather than cut.</summary>
+    public const int MaxIcon = 12 * 1024;
 
     /// <summary>
-    /// The six words. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
+    /// The six words, and one more. <c>waiting</c> and <c>resumed</c> are the permission prompt, kept apart
     /// from <c>turn-end</c> and <c>turn-start</c> because <c>resumed</c> arrives after every tool
     /// call and only the state machine knows whether that session was waiting.
     /// <c>session-end</c> is what releases a lock on a conversation that no longer exists.
     /// <c>answer</c> is the answer written to Claude Code's transcript (<see cref="TranscriptWatcher"/>),
     /// or a duck the extension has decided (<see cref="NativeHost"/>).
+    /// <see cref="Music"/> is not a turn: it is what the extension turned down in its tabs,
+    /// named in <c>cwd</c> for the window, and it never reaches the state machine.
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer" };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music };
+
+    /// <summary>What the extension turned down in its tabs, for the window's player (<see cref="NativeHost.ToSignal"/>).</summary>
+    public const string Music = "music";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -48,7 +58,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     };
 
     public string ToLine() =>
-        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript }, WriteOptions);
+        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript, icon = Icon }, WriteOptions);
 
     /// <summary>
     /// Read by hand rather than deserialised, so that each way a line can be wrong gives its
@@ -80,7 +90,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
             var ev = Text(root, "event");
             if (ev is null || !Events.Contains(ev)) { error = $"unknown event '{ev}'"; return false; }
 
-            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"));
+            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"), Text(root, "icon"));
             return true;
         }
         catch (JsonException)

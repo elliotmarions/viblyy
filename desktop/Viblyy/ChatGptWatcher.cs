@@ -173,7 +173,9 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                         // Once, and again whenever what is open changes: which programs have a
                         // Chromium window, by process name only, so a window that is never found
                         // can be told apart from a watcher that is not looking.
-                        var open = string.Join(", ", seen);
+                        // Sorted: the order of Windows' own list shifts with focus, and read as
+                        // it came the same programs logged a fresh line every few seconds.
+                        var open = string.Join(", ", seen.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase));
                         if (open != lastSeen) log($"no ChatGPT window among the Chromium windows of: {(open.Length > 0 ? open : "nothing")}");
                         lastSeen = open;
                         ct.WaitHandle.WaitOne(LookForWindow);

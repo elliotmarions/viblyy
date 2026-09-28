@@ -89,6 +89,11 @@ public sealed class TrayApp : ApplicationContext
             {
                 file.Write(LogFile.Line(s));
                 if (s.Source == ClaudeCodeHooks.Source) OnUi(() => _lastHook = DateTimeOffset.Now);
+                if (s.Event == Signal.Music)
+                {
+                    var tabs = s.Cwd is { } names ? new Ui.PlayerInfo(names, Ui.Players.FromDataUrl(s.Icon), NowPlaying.Side.Tabs) : null;
+                    OnUi(() => ShowPlayer(tabs, NowPlaying.Side.Tabs));
+                }
             },
             onCommand: c =>
             {
@@ -111,7 +116,7 @@ public sealed class TrayApp : ApplicationContext
             onDucked: outcome =>
             {
                 var player = Ui.Players.Of(outcome);
-                if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
+                OnUi(() => ShowPlayer(player, NowPlaying.Side.Programs));
             },
             mayDuck: () => _account.MayDuck);
 
@@ -181,6 +186,15 @@ public sealed class TrayApp : ApplicationContext
         var old = _icon.Icon;
         _icon.Icon = state == TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
         old?.Dispose();
+    }
+
+    /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
+    private void ShowPlayer(Ui.PlayerInfo? player, NowPlaying.Side told)
+    {
+        if (player is not null) _player = player;
+        else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host.BrowserListeners > 0)) _player = null;
+        else return;
+        _window?.Refresh(State());
     }
 
     private void Pause(WindowText.PauseChoice choice) => _host.Pause(WindowText.PauseUntil(choice, DateTimeOffset.Now, TimeZoneInfo.Local));
