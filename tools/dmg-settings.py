@@ -36,4 +36,6 @@ icon_locations = {
     name: (160, 190),
     "Applications": (480, 190),
 }
-hide_extensions = [name]
+# No hide_extensions: it hides ".app" by setting Finder information on the bundle, and codesign
+# --strict then refuses the app as carrying "detritus" (CI, 2026-09-29). Finder hides the
+# extension of an app anyway.
