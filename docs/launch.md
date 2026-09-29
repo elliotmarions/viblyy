@@ -1,0 +1,89 @@
+# The launch
+
+Viblyy for Windows and for Mac go out on the same day, with the extension that links to them
+(Elliot's choice, 2026-09-29). Until then the site says "Not ready yet" and the Mac page is held
+back in draft PR #136. This is the order of that day, and what has to be true before it.
+
+## Before the day
+
+- [ ] **Apple Developer Program** membership active, and the Developer ID made and in the
+      repository's secrets ([`macos.md`](macos.md#signing-and-notarizing)).
+- [ ] **The first notarized run** of desktop-macos (Run workflow on `main`) is green: that is
+      the test of `Viblyy.entitlements` under the enforced hardened runtime.
+- [ ] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
+      the notarized image, written into that file.
+- [ ] **Cloudflare R2**: bucket `viblyy-downloads`, `download.viblyy.com` connected,
+      `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the secrets
+      ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).
+- [ ] **Microsoft Store**: the submission with the version to launch (1.0.2.0 or later) is
+      published, not a draft, in Partner Center. The listing is
+      https://apps.microsoft.com/detail/9MZ572TK9D35.
+- [ ] **A friend has used it** for a few days, on Windows at least.
+
+## The day, in this order
+
+1. **The Mac images.** Actions → desktop-macos → Run workflow on `main`, with *Publish* ticked.
+   Then check that both links answer with the image, not an error page:
+   ```
+   curl -sI https://download.viblyy.com/mac/Viblyy-arm64.dmg
+   curl -sI https://download.viblyy.com/mac/Viblyy-x64.dmg
+   ```
+   Both `200`, `content-type: application/x-apple-diskimage` or `application/octet-stream`,
+   and a length of about 43 MB.
+2. **The extension.** Stage the store package from `main` with
+   `node tools/build-store-package.mjs` (version 1.1.1 or later — 1.1.0 predates the Mac link),
+   zip it from the inside as it prints, so `manifest.json` is at the root of the archive, and
+   upload the zip in the Chrome Web Store dashboard. The reasons for `activeTab` and `optional_host_permissions` are in
+   [`store-listing.md`](store-listing.md). Review takes from hours to days, so the site can go
+   out before it is through: the extension in the store works without the apps.
+3. **The site.** In #136, move the privacy policy's date to today in both copies
+   (`docs/privacy.html` and `site/privacy.html`), take it out of draft, wait for CI, and merge.
+   Cloudflare deploys `main` within a minute or two; then open viblyy.com, /windows, /mac and
+   /privacy and check that the Store button and both download buttons go where they say.
+   The indexnow workflow tells Bing about the changed pages by itself.
+4. **`site/mac/latest.json`** already says the version the first release is (0.1.0), so there
+   is nothing to raise the first time. From the second release on, raise it only after the new
+   images are on the page (`macos.md`, "Each release").
+5. **The mail to the "Tell me" list** — below. Once, and then the addresses are deleted: the
+   form promised "One mail when Viblyy for Windows is ready, then the address is deleted."
+6. **Take the form's endpoint away**: `/api/notify` and the `NOTIFY` namespace in
+   `worker/index.js` and `wrangler.jsonc`, since nothing posts to it once the form is gone
+   (#136 removes the form). A small PR of its own, after the mail.
+
+## The mail to the "Tell me" list
+
+The addresses are keys in the Workers KV namespace `NOTIFY`, `windows:<address>`. From the
+repository, signed in to Cloudflare with `npx wrangler login`:
+
+```
+npx wrangler kv key list --binding NOTIFY --remote --prefix windows:
+```
+
+Send it from support@viblyy.com, **every address in Bcc**, never in To or Cc — the recipients
+must not see each other. Plain text, no tracking pixel, no link shortener.
+
+> **Subject:** Viblyy for Windows is ready
+>
+> Hi,
+>
+> You asked to hear when Viblyy for Windows was ready. It is, in the Microsoft Store:
+> https://apps.microsoft.com/detail/9MZ572TK9D35
+>
+> There is a Mac version too: https://viblyy.com/mac
+>
+> This is the only mail you will get. Your address has been deleted, as promised.
+>
+> Elliot, Viblyy
+> support@viblyy.com
+
+Then delete every address, and check that none is left:
+
+```
+npx wrangler kv key list --binding NOTIFY --remote --prefix windows: \
+  | node -e "for (const k of JSON.parse(require('fs').readFileSync(0))) console.log(k.name)" \
+  | while read -r key; do npx wrangler kv key delete --binding NOTIFY --remote "$key"; done
+npx wrangler kv key list --binding NOTIFY --remote --prefix windows:
+```
+
+The last command must print `[]`. An address that wrote to support@ to be removed before the
+day is already gone; one that writes after the mail has nothing left to remove.
