@@ -38,6 +38,9 @@ back in draft PR #136. This is the order of that day, and what has to be true be
    out before it is through: the extension in the store works without the apps.
 3. **The site.** In #136, move the privacy policy's date to today in both copies
    (`docs/privacy.html` and `site/privacy.html`), take it out of draft, wait for CI, and merge.
+   Before merging, bring `site/know-when-claude-is-done.html` along: its last section says
+   the Windows app "is not out yet" and points the terminal at the hook — make it name both
+   apps and link /windows and /mac as released.
    Cloudflare deploys `main` within a minute or two; then open viblyy.com, /windows, /mac and
    /privacy and check that the Store button and both download buttons go where they say.
    The indexnow workflow tells Bing about the changed pages by itself.
