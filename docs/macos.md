@@ -88,6 +88,14 @@ In the order they are needed for the launch:
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
    needs its own permission and a measurement like D5's on a Mac — see
    [`desktop.md`](desktop.md). Until then, Claude Desktop's chat is not followed on the Mac.
+   The measurement is ready to run: [`tools/macos-probe/ax.swift`](../tools/macos-probe/ax.swift)
+   (built in CI by `macos-probe.yml`). On the Mac, with Xcode's command line tools:
+   `swiftc -O tools/macos-probe/ax.swift -o viblyy-ax-probe`, allow the terminal under
+   Accessibility, then `./viblyy-ax-probe dump` once and `./viblyy-ax-probe watch` through a
+   few answers — focused, covered, on another Space, minimised. It prints only controls whose
+   labels look like stop, send or cancel, the windows, the frontmost app, the walk's cost, the
+   app's CPU and new files in the chat's cache; never chat text. `watch com.openai.chat` does
+   the same for the ChatGPT app. Write the log's answer here before building the watcher.
 4. ~~**The extension link**~~ — done 2026-09-29 (see What the first version does). The
    extension shows the switch on the Mac from 1.1.1. Not tried in a real browser yet: step 9
    below.
