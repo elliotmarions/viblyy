@@ -1,7 +1,7 @@
 name: desktop
 
 # Builds the Windows side. The artifact here is the one tested by hand. One development
-# machine has had the .NET 8 SDK since 2026-09-19; CI is still the build that counts.
+# machine has had the .NET SDK since 2026-09-19 (.NET 10 since 2026-09-29); CI is still the build that counts.
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Test the shared code
         run: dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
@@ -49,7 +49,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       # Both programs are built on every run; each pulls in Viblyy.Audio through its
       # reference.
@@ -107,7 +107,7 @@ jobs:
       # The app, framework-dependent rather than self-contained: the artefact measured
       # 6.9 MB against the probe's 37 MB, both zipped, on 2026-09-18. Most of what is left
       # is the Windows SDK projection that SMTC needs, and it cannot be dropped. The price
-      # is that the machine needs the .NET 8 runtime. That is fine for testing by hand and wrong for a
+      # is that the machine needs the .NET 10 runtime. That is fine for testing by hand and wrong for a
       # product — the installer (D7b) decides what customers get, and this is not it.
       - name: Publish the app
         run: >
@@ -176,7 +176,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Publish the app
         run: >

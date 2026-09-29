@@ -244,7 +244,7 @@ what step 6's state machine grows from.
 **No installer outside the Store.** Users get the app from the Microsoft Store, as an MSIX
 package the Store signs when it certifies it — so no certificate of our own, and no
 SmartScreen. The loose `viblyy.exe` from CI is for development: copied by hand, needs the
-.NET 8 runtime, unsigned, and meets SmartScreen. That is D7b in
+.NET 10 runtime, unsigned, and meets SmartScreen. That is D7b in
 [the build order](#build-order).
 
 **Two kinds of AI.** Claude Code, in any of its surfaces, is followed through its hooks.
@@ -914,7 +914,7 @@ says so on its own button, and starting music by itself at the next login would 
 
 CI builds and tests every pull request touching `desktop/`
 (`.github/workflows/desktop.yml`), and its artifact is the one tested by hand. Since
-2026-09-19 one development machine also has the .NET 8 SDK, so
+2026-09-19 one development machine also has the .NET SDK (10 since 2026-09-29), so
 `dotnet test desktop/Viblyy.Tests` runs locally as well.
 
 Three projects since 2026-09-18, sharing their settings through
@@ -924,7 +924,7 @@ Three projects since 2026-09-18, sharing their settings through
 |---|---|---|
 | `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
 | `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
-| `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |
+| `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 10 runtime) |
 | `Viblyy.Tests` | — | xUnit, run by CI on every pull request; everything that can be tested without a desktop |
 
 The Store build is the same app, self-contained, packed as MSIX by `tools/pack-msix.ps1` on

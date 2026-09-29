@@ -1,6 +1,6 @@
 ---
 name: windows-fluent-desktop
-description: Windows 11 / Fluent design rules for Viblyy Desktop (WinForms, .NET 8) — type ramp, spacing, corners, dark title bar and Mica via DWM, notification-area behaviour, and Microsoft Store screenshot requirements. Use when designing, building, reviewing or screenshotting any window, flyout, menu or icon of the Windows app in desktop/Viblyy, or preparing its Store listing images. Pair with the impeccable skill for taste and critique; this one supplies the platform facts.
+description: Windows 11 / Fluent design rules for Viblyy Desktop (WinForms, .NET 10) — type ramp, spacing, corners, dark title bar and Mica via DWM, notification-area behaviour, and Microsoft Store screenshot requirements. Use when designing, building, reviewing or screenshotting any window, flyout, menu or icon of the Windows app in desktop/Viblyy, or preparing its Store listing images. Pair with the impeccable skill for taste and critique; this one supplies the platform facts.
 ---
 
 # Windows 11 Fluent — for Viblyy Desktop
@@ -16,7 +16,7 @@ Windows 11*, *Materials*, *Alignment, margin, and padding*, `DWMWINDOWATTRIBUTE`
 
 ## The app it applies to
 
-- WinForms, `net8.0-windows10.0.19041.0`, minimum OS 10.0.17763. Tray app today
+- WinForms, `net10.0-windows10.0.19041.0`, minimum OS 10.0.17763. Tray app today
   (`TrayApp.cs`); every word it shows lives in `TrayText.cs` so it can be tested — keep that
   split for any window: text in a pure static class, controls elsewhere.
 - Brand tokens are the extension's (`extension/src/ui/theme.css`, `site/site.css`). Dark:

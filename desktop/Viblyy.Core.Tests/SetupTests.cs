@@ -42,7 +42,7 @@ public class SetupTests
     }
 
     [Theory]
-    [InlineData(@"C:\Users\a\Documents\vibly\desktop\Viblyy\bin\Debug\net8.0-windows10.0.19041.0\viblyy.exe", true)]
+    [InlineData(@"C:\Users\a\Documents\vibly\desktop\Viblyy\bin\Debug\net10.0-windows10.0.19041.0\viblyy.exe", true)]
     [InlineData("C:/Users/a/vibly/desktop/Viblyy/bin/Release/viblyy.exe", true)]
     [InlineData(@"C:\Users\a\Viblyy\viblyy.exe", false)]
     [InlineData(@"C:\Program Files\WindowsApps\Viblyy_1.0.1.0_x64__abc\viblyy.exe", false)]
