@@ -122,8 +122,8 @@ down. [`tools/make-dmg.sh`](../tools/make-dmg.sh) then puts each app on a disk i
 link to Applications, and checks the mounted image: the app still verifies, and nothing
 else is on it.
 
-The disk images are uploaded as `viblyy-macos` on a manual run (Actions → desktop-macos → Run
-workflow) and on pull requests, for two days.
+The disk images are uploaded as `viblyy-macos` only on a manual run (Actions → desktop-macos → Run
+workflow, on main or a branch), for two days; pull requests pack and check them without uploading.
 
 ## Testing it on a Mac
 

@@ -176,12 +176,13 @@ jobs:
             fi
           done
 
-      # On a manual run and on pull requests, for two days: the disk images are what gets
-      # tried on a Mac, and a manual run is only possible once this file is on main. Never on a push to
-      # main — the MSIX taught that artifacts on every push fill the account's quota
-      # (desktop.yml). Download "viblyy-macos" from the run.
+      # On a manual run only, for two days: the disk images are what gets tried on a Mac
+      # (Actions → desktop-macos → Run workflow, on main or on a branch). Not on pull
+      # requests or pushes: two images of ~43 MB on every run filled the account's included
+      # storage on 2026-09-29, as the MSIX did before (desktop.yml). Every run still packs
+      # the images and checks them; only the upload is left out. Download "viblyy-macos".
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: viblyy-macos
           path: dist/macos/*.dmg
