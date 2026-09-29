@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="Viblyy for Mac turns Spotify and Apple Music down while Claude Code answers, and back up when you write again. Free download for Apple silicon and Intel.">
+<title>Viblyy for Mac — turn music down while Claude Code answers</title>
+<!-- The address of this page, said once; see windows.html and tools/verify-site-seo.mjs. -->
+<link rel="canonical" href="https://viblyy.com/mac">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/mac">
+<meta property="og:title" content="Viblyy for Mac — turn music down while Claude Code answers">
+<meta property="og:description" content="Viblyy for Mac turns Spotify and Apple Music down while Claude Code answers, and back up when you write again. Free download for Apple silicon and Intel.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+  .which { margin: 16px auto 0; max-width: 52ch; font-size: 14px; line-height: 1.6; color: var(--text-3); }
+  .which strong { color: var(--text-2); font-weight: 600; }
+
+  .doc h2 { margin: 64px 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.025em; }
+  .doc p, .doc li { font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc p { margin: 0 0 12px; }
+  .doc ol, .doc ul { margin: 0 0 12px; padding-left: 22px; }
+  .doc li { margin: 6px 0; }
+  .doc li strong { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<!--
+  The Mac app's download page. The images are not served from site/: a Workers static
+  asset may be at most 25 MiB and each image is about 43 MB, so they live in the R2 bucket
+  behind download.viblyy.com, under names that stay the same from release to release
+  (docs/macos.md, "Publishing a release"). This page therefore never changes for a release;
+  site/mac/latest.json does, after the images are up.
+
+  What the page promises is what Microsoft supports .NET 10 on, macOS 15 and later, while
+  the app itself starts on macOS 12 (LSMinimumSystemVersion, read from the binaries): the
+  support page says so to anyone on 12 to 14.
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main>
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(-40 -6) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(40 74) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+    </svg>
+    <h1>Viblyy for Mac.</h1>
+    <p class="lede">Spotify and Apple Music go down while Claude Code answers, and come back when you write again.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://download.viblyy.com/mac/Viblyy-arm64.dmg">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v15m0 0-6-6m6 6 6-6M6 25h20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><small>Download for</small><strong>Apple silicon</strong></span>
+      </a>
+      <a class="cta" href="https://download.viblyy.com/mac/Viblyy-x64.dmg">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v15m0 0-6-6m6 6 6-6M6 25h20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><small>Download for</small><strong>Intel</strong></span>
+      </a>
+    </div>
+    <p class="which">Which one? Apple menu, <strong>About This Mac</strong>: a <strong>Chip</strong>
+    line means Apple silicon, a <strong>Processor</strong> line means Intel. Free, for macOS 15
+    or later.</p>
+  </section>
+
+  <div class="doc">
+    <h2>Install it</h2>
+    <ol>
+      <li><strong>Open the file you downloaded</strong>, and drag Viblyy onto Applications.</li>
+      <li><strong>Open Viblyy</strong> from Applications. Its icon sits in the menu bar, and
+      Settings opens.</li>
+      <li><strong>Sign in.</strong> Your account is your email address, and nothing about your
+      music or your conversations goes with it.</li>
+      <li><strong>Connect Claude Code</strong> in Settings.</li>
+      <li><strong>Play something and ask Claude Code.</strong> The first time, macOS asks whether
+      Viblyy may control Spotify or Music: allow it.</li>
+    </ol>
+
+    <h2>What it follows</h2>
+    <ul>
+      <li><strong>Claude Code</strong>, in a terminal or in your editor, and <strong>Codex</strong>.</li>
+      <li><strong>Spotify and Apple Music</strong>: turned down to the level you choose, or
+      paused, and brought back when you send. A volume you change by hand stays where you put
+      it.</li>
+      <li><strong>Music in Chrome, and AI in the browser</strong>, with the
+      <a href="index.html">Viblyy extension</a>: turn on &ldquo;Link with Viblyy Desktop&rdquo;
+      in its settings, and the two move together.</li>
+    </ul>
+    <p>Not yet on a Mac: the Claude desktop app, the ChatGPT app, and players other than
+    Spotify and Apple Music. The <a href="windows.html">Windows app</a> follows the Claude and
+    ChatGPT apps too.</p>
+
+    <h2>Updates</h2>
+    <p>Viblyy tells you in its menu when a new version is out, and you download it from this
+    page. It never installs anything by itself, and you can turn the check off in Settings.
+    What it looks at and keeps is in the <a href="privacy.html">privacy policy</a>.</p>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>The extension: no account, no server. The desktop apps: an account, and nothing about your music or your chats in it.</span>
+  <nav aria-label="Footer">
+    <a href="start.html">Get started</a>
+    <a href="works-with.html">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app</a>
+    <a href="mac.html" aria-current="page">Mac app</a>
+  </nav>
+</footer>
+</body>
+</html>
