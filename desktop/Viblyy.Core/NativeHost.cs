@@ -1,8 +1,6 @@
 using System.Buffers.Binary;
-using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace Viblyy;
 
@@ -15,22 +13,28 @@ namespace Viblyy;
 ///
 /// Chrome starts this exe with the extension's origin as its argument, hands it one message
 /// on stdin (a little-endian length, then JSON) and waits for one reply. It is a relay, like
-/// <c>viblyy signal</c> from a hook: it puts the word on the pipe and exits. The tray keeps
+/// <c>viblyy signal</c> from a hook: it puts the word on the app's inbox and exits. The tray keeps
 /// its own lifetime, which is why this is not the objection the removed WebSocket answered
 /// ("the browser owns the process").
 ///
 /// The extension says what it did, not what it saw, and in its own words: <c>duck</c>,
 /// <c>restore</c>, <c>release</c>. Its duckAt and its grace have chosen the moment, so the
 /// tracker carries the duck out at once — see <see cref="TurnTracker"/>. Browsers' own audio
-/// is never ducked from here (<c>AudioSessionController</c>), so nothing is ducked twice.
+/// is never ducked by the app (AudioSessionController on Windows leaves it out, and the Mac's
+/// players are Spotify and Music only), so nothing is ducked twice.
 ///
 /// And back: the extension can keep a port open (<c>listen</c>), and then this relay stays
 /// with it and passes on what the app decided for Claude Desktop and Claude Code, so music
-/// playing in a tab follows those too (<see cref="Outbox"/>, <see cref="ForExtension"/>).
+/// playing in a tab follows those too (<see cref="ForExtension"/>).
+///
+/// The words and the relay are the same on both systems and live here. How the relay reaches
+/// the app (<see cref="IRelayTarget"/>) and where Chrome is told to look are each app's own:
+/// a named pipe and a registry key on Windows (WindowsNativeHost), a Unix socket and a file
+/// per browser on the Mac (MacNativeHost).
 /// </summary>
 public static class NativeHost
 {
-    /// <summary>The host's name, as the extension asks for it and as the registry key is named.</summary>
+    /// <summary>The host's name, as the extension asks for it, and as the registry key and the manifest's file are named.</summary>
     public const string Name = "com.viblyy.desktop";
 
     public const string Source = Sources.Browser;
@@ -41,12 +45,9 @@ public static class NativeHost
     /// </summary>
     public static readonly IReadOnlyList<string> ExtensionIds = ["ckfbbkmfpemaclbkapkmkoofckfdklof", "fkfinomohnahlbcnpfaehlhpmelkhdgo"];
 
-    /// <summary>Chrome's key. Edge and Brave read Chrome's too.</summary>
-    public const string ChromeKey = @"Software\Google\Chrome\NativeMessagingHosts\" + Name;
-
     /// <summary>
     /// More than a word ever needs; Chrome allows 4 GB to a host, and a mistake should not get
-    /// that far. The pipe's own limit, since <c>music</c> carries a tab's favicon.
+    /// that far. The inbox's own limit, since <c>music</c> carries a tab's favicon.
     /// </summary>
     public const int MaxMessage = Signal.MaxLineLength;
 
@@ -135,7 +136,7 @@ public static class NativeHost
 
     /// <summary>
     /// The popup's "Open Viblyy Desktop": the window the settings live in while the two are
-    /// linked. Carried out as a second start would (<see cref="OpenRequest"/>), so the app
+    /// linked. Carried out as a second start would, so the app
     /// opens its own window; the relay only rings the bell.
     /// </summary>
     public static bool IsOpen(string json)
@@ -199,7 +200,7 @@ public static class NativeHost
     /// What the app is doing, for the extension's popup to show: someone working in Claude Code
     /// who opens the popup should read that the music is following them there, not "No AI tab
     /// is open yet". Sent whenever it changes, and again to each relay as it connects
-    /// (<see cref="Outbox.Publish"/>), so a popup opened at any moment has it.
+    /// (the outbox's Publish), so a popup opened at any moment has it.
     ///
     /// The session named is the one the window's own sentence names (<see cref="WindowText.Why"/>):
     /// the one that put the music down, else one working, else the latest. By its surface and
@@ -246,7 +247,7 @@ public static class NativeHost
     }
 
     /// <summary>
-    /// A line from the app, checked before it reaches the extension. The pipe admits only
+    /// A line from the app, checked before it reaches the extension. The outbox admits only
     /// this user, so this is not a defence; it keeps a mistake from travelling further.
     /// </summary>
     public static bool IsForExtension(string line)
@@ -264,7 +265,7 @@ public static class NativeHost
         }
     }
 
-    /// <summary>What the relay says when the app's pipe closes: the app quit or crashed.</summary>
+    /// <summary>What the relay says when the app's outbox closes: the app quit or crashed.</summary>
     public const string Gone = """{"v":1,"event":"gone"}""";
 
     /// <summary>What the relay says when it reaches the app, so Settings can say it is linked.</summary>
@@ -274,19 +275,11 @@ public static class NativeHost
     public const int ListenRetryMs = 3000;
 
     /// <summary>
-    /// Until Chrome closes stdin: each message onto the pipe, and a reply saying whether the
+    /// Until Chrome closes stdin: each message to the app, and a reply saying whether the
     /// app got it. After <c>listen</c> — the extension's open port — the app's decisions come
     /// back the other way too, for as long as the port stays open.
     /// </summary>
-    public static int Serve(string pipeName)
-    {
-        using var input = Console.OpenStandardInput();
-        using var output = Console.OpenStandardOutput();
-        return Serve(pipeName, input, output);
-    }
-
-    /// <summary>The same, on any pair of streams: Chrome's, or a test's.</summary>
-    public static int Serve(string pipeName, Stream input, Stream output, int listenRetryMs = ListenRetryMs)
+    public static int Serve(IRelayTarget app, Stream input, Stream output, int listenRetryMs = ListenRetryMs)
     {
         var writing = new object();
         // Chrome closing the port closes stdout as well; the loop below then ends on its own.
@@ -298,12 +291,12 @@ public static class NativeHost
             // Settings asking whether the app is there, before anything has moved.
             if (IsPing(json))
             {
-                Say(SignalClient.Exists(pipeName) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                Say(app.IsRunning() ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
                 continue;
             }
             if (IsOpen(json))
             {
-                Say(OpenRequest.Send(pipeName, OpenRequest.Page.Now) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
+                Say(app.Open() ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
                 continue;
             }
             if (IsListen(json))
@@ -313,12 +306,12 @@ public static class NativeHost
                     listening = true;
                     // A background thread: when Chrome closes the port, stdin ends, Serve
                     // returns, and the process exits with the thread in it.
-                    new Thread(() => Listen(Outbox.NameFor(pipeName), Say, listenRetryMs)) { IsBackground = true, Name = "listen" }.Start();
+                    new Thread(() => Listen(app, Say, listenRetryMs)) { IsBackground = true, Name = "listen" }.Start();
                 }
                 continue;
             }
             var signal = ToSignal(json);
-            var delivered = signal is not null && SignalClient.TrySend(pipeName, signal);
+            var delivered = signal is not null && app.Send(signal);
             Say(delivered ? """{"ok":true}""" : signal is null ? """{"ok":false,"error":"not understood"}""" : """{"ok":false,"error":"not running"}""");
         }
         return 0;
@@ -331,62 +324,26 @@ public static class NativeHost
     /// to open it again. When the app goes, the extension hears <see cref="Gone"/>, so a duck
     /// the app decided is not left standing in the tabs.
     /// </summary>
-    private static void Listen(string outPipe, Action<string> say, int retryMs)
+    private static void Listen(IRelayTarget app, Action<string> say, int retryMs)
     {
         while (true)
         {
             var connected = false;
             try
             {
-                if (SignalClient.Exists(outPipe))
+                using var reader = app.ConnectOutbox();
+                if (reader is not null)
                 {
-                    using var pipe = new NamedPipeClientStream(".", outPipe, PipeDirection.In, PipeOptions.CurrentUserOnly);
-                    pipe.Connect(SignalClient.ConnectTimeoutMs);
                     connected = true;
                     say(Connected);
-                    using var reader = new StreamReader(pipe, new UTF8Encoding(false));
                     while (reader.ReadLine() is { } line)
                         if (IsForExtension(line)) say(line);
                 }
             }
-            catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException) { }
+            catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException) { }
 
             if (connected) say(Gone);
             Thread.Sleep(retryMs);
-        }
-    }
-
-    /// <summary>
-    /// Tells Chrome where the host is: a manifest next to the log, and the key that points at
-    /// it. Written at every start, so a moved exe is found again.
-    ///
-    /// Packaged, three things change. The manifest goes in the package's LocalState, a real
-    /// folder Chrome can read (%LOCALAPPDATA%\Viblyy would be redirected into the package).
-    /// Chrome is told to start the execution alias, since the package's own folder is named
-    /// after the version and moves at every update. And the key is real only because the
-    /// package turns registry virtualization off (AppxManifest.xml, Windows 10 1903 and
-    /// later); otherwise the write lands in the package's private hive, where Chrome does
-    /// not look.
-    ///
-    /// Not packaged but started from inside another app's package, the same happens to
-    /// that app's hive. <see cref="Container"/> gets out before this runs.
-    /// </summary>
-    public static void Register(string exePath, Action<string> log)
-    {
-        try
-        {
-            var folder = Packaged.DataFolder;
-            Directory.CreateDirectory(folder);
-            var manifest = Path.Combine(folder, Name + ".json");
-            var text = HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath);
-            if (!File.Exists(manifest) || File.ReadAllText(manifest) != text) File.WriteAllText(manifest, text);
-            using var key = Registry.CurrentUser.CreateSubKey(ChromeKey);
-            key.SetValue("", manifest, RegistryValueKind.String);
-            log($"[viblyy/browser] registered with Chrome: {manifest}");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-        {
-            log($"[viblyy/browser] could not register with Chrome: {e.Message}");
         }
     }
 
@@ -431,4 +388,26 @@ public static class NativeHost
         output.Write(body);
         output.Flush();
     }
+}
+
+/// <summary>
+/// How the relay reaches the running app: the one part of <see cref="NativeHost"/> each
+/// system does its own way.
+/// </summary>
+public interface IRelayTarget
+{
+    /// <summary>Whether the app is there to be told anything, for Settings' Check again.</summary>
+    bool IsRunning();
+
+    /// <summary>The popup's "Open Viblyy Desktop": the app opens its own window.</summary>
+    bool Open();
+
+    /// <summary>One word to the app's inbox; false when nothing took it.</summary>
+    bool Send(Signal signal);
+
+    /// <summary>
+    /// The app's outbox, opened for reading, or null when the app is not there. Disposing the
+    /// reader closes the connection.
+    /// </summary>
+    TextReader? ConnectOutbox();
 }

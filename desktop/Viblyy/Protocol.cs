@@ -8,7 +8,7 @@ namespace Viblyy;
 /// Packaged, the package declares it (AppxManifest.xml, <c>windows.protocol</c>) and Windows
 /// starts <c>viblyy.exe "viblyy://signin?code=…"</c>. Unpackaged — a build run from its
 /// folder — nothing declares it, so it is written into HKCU at each start, pointing at this
-/// exe, the way <see cref="NativeHost.Register"/> points Chrome at it. A start from a moved
+/// exe, the way <see cref="WindowsNativeHost.Register"/> points Chrome at it. A start from a moved
 /// exe moves the link with it.
 ///
 /// A second start is what the link produces while the app is running. It leaves the code

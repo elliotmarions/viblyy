@@ -683,7 +683,7 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
  * three "on, but" lines are the ways the app can be missing, and each says what to do.
  */
 const DESKTOP_HELP = {
-  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop for Windows, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
+  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
   ok: 'On: music in your other apps moves with your browser tabs, and music in your tabs moves with Claude Desktop and Claude Code.',
   'not-installed': 'On, but Chrome can’t find Viblyy Desktop yet.',
   'not-running': 'On, but Viblyy Desktop isn’t running.',
@@ -692,27 +692,48 @@ const DESKTOP_HELP = {
 };
 
 /**
- * What to do, in order, for each way the link can be missing. "Not found" is the one that
- * needs the most: Chrome finds the app only through a key the app writes when it starts,
- * and an app started from inside another one (Claude Desktop, asked by Claude Code) writes
- * it where Chrome does not look. The app gets out by itself since 2026-09-25, but an older
- * copy does not, and nothing on this page could tell the two apart.
+ * What to do, in order, for each way the link can be missing, in the words of the system the
+ * app runs on. "Not found" is the one that needs the most: the browser finds the app only
+ * through what the app writes when it starts (a registry key on Windows, a file per browser on
+ * the Mac). On Windows an app started from inside another one (Claude Desktop, asked by
+ * Claude Code) writes it where Chrome does not look; the app gets out by itself since
+ * 2026-09-25, but an older copy does not, and nothing on this page could tell the two apart.
  */
 const DESKTOP_STEPS = {
-  'not-installed': [
-    'Install Viblyy Desktop from viblyy.com/windows, if it isn’t installed.',
-    'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
-    'Click Check again.',
-  ],
-  'not-running': [
-    'Start Viblyy Desktop from the Start menu.',
-    'It connects by itself within a minute, or click Check again.',
-  ],
-  failed: [
-    'Quit Viblyy Desktop from its icon by the clock, and start it again from the Start menu.',
-    'Click Check again.',
-  ],
+  win: {
+    'not-installed': [
+      'Install Viblyy Desktop from viblyy.com/windows, if it isn’t installed.',
+      'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
+      'Click Check again.',
+    ],
+    'not-running': [
+      'Start Viblyy Desktop from the Start menu.',
+      'It connects by itself within a minute, or click Check again.',
+    ],
+    failed: [
+      'Quit Viblyy Desktop from its icon by the clock, and start it again from the Start menu.',
+      'Click Check again.',
+    ],
+  },
+  mac: {
+    'not-installed': [
+      'Install Viblyy Desktop from viblyy.com/mac, if it isn’t installed.',
+      'Open Viblyy from Applications. It tells your browser where it is when it starts.',
+      'Click Check again.',
+    ],
+    'not-running': [
+      'Open Viblyy from Applications.',
+      'It connects by itself within a minute, or click Check again.',
+    ],
+    failed: [
+      'Quit Viblyy from its icon in the menu bar, and open it again from Applications.',
+      'Click Check again.',
+    ],
+  },
 };
+
+/** The systems Viblyy Desktop runs on, as `chrome.runtime.getPlatformInfo` names them. */
+const DESKTOP_SYSTEMS = Object.keys(DESKTOP_STEPS);
 
 /**
  * The worker cannot use a permission granted after it started (desktop.js, `needs-reload`),
@@ -735,14 +756,15 @@ async function renderDesktop() {
   const box = document.getElementById('desktopLink');
   const help = document.getElementById('desktop-help');
   try {
-    if ((await chrome.runtime.getPlatformInfo()).os !== 'win') return;
+    const { os } = await chrome.runtime.getPlatformInfo();
+    if (!DESKTOP_SYSTEMS.includes(os)) return;
     row.hidden = false;
     const s = await control('desktop-status');
     box.checked = !!s?.allowed;
     let error = !s?.allowed || s.ok ? null : (DESKTOP_HELP[s.error] ? s.error : 'failed');
     if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
-    showDesktopSteps(DESKTOP_STEPS[error] ?? null);
+    showDesktopSteps(DESKTOP_STEPS[os][error] ?? null);
   } catch {
     help.textContent = 'Could not read the setting.';
     showDesktopSteps(null);
