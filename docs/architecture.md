@@ -20,7 +20,7 @@ follows below the table:
 
 | | Viblyy (the extension) | Viblyy Desktop |
 |---|---|---|
-| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8, MSIX |
+| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 10, MSIX |
 | Where | Chrome Web Store | Microsoft Store |
 | Role | a whole product for AI and music in the browser | a whole product for AI and music outside it |
 | Owns | its state machine, its settings, its UI, the provider registry | its own state machine (`TurnTracker`), its settings, its window; and, while the two are linked, the music settings for both |

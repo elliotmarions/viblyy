@@ -12,10 +12,10 @@ state of the build.
 ## Shape
 
 ```
-desktop/Viblyy.Core   net8.0, shared    TurnTracker, TurnLoop, transcripts, Codex, hooks,
+desktop/Viblyy.Core   net10.0, shared   TurnTracker, TurnLoop, transcripts, Codex, hooks,
                                         Signal, account, texts, settings, the duck journal
-desktop/Viblyy        net8.0-windows    WASAPI + SMTC, UIA watchers, named pipes, the tray
-desktop/Viblyy.Mac    net8.0, Avalonia  AppleScript players, Unix socket, the menu bar
+desktop/Viblyy        net10.0-windows   WASAPI + SMTC, UIA watchers, named pipes, the tray
+desktop/Viblyy.Mac    net10.0, Avalonia AppleScript players, Unix socket, the menu bar
 ```
 
 What the shared code needs from the system it runs on is given to it by each app's Program
@@ -93,13 +93,13 @@ In the order they are needed for the launch:
    below.
 5. **Every other player**, through process taps (macOS 14.4+), after the measurements in
    [`macos-measurement.md`](macos-measurement.md). Until then they are not touched.
-6. **.NET 10.** .NET 8 is supported until 10 November 2026, so the whole desktop side
-   moves to .NET 10 before or soon after the launch. Check the oldest macOS .NET 10 runs on
-   against the Macs that should be supported first; `pack-macos.sh` reads the runtime's own
-   minimum into `LSMinimumSystemVersion`, so the app never claims an older macOS than it runs on.
-
-Avalonia is 11.3, not 12: Avalonia 12's analyzers need a newer compiler than the .NET 8 SDK
-has. It moves with .NET 10.
+6. ~~**.NET 10.**~~ — done 2026-09-29, with Avalonia 12.1: .NET 8 is supported until 10
+   November 2026 and .NET 9 no longer, so the whole desktop side moved. **What it means for
+   Macs:** Microsoft supports .NET 10 on macOS 15, 26 and 27 only, while its binaries ask for
+   macOS 12 (read from them on 2026-09-29; `pack-macos.sh` writes that into
+   `LSMinimumSystemVersion`). So the app starts on macOS 12 and later, and is *promised* for
+   macOS 15 and later — that is what the download page says (Elliot's choice, 2026-09-29).
+   On Windows, .NET 10 supports Windows 11 and the Windows 10 editions still in support.
 
 ## Building it
 

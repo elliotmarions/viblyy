@@ -94,7 +94,7 @@ from **Actions** (`gh workflow run desktop --ref <branch>`). Its artefacts:
 
 | Artefact | What it is | Kept |
 |---|---|---|
-| `viblyy` | the app, `viblyy.exe`, framework-dependent (needs the .NET 8 runtime) — copy it anywhere and run it | three days |
+| `viblyy` | the app, `viblyy.exe`, framework-dependent (needs the .NET 10 runtime) — copy it anywhere and run it | three days |
 | `viblyy-msix` | the app as MSIX packages: the Store build uploaded to Partner Center, and a development build to install by hand — only from a run started by hand | one day |
 | `vibly-probe` | the measurement tool, self-contained | three days |
 
@@ -581,7 +581,7 @@ the tools speak, which would leave the narration as the only floor.
 ## Development
 
 The Windows part is built and tested in GitHub Actions, and that is the build that counts
-— see `.github/workflows/desktop.yml`. Not every development machine has the .NET 8 SDK;
+— see `.github/workflows/desktop.yml`. Not every development machine has the .NET 10 SDK;
 where it is missing, run the workflow on the branch instead of building locally. The
 extension's checks are the `tools/verify-*.mjs` scripts, run with Node.
 

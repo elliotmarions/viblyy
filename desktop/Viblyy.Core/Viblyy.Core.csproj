@@ -4,10 +4,10 @@
        the Claude Code and Codex sources, the transcript, the settings and the account. The
        Windows app (Viblyy) and the macOS app (Viblyy.Mac) are both built on it, so nothing
        here may reach for WASAPI, UIA, the registry or anything else only one system has.
-       Plain net8.0 rather than the net8.0-windows the rest of desktop/ shares
+       Plain net10.0 rather than the net10.0-windows the rest of desktop/ shares
        (Directory.Build.props): the compiler, not a review, keeps it that way. -->
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <SupportedOSPlatformVersion></SupportedOSPlatformVersion>
     <OutputType>Library</OutputType>
     <RootNamespace>Viblyy</RootNamespace>
