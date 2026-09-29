@@ -8,6 +8,9 @@ using Viblyy.Mac;
 
 MacPlatform.Install();
 
+// A browser starting the relay for the extension (MacNativeHost): the extension's origin first.
+if (NativeHost.IsLaunch(args)) return MacNativeHost.Serve();
+
 // A sign-in link given as an argument: `viblyy "viblyy://signin?code=…"` from a terminal, for
 // when the browser cannot open the app. macOS itself hands the link to the running app as an
 // event (MenuBarApp); this is the same road the Windows app takes, a code left beside the log

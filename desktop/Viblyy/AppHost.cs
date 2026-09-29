@@ -105,7 +105,7 @@ public sealed class AppHost(
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
         // The extension finds this exe through Chrome's registry key; see NativeHost.
-        NativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
+        WindowsNativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
 
         // The journal lets a duck outlive a crash: what this run leaves standing, the next one
         // puts back (AudioSessionController, "The duck survives the process").

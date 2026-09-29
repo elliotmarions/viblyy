@@ -157,7 +157,7 @@ public sealed class RelayTests
         input.Position = 0;
         using var output = new MemoryStream();
 
-        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        Assert.Equal(0, WindowsNativeHost.Serve(pipe, input, output));
         output.Position = 0;
         Assert.Equal("""{"ok":false,"error":"not running"}""", await UnframeAsync(output));
     }
@@ -174,7 +174,7 @@ public sealed class RelayTests
         input.Position = 0;
         using var output = new MemoryStream();
 
-        Assert.Equal(0, NativeHost.Serve(pipe, input, output));
+        Assert.Equal(0, WindowsNativeHost.Serve(pipe, input, output));
         output.Position = 0;
         Assert.Equal("""{"ok":true}""", await UnframeAsync(output));
         Assert.Equal(OpenRequest.Page.Now, await asked.Task.WaitAsync(Patience));
@@ -193,7 +193,7 @@ public sealed class RelayTests
         using var relayIn = new AnonymousPipeClientStream(PipeDirection.In, toRelay.ClientSafePipeHandle);
         using var fromRelay = new AnonymousPipeServerStream(PipeDirection.In);
         using var relayOut = new AnonymousPipeClientStream(PipeDirection.Out, fromRelay.ClientSafePipeHandle);
-        var relay = Task.Factory.StartNew(() => NativeHost.Serve(pipe, relayIn, relayOut, listenRetryMs: 50),
+        var relay = Task.Factory.StartNew(() => WindowsNativeHost.Serve(pipe, relayIn, relayOut, listenRetryMs: 50),
             CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
         Frame(toRelay, """{"v":1,"event":"listen"}""");

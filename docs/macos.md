@@ -38,7 +38,13 @@ before anything is read:
   as on Windows: a volume moved by hand while down is left where the hand put it, only what
   Viblyy paused is played again, and a duck a crash left is put back at the next start
   (`DuckJournal`, `Recovery`).
-- **Music in Chrome** follows through the extension, as it does without the app today.
+- **Music in Chrome** follows through the extension, as it does without the app today, and
+  with "Link with Viblyy Desktop" on, both ways, as on Windows: the extension's ducks move
+  Spotify and Music, and the app's move the tabs. The relay is the same code as on Windows
+  (`NativeHost` in Core); it reaches the app through the inbox socket and a second one,
+  `outbox.sock`, beside it. At every start the app writes `com.viblyy.desktop.json` into
+  `NativeMessagingHosts` of each Chromium browser that is installed (Chrome and its channels,
+  Chromium, Edge, Brave, Vivaldi, Arc), since each reads only its own folder on the Mac.
 - The menu bar: what the music is doing, Settings, Quit. No Dock icon.
 - Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
   Open at login (a LaunchAgent), the log.
@@ -74,9 +80,9 @@ In the order they are needed for the launch:
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
    needs its own permission and a measurement like D5's on a Mac — see
    [`desktop.md`](desktop.md). Until then, Claude Desktop's chat is not followed on the Mac.
-4. **The extension link** ("Music in other apps too"): Chrome's native messaging host is a
-   JSON file in `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` on macOS
-   instead of a registry key.
+4. ~~**The extension link**~~ — done 2026-09-29 (see What the first version does). The
+   extension shows the switch on the Mac from 1.1.1. Not tried in a real browser yet: step 9
+   below.
 5. **Every other player**, through process taps (macOS 14.4+), after the measurements in
    [`macos-measurement.md`](macos-measurement.md). Until then they are not touched.
 6. **.NET 10.** .NET 8 is supported until 10 November 2026, so the whole desktop side
@@ -130,6 +136,11 @@ workflow) and on pull requests, for two days.
    music is down: it must stay where you put it.
 7. Sign out while the music is down: it comes back up, and the next answer moves nothing.
 8. Quit from the menu bar while the music is down: it comes back first.
+9. In Chrome, turn on "Link with Viblyy Desktop" in the extension's settings: it says On,
+   with nothing to do. Play Spotify, and let an answer finish on claude.ai: Spotify goes down.
+   Then play something in a tab, and let Claude Code answer: the tab goes down. The log
+   says `registered with Google/Chrome` at the start and `a browser is listening` when the
+   switch is on.
 
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The log is in

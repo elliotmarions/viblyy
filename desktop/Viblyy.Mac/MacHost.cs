@@ -6,7 +6,9 @@ namespace Viblyy.Mac;
 /// The macOS app without its window: the inbox and the transcripts feed the state machine,
 /// which ducks and restores through <see cref="PlayerHands"/>. The Windows AppHost, minus what
 /// macOS does not have yet — the Claude Desktop and ChatGPT windows (read through UIA there,
-/// to be measured through the Accessibility API here) and the link to the extension.
+/// to be measured through the Accessibility API here). The extension is linked as on
+/// Windows: its relay brings the browser's words in through the inbox, and the app's decisions
+/// go out to the tabs through <see cref="SocketOutbox"/>.
 /// <c>viblyy run</c> puts it in a terminal and the menu bar app around it.
 /// </summary>
 public sealed class MacHost(
@@ -22,6 +24,9 @@ public sealed class MacHost(
     private TurnLoop? _loop;
 
     public PlayerHands? Hands { get; private set; }
+
+    /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
+    public SocketOutbox? Outbox { get; private set; }
 
     /// <summary>The music back up now, whatever the turn: for a sign-out while it is down, as on Windows.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
@@ -43,11 +48,23 @@ public sealed class MacHost(
         await hands.RecoverAsync(ct).ConfigureAwait(false);
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 
+        // The extension finds the relay through each browser's manifest; see MacNativeHost.
+        MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
+        // The music in the browser's tabs, through the extension's relay. What the browser
+        // caused itself is not sent back; NativeHost.ForExtension leaves it out.
+        var outbox = new SocketOutbox(MacNativeHost.OutboxPath, m => log($"[viblyy/browser] {m}"));
+        Outbox = outbox;
+
         var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
-        }, onChanged: view => onChanged?.Invoke(view));
+            if (NativeHost.ForExtension(decided, Prefs.ReadMode()) is { } line) outbox.Send(line);
+        }, onChanged: view =>
+        {
+            onChanged?.Invoke(view);
+            outbox.Publish(NativeHost.StateForExtension(view, DateTimeOffset.Now, Prefs.ReadMode(), Prefs.ReadDuckLevel()));
+        });
         _loop = loop;
 
         // Signed out, the signals are heard and logged but move nothing (Account.MayDuck), the
@@ -87,7 +104,7 @@ public sealed class MacHost(
         var carrying = executor.RunAsync(CancellationToken.None);
         try
         {
-            await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
+            await Task.WhenAll(inbox.RunAsync(ct), outbox.RunAsync(ct), loop.RunAsync(ct)).ConfigureAwait(false);
         }
         finally
         {

@@ -23,7 +23,7 @@ var rest = args.Skip(1).ToArray();
 
 // Chrome starting the host for the extension (NativeHost). First, before anything touches
 // the console: here stdin and stdout are Chrome's pipes.
-if (NativeHost.IsLaunch(args)) return NativeHost.Serve(Inbox.PipeNameForCurrentUser());
+if (NativeHost.IsLaunch(args)) return WindowsNativeHost.Serve(Inbox.PipeNameForCurrentUser());
 
 // The sign-in page handing its code back through viblyy://. The code waits beside the log for
 // the app, which is asked to look, or started to (Protocol). Before the command: the link is
