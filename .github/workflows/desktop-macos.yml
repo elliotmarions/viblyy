@@ -15,6 +15,7 @@ on:
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
+      - 'tools/dmg-settings.py'
       - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   pull_request:
@@ -26,6 +27,7 @@ on:
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
+      - 'tools/dmg-settings.py'
       - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   workflow_dispatch:
@@ -185,6 +187,14 @@ jobs:
       # The download: a disk image per chip around the app as it now is, stapled when it was
       # notarized. The image is notarized and stapled too, since it is what the browser marks
       # as downloaded and what Gatekeeper sees first.
+      # dmgbuild lays out the window the image opens in (tools/dmg-settings.py). In a venv,
+      # since the runner's Python is managed by Homebrew and refuses a plain pip install.
+      - name: dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet 'dmgbuild>=1.6,<2'
+          echo "DMGBUILD=$RUNNER_TEMP/dmgbuild/bin/dmgbuild" >> "$GITHUB_ENV"
+
       - name: Disk images
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -207,6 +217,25 @@ jobs:
       # requests or pushes: two images of ~43 MB on every run filled the account's included
       # storage on 2026-09-29, as the MSIX did before (desktop.yml). Every run still packs
       # the images and checks them; only the upload is left out. Download "viblyy-macos".
+      # The window as someone who opens the image sees it, since no check above can look at
+      # a layout: Finder opens the image on the runner's screen and the screen is kept. Small
+      # enough to keep on every run; allowed to fail, since it proves nothing the checks need.
+      - name: The window the image opens in
+        continue-on-error: true
+        run: |
+          dmg=$(ls dist/macos/Viblyy-*-arm64.dmg)
+          open "$dmg"
+          sleep 8
+          screencapture -x dmg-window.png
+          hdiutil detach "/Volumes/Viblyy" -force -quiet || true
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: dmg-window
+          path: dmg-window.png
+          retention-days: 2
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch'
         with:

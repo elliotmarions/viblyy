@@ -82,9 +82,9 @@ In the order they are needed for the launch:
    certificate is made from Windows too: see [Signing and notarizing](#signing-and-notarizing).
 2. ~~**A .dmg**~~ — done 2026-09-29: [`tools/make-dmg.sh`](../tools/make-dmg.sh) puts the
    app and an Applications link on an image per chip, signed and notarized with the app
-   once there is a Developer ID. Plain Finder window: no background picture or laid-out
-   icons yet, since arranging them needs Finder scripted on a screen, which the runner
-   does not give.
+   once there is a Developer ID. The window it opens in — the app, an arrow,
+   Applications — is written by dmgbuild from [`tools/dmg-settings.py`](../tools/dmg-settings.py)
+   rather than arranged in Finder, and CI keeps a screenshot of it as `dmg-window`.
 3. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
    needs its own permission and a measurement like D5's on a Mac — see
