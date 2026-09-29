@@ -5,10 +5,11 @@
 #   tools/pack-macos.sh arm64          # Apple silicon
 #   tools/pack-macos.sh x64            # Intel
 #
-# Self-contained, so nobody has to install .NET. Signed ad hoc only: an arm64 binary that is
-# not signed at all does not start, and a Developer ID signature and notarization need the
-# Apple Developer Program, which comes before the launch (docs/macos.md). Until then a
-# downloaded copy is opened with right-click → Open the first time.
+# Self-contained, so nobody has to install .NET. Signed with the hardened runtime, which
+# notarization requires, so that what runs in CI today is what Apple will be sent. The
+# identity is MACOS_SIGN_IDENTITY, ad hoc ("-") until there is a Developer ID: an arm64
+# binary that is not signed at all does not start, and a downloaded ad hoc copy is opened
+# with right-click → Open the first time (docs/macos.md).
 set -euo pipefail
 
 arch="${1:?give arm64 or x64}"
@@ -48,8 +49,17 @@ sed -e "s/\$(Version)/$version/" -e "s/\$(Build)/$build/" -e "s/\$(MinimumSystem
   "$project/Info.plist" > "$app/Contents/Info.plist"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 
-codesign --force --deep --sign - "$app"
+# Inside out, never --deep: every Mach-O file the runtime brought gets the hardened runtime
+# and no entitlements, and the bundle last, which signs the main executable.
+identity="${MACOS_SIGN_IDENTITY:--}"
+sign=(codesign --force --options runtime --sign "$identity")
+[ "$identity" = "-" ] || sign+=(--timestamp)
+find "$app/Contents/MacOS" -type f ! -name viblyy | while read -r f; do
+  if file -b "$f" | grep -q Mach-O; then "${sign[@]}" "$f"; fi
+done
+"${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
+codesign --display --verbose "$app" 2>&1 | grep -q 'flags=.*runtime'   || { echo "the app is not signed with the hardened runtime" >&2; exit 1; }
 
 zip="$out/Viblyy-$version-$arch.zip"
 rm -f "$zip"

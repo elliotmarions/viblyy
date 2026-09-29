@@ -49,24 +49,37 @@ jobs:
 
       # The packed app, started the way a hook and a person start it: the CLI answers, the
       # app listens on its socket, a signal reaches it, and quit takes it down. What it cannot
-      # show is the menu bar and the players, which need someone at the screen.
+      # show is the menu bar and the players, which need someone at the screen. Both chips:
+      # the hardened runtime refuses the JIT differently on each, so arm64 alone proves
+      # nothing about Intel. x64 runs under Rosetta, when the runner has it.
       - name: Start the app
         # Stdin is not a terminal here, so the CLI answers as it does to a hook: in its exit
         # code and in the app's log, not in words. That is what is checked.
         run: |
-          exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
-          "$exe" signal turn-start --source claude-code --session nobody < /dev/null
+          start() {
+            local arch=$1 run="${@:2}"
+            local exe=dist/macos/$arch/Viblyy.app/Contents/MacOS/viblyy
+            echo "::group::$arch"
+            $run "$exe" signal turn-start --source claude-code --session nobody < /dev/null
 
-          "$exe" run > run.log 2>&1 &
-          app=$!
-          for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
-          "$exe" signal turn-start --source claude-code --session smoke < /dev/null
-          sleep 1
-          "$exe" quit
-          for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
-          cat run.log
-          grep -q "smoke.*turn-start" run.log
-          ! kill -0 $app 2>/dev/null
+            $run "$exe" run > run-$arch.log 2>&1 &
+            local app=$!
+            for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
+            $run "$exe" signal turn-start --source claude-code --session smoke-$arch < /dev/null
+            sleep 1
+            $run "$exe" quit
+            for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
+            cat run-$arch.log
+            echo "::endgroup::"
+            grep -q "smoke-$arch.*turn-start" run-$arch.log
+            ! kill -0 $app 2>/dev/null
+          }
+          start arm64
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            start x64 arch -x86_64
+          else
+            echo "::warning::No Rosetta on this runner, so the Intel build was packed but not started"
+          fi
 
       # On a manual run and on pull requests, for two days: the zips are what gets tried on
       # a Mac, and a manual run is only possible once this file is on main. Never on a push to
