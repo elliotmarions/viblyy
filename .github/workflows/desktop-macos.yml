@@ -29,6 +29,8 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    env:
+      HAS_DEVELOPER_ID: ${{ secrets.MACOS_CERT_P12 != '' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +44,31 @@ jobs:
           dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
           dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj -c Release
 
+      # Developer ID signing and notarization (docs/macos.md), off until the secrets exist:
+      # MACOS_CERT_P12 (the Developer ID Application certificate as base64 .p12),
+      # MACOS_CERT_PASSWORD, and for notarytool APPLE_ID, APPLE_TEAM_ID and
+      # APPLE_APP_PASSWORD (an app-specific password). Without them the app is signed ad hoc,
+      # with the same hardened runtime and entitlements.
+      - name: Import the Developer ID
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
+          [ -n "$identity" ] || { echo "::error::no Developer ID Application identity in the certificate"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
       - name: Pack
         run: |
           tools/pack-macos.sh arm64
@@ -49,24 +76,83 @@ jobs:
 
       # The packed app, started the way a hook and a person start it: the CLI answers, the
       # app listens on its socket, a signal reaches it, and quit takes it down. What it cannot
-      # show is the menu bar and the players, which need someone at the screen.
+      # show is the menu bar and the players, which need someone at the screen. Both chips:
+      # the hardened runtime refuses the JIT differently on each, so arm64 alone proves
+      # nothing about Intel. x64 runs under Rosetta, when the runner has it.
       - name: Start the app
         # Stdin is not a terminal here, so the CLI answers as it does to a hook: in its exit
         # code and in the app's log, not in words. That is what is checked.
         run: |
-          exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
-          "$exe" signal turn-start --source claude-code --session nobody < /dev/null
+          start() {
+            local arch=$1 run="${@:2}"
+            local exe=dist/macos/$arch/Viblyy.app/Contents/MacOS/viblyy
+            echo "::group::$arch"
+            $run "$exe" signal turn-start --source claude-code --session nobody < /dev/null
 
-          "$exe" run > run.log 2>&1 &
-          app=$!
-          for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
-          "$exe" signal turn-start --source claude-code --session smoke < /dev/null
-          sleep 1
-          "$exe" quit
-          for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
-          cat run.log
-          grep -q "smoke.*turn-start" run.log
-          ! kill -0 $app 2>/dev/null
+            $run "$exe" run > run-$arch.log 2>&1 &
+            local app=$!
+            for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
+            $run "$exe" signal turn-start --source claude-code --session smoke < /dev/null
+            sleep 1
+            $run "$exe" quit
+            for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
+            cat run-$arch.log
+            echo "::endgroup::"
+            grep -q "smoke.*turn-start" run-$arch.log
+            ! kill -0 $app 2>/dev/null
+
+            # The menu bar app with Settings open: Avalonia's native side and Skia drawing a
+            # window, which `run` never loads, under the same hardened runtime.
+            echo "::group::$arch menu bar"
+            $run "$exe" settings > gui-$arch.log 2>&1 &
+            app=$!
+            for i in $(seq 1 50); do [ -S "$HOME/Library/Application Support/Viblyy/inbox.sock" ] && break; sleep 0.2; done
+            sleep 3
+            local alive=0; kill -0 $app 2>/dev/null && alive=1
+            $run "$exe" quit || true
+            for i in $(seq 1 50); do kill -0 $app 2>/dev/null || break; sleep 0.2; done
+            cat gui-$arch.log; tail -20 "$HOME/Library/Application Support/Viblyy/viblyy.log" || true
+            echo "::endgroup::"
+            [ $alive = 1 ] || { echo "::error::the $arch menu bar app did not stay up"; return 1; }
+            ! kill -0 $app 2>/dev/null
+          }
+          start arm64
+
+          # With a Developer ID, the hardened runtime is enforced and not only written into
+          # the signature: dyld drops DYLD_* variables for a hardened binary. An ad hoc
+          # signature is not enforced (dyld read them, 2026-09-29), so the check runs only
+          # then, and this start is what shows whether Viblyy.entitlements is enough. The
+          # control is the executable as published, before pack-macos.sh signs it.
+          if [ "$HAS_DEVELOPER_ID" = true ]; then
+            loaded() { DYLD_PRINT_LIBRARIES=1 "$1" signal turn-start --source claude-code --session nobody < /dev/null 2>&1 | grep -c 'dyld' || true; }
+            [ "$(loaded dist/macos/publish-arm64/viblyy)" -gt 0 ] || { echo "::error::the control printed nothing, so the check measures nothing"; exit 1; }
+            [ "$(loaded dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)" -eq 0 ] || { echo "::error::dyld read DYLD_PRINT_LIBRARIES, so the hardened runtime is not on"; exit 1; }
+          fi
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            start x64 arch -x86_64
+          else
+            echo "::warning::No Rosetta on this runner, so the Intel build was packed but not started"
+          fi
+
+      # Notarized after the start, so what Apple is sent is what was just seen to run. The
+      # ticket is stapled to the .app, so a Mac without a network opens it too, and the zip is
+      # made again around the stapled app.
+      - name: Notarize
+        if: env.HAS_DEVELOPER_ID == 'true'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          for zip in dist/macos/Viblyy-*.zip; do
+            arch="${zip%.zip}"; arch="${arch##*-}"
+            xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" --wait
+            xcrun stapler staple "dist/macos/$arch/Viblyy.app"
+            rm "$zip"
+            ditto -c -k --keepParent "dist/macos/$arch/Viblyy.app" "$zip"
+            spctl --assess --type execute --verbose "dist/macos/$arch/Viblyy.app"
+          done
 
       # On a manual run and on pull requests, for two days: the zips are what gets tried on
       # a Mac, and a manual run is only possible once this file is on main. Never on a push to

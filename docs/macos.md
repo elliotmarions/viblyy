@@ -56,8 +56,15 @@ In the order they are needed for the launch:
 
 1. **Developer ID and notarization.** Apple Developer Program (99 USD a year). Without it a
    downloaded copy is opened with right-click → Open the first time, and macOS 15 hides even
-   that behind System Settings → Privacy & Security → Open Anyway. Signing and notarizing can
-   run in CI (`codesign` + `notarytool` on the runner) once there is a certificate.
+   that behind System Settings → Privacy & Security → Open Anyway. Everything but the
+   certificate is ready (2026-09-29): the app is signed with the hardened runtime and
+   [`Viblyy.entitlements`](../desktop/Viblyy.Mac/Viblyy.entitlements), and
+   `desktop-macos.yml` has the import and notarization steps, which run once these
+   repository secrets exist: `MACOS_CERT_P12` (the Developer ID Application certificate as
+   base64 .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and
+   `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com). The first run
+   with them is the real test of the entitlements: an ad hoc signature does not have the
+   hardened runtime enforced, so CI could not show whether the JIT needs them.
 2. **A .dmg** with the app and an Applications link, instead of a zip.
 3. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
@@ -89,8 +96,11 @@ dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj
 The app itself is packed on a Mac, which in practice is the macOS runner:
 [`desktop-macos.yml`](../.github/workflows/desktop-macos.yml) runs both test projects, packs
 an `.app` for Apple silicon and for Intel with [`tools/pack-macos.sh`](../tools/pack-macos.sh)
-(self-contained, icon from `tools/build-icons.mjs`, signed ad hoc), and starts it: the CLI
-answers, the app listens, a signal arrives, `quit` takes it down.
+(self-contained and a single file, since `Contents/MacOS` may hold only code; icon from
+`tools/build-icons.mjs`; signed inside out with the hardened runtime, ad hoc until there is
+a Developer ID), and starts both chips, Intel under Rosetta: the CLI answers, the app
+listens, a signal arrives, the menu bar app stays up with Settings open, `quit` takes it
+down.
 
 The zips are uploaded as `viblyy-macos` on a manual run (Actions → desktop-macos → Run
 workflow) and on pull requests, for two days.
