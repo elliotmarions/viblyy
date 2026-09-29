@@ -25,6 +25,8 @@ public sealed class SettingsWindow : Window
     private readonly TextBlock _whenHint = Hint();
     private readonly TextBlock _hooks = Hint();
     private readonly Button _connect = new() { Content = "Connect Claude Code" };
+    private readonly TextBlock _version = Hint();
+    private readonly Button _download = new() { Classes = { "accent" } };
 
     // The account: a card at the top while nobody is signed in, a row at the bottom once someone is.
     private readonly StackPanel _accountCard = new() { Spacing = 8 };
@@ -108,6 +110,18 @@ public sealed class SettingsWindow : Window
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _signOut, _delete } },
         ]);
 
+        // Updates: the Mac app is a download and never updates itself, so it says when a newer
+        // one is out (Updates), and asking viblyy.com can be turned off.
+        var checkUpdates = new CheckBox { Content = "Check for updates once a day", IsChecked = Prefs.ReadCheckUpdates() };
+        checkUpdates.IsCheckedChanged += (_, _) =>
+        {
+            var on = checkUpdates.IsChecked == true;
+            Prefs.WriteCheckUpdates(on);
+            if (on) _ = _app.Updates.CheckAsync();
+            Refresh();
+        };
+        _download.Click += (_, _) => { if (_app.Updates.Available is { } r) MenuBarApp.OpenUrl(r.Url); };
+
         var openLog = new Button { Content = "Open the log" };
         openLog.Click += (_, _) => Open(Path.GetDirectoryName(_app.LogPath)!);
 
@@ -141,7 +155,9 @@ public sealed class SettingsWindow : Window
                     Section("Viblyy"),
                     login,
                     _accountRow,
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { openLog, Hint($"Version {MenuBarApp.Version}") } },
+                    checkUpdates,
+                    _download,
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { openLog, _version } },
                 ]);
         Refresh();
     }
@@ -157,6 +173,11 @@ public sealed class SettingsWindow : Window
         if (installed || string.IsNullOrEmpty(_hooks.Text))
             _hooks.Text = WindowText.Hooks(installed, _app.LastHook, DateTimeOffset.Now);
         _connect.IsVisible = !installed;
+
+        var release = _app.Updates?.Available;
+        _download.IsVisible = release is not null;
+        _download.Content = release is null ? "" : $"Download Viblyy {Updates.Show(release.Version)}";
+        _version.Text = release is null ? $"Version {MenuBarApp.Version}" : $"Version {MenuBarApp.Version} · {Updates.Show(release.Version)} is out";
     }
 
     // While the account blocks, the card is the page: the settings would only be choices for

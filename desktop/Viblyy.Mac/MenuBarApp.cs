@@ -34,6 +34,7 @@ public sealed class MenuBarApp : Application
     private Task? _running;
     private NativeMenuItem? _status;
     private NativeMenuItem? _signInItem;
+    private NativeMenuItem? _updateItem;
     private SettingsWindow? _settings;
     private TrackerView _view = TrackerView.Empty;
     private DateTimeOffset? _lastHook;
@@ -69,6 +70,9 @@ public sealed class MenuBarApp : Application
         _status = new NativeMenuItem(WindowText.Title(_view)) { IsEnabled = false };
         _signInItem = new NativeMenuItem(WindowText.AccountTitle(Account.Status)) { IsVisible = !Account.MayDuck };
         _signInItem.Click += (_, _) => ShowSettings();
+        // A newer version, when viblyy.com has one (Updates): the page to download it from.
+        _updateItem = new NativeMenuItem { IsVisible = false };
+        _updateItem.Click += (_, _) => { if (Updates.Available is { } r) OpenUrl(r.Url); };
         var settings = new NativeMenuItem("Settings…");
         settings.Click += (_, _) => ShowSettings();
         var quit = new NativeMenuItem("Quit Viblyy");
@@ -77,6 +81,7 @@ public sealed class MenuBarApp : Application
         var menu = new NativeMenu();
         menu.Add(_status);
         menu.Add(_signInItem);
+        menu.Add(_updateItem);
         menu.Add(new NativeMenuItemSeparator());
         menu.Add(settings);
         menu.Add(new NativeMenuItemSeparator());
@@ -105,6 +110,10 @@ public sealed class MenuBarApp : Application
             mayDuck: () => Account.MayDuck);
         _running = Task.Run(() => _host.RunAsync(_stop.Token));
 
+        Updates = new Updates(typeof(MenuBarApp).Assembly.GetName().Version ?? new Version(0, 0, 0), Updates.MacFeed, Log);
+        Updates.Changed += () => Dispatcher.UIThread.Post(ShowUpdate);
+        _ = Updates.RunAsync(_stop.Token);
+
         // The account is looked at once a minute: the offline allowance is read against the
         // clock, and every twelve hours it is confirmed with the server (Account.CheckEvery).
         DispatcherTimer.Run(() => { KeepAccount(); return !_quitting; }, TimeSpan.FromMinutes(1));
@@ -118,6 +127,8 @@ public sealed class MenuBarApp : Application
         typeof(MenuBarApp).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "?";
 
     public MacHost? Host => _host;
+
+    public Updates Updates { get; private set; } = null!;
 
     public DateTimeOffset? LastHook => _lastHook;
 
@@ -161,6 +172,16 @@ public sealed class MenuBarApp : Application
         {
             _signInItem.Header = WindowText.AccountTitle(Account.Status);
             _signInItem.IsVisible = !may;
+        }
+        _settings?.Refresh();
+    }
+
+    private void ShowUpdate()
+    {
+        if (_updateItem is not null && Updates.Available is var release)
+        {
+            _updateItem.Header = release is null ? "" : $"Viblyy {Updates.Show(release.Version)} is out: download…";
+            _updateItem.IsVisible = release is not null;
         }
         _settings?.Refresh();
     }
