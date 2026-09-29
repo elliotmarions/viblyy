@@ -46,6 +46,14 @@ before anything is read:
   `NativeMessagingHosts` of each Chromium browser that is installed (Chrome and its channels,
   Chromium, Edge, Brave, Vivaldi, Arc), since each reads only its own folder on the Mac.
 - The menu bar: what the music is doing, Settings, Quit. No Dock icon.
+- **Updates, told and not installed.** The app is a download, so nothing updates it. Once at
+  the start and once a day it reads `https://viblyy.com/mac/latest.json`
+  ([`site/mac/latest.json`](../site/mac/latest.json): a version and a link on viblyy.com,
+  `Updates` in Core). A newer version shows in the menu and in Settings with a button to the
+  download page. The request carries no id, cookie or version; "Check for updates once a
+  day" in Settings turns it off. **At each release, raise the version in that file after the
+  new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
+  version newer than `Viblyy.Mac.csproj` builds.
 - Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
   Open at login (a LaunchAgent), the log.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`.

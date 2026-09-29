@@ -5,6 +5,8 @@ namespace Viblyy.Tests;
 /// registry's — string, int, string[] — so a reader written against the registry reads the file
 /// the same way.
 /// </summary>
+// Both swap SettingsStore.Current, which is one for the whole process: not side by side.
+[Collection("SettingsStore.Current")]
 public sealed class SettingsStoreTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "viblyy-settings-" + Guid.NewGuid().ToString("N"));

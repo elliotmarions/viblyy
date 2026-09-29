@@ -24,6 +24,7 @@ public static class Prefs
     private const string ModeValue = "Mode";
     private const string ThemeValue = "Theme";
     private const string WslHooksValue = "WslHooks";
+    private const string CheckUpdatesValue = "CheckUpdates";
 
     /// <summary>
     /// How far the music goes down, in percent of what is playing: the extension's
@@ -132,6 +133,25 @@ public static class Prefs
     {
         SettingsStore.Current.Set(DuckAtValue, Word(mode));
     }
+
+    /// <summary>
+    /// Whether the Mac app asks viblyy.com once a day for a newer version (Updates). On until
+    /// turned off; anything unreadable is on, so a broken file never leaves someone on an old
+    /// version without knowing.
+    /// </summary>
+    public static bool ReadCheckUpdates()
+    {
+        try
+        {
+            return SettingsStore.Current.Get(CheckUpdatesValue) as string != "off";
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return true;
+        }
+    }
+
+    public static void WriteCheckUpdates(bool on) => SettingsStore.Current.Set(CheckUpdatesValue, on ? "on" : "off");
 
     /// <summary>
     /// The WSL distributions Viblyy's hooks were written into (<see cref="Wsl"/>). Kept here
