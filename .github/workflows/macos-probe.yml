@@ -52,6 +52,15 @@ jobs:
             -framework CoreAudio \
             -framework AVFoundation
 
+      - name: Build the Accessibility probe
+        # Also run by hand on hardware: Claude Desktop's stop button through the
+        # Accessibility API (docs/macos.md). Here it is built, and asked for the running apps,
+        # which needs no permission; `dump` and `watch` need Accessibility and Claude
+        # Desktop, which a runner has neither of.
+        run: |
+          swiftc -O tools/macos-probe/ax.swift -o viblyy-ax-probe
+          ./viblyy-ax-probe list
+
       - name: Run
         # The probe always exits 0 — it measures, it does not fail things. Without
         # continue-on-error a crash would still hide the steps that managed to print
