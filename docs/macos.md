@@ -65,7 +65,11 @@ In the order they are needed for the launch:
    `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com). The first run
    with them is the real test of the entitlements: an ad hoc signature does not have the
    hardened runtime enforced, so CI could not show whether the JIT needs them.
-2. **A .dmg** with the app and an Applications link, instead of a zip.
+2. ~~**A .dmg**~~ — done 2026-09-29: [`tools/make-dmg.sh`](../tools/make-dmg.sh) puts the
+   app and an Applications link on an image per chip, signed and notarized with the app
+   once there is a Developer ID. Plain Finder window: no background picture or laid-out
+   icons yet, since arranging them needs Finder scripted on a screen, which the runner
+   does not give.
 3. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
    (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
    needs its own permission and a measurement like D5's on a Mac — see
@@ -100,15 +104,17 @@ an `.app` for Apple silicon and for Intel with [`tools/pack-macos.sh`](../tools/
 `tools/build-icons.mjs`; signed inside out with the hardened runtime, ad hoc until there is
 a Developer ID), and starts both chips, Intel under Rosetta: the CLI answers, the app
 listens, a signal arrives, the menu bar app stays up with Settings open, `quit` takes it
-down.
+down. [`tools/make-dmg.sh`](../tools/make-dmg.sh) then puts each app on a disk image with a
+link to Applications, and checks the mounted image: the app still verifies, and nothing
+else is on it.
 
-The zips are uploaded as `viblyy-macos` on a manual run (Actions → desktop-macos → Run
+The disk images are uploaded as `viblyy-macos` on a manual run (Actions → desktop-macos → Run
 workflow) and on pull requests, for two days.
 
 ## Testing it on a Mac
 
-1. Download `viblyy-macos`, unzip the zip for the Mac's chip (`arm64` for Apple silicon,
-   `x64` for Intel; `uname -m` says which), and move Viblyy.app to Applications.
+1. Download `viblyy-macos`, open the `.dmg` for the Mac's chip (`arm64` for Apple silicon,
+   `x64` for Intel; `uname -m` says which), and drag Viblyy onto Applications.
 2. Right-click → Open, and Open again in the warning. Settings opens on Sign in to Viblyy,
    and the icon is in the menu bar.
 3. Sign in via browser. After the web page, the browser asks whether to open Viblyy: allow it,

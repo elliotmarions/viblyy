@@ -14,6 +14,7 @@ on:
       - 'desktop/Viblyy.Mac.Tests/**'
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
+      - 'tools/make-dmg.sh'
       - '.github/workflows/desktop-macos.yml'
   pull_request:
     paths:
@@ -23,6 +24,7 @@ on:
       - 'desktop/Viblyy.Mac.Tests/**'
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
+      - 'tools/make-dmg.sh'
       - '.github/workflows/desktop-macos.yml'
   workflow_dispatch:
 
@@ -154,13 +156,33 @@ jobs:
             spctl --assess --type execute --verbose "dist/macos/$arch/Viblyy.app"
           done
 
-      # On a manual run and on pull requests, for two days: the zips are what gets tried on
-      # a Mac, and a manual run is only possible once this file is on main. Never on a push to
+      # The download: a disk image per chip around the app as it now is, stapled when it was
+      # notarized. The image is notarized and stapled too, since it is what the browser marks
+      # as downloaded and what Gatekeeper sees first.
+      - name: Disk images
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          for arch in arm64 x64; do
+            tools/make-dmg.sh $arch
+            if [ "$HAS_DEVELOPER_ID" = true ]; then
+              dmg=$(ls dist/macos/Viblyy-*-$arch.dmg)
+              xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_APP_PASSWORD" --wait
+              xcrun stapler staple "$dmg"
+              spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+            fi
+          done
+
+      # On a manual run and on pull requests, for two days: the disk images are what gets
+      # tried on a Mac, and a manual run is only possible once this file is on main. Never on a push to
       # main — the MSIX taught that artifacts on every push fill the account's quota
       # (desktop.yml). Download "viblyy-macos" from the run.
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
         with:
           name: viblyy-macos
-          path: dist/macos/*.zip
+          path: dist/macos/*.dmg
           retention-days: 2
