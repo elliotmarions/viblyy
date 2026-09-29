@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  What the hardened runtime lets Viblyy do beyond its defaults. tools/pack-macos.sh signs the
+  app with this file.
+
+  allow-jit and allow-unsigned-executable-memory: the .NET runtime compiles code as it runs.
+  Both are in Microsoft's default set for .NET (learn.microsoft.com, "macOS notarization
+  issues"). They cannot be measured away in CI: an ad hoc signature does not have the
+  hardened runtime enforced (dyld still read DYLD_PRINT_LIBRARIES, 2026-09-29), so the app
+  started there without any entitlement proves nothing. Once there is a Developer ID,
+  desktop-macos.yml starts the Developer ID build before notarizing it, and checks that the
+  runtime is enforced; that is the measurement.
+
+  The rest of Microsoft's set is left out on purpose: allow-dyld-environment-variables (only
+  for debugging) and disable-library-validation (every library in the app is signed with
+  the same identity, so validation passes). Add one only when that measurement fails
+  without it.
+
+  automation.apple-events: Spotify and Music are turned down by Apple Events (osascript,
+  Players.cs). Without it macOS refuses the events to a hardened app and never asks.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>
