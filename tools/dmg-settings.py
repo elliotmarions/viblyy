@@ -20,7 +20,10 @@ symlinks = {"Applications": "/Applications"}
 icon = defines.get("icon")  # noqa: F821
 
 background = "builtin-arrow"
-window_rect = ((200, 120), (640, 400))
+# builtin-arrow is a fixed 640 x 240 picture with the arrow centred at y 120 (dmgbuild's
+# resources/builtin-arrow.tiff), so the window is that size (280 with the title bar) and the
+# icons sit on the arrow's line. A taller window left the arrow above the icons (CI, 2026-09-29).
+window_rect = ((200, 120), (640, 280))
 default_view = "icon-view"
 show_toolbar = False
 show_status_bar = False
@@ -33,8 +36,8 @@ icon_size = 128
 text_size = 13
 arrange_by = None
 icon_locations = {
-    name: (160, 190),
-    "Applications": (480, 190),
+    name: (140, 120),
+    "Applications": (500, 120),
 }
 # No hide_extensions: it hides ".app" by setting Finder information on the bundle, and codesign
 # --strict then refuses the app as carrying "detritus" (CI, 2026-09-29). Finder hides the
