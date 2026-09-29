@@ -78,7 +78,8 @@ In the order they are needed for the launch:
    base64 .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and
    `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com). The first run
    with them is the real test of the entitlements: an ad hoc signature does not have the
-   hardened runtime enforced, so CI could not show whether the JIT needs them.
+   hardened runtime enforced, so CI could not show whether the JIT needs them. The
+   certificate is made from Windows too: see [Signing and notarizing](#signing-and-notarizing).
 2. ~~**A .dmg**~~ — done 2026-09-29: [`tools/make-dmg.sh`](../tools/make-dmg.sh) puts the
    app and an Applications link on an image per chip, signed and notarized with the app
    once there is a Developer ID. The window it opens in — the app, an arrow,
@@ -124,6 +125,38 @@ else is on it.
 
 The disk images are uploaded as `viblyy-macos` only on a manual run (Actions → desktop-macos → Run
 workflow, on main or a branch), for two days; pull requests pack and check them without uploading.
+
+## Signing and notarizing
+
+Once, after the Apple Developer Program membership is active, and all of it from Windows. Apple's
+own way to make the certificate is Keychain Access on a Mac, which only makes a key and a signing
+request; [`tools/developer-id.sh`](../tools/developer-id.sh) does the same with openssl in Git Bash.
+It keeps everything in `%USERPROFILE%\viblyy-signing`, never in the repository.
+
+1. `tools/developer-id.sh csr <your Apple ID email> "<your name>"` makes the private key and
+   `developer-id.certSigningRequest`.
+2. developer.apple.com → Certificates, IDs & Profiles → Certificates → +, choose **Developer ID
+   Application** and **G2 Sub-CA**, upload the request, and download the certificate. Only the
+   account holder may make one, and there can be five at most; it is valid for five years.
+3. `tools/developer-id.sh p12 <the downloaded .cer>` checks that it is a Developer ID
+   Application certificate, made from that key, signed by Apple's G2 intermediate, and packs key,
+   certificate and intermediate into `developer-id.p12` with a password of its own (3DES and
+   SHA-1, which every macOS imports; CI's step "The .p12 from developer-id.sh imports" checks
+   the shape on a Mac with a throwaway authority).
+4. Make an app-specific password at account.apple.com → Sign-In and Security → App-Specific
+   Passwords, and look up the team id (ten characters, developer.apple.com/account →
+   Membership details).
+5. `tools/developer-id.sh secrets` asks for the Apple ID, the team id and that password, and sets
+   the five secrets with `gh`, each on stdin.
+6. Actions → desktop-macos → Run workflow on `main`. That run signs with the Developer ID,
+   checks that dyld no longer reads `DYLD_*` (the hardened runtime is enforced), starts both
+   chips under it, and notarizes and staples both apps and both images. If a start fails there
+   and not ad hoc, the JIT needs an entitlement that `Viblyy.entitlements` leaves out: add the
+   one the crash names, and only that one.
+
+**Back up the `viblyy-signing` folder** (a USB stick or a password manager's file store): the key
+in it is what signs as you. Losing it means a new certificate; leaking it means revoking it at
+developer.apple.com and signing a new release with a new one.
 
 ## Testing it on a Mac
 

@@ -16,6 +16,7 @@ on:
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
       - 'tools/dmg-settings.py'
+      - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   pull_request:
     paths:
@@ -27,6 +28,7 @@ on:
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
       - 'tools/dmg-settings.py'
+      - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   workflow_dispatch:
 
@@ -47,6 +49,30 @@ jobs:
         run: |
           dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
           dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj -c Release
+
+      # tools/developer-id.sh makes the .p12 on Windows with openssl, and only a Mac can say
+      # whether `security import` takes it. A throwaway authority stands in for Apple's, so
+      # the file has the real shape (key, certificate, intermediate, 3DES) without a real
+      # certificate; the identity is not trusted, so `find-identity` is asked without -v.
+      - name: The .p12 from developer-id.sh imports
+        run: |
+          fake="$RUNNER_TEMP/fake-developer-id"; mkdir -p "$fake"
+          printf 'keyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > "$fake/ext"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Fake Developer ID CA" \
+            -addext basicConstraints=critical,CA:TRUE -keyout "$fake/ca.key" -out "$fake/ca.pem"
+          export VIBLYY_SIGNING="$fake/signing" VIBLYY_DEVELOPER_ID_CA="$fake/ca.pem"
+          tools/developer-id.sh csr ci@example.com "CI"
+          openssl x509 -req -in "$VIBLYY_SIGNING/developer-id.certSigningRequest" -days 1 \
+            -CA "$fake/ca.pem" -CAkey "$fake/ca.key" -CAcreateserial -outform DER -out "$fake/app.cer" \
+            -subj "/CN=Developer ID Application: CI (ABCDE12345)" -extfile "$fake/ext"
+          tools/developer-id.sh p12 "$fake/app.cer"
+          keychain="$RUNNER_TEMP/fake.keychain-db"
+          security create-keychain -p ci "$keychain"
+          security import "$VIBLYY_SIGNING/developer-id.p12" -k "$keychain" \
+            -P "$(cat "$VIBLYY_SIGNING/developer-id.p12.password")" -T /usr/bin/codesign
+          security find-identity -p codesigning "$keychain" | tee "$fake/found"
+          grep -q 'Developer ID Application: CI (ABCDE12345)' "$fake/found"
+          security delete-keychain "$keychain"
 
       # Developer ID signing and notarization (docs/macos.md), off until the secrets exist:
       # MACOS_CERT_P12 (the Developer ID Application certificate as base64 .p12),
