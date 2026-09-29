@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="Viblyy for Windows: the same quiet for music that plays in an app. Not ready yet — get a mail when it is.">
-<title>Viblyy for Windows — turn down music in desktop apps</title>
+<meta name="description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. Free in the Microsoft Store.">
+<title>Viblyy for Windows — turn music down while Claude answers</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
   domain, www, and the workers.dev address the deploy is checked on — and every page
@@ -17,8 +17,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/windows">
-<meta property="og:title" content="Viblyy for Windows — turn down music in desktop apps">
-<meta property="og:description" content="Viblyy for Windows: the same quiet for music that plays in an app. Not ready yet — get a mail when it is.">
+<meta property="og:title" content="Viblyy for Windows — turn music down while Claude answers">
+<meta property="og:description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. Free in the Microsoft Store.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -28,75 +28,8 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="site.css">
 <style>
-  .notify-wrap { margin: 30px auto 0; }
-
-  /* ---------- the "Tell me" form ----------
-     The button opens it. Without JavaScript the button is a link to #notify and :target
-     does the same; with it, the page adds .open and moves focus into the field. */
-  .notify-form { display: none; max-width: 440px; margin: 0 auto; text-align: left; }
-  .notify-form:target,
-  .notify-form.open { display: block; }
-  .notify-wrap:has(.notify-form:target) .notify,
-  .notify-wrap.opened .notify { display: none; }
-  .notify-form label[for] {
-    display: block;
-    margin: 0 0 8px;
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-2);
-  }
-  .notify-form .field {
-    display: flex;
-    gap: 8px;
-    padding: 6px;
-    border: 1.5px solid var(--text);
-    border-radius: 13px;
-    background: var(--bg);
-  }
-  .notify-form .field:focus-within { border-color: var(--brand-ink); box-shadow: 0 0 0 3px rgb(152 149 187 / 22%); }
-  .notify-form input[type="email"] {
-    flex: 1;
-    min-width: 0;
-    padding: 10px 12px;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    font: 500 17px/1.2 var(--font);
-    outline: none;
-  }
-  .notify-form input::placeholder { color: var(--text-3); }
-  .notify-form button {
-    flex: none;
-    padding: 10px 18px;
-    border: 0;
-    border-radius: 9px;
-    background: var(--text);
-    color: var(--bg);
-    font: 700 16px/1.2 var(--font);
-    cursor: pointer;
-    transition: opacity 0.18s;
-  }
-  .notify-form button:hover { opacity: 0.88; }
-  .notify-form button:disabled { opacity: 0.55; cursor: progress; }
-  .notify-form .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-  .notify-form .status { margin: 12px 0 0; min-height: 1.5em; font-size: 15px; font-weight: 600; }
-  .notify-form .status:empty { display: none; }
-  .notify-form .status.ok { color: var(--play); }
-  .notify-form .status.bad { color: var(--svc-claude); }
-  .notify-form.done .field { display: none; }
-  .notify-form .fine { margin: 12px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-3); }
-  .notify-form .fine a { color: var(--text-2); text-underline-offset: 2px; }
-  .page-head .soon {
-    display: inline-block;
-    margin-bottom: 18px;
-    padding: 4px 11px;
-    border: 1px solid var(--line);
-    border-radius: 999px;
-    background: var(--bg);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-2);
-  }
+  .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
+  .which { margin: 16px auto 0; max-width: 52ch; font-size: 14px; line-height: 1.6; color: var(--text-3); }
 
   /* ---------- the mixer ---------- */
   .stage { max-width: 620px; margin: 60px auto 0; padding: 0 24px; }
@@ -166,38 +99,28 @@
 
   /* ---------- words ---------- */
   .doc h2 { margin: 72px 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.025em; }
-  .doc p { margin: 0 0 12px; font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc p, .doc li { font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc p { margin: 0 0 12px; }
+  .doc ol, .doc ul { margin: 0 0 12px; padding-left: 22px; }
+  .doc li { margin: 6px 0; }
+  .doc li strong { color: var(--text); font-weight: 600; }
 
   @media (max-width: 560px) {
     .row { grid-template-columns: 1fr 44px; gap: 8px 12px; }
     .row .meter { grid-column: 1 / -1; grid-row: 2; }
   }
 
-  /* The address field and its button are the only things on the site a phone is asked to
-     type into: 46px tall for a thumb, and the 17px text is what keeps iOS from zooming
-     the page in on focus. */
-  @media (hover: none) and (pointer: coarse) {
-    .notify-form input[type="email"] { padding-block: 13px; }
-    .notify-form button { padding-block: 13px; }
-  }
 </style>
 </head>
 <body>
 <!--
-  The Windows app, announced and not sold. It lives in desktop/ as vibly-probe: the half
-  that turns an application down works and is verified (docs/desktop.md), the half that
-  knows when an answer has landed does not exist. The page says exactly that, because a
-  "coming soon" with nothing behind it reads as a promise with a date in it.
+  The Windows app's page, since the launch: the Microsoft Store listing is where it is got,
+  and the Store signs and updates it (docs/desktop.md, D7b). Until the launch this page took
+  addresses for one mail ("Tell me", POST /api/notify in worker/index.js); the route stays so
+  that the list can be read and the mail sent, and each address deleted after it, as the
+  form promised.
 
-  No price, on purpose. The store listing's Non-Trader declaration rests on there being
-  nothing to sell alongside the extension; it is revisited the day the app is sold, and a
-  price on this page would be the first sign of that day (docs/store-listing.md).
-
-  "Tell me" opens a form that takes an address. It used to be a mailto, on the grounds that
-  a form needs a server; in practice a mailto opens nothing for anyone without a mail client
-  set up, so the button did nothing for most people. The server is the site's own Worker
-  (worker/index.js): one route, one KV key per address, nothing else kept. The extension
-  still has no server — the footer on this page says so, and says what the exception is.
+  No price, on purpose: see docs/store-listing.md on the Non-Trader declaration.
 -->
 <header class="nav">
   <a class="brand" href="index.html" aria-label="Viblyy home">
@@ -222,32 +145,15 @@
       <use href="#curve" transform="translate(40 74) scale(12.5 3.6)"/>
       <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
     </svg>
-    <span class="soon">Not ready yet</span>
     <h1>Viblyy for Windows.</h1>
-    <p class="lede">The same quiet for music that plays in an app — the Spotify app, Tidal, foobar2000, VLC.</p>
-    <div class="notify-wrap">
-      <a class="cta notify" id="notify-open" href="#notify">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="7.5" width="24" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M5.5 9.5 16 17l10.5-7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span><small>Get a mail when it&rsquo;s ready</small><strong>Tell me</strong></span>
+    <p class="lede">Whatever plays on your PC goes down while Claude answers, and comes back when you write again.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://apps.microsoft.com/detail/9MZ572TK9D35">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
+        <span><small>Free in the</small><strong>Microsoft Store</strong></span>
       </a>
-
-      <form class="notify-form" id="notify" method="post" action="/api/notify">
-        <label for="notify-email">Your email address</label>
-        <div class="field">
-          <input id="notify-email" name="email" type="email" required maxlength="254"
-                 autocomplete="email" inputmode="email" placeholder="you@example.com">
-          <button type="submit">Tell me</button>
-        </div>
-        <div class="trap" aria-hidden="true">
-          <label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label>
-        </div>
-        <p class="status" id="notify-status" role="status" aria-live="polite"></p>
-        <p class="fine">One mail when Viblyy for Windows is ready, then the address is deleted.
-        It is used for nothing else. Changed your mind?
-        <a href="mailto:support@viblyy.com?subject=Viblyy%20for%20Windows%20%E2%80%94%20remove%20my%20address">Write</a>
-        and it is removed.</p>
-      </form>
     </div>
+    <p class="which">For Windows 10 and 11.</p>
   </section>
 
   <section class="stage" aria-label="Sketch: an app's volume turned down while you read, and an app you paused left alone">
@@ -270,28 +176,41 @@
   </section>
 
   <div class="doc">
-    <h2>Where it stands</h2>
-    <p>Half of it works. It can turn one app down and back up without touching the rest, hold
-    the level when a player tries to put its own volume back, and pause one that refuses to
-    stay down — then take all of it back.</p>
-    <p>The other half is knowing when an answer has landed. In the browser, that is what the
-    Chrome extension is for. Outside the browser there is no answer to that question yet, and
-    until there is, there is nothing to ship.</p>
+    <h2>Get started</h2>
+    <ol>
+      <li><strong>Get Viblyy</strong> from the Microsoft Store, and open it.</li>
+      <li><strong>Sign in.</strong> Your account is your email address, and nothing about your
+      music or your conversations goes with it.</li>
+      <li><strong>Tick where you use Claude.</strong> Viblyy sets up the rest, and Claude Code
+      takes one paste.</li>
+      <li><strong>Play something and ask.</strong> The music goes down while the answer is on
+      screen, and comes back when you send the next message.</li>
+    </ol>
 
-    <h2>Until then</h2>
-    <p>If you listen in the browser — including Spotify installed from open.spotify.com as an
-    app — the <a href="index.html">Chrome extension</a> already covers it.</p>
+    <h2>What it follows</h2>
+    <ul>
+      <li><strong>Claude Code</strong>, wherever it runs, <strong>the Claude desktop app</strong>,
+      <strong>the ChatGPT app</strong> and <strong>Codex</strong>.</li>
+      <li><strong>Any program playing sound</strong>: the Spotify app, Tidal, foobar2000, VLC.
+      Only that program goes down, to the level you choose, or it is paused; one you paused
+      yourself is left alone, and a volume you change by hand stays where you put it.</li>
+      <li><strong>Music in Chrome, and AI in the browser</strong>, with the
+      <a href="index.html">Viblyy extension</a>: turn on &ldquo;Link with Viblyy Desktop&rdquo;
+      in its settings, and the two move together.</li>
+    </ul>
+    <p>On a Mac? There is <a href="mac.html">Viblyy for Mac</a>. What the app looks at and
+    keeps is in the <a href="privacy.html">privacy policy</a>.</p>
   </div>
 </main>
 
 <footer class="site-foot">
-  <span>The extension: no account, no server. Only the address you leave here is sent anywhere.</span>
+  <span>The extension: no account, no server. The desktop apps: an account, and nothing about your music or your chats in it.</span>
   <nav aria-label="Footer">
     <a href="start.html">Get started</a>
     <a href="works-with.html">Works with</a>
     <a href="privacy.html">Privacy</a>
     <a href="support.html">Support</a>
-    <a href="windows.html" aria-current="page">Windows app — get notified</a>
+    <a href="windows.html" aria-current="page">Windows app</a>
     <a href="mac.html">Mac app</a>
   </nav>
 </footer>
@@ -309,64 +228,6 @@
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(true); return; }
   let ducked = false;
   setInterval(() => set(ducked = !ducked), 3400);
-})();
-
-(() => {
-  const wrap = document.querySelector('.notify-wrap');
-  const opener = document.getElementById('notify-open');
-  const form = document.getElementById('notify');
-  const email = document.getElementById('notify-email');
-  const button = form.querySelector('button');
-  const status = document.getElementById('notify-status');
-
-  const MESSAGES = {
-    ok: 'Thanks — you’ll get one mail when it’s ready.',
-    invalid: 'That doesn’t look like an email address.',
-    error: 'Something went wrong. Try again in a moment.',
-  };
-  const show = result => {
-    status.textContent = MESSAGES[result] || MESSAGES.error;
-    status.className = 'status ' + (result === 'ok' ? 'ok' : 'bad');
-    form.classList.toggle('done', result === 'ok');
-  };
-  const open = focus => {
-    wrap.classList.add('opened');
-    form.classList.add('open');
-    if (focus) email.focus();
-  };
-
-  opener.addEventListener('click', e => {
-    e.preventDefault();
-    open(true);
-  });
-
-  // Back from the no-JavaScript POST: the Worker redirects here with ?notify=<result>.
-  const back = new URLSearchParams(location.search).get('notify');
-  if (back) {
-    open(false);
-    show(back);
-    history.replaceState(null, '', location.pathname);
-  }
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (!email.checkValidity()) { show('invalid'); email.focus(); return; }
-    button.disabled = true;
-    status.textContent = '';
-    try {
-      const res = await fetch(form.action, {
-        method: 'POST',
-        body: new FormData(form),
-        headers: { Accept: 'application/json' },
-      });
-      const { result } = await res.json();
-      show(result);
-    } catch {
-      show('error');
-    } finally {
-      button.disabled = false;
-    }
-  });
 })();
 </script>
 </body>
