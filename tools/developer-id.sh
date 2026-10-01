@@ -89,7 +89,10 @@ p12)
 
   if [ -n "$ca" ]; then pem "$ca" > "$work/ca.pem"
   else curl -fsSL "$ca_url" -o "$work/ca.der" || die "could not download $ca_url"; pem "$work/ca.der" > "$work/ca.pem"; fi
-  openssl verify -partial_chain -CAfile "$work/ca.pem" "$work/cert.pem" >/dev/null 2>&1 \
+  # -ignore_critical: a real Developer ID certificate carries Apple's own extension
+  # 1.2.840.113635.100.6.1.13 marked critical, which openssl does not know and so refuses.
+  # The signature is still checked against the intermediate.
+  openssl verify -ignore_critical -partial_chain -CAfile "$work/ca.pem" "$work/cert.pem" >/dev/null 2>&1 \
     || die "the certificate is not signed by Apple's Developer ID G2 intermediate. Was \"G2 Sub-CA\" chosen?"
 
   password="$(openssl rand -hex 24)"
