@@ -15,6 +15,14 @@ public static class AppPlatform
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Viblyy");
 
     public static ISecretBox Secrets { get; set; } = new NoSecretBox();
+
+    /// <summary>
+    /// The person's preferred languages, in order, as the system keeps them: Settings'
+    /// language list on Windows, System Settings' on the Mac. Claude Desktop picks its own
+    /// language from this list when none was chosen in it (<see cref="ClaudeLanguage"/>).
+    /// Nothing set is no list, and the display language stands in.
+    /// </summary>
+    public static Func<IReadOnlyList<string>> SystemLanguages { get; set; } = () => [];
 }
 
 /// <summary>

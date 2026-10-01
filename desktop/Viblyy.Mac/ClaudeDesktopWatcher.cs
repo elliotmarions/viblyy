@@ -96,6 +96,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                         app = new AxApp(process.Id);
                         var woke = app.Wake();
                         log($"following Claude Desktop's chat and Code tab (pid {process.Id}, AXManualAccessibility: {(woke == 0 ? "accepted" : $"error {woke}")})");
+                        // Its buttons are found by their English names. In another language
+                        // nothing will be seen, and the log should say why.
+                        if (ClaudeLanguage.Read() is { } locale && !ClaudeLanguage.IsEnglish(locale))
+                            log($"Claude Desktop is set to {ClaudeLanguage.Name(locale)} ({locale}): its buttons are looked for by their English names and will not be found");
                     }
 
                     var began = Stopwatch.GetTimestamp();

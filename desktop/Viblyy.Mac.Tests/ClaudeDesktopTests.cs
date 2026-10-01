@@ -295,6 +295,46 @@ public sealed class ClaudeDesktopTests
         Assert.Contains("Accessibility", SettingsWindow.DesktopHint(allowed: false));
     }
 
+    // ------------------------------------------------------------ the language
+
+    [Fact]
+    public void In_another_language_settings_says_so_before_anything_else()
+    {
+        var german = SettingsWindow.DesktopHint(allowed: true, locale: "de-DE");
+        Assert.StartsWith(WindowText.LanguageTitle, german);
+        Assert.Contains("German", german);
+        Assert.Equal(SettingsWindow.DesktopHint(allowed: true), SettingsWindow.DesktopHint(allowed: true, locale: "en-US"));
+        Assert.Equal(SettingsWindow.DesktopHint(allowed: false), SettingsWindow.DesktopHint(allowed: false, locale: null));
+    }
+
+    [Fact]
+    public void The_macs_language_list_is_read_in_its_order()
+    {
+        // What `defaults read -g AppleLanguages` prints.
+        const string printed = "(\n    \"sv-SE\",\n    \"en-SE\",\n    de\n)\n";
+        Assert.Equal(["sv-SE", "en-SE", "de"], MacPlatform.LanguagesIn(printed));
+        Assert.Empty(MacPlatform.LanguagesIn(""));
+        Assert.Empty(MacPlatform.LanguagesIn("The domain/default pair of (kCFPreferencesAnyApplication, AppleLanguages) does not exist\n"));
+    }
+
+    [Fact]
+    public void A_claude_never_set_takes_the_systems_first_language_it_has()
+    {
+        var before = AppPlatform.SystemLanguages;
+        try
+        {
+            AppPlatform.SystemLanguages = () => ["sv-SE", "de-AT", "en-US"];
+            Assert.Equal(["sv-SE", "de-AT", "en-US"], ClaudeLanguage.PreferredLanguages());
+            Assert.Equal("de-DE", ClaudeLanguage.Effective(null, ClaudeLanguage.PreferredLanguages()));
+            AppPlatform.SystemLanguages = () => [];
+            Assert.Single(ClaudeLanguage.PreferredLanguages());
+        }
+        finally
+        {
+            AppPlatform.SystemLanguages = before;
+        }
+    }
+
     [Fact]
     public void Off_the_mac_nothing_is_allowed_and_nothing_is_called()
     {
