@@ -172,6 +172,14 @@ answer. On a manual run Claude Desktop is installed on the runner and started si
 and looked at through the app and through the probe — the real tree through the real
 calls, with no chat in it.
 
+**Measured there, 2026-10-01** (macos-latest, Apple silicon, Claude Desktop 1.46388.4,
+signed out): the runner is allowed Accessibility; the app is found by its path;
+`AXManualAccessibility` is accepted; the sign-in window is 37 elements, walked in 29 ms,
+with none of the four buttons in it, as it should be. The first try stood still for ten
+minutes, on `open` waiting for Gatekeeper and not on the look; the look got its two-second
+limit all the same, and a look given up on counts as no look. That is all a signed-out
+window can say: the list above stands until a Mac with a chat in it.
+
 ## Building it
 
 On Windows, to check that it compiles and to run its tests:

@@ -196,7 +196,7 @@ jobs:
             kill $look 2>/dev/null && echo "::error::viblyy look did not come back in 30 s"
             cat look-claude.log
             swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
-            "$RUNNER_TEMP/viblyy-ax-probe" dump | tail -150 || true
+            "$RUNNER_TEMP/viblyy-ax-probe" dump | grep -v 'AXMenu' | head -150 || true
             screencapture -x claude-window.png || true
             grep -q '^Claude Desktop: pid ' look-claude.log
           fi
