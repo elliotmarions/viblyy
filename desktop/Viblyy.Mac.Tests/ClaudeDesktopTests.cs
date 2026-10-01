@@ -174,6 +174,119 @@ public sealed class ClaudeDesktopTests
         Assert.False(ClaudeDesktopWatcher.IsInside(bundle, null));
     }
 
+    // ------------------------------------------------------------ the tuning
+
+    private static ClaudeDesktopTuning Tuned(params (string Name, object Value)[] values)
+    {
+        var store = new MemorySettingsStore();
+        foreach (var (name, value) in values) store.Set(ClaudeDesktopTuning.Prefix + name, value);
+        return ClaudeDesktopTuning.Read(store);
+    }
+
+    [Fact]
+    public void With_nothing_in_the_file_the_tuning_is_the_codes_own()
+    {
+        var tuning = Tuned();
+        Assert.Empty(tuning.FromFile);
+        Assert.Equal([ClaudeDesktopLabels.Stop], tuning.StopLabels);
+        Assert.Equal([ClaudeDesktopLabels.Send], tuning.SendLabels);
+        Assert.Equal(ClaudeDesktopTuning.Default.Look, tuning.Look);
+        Assert.Equal(MinimisedAnswer.Claude, tuning.Cpu);
+        Assert.Equal(CoveredAs.Shown, tuning.Covered);
+        Assert.Contains("the code's own", tuning.Describe());
+    }
+
+    [Fact]
+    public void A_name_from_the_file_is_the_one_looked_for()
+    {
+        var tuning = Tuned(("StopLabels", new[] { "Stop generating", "Stop response" }), ("ButtonRoles", new[] { "AXLink" }));
+        Assert.Equal(["StopLabels", "ButtonRoles"], tuning.FromFile);
+        Assert.Contains("StopLabels", tuning.Describe());
+
+        Assert.True(AxButtons.Look([Group(new Node("AXLink", "Stop generating"))], tuning: tuning).Stop);
+        // The file's roles replace the code's: a button is no longer one.
+        Assert.False(AxButtons.Look([Group(Button("Stop response"))], tuning: tuning).Stop);
+        // What the file does not name stays the code's.
+        Assert.True(AxButtons.Look([Group(new Node("AXLink", "Send message"))], tuning: tuning).SendReady);
+    }
+
+    [Fact]
+    public void A_value_that_cannot_be_read_is_the_default_and_is_not_said_to_be_from_the_file()
+    {
+        var tuning = Tuned(
+            ("StopLabels", Array.Empty<string>()),
+            ("SendLabels", "Send message"),          // a string where a list belongs
+            ("LookMs", 5),                            // faster than any look should be
+            ("TypingLookMs", 60000),
+            ("Cpu", "fast"),
+            ("Covered", "sometimes"));
+        Assert.Empty(tuning.FromFile);
+        Assert.Equal([ClaudeDesktopLabels.Stop], tuning.StopLabels);
+        Assert.Equal(ClaudeDesktopTuning.Default.Look, tuning.Look);
+        Assert.Equal(ClaudeDesktopTuning.Default.TypingLook, tuning.TypingLook);
+        Assert.Equal(CoveredAs.Shown, tuning.Covered);
+    }
+
+    [Fact]
+    public void The_looks_and_the_cpu_and_covered_are_read()
+    {
+        var tuning = Tuned(("LookMs", 250), ("TypingLookMs", 100), ("Cpu", "1.5, 20, 0.8, 4, 2"), ("Covered", "still"));
+        Assert.Equal(TimeSpan.FromMilliseconds(250), tuning.Look);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), tuning.TypingLook);
+        Assert.Equal(new MinimisedAnswer.Shape(1.5, 20, 0.8, 4, 2), tuning.Cpu);
+        Assert.Equal(CoveredAs.Still, tuning.Covered);
+    }
+
+    [Theory]
+    [InlineData("0.2,3,0.15,5,3", true)]
+    [InlineData("0.2,3,0.15,5", false)]        // four
+    [InlineData("3,0.2,0.15,5,3", false)]      // the band upside down
+    [InlineData("0.2,3,0.5,5,3", false)]       // quiet above where streaming starts
+    [InlineData("0.2,3,0.15,0,3", false)]      // no seconds of streaming
+    [InlineData("0,2;3,0.15,5,3", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void A_cpu_shape_is_five_numbers_that_make_a_band(string? text, bool reads)
+    {
+        Assert.Equal(reads, ClaudeDesktopTuning.ParseShape(text) is not null);
+    }
+
+    // The file the Mac app really reads: a JSON object beside the log.
+    [Fact]
+    public void The_tuning_comes_out_of_settings_json()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "viblyy-tuning-" + Guid.NewGuid().ToString("N")[..8] + ".json");
+        try
+        {
+            File.WriteAllText(path, """
+                {
+                  "DuckLevel": 15,
+                  "ClaudeDesktop.StopLabels": ["Stop"],
+                  "ClaudeDesktop.LookMs": 300,
+                  "ClaudeDesktop.Cpu": "1,10,0.5,5,3"
+                }
+                """);
+            var tuning = ClaudeDesktopTuning.Read(new JsonSettingsStore(path));
+            Assert.Equal(["Stop"], tuning.StopLabels);
+            Assert.Equal(TimeSpan.FromMilliseconds(300), tuning.Look);
+            Assert.Equal(new MinimisedAnswer.Shape(1, 10, 0.5, 5, 3), tuning.Cpu);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // ------------------------------------------------------------ behind another app
+
+    [Fact]
+    public void Behind_is_another_app_in_front_and_never_a_guess()
+    {
+        Assert.False(ClaudeDesktopWatcher.IsBehind(claude: 100, frontmost: 100));
+        Assert.True(ClaudeDesktopWatcher.IsBehind(claude: 100, frontmost: 200));
+        Assert.False(ClaudeDesktopWatcher.IsBehind(claude: 100, frontmost: null));
+    }
+
     [Fact]
     public void Settings_says_the_chat_is_never_read_allowed_or_not()
     {

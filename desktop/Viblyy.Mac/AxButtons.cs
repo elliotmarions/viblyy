@@ -16,9 +16,6 @@ public readonly record struct ClaudeButtons(bool Stop, bool SendReady, bool Code
 /// </summary>
 public static class AxButtons
 {
-    /// <summary>The roles a web page's button can come out as.</summary>
-    public static readonly string[] ButtonRoles = ["AXButton", "AXMenuButton", "AXPopUpButton"];
-
     /// <summary>A long conversation is thousands of elements; past this the look gives up rather than hold Claude up.</summary>
     public const int MaxNodes = 20000;
     public const int MaxDepth = 100;
@@ -30,10 +27,11 @@ public static class AxButtons
     /// </summary>
     public static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(2);
 
-    public static ClaudeButtons Look(IEnumerable<IAxNode> windows, TimeProvider? clock = null)
+    /// <param name="tuning">The names and roles to look for; the code's own when null (<see cref="ClaudeDesktopTuning"/>).</param>
+    public static ClaudeButtons Look(IEnumerable<IAxNode> windows, TimeProvider? clock = null, ClaudeDesktopTuning? tuning = null)
     {
         clock ??= TimeProvider.System;
-        var seen = new Seen { Clock = clock, Began = clock.GetTimestamp() };
+        var seen = new Seen { Clock = clock, Began = clock.GetTimestamp(), By = tuning ?? ClaudeDesktopTuning.Default };
         foreach (var window in windows) Walk(window, 0, seen);
         return new ClaudeButtons(seen.Stop, seen.SendReady, seen.CodeStop, seen.CodeSendReady, seen.Nodes, !seen.Partial);
     }
@@ -54,17 +52,15 @@ public static class AxButtons
         }
         seen.Nodes++;
 
-        if (node.Role is { } role && ButtonRoles.Contains(role))
+        var by = seen.By;
+        if (node.Role is { } role && by.ButtonRoles.Contains(role) && node.Label is { } label)
         {
             // The same reading as the Windows watcher's: a stop button counts whether it is on
             // or not, a send button only while it is on, which is while there is text in the box.
-            switch (node.Label)
-            {
-                case ClaudeDesktopLabels.Stop: seen.Stop = true; break;
-                case ClaudeDesktopLabels.Send: seen.SendReady |= node.Enabled; break;
-                case ClaudeDesktopLabels.CodeStop: seen.CodeStop = true; break;
-                case ClaudeDesktopLabels.CodeSend: seen.CodeSendReady |= node.Enabled; break;
-            }
+            if (by.StopLabels.Contains(label)) seen.Stop = true;
+            else if (by.SendLabels.Contains(label)) seen.SendReady |= node.Enabled;
+            else if (by.CodeStopLabels.Contains(label)) seen.CodeStop = true;
+            else if (by.CodeSendLabels.Contains(label)) seen.CodeSendReady |= node.Enabled;
         }
 
         node.Children(child => Walk(child, depth + 1, seen));
@@ -76,6 +72,7 @@ public static class AxButtons
         public int Nodes;
         public bool GaveUp, Partial;
         public required TimeProvider Clock;
+        public required ClaudeDesktopTuning By;
         public long Began;
     }
 }
