@@ -7,11 +7,23 @@ namespace Viblyy.Mac.Tests;
 /// </summary>
 public sealed class ClaudeDesktopTests
 {
-    private sealed class Node(string role, string? label = null, bool enabled = true, params Node[] children) : IAxNode
+    private sealed class SlowNode(Microsoft.Extensions.Time.Testing.FakeTimeProvider clock, TimeSpan each) : Node("AXStaticText")
+    {
+        public override string? Role
+        {
+            get
+            {
+                clock.Advance(each);
+                return base.Role;
+            }
+        }
+    }
+
+    private class Node(string role, string? label = null, bool enabled = true, params Node[] children) : IAxNode
     {
         public int LabelAsked;
 
-        public string? Role => role;
+        public virtual string? Role => role;
 
         public string? Label
         {
@@ -105,6 +117,26 @@ public sealed class ClaudeDesktopTests
         var seen = AxButtons.Look([Group(many), Group(Button("Stop response"))]);
         Assert.Equal(AxButtons.MaxNodes, seen.Nodes);
         Assert.False(seen.Stop);
+        Assert.False(seen.Whole);
+    }
+
+    // Every question waits on Claude Desktop. One that is not answering must cost a look its
+    // two seconds, not its twenty thousand elements.
+    [Fact]
+    public void A_tree_too_slow_is_given_up_on_by_the_clock()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var slow = Enumerable.Range(0, 10).Select(_ => (Node)new SlowNode(clock, TimeSpan.FromSeconds(1))).ToArray();
+        var seen = AxButtons.Look([Group(slow), Group(Button("Stop response"))], clock);
+        Assert.False(seen.Whole);
+        Assert.False(seen.Stop);
+        Assert.True(seen.Nodes < 6);
+    }
+
+    [Fact]
+    public void A_whole_look_says_so()
+    {
+        Assert.True(AxButtons.Look([Group(Button("Stop response"))]).Whole);
     }
 
     [Fact]
@@ -112,7 +144,11 @@ public sealed class ClaudeDesktopTests
     {
         var node = Button("Stop response");
         for (var i = 0; i <= AxButtons.MaxDepth; i++) node = Group(node);
-        Assert.False(AxButtons.Look([node]).Stop);
+        // The branch is left, the rest is still looked through, and the look is not whole.
+        var seen = AxButtons.Look([node, Group(Button("Send message"))]);
+        Assert.False(seen.Stop);
+        Assert.True(seen.SendReady);
+        Assert.False(seen.Whole);
     }
 
     [Theory]

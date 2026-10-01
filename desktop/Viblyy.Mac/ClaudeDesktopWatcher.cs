@@ -112,6 +112,19 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                     var buttons = seen.Buttons;
                     var now = DateTimeOffset.UtcNow;
 
+                    if (seen.Shown && !buttons.Whole)
+                    {
+                        // Too large or too slow to finish. A button not seen in half a tree is
+                        // not a button gone, so this is no look either.
+                        if (now - lastSlow > TimeSpan.FromMinutes(1))
+                        {
+                            log($"a look was given up on after {buttons.Nodes} elements and {took.TotalMilliseconds:F0} ms");
+                            lastSlow = now;
+                        }
+                        ct.WaitHandle.WaitOne(LookForApp);
+                        continue;
+                    }
+
                     if (seen.Shown && !saidCost)
                     {
                         log($"a look is {buttons.Nodes} elements in {took.TotalMilliseconds:F0} ms");
@@ -211,7 +224,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             if (look is not { } seen) return $"{head}\nlook: no answer in {ms:F0} ms";
             if (!seen.Shown) return $"{head}\nlook: no window shown (minimised, hidden or closed)";
             var b = seen.Buttons;
-            return $"{head}\nlook: {b.Nodes} elements in {ms:F0} ms; stop {Word(b.Stop)}, send {Word(b.SendReady)}, Code stop {Word(b.CodeStop)}, Code send {Word(b.CodeSendReady)}";
+            return $"{head}\nlook: {b.Nodes} elements in {ms:F0} ms{(b.Whole ? "" : ", given up on")}; stop {Word(b.Stop)}, send {Word(b.SendReady)}, Code stop {Word(b.CodeStop)}, Code send {Word(b.CodeSendReady)}";
         }
 
         static string Word(bool there) => there ? "yes" : "no";

@@ -170,7 +170,11 @@ jobs:
       # no chat, so no stop button, but its real tree through the real calls, with the walk's
       # size and time, beside the probe's own dump of the same window. Whether the runner may
       # read other apps' windows is the runner's to say; "not allowed" is printed, not failed.
+      # A fresh download is quarantined, and `open` then waits on a Gatekeeper question nobody
+      # is there to answer: the first run stood still for ten minutes (2026-10-01). So the
+      # quarantine is taken off, nothing is waited on without a limit, and the step has one.
       - name: Look at Claude Desktop
+        timeout-minutes: 6
         run: |
           exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
           "$exe" look | tee look.log
@@ -182,9 +186,15 @@ jobs:
 
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             brew install --cask claude
-            open /Applications/Claude.app
-            sleep 20
-            "$exe" look | tee look-claude.log
+            xattr -dr com.apple.quarantine /Applications/Claude.app || true
+            open /Applications/Claude.app &
+            sleep 25
+            pgrep -lf 'Claude.app/Contents/MacOS/Claude' || echo "::warning::Claude Desktop did not start"
+            "$exe" look > look-claude.log 2>&1 &
+            look=$!
+            for i in $(seq 1 30); do kill -0 $look 2>/dev/null || break; sleep 1; done
+            kill $look 2>/dev/null && echo "::error::viblyy look did not come back in 30 s"
+            cat look-claude.log
             swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
             "$RUNNER_TEMP/viblyy-ax-probe" dump | tail -150 || true
             screencapture -x claude-window.png || true
