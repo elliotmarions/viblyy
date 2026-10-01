@@ -27,6 +27,7 @@ public sealed class SettingsWindow : Window
     private readonly Button _connect = new() { Content = "Connect Claude Code" };
     private readonly TextBlock _desktop = Hint();
     private readonly Button _allow = new() { Content = "Allow in System Settings" };
+    private readonly TextBlock _chatGpt = Hint();
     private readonly TextBlock _version = Hint();
     private readonly Button _download = new() { Classes = { "accent" } };
 
@@ -163,6 +164,8 @@ public sealed class SettingsWindow : Window
                     Section(WindowText.ClaudeDesktop),
                     _desktop,
                     _allow,
+                    Section(WindowText.ChatGpt),
+                    _chatGpt,
                     Section("Players"),
                     Hint("Spotify and Apple Music are turned down here. The first time, macOS asks whether Viblyy may control them. Music in Chrome follows through the Viblyy extension."),
                     Section("Viblyy"),
@@ -190,6 +193,7 @@ public sealed class SettingsWindow : Window
         var allowed = Accessibility.Allowed;
         _desktop.Text = DesktopHint(allowed, ClaudeLanguage.Read());
         _allow.IsVisible = !allowed;
+        _chatGpt.Text = ChatGptHint(allowed, _app.Host?.ChatGpt?.Unrecognised == true);
 
         var release = _app.Updates?.Available;
         _download.IsVisible = release is not null;
@@ -275,6 +279,16 @@ public sealed class SettingsWindow : Window
         locale is not null && !ClaudeLanguage.IsEnglish(locale)
             ? $"{WindowText.LanguageTitle}{WindowText.LanguageHint(ClaudeLanguage.Name(locale))}"
             : DesktopHint(allowed);
+
+    /// <summary>
+    /// What Settings says about the ChatGPT app: its chat is read from its window under the
+    /// same permission as Claude Desktop's, and its Work mode needs none. When its buttons
+    /// have not been found, that is said in the Windows window's words.
+    /// </summary>
+    public static string ChatGptHint(bool allowed, bool unrecognised) =>
+        unrecognised ? $"{WindowText.ChatGptLanguageTitle}{WindowText.ChatGptLanguageHint}"
+        : allowed ? "Its chat is followed through its window, the same way as Claude Desktop. Its Work mode and Codex are followed through the files Codex writes."
+        : "Its Work mode and Codex are followed through the files Codex writes. Its chat is followed once Viblyy is allowed under Accessibility, above.";
 
     public static string DesktopHint(bool allowed) => allowed
         ? "Followed through its window. Viblyy looks for the stop button and nothing else; the chat is never read."

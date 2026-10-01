@@ -5,9 +5,9 @@ namespace Viblyy.Mac;
 /// <summary>
 /// The macOS app without its window: the inbox and the transcripts feed the state machine,
 /// which ducks and restores through <see cref="PlayerHands"/>. The Windows AppHost, minus what
-/// macOS does not have yet — the ChatGPT app's Chat mode (read through UIA there). Claude
-/// Desktop's window is read through the Accessibility API (<see cref="ClaudeDesktopWatcher"/>),
-/// once macOS allows it. The extension is linked as on
+/// macOS does not have — sound from any app. Claude Desktop's window and the ChatGPT app's
+/// are read through the Accessibility API (<see cref="ClaudeDesktopWatcher"/>,
+/// <see cref="ChatGptWatcher"/>), once macOS allows it. The extension is linked as on
 /// Windows: its relay brings the browser's words in through the inbox, and the app's decisions
 /// go out to the tabs through <see cref="SocketOutbox"/>.
 /// <c>viblyy run</c> puts it in a terminal and the menu bar app around it.
@@ -25,6 +25,9 @@ public sealed class MacHost(
     private TurnLoop? _loop;
 
     public PlayerHands? Hands { get; private set; }
+
+    /// <summary>The ChatGPT app's window, for Settings to say when its buttons are not found.</summary>
+    public ChatGptWatcher? ChatGpt { get; private set; }
 
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
     public SocketOutbox? Outbox { get; private set; }
@@ -108,6 +111,12 @@ public sealed class MacHost(
             m => log($"[viblyy/claude-desktop] {m}"));
         var watchingClaudeDesktop = claudeDesktop.RunAsync(ct);
 
+        // The ChatGPT app's Chat mode, which writes no session file: its stop button, under
+        // the same permission. A Work mode turn shows the same button; the tracker keeps the file's.
+        var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/chatgpt] {m}"));
+        ChatGpt = chatGpt;
+        var watchingChatGpt = chatGpt.RunAsync(ct);
+
         var carrying = executor.RunAsync(CancellationToken.None);
         try
         {
@@ -118,6 +127,7 @@ public sealed class MacHost(
             await Settle(watchingTranscripts, "transcript").ConfigureAwait(false);
             await Settle(watchingCodex, "codex").ConfigureAwait(false);
             await Settle(watchingClaudeDesktop, "claude-desktop").ConfigureAwait(false);
+            await Settle(watchingChatGpt, "chatgpt").ConfigureAwait(false);
             // Stopping must not leave the music down: a closed app is the one state from which
             // nothing will ever bring it back.
             executor.Complete();

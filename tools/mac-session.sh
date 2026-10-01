@@ -7,10 +7,10 @@
 # what came out afterwards, not typing commands. Nothing here needs more than a bare macOS:
 # bash, perl and osascript, all in the system.
 #
-#   tools/mac-session.sh check             what is on this Mac, and what Viblyy sees of Claude Desktop
+#   tools/mac-session.sh check             what is on this Mac, and what Viblyy sees of Claude Desktop and ChatGPT
 #   tools/mac-session.sh record <name>     write down what happens until Ctrl-C; Enter leaves a note
-#   tools/mac-session.sh tune <key> <json> set ClaudeDesktop.<key> in settings.json, restart Viblyy
-#   tools/mac-session.sh untune            take every ClaudeDesktop.* out again, restart Viblyy
+#   tools/mac-session.sh tune <key> <json> set ClaudeDesktop.<key> (or ChatGpt.<key>) in settings.json, restart Viblyy
+#   tools/mac-session.sh untune            take every ClaudeDesktop.* and ChatGpt.* out again, restart Viblyy
 #   tools/mac-session.sh pack              one file of everything recorded, to take home
 #
 # `record` is the evidence. Over a remote screen nobody hears the music, so the players'
@@ -20,6 +20,7 @@
 #   ~/viblyy-session/<name>/volumes.log   Spotify's and Music's volume and state, at each change
 #   ~/viblyy-session/<name>/viblyy.log    what Viblyy logged meanwhile
 #   ~/viblyy-session/<name>/probe.log     the stop and send buttons, the windows, the CPU, the cache
+#   ~/viblyy-session/<name>/probe-chatgpt.log   the same for the ChatGPT app, when it is running
 #   ~/viblyy-session/<name>/notes.log     what was typed while it ran: "minimised now", "sent"
 #   ~/viblyy-session/<name>/look.txt      `viblyy look` at the start and at the end
 #
@@ -84,7 +85,7 @@ check() {
   echo "running: $(pgrep -lx 'Claude|Spotify|Music|ChatGPT|viblyy' | awk '{print $2}' | sort -u | tr '\n' ' ')"
   if p=$(probe); then echo "probe: $p"; else echo "probe: none (build it: swiftc -O tools/macos-probe/ax.swift -o viblyy-ax-probe, or take it from Actions → macos-probe)"; fi
   if [ -f "$settings" ]; then
-    echo "tuning: $(perl -MJSON::PP -0777 -ne '$j=eval{decode_json($_)}||{}; @k=grep{/^ClaudeDesktop\./}sort keys %$j; print @k ? join(", ", map{"$_=".JSON::PP->new->allow_nonref->canonical->encode($j->{$_})}@k) : "none"' "$settings")"
+    echo "tuning: $(perl -MJSON::PP -0777 -ne '$j=eval{decode_json($_)}||{}; @k=grep{/^(ClaudeDesktop|ChatGpt)\./}sort keys %$j; print @k ? join(", ", map{"$_=".JSON::PP->new->allow_nonref->canonical->encode($j->{$_})}@k) : "none"' "$settings")"
   else
     echo "tuning: no settings.json yet"
   fi
@@ -122,6 +123,12 @@ record() {
   if p=$(probe); then
     "$p" watch > "$dir/probe.log" 2>&1 &
     probing=$!
+    # The ChatGPT app too, when it is up at the start: the probe leaves at once for an app
+    # that is not running.
+    if pgrep -xq ChatGPT; then
+      "$p" watch com.openai.chat > "$dir/probe-chatgpt.log" 2>&1 &
+      probing="$probing $!"
+    fi
   else
     say "no probe: the buttons are in Viblyy's log only"
   fi
@@ -149,14 +156,21 @@ record() {
   while :; do sleep 1; done
 }
 
-# One value under ClaudeDesktop.* (ClaudeDesktopTuning.cs says which there are), as JSON:
+# One value under ClaudeDesktop.* or ChatGpt.* (WindowTuning.cs says which there are), as JSON.
+# A bare key is Claude Desktop's; the ChatGPT app's is written out:
 #   tune StopLabels '["Stop generating"]'    tune LookMs 300    tune Cpu '"1,10,0.5,5,3"'
+#   tune ChatGpt.StopLabels '["Stop generating"]'    tune ChatGpt.Minimised '"read"'
 tune() {
   local key="${1:-}" value="${2:-}"
   [ -n "$key" ] && [ -n "$value" ] || { echo "usage: mac-session.sh tune <key> <json value>"; return 2; }
+  case "$key" in
+    ClaudeDesktop.*|ChatGpt.*) ;;
+    *.*) echo "a key is under ClaudeDesktop. or ChatGpt., not ${key%%.*}."; return 2 ;;
+    *) key="ClaudeDesktop.$key" ;;
+  esac
   mkdir -p "$data"
   [ -f "$settings" ] || echo '{}' > "$settings"
-  KEY="ClaudeDesktop.$key" VALUE="$value" perl -MJSON::PP -0777 -i -pe '
+  KEY="$key" VALUE="$value" perl -MJSON::PP -0777 -i -pe '
     my $json = JSON::PP->new->allow_nonref->canonical->pretty;
     my $all = eval { $json->decode($_) }; $all = {} unless ref $all eq "HASH";
     my $value = eval { $json->decode($ENV{VALUE}) };
@@ -164,7 +178,7 @@ tune() {
     $all->{$ENV{KEY}} = $value;
     $_ = $json->encode($all);
   ' "$settings" || return 1
-  say "ClaudeDesktop.$key = $value"
+  say "$key = $value"
   restart
 }
 
@@ -173,10 +187,10 @@ untune() {
   perl -MJSON::PP -0777 -i -pe '
     my $json = JSON::PP->new->allow_nonref->canonical->pretty;
     my $all = eval { $json->decode($_) }; $all = {} unless ref $all eq "HASH";
-    delete $all->{$_} for grep { /^ClaudeDesktop\./ } keys %$all;
+    delete $all->{$_} for grep { /^(ClaudeDesktop|ChatGpt)\./ } keys %$all;
     $_ = $json->encode($all);
   ' "$settings" || return 1
-  say "every ClaudeDesktop.* is out of settings.json"
+  say "every ClaudeDesktop.* and ChatGpt.* is out of settings.json"
   restart
 }
 

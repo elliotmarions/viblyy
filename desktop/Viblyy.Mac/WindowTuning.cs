@@ -3,10 +3,12 @@ using System.Globalization;
 namespace Viblyy.Mac;
 
 /// <summary>
-/// The numbers and names the Claude Desktop watcher reads by, which on the Mac are the Windows
-/// answers until they have been measured (docs/macos.md, "Claude Desktop on the Mac"). So that
-/// a session with a Mac can try another name or another number without a new build, each can
-/// be set in <c>settings.json</c> beside the log, and is read when the app starts:
+/// The numbers and names a window watcher reads by — Claude Desktop's and the ChatGPT app's —
+/// which on the Mac are the Windows answers until they have been measured (docs/macos.md,
+/// "Claude Desktop on the Mac" and "The ChatGPT app on the Mac"). So that a session with a Mac
+/// can try another name or another number without a new build, each can be set in
+/// <c>settings.json</c> beside the log, and is read when the app starts. For Claude Desktop
+/// under <c>ClaudeDesktop.</c>, for the ChatGPT app under <c>ChatGpt.</c>:
 ///
 /// <code>
 /// "ClaudeDesktop.StopLabels":     ["Stop response"]
@@ -18,16 +20,19 @@ namespace Viblyy.Mac;
 /// "ClaudeDesktop.TypingLookMs":   150
 /// "ClaudeDesktop.Cpu":            "0.2,3,0.15,5,3"
 /// "ClaudeDesktop.Covered":        "shown"
+/// "ClaudeDesktop.Minimised":      "still"
 /// </code>
 ///
 /// <c>Cpu</c> is <see cref="MinimisedAnswer.Shape"/> in its own order: the streaming band's
 /// floor and ceiling and the quiet level, in percent of the whole machine, then the seconds
 /// of streaming and of quiet. <c>Covered</c> is what a window behind others counts as:
 /// <c>shown</c>, or <c>still</c> for a tree that stands still there (<see cref="CoveredAs"/>).
+/// <c>Minimised</c> is the same question for a minimised window: <c>still</c>, or <c>read</c>
+/// for an app whose tree goes on moving there (<see cref="MinimisedAs"/>).
 /// A value that cannot be read is the default, and the log says which were taken from the
 /// file. What a measurement settles goes into the code; this is not a setting for people.
 /// </summary>
-public sealed record ClaudeDesktopTuning(
+public sealed record WindowTuning(
     IReadOnlyList<string> StopLabels,
     IReadOnlyList<string> SendLabels,
     IReadOnlyList<string> CodeStopLabels,
@@ -36,33 +41,60 @@ public sealed record ClaudeDesktopTuning(
     TimeSpan Look,
     TimeSpan TypingLook,
     MinimisedAnswer.Shape Cpu,
-    CoveredAs Covered)
+    CoveredAs Covered,
+    MinimisedAs Minimised)
 {
-    public const string Prefix = "ClaudeDesktop.";
+    public const string ClaudePrefix = "ClaudeDesktop.";
+    public const string ChatGptPrefix = "ChatGpt.";
 
-    public static readonly ClaudeDesktopTuning Default = new(
+    private static readonly string[] Buttons = ["AXButton", "AXMenuButton", "AXPopUpButton"];
+
+    /// <summary>Claude Desktop, as measured on Windows (ClaudeDesktopLabels, MinimisedAnswer.Claude).</summary>
+    public static readonly WindowTuning Claude = new(
         [ClaudeDesktopLabels.Stop],
         [ClaudeDesktopLabels.Send],
         [ClaudeDesktopLabels.CodeStop],
         [ClaudeDesktopLabels.CodeSend],
-        ["AXButton", "AXMenuButton", "AXPopUpButton"],
+        Buttons,
         TimeSpan.FromMilliseconds(500),
         TimeSpan.FromMilliseconds(150),
         MinimisedAnswer.Claude,
-        CoveredAs.Shown);
+        CoveredAs.Shown,
+        MinimisedAs.Still);
+
+    /// <summary>
+    /// The ChatGPT app, with the names measured on Windows (<see cref="ChatGptShapes"/>). The
+    /// Mac app is another program than the Windows one, its own and not a web page in a
+    /// frame, so these are the likeliest of all to be wrong: `viblyy-ax-probe watch
+    /// com.openai.chat` says what they are. There is no Code tab; those two lists are empty.
+    /// </summary>
+    public static readonly WindowTuning ChatGpt = new(
+        ChatGptShapes.StopLabels,
+        ChatGptShapes.SendLabels,
+        [],
+        [],
+        Buttons,
+        TimeSpan.FromMilliseconds(500),
+        TimeSpan.FromMilliseconds(150),
+        ChatGptShapes.MinimisedCpuFor(Environment.ProcessorCount),
+        CoveredAs.Shown,
+        MinimisedAs.Still);
 
     /// <summary>The names in the file that were read, for the log: a number that is not the code's should not be a surprise later.</summary>
     public IReadOnlyList<string> FromFile { get; init; } = [];
 
-    public static ClaudeDesktopTuning Read() => Read(SettingsStore.Current);
+    public static WindowTuning ReadClaude() => ReadClaude(SettingsStore.Current);
+    public static WindowTuning ReadClaude(ISettingsStore store) => Read(store, ClaudePrefix, Claude);
+    public static WindowTuning ReadChatGpt() => ReadChatGpt(SettingsStore.Current);
+    public static WindowTuning ReadChatGpt(ISettingsStore store) => Read(store, ChatGptPrefix, ChatGpt);
 
-    public static ClaudeDesktopTuning Read(ISettingsStore store)
+    public static WindowTuning Read(ISettingsStore store, string prefix, WindowTuning d)
     {
         var taken = new List<string>();
 
         object? Get(string name)
         {
-            try { return store.Get(Prefix + name); }
+            try { return store.Get(prefix + name); }
             catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
         }
 
@@ -78,13 +110,12 @@ public sealed record ClaudeDesktopTuning(
         TimeSpan Ms(string name, TimeSpan otherwise)
         {
             // No look more often than 50 ms, none rarer than 5 s: outside that the watcher is
-            // either a load on Claude Desktop or no watcher.
+            // either a load on the app or no watcher.
             if (Get(name) is not int ms || ms < 50 || ms > 5000) return otherwise;
             taken.Add(name);
             return TimeSpan.FromMilliseconds(ms);
         }
 
-        var d = Default;
         var cpu = d.Cpu;
         if (ParseShape(Get("Cpu") as string) is { } shape)
         {
@@ -97,8 +128,14 @@ public sealed record ClaudeDesktopTuning(
             covered = how;
             taken.Add("Covered");
         }
+        var minimised = d.Minimised;
+        if (Get("Minimised") as string is { } minimisedWord && ParseMinimised(minimisedWord) is { } minimisedHow)
+        {
+            minimised = minimisedHow;
+            taken.Add("Minimised");
+        }
 
-        return new ClaudeDesktopTuning(
+        return new WindowTuning(
             Names("StopLabels", d.StopLabels),
             Names("SendLabels", d.SendLabels),
             Names("CodeStopLabels", d.CodeStopLabels),
@@ -107,7 +144,8 @@ public sealed record ClaudeDesktopTuning(
             Ms("LookMs", d.Look),
             Ms("TypingLookMs", d.TypingLook),
             cpu,
-            covered)
+            covered,
+            minimised)
         { FromFile = taken };
     }
 
@@ -133,13 +171,20 @@ public sealed record ClaudeDesktopTuning(
         _ => null,
     };
 
+    public static MinimisedAs? ParseMinimised(string word) => word switch
+    {
+        "still" => MinimisedAs.Still,
+        "read" => MinimisedAs.Read,
+        _ => null,
+    };
+
     /// <summary>One line for the log and for <c>viblyy look</c>.</summary>
     public string Describe() => FromFile.Count == 0
         ? "the code's own names and numbers"
         : $"from settings.json: {string.Join(", ", FromFile)}";
 }
 
-/// <summary>What a Claude Desktop window behind other windows counts as.</summary>
+/// <summary>What a window behind other windows counts as.</summary>
 public enum CoveredAs
 {
     /// <summary>Its tree moves as when it is in front: the Windows answer for Claude Desktop.</summary>
@@ -150,4 +195,14 @@ public enum CoveredAs
     /// and the CPU may end the turn (<see cref="StopButtonTurns.Observe"/>, <c>covered</c>).
     /// </summary>
     Still,
+}
+
+/// <summary>What a minimised window counts as.</summary>
+public enum MinimisedAs
+{
+    /// <summary>Its tree stands still, as a Chromium window's does: nothing is read, and the cache or the CPU ends the turn.</summary>
+    Still,
+
+    /// <summary>Its tree goes on moving, as an app drawn by macOS itself may: it is read as if it were shown.</summary>
+    Read,
 }

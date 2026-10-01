@@ -86,7 +86,7 @@ internal sealed class AxApp : IDisposable
     /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
     /// to the watcher: nothing on screen to read.
     /// </summary>
-    public (bool Shown, ClaudeButtons Buttons)? Look(ClaudeDesktopTuning? tuning = null)
+    public (bool Shown, ClaudeButtons Buttons)? Look(WindowTuning? tuning = null)
     {
         if (Native.BoolAttribute(_app, Native.Names.Hidden) == true) return (false, default);
 
@@ -96,12 +96,15 @@ internal sealed class AxApp : IDisposable
         try
         {
             if (Native.CFGetTypeID(windows) != Native.CFArrayGetTypeID()) return null;
+            // A minimised window is read too when the tuning says its tree goes on moving
+            // there (MinimisedAs.Read); it then counts as shown.
+            var readMinimised = tuning?.Minimised == MinimisedAs.Read;
             var shown = new List<IAxNode>();
             var count = Native.CFArrayGetCount(windows);
             for (nint i = 0; i < count; i++)
             {
                 var window = Native.CFArrayGetValueAtIndex(windows, i);
-                if (Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(new AxElement(window));
+                if (readMinimised || Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(new AxElement(window));
             }
             return shown.Count == 0 ? (false, default) : (true, AxButtons.Look(shown, tuning: tuning));
         }

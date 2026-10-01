@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 
 namespace Viblyy.Mac;
@@ -31,7 +30,8 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     /// <summary>A look this slow is said in the log: it is what decides how often there can be one.</summary>
     private static readonly TimeSpan SlowLook = TimeSpan.FromMilliseconds(250);
 
-    private const string MainExecutable = "/Contents/MacOS/Claude";
+    /// <summary>The app's process, and its executable's name inside <c>Claude.app</c>.</summary>
+    public const string ProcessName = "Claude";
 
     public Task RunAsync(CancellationToken ct) =>
         Task.Factory.StartNew(() => Run(ct), ct, TaskCreationOptions.LongRunning, TaskScheduler.Default);
@@ -41,13 +41,13 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         if (!OperatingSystem.IsMacOS()) return;
 
         // The names and numbers, the code's own unless settings.json says otherwise.
-        var tuning = ClaudeDesktopTuning.Read();
+        var tuning = WindowTuning.ReadClaude();
         log($"reading by {tuning.Describe()}");
         var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
         var code = new StopButtonTurns();
         var saved = new SavedAnswers();
         using var cache = new ChatCacheFiles(log);
-        var cpuOf = new ClaudeCpu();
+        var cpuOf = new AppCpu(ProcessName);
         AxApp? app = null;
         Process? process = null;
         string? bundle = null;
@@ -87,7 +87,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                             process.Dispose();
                             (app, process, wasShown, wasPresent, wasCode) = (null, null, null, null, null);
                         }
-                        (process, bundle) = FindClaude();
+                        (process, bundle) = MacApp.Find(ProcessName);
                         if (process is null)
                         {
                             ct.WaitHandle.WaitOne(LookForApp);
@@ -228,7 +228,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     public static string Describe()
     {
         if (!OperatingSystem.IsMacOS()) return "Claude Desktop: read on macOS only";
-        var (process, bundle) = FindClaude();
+        var (process, bundle) = MacApp.Find(ProcessName);
         if (process is null) return "Claude Desktop: not running";
         using (process)
         using (var app = new AxApp(process.Id))
@@ -237,7 +237,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             // Chromium builds the tree a moment after it is first asked for.
             Thread.Sleep(TimeSpan.FromSeconds(2));
             var began = Stopwatch.GetTimestamp();
-            var tuning = ClaudeDesktopTuning.Read();
+            var tuning = WindowTuning.ReadClaude();
             var look = app.Look(tuning);
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             var head = $"Claude Desktop: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, reading by {tuning.Describe()}";
@@ -251,100 +251,14 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     }
 
     /// <summary>
-    /// The app itself among everything called Claude: Claude Code is a <c>claude</c> too, and
-    /// the app's own helpers are "Claude Helper". What tells it is where it runs from.
-    /// </summary>
-    private static (Process? Process, string? Bundle) FindClaude()
-    {
-        foreach (var candidate in Process.GetProcessesByName("Claude"))
-        {
-            if (BundleOf(PathOf(candidate)) is { } bundle) return (candidate, bundle);
-            candidate.Dispose();
-        }
-        return (null, null);
-    }
-
-    /// <summary>
     /// Behind another app: something else is in front. When macOS does not say which app is in
     /// front, the window is taken for in front, so the button is read as usual.
     /// </summary>
     public static bool IsBehind(int claude, int? frontmost) => frontmost is { } front && front != claude;
 
     /// <summary><c>/Applications/Claude.app</c> for its main executable's path, and null for anything else.</summary>
-    public static string? BundleOf(string? executable) =>
-        executable is not null
-        && executable.EndsWith(".app" + MainExecutable, StringComparison.Ordinal)
-        ? executable[..^MainExecutable.Length]
-        : null;
+    public static string? BundleOf(string? executable) => MacApp.BundleOf(executable, ProcessName);
 
     /// <summary>Whether a process runs from inside the bundle: the app, its renderer, its GPU helper.</summary>
-    public static bool IsInside(string bundle, string? executable) =>
-        executable is not null && executable.StartsWith(bundle + "/", StringComparison.Ordinal);
-
-    private static string? PathOf(Process process)
-    {
-        try { return process.MainModule?.FileName; }
-        catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException) { return null; }
-    }
-
-    /// <summary>
-    /// Claude Desktop's CPU, one second at a time, as a share of the whole machine: the measure
-    /// the Windows watcher's numbers are in (<see cref="MinimisedAnswer"/>). Summed over the
-    /// processes inside the bundle, so a Claude Code working beside the chat does not count.
-    /// </summary>
-    private sealed class ClaudeCpu
-    {
-        private static readonly TimeSpan Every = TimeSpan.FromSeconds(1);
-        private readonly Dictionary<int, bool> _isDesktop = [];
-        private TimeSpan _lastTotal;
-        private DateTimeOffset? _lastAt;
-
-        public double? Sample(string bundle, DateTimeOffset now)
-        {
-            if (_lastAt is { } last && now - last < Every) return null;
-
-            var total = Total(bundle);
-            double? share = _lastAt is { } at
-                ? (total - _lastTotal).TotalMilliseconds / (now - at).TotalMilliseconds / Environment.ProcessorCount * 100
-                : null;
-            _lastTotal = total;
-            _lastAt = now;
-            return share;
-        }
-
-        public void Pause() => _lastAt = null;
-
-        private TimeSpan Total(string bundle)
-        {
-            var total = TimeSpan.Zero;
-            var alive = new HashSet<int>();
-
-            foreach (var process in Process.GetProcesses())
-            {
-                using (process)
-                {
-                    try
-                    {
-                        if (!_isDesktop.TryGetValue(process.Id, out var desktop))
-                        {
-                            // The name first: asking every process on the machine for its path
-                            // is the expensive part, and it is asked once per process.
-                            desktop = process.ProcessName.StartsWith("Claude", StringComparison.Ordinal)
-                                && IsInside(bundle, PathOf(process));
-                            _isDesktop[process.Id] = desktop;
-                        }
-                        alive.Add(process.Id);
-                        if (desktop) total += process.TotalProcessorTime;
-                    }
-                    catch (InvalidOperationException) { }   // it exited between the list and the read
-                    catch (Win32Exception) { }
-                    catch (NotSupportedException) { }
-                }
-            }
-
-            foreach (var gone in _isDesktop.Keys.Where(id => !alive.Contains(id)).ToList())
-                _isDesktop.Remove(gone);
-            return total;
-        }
-    }
+    public static bool IsInside(string bundle, string? executable) => MacApp.IsInside(bundle, executable);
 }
