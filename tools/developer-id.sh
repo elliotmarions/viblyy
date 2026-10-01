@@ -122,10 +122,16 @@ secrets)
   # The app-specific password is made at account.apple.com → Sign-In and Security →
   # App-Specific Passwords; notarytool signs in with it instead of your real password. The
   # team id is the ten characters under Membership details at developer.apple.com/account.
-  read -r -p "Apple ID (email): " apple_id
-  read -r -p "Team ID (10 characters): " team_id
+  # None of the three holds a space, and a pasted value often brings one along: a space
+  # copied with it, or the carriage return a Windows console ends the line with. Left in,
+  # the Apple ID is a wrong one and notarytool answers 401.
+  bare() { printf '%s' "$1" | tr -d '[:space:]'; }
+  read -r -p "Apple ID (email): " apple_id; apple_id="$(bare "$apple_id")"
+  [[ "$apple_id" =~ ^[^@]+@[^@]+$ ]] || die "an Apple ID is an email address"
+  read -r -p "Team ID (10 characters): " team_id; team_id="$(bare "$team_id")"
   [[ "$team_id" =~ ^[A-Z0-9]{10}$ ]] || die "a team id is ten capital letters and digits"
   read -r -s -p "App-specific password (xxxx-xxxx-xxxx-xxxx, not shown): " app_password; echo
+  app_password="$(bare "$app_password")"
   [[ "$app_password" =~ ^[a-z]{4}-[a-z]{4}-[a-z]{4}-[a-z]{4}$ ]] \
     || die "an app-specific password looks like abcd-efgh-ijkl-mnop; your Apple ID password does not work here"
 
@@ -137,8 +143,8 @@ secrets)
   printf '%s' "$app_password" | gh_cli secret set APPLE_APP_PASSWORD
   cat <<EOF
 Set the five secrets. Next: Actions → desktop-macos → Run workflow on main. That run signs
-with the Developer ID, checks that the hardened runtime is enforced, starts the app under it,
-and notarizes both apps and both disk images (docs/macos.md).
+with the Developer ID, starts the app, and notarizes both apps and both disk images
+(docs/macos.md).
 EOF
   ;;
 
