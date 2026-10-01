@@ -83,6 +83,51 @@ public class ChatCacheTests
         Assert.False(saved.Saw(new HashSet<string> { Answer2 }));
     }
 
+    // The folder watched for real, which is what differs between Windows and the Mac: the
+    // newest file already there is read at once, and one that lands later as it lands.
+    [Fact]
+    public void A_file_that_lands_in_the_folder_is_read_as_it_lands()
+    {
+        static byte[] File(params string[] answers) =>
+            [0xff, 0x11, 0x02, .. Wrapped([.. answers.SelectMany(a => Message(a, "assistant", S("end_turn")))])];
+        static byte[] Wrapped(byte[] value) => [.. Varint(value.Length), .. Literal(value)];
+
+        var folder = Path.Combine(Path.GetTempPath(), "viblyy-cache-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(folder, "1", "00"));
+        try
+        {
+            System.IO.File.WriteAllBytes(Path.Combine(folder, "1", "00", "a1"), File(Answer1));
+            using var files = new ChatCacheFiles(_ => { }, folder);
+            Assert.Equal([Answer1], files.Next());
+            Assert.True(files.Working);
+            Assert.Null(files.Next());
+
+            System.IO.File.WriteAllBytes(Path.Combine(folder, "1", "00", "a2"), File(Answer1, Answer2));
+            IReadOnlySet<string>? landed = null;
+            for (var i = 0; i < 100 && landed is null; i++)
+            {
+                Thread.Sleep(100);
+                landed = files.Next();
+            }
+            Assert.NotNull(landed);
+            Assert.Equal([Answer1, Answer2], landed.Order());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void No_folder_is_said_and_nothing_is_watched()
+    {
+        var said = new List<string>();
+        using var files = new ChatCacheFiles(said.Add, Path.Combine(Path.GetTempPath(), "viblyy-no-such-" + Guid.NewGuid().ToString("N")));
+        Assert.False(files.Working);
+        Assert.Null(files.Next());
+        Assert.Single(said);
+    }
+
     // ------------------------------------------------------------ in the turn
 
     private static readonly DateTimeOffset T0 = new(2026, 9, 21, 13, 0, 0, TimeSpan.Zero);

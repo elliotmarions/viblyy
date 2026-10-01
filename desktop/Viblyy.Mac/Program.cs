@@ -31,6 +31,7 @@ return command switch
     "quit" => SocketSignalClient.TrySendControl(MacPlatform.SocketPath, MenuBarApp.Quit) ? 0 : 1,
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
+    "look" => LookAtClaude(),
     "hooks" when rest.FirstOrDefault() == "install" => InstallHooks(),
     "hooks" => PrintHooks(),
     _ => Usage(),
@@ -128,6 +129,16 @@ static int SendSignal(string[] rest)
     return 0;
 }
 
+// What the watcher would see right now, in words: for the first run on a Mac, and for CI,
+// where it shows that the Accessibility calls load and answer on both chips.
+static int LookAtClaude()
+{
+    Console.WriteLine($"accessibility: {(Accessibility.Allowed ? "allowed" : "not allowed (System Settings → Privacy & Security → Accessibility)")}");
+    Console.WriteLine($"chat cache: {(Directory.Exists(ChatCache.Folder) ? "found" : "none")} at {ChatCache.Folder}");
+    Console.WriteLine(ClaudeDesktopWatcher.Describe());
+    return 0;
+}
+
 static int Usage()
 {
     PrintError("""
@@ -139,6 +150,7 @@ static int Usage()
           viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
+          viblyy look                    What Viblyy sees of Claude Desktop's window right now
           viblyy hooks                   Print the Claude Code hooks, with this app's path in them
           viblyy hooks install           Write them into ~/.claude/settings.json, keeping what is there
         """);

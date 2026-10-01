@@ -25,6 +25,8 @@ public sealed class SettingsWindow : Window
     private readonly TextBlock _whenHint = Hint();
     private readonly TextBlock _hooks = Hint();
     private readonly Button _connect = new() { Content = "Connect Claude Code" };
+    private readonly TextBlock _desktop = Hint();
+    private readonly Button _allow = new() { Content = "Allow in System Settings" };
     private readonly TextBlock _version = Hint();
     private readonly Button _download = new() { Classes = { "accent" } };
 
@@ -85,6 +87,14 @@ public sealed class SettingsWindow : Window
             var outcome = ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Environment.ProcessPath ?? "viblyy");
             _hooks.Text = outcome.Message;
             Refresh();
+        };
+
+        // macOS asks once, by its own dialog; after that the list in System Settings is the
+        // only way in, so the button does both.
+        _allow.Click += (_, _) =>
+        {
+            Accessibility.Ask();
+            MenuBarApp.OpenUrl(Accessibility.SettingsUrl);
         };
 
         var login = new CheckBox { Content = "Open at login", IsChecked = LoginItem.IsOn() };
@@ -150,6 +160,9 @@ public sealed class SettingsWindow : Window
                     Section(WindowText.ClaudeCode),
                     _hooks,
                     _connect,
+                    Section(WindowText.ClaudeDesktop),
+                    _desktop,
+                    _allow,
                     Section("Players"),
                     Hint("Spotify and Apple Music are turned down here. The first time, macOS asks whether Viblyy may control them. Music in Chrome follows through the Viblyy extension."),
                     Section("Viblyy"),
@@ -173,6 +186,10 @@ public sealed class SettingsWindow : Window
         if (installed || string.IsNullOrEmpty(_hooks.Text))
             _hooks.Text = WindowText.Hooks(installed, _app.LastHook, DateTimeOffset.Now);
         _connect.IsVisible = !installed;
+
+        var allowed = Accessibility.Allowed;
+        _desktop.Text = DesktopHint(allowed);
+        _allow.IsVisible = !allowed;
 
         var release = _app.Updates?.Available;
         _download.IsVisible = release is not null;
@@ -247,6 +264,11 @@ public sealed class SettingsWindow : Window
         else Prefs.WriteDuckAt(mode);
         _whenHint.Text = WindowText.DuckAtHint(mode);
     }
+
+    /// <summary>What Settings says about Claude Desktop's window, allowed or not: the same promise both ways.</summary>
+    public static string DesktopHint(bool allowed) => allowed
+        ? "Followed through its window. Viblyy looks for the stop button and nothing else; the chat is never read."
+        : "To follow Claude Desktop, macOS has to allow Viblyy under Privacy & Security → Accessibility. Viblyy looks for the stop button and nothing else; the chat is never read.";
 
     private static RadioButton Choice(string text, string group, bool on, Action chosen)
     {
