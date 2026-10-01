@@ -516,7 +516,8 @@ then remove the lines that run <code>viblyy</code> from that file by hand.</p>
 
 <h2>Viblyy for Mac</h2>
 <p>Viblyy is also a Mac app, downloaded from <a href="https://viblyy.com/mac">viblyy.com/mac</a>.
-It does the same for Claude Code and Codex on a Mac, and turns down Spotify and Apple Music.
+It does the same for Claude Code, the Claude desktop app and Codex on a Mac, and turns down
+Spotify and Apple Music.
 Like the Windows app it has no analytics and no advertising, it asks you to sign in with
 the same kind of account (see <a href="#account">Your account</a>, which applies to it
 word for word), and everything it looks at and stores stays on your Mac.</p>
@@ -533,11 +534,31 @@ word for word), and everything it looks at and stores stays on your Mac.</p>
   Windows app above: the same hooks, the same yes-or-no reading of the transcript, and the
   same reading of the files in the <code>.codex</code> folder in your home folder. The text of
   your conversations is never read, kept or sent.</li>
+  <li><strong>The Claude desktop app&rsquo;s buttons, if you allow it.</strong> Through
+  macOS&rsquo; accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop
+  response&rdquo; button is showing, and whether its &ldquo;Send message&rdquo; button is
+  on; in its Code tab, the same for its &ldquo;Stop&rdquo; and &ldquo;Send&rdquo; buttons.
+  To find them it goes through the parts of the Claude window and asks each what kind of
+  part it is; only a button is asked its name. It never reads the text of the conversation
+  or of what you are typing. macOS lets no app do this until you turn it on yourself, in
+  System Settings, Privacy &amp; Security, Accessibility; until you do, and again if you
+  turn it off there, Viblyy does not look at the Claude app&rsquo;s window at all. That
+  permission would let an app read and control other apps&rsquo; windows; Viblyy uses it
+  for these buttons in the Claude app and for nothing else, and controls nothing with
+  it.</li>
+  <li><strong>Which app is in front,</strong> through the same interface: whether it is the
+  Claude app or another one. Viblyy keeps nothing about the other app and looks at nothing in it.</li>
+  <li><strong>The Claude desktop app&rsquo;s cache, how busy it is, and its language,</strong>
+  exactly as described for the Windows app above: whether a new answer has been marked as
+  finished in the file where the Claude app keeps the conversation it has open, in
+  <code>~/Library/Application Support/Claude</code>, never its text; the Claude app&rsquo;s
+  share of the processor; and the language setting in the Claude app&rsquo;s settings file,
+  with the list of languages in macOS&rsquo; settings.</li>
   <li><strong>The Viblyy extension, if you link them,</strong> exactly as described for the
   Windows app above, through Chrome or another Chromium browser on your Mac and nowhere
   else.</li>
 </ul>
-<p>It does not look at the Claude desktop app or the ChatGPT app on a Mac.</p>
+<p>It does not look at the ChatGPT app&rsquo;s window on a Mac.</p>
 
 <h3>What it sends over the network</h3>
 <p>Two things. The account&rsquo;s requests, as described under
