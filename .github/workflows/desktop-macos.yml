@@ -149,14 +149,20 @@ jobs:
           start arm64
 
           # With a Developer ID, the hardened runtime is enforced and not only written into
-          # the signature: dyld drops DYLD_* variables for a hardened binary. An ad hoc
-          # signature is not enforced (dyld read them, 2026-09-29), so the check runs only
-          # then, and this start is what shows whether Viblyy.entitlements is enough. The
+          # the signature, and the start above is what shows whether Viblyy.entitlements is
+          # enough. Enforced means dyld loads no library named in DYLD_INSERT_LIBRARIES into
+          # a hardened binary, so a library that says its name when loaded is the measure.
+          # DYLD_PRINT_LIBRARIES is not: dyld still prints for a hardened binary, and the
+          # first run with the real certificate failed on that alone (2026-10-02). The
           # control is the executable as published, before pack-macos.sh signs it.
           if [ "$HAS_DEVELOPER_ID" = true ]; then
-            loaded() { DYLD_PRINT_LIBRARIES=1 "$1" signal turn-start --source claude-code --session nobody < /dev/null 2>&1 | grep -c 'dyld' || true; }
-            [ "$(loaded dist/macos/publish-arm64/viblyy)" -gt 0 ] || { echo "::error::the control printed nothing, so the check measures nothing"; exit 1; }
-            [ "$(loaded dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)" -eq 0 ] || { echo "::error::dyld read DYLD_PRINT_LIBRARIES, so the hardened runtime is not on"; exit 1; }
+            printf '%s\n' '#include <stdio.h>' \
+              '__attribute__((constructor)) static void said(void) { fputs("viblyy-inserted\n", stderr); }' \
+              > "$RUNNER_TEMP/inserted.c"
+            clang -dynamiclib -arch arm64 "$RUNNER_TEMP/inserted.c" -o "$RUNNER_TEMP/inserted.dylib"
+            inserted() { DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/inserted.dylib" "$1" signal turn-start --source claude-code --session nobody < /dev/null 2>&1 | grep -c 'viblyy-inserted' || true; }
+            [ "$(inserted dist/macos/publish-arm64/viblyy)" -gt 0 ] || { echo "::error::the control loaded no inserted library, so the check measures nothing"; exit 1; }
+            [ "$(inserted dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)" -eq 0 ] || { echo "::error::dyld loaded an inserted library, so the hardened runtime is not on"; exit 1; }
           fi
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
             start x64 arch -x86_64
