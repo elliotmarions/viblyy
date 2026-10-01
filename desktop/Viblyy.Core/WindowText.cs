@@ -497,6 +497,25 @@ public static class WindowText
 
     public const string DeleteAccountDone = "Your account was deleted.";
 
+    /// <summary>
+    /// Settings' "Before you uninstall" row, on the packaged app. A Store uninstall runs no
+    /// code of Viblyy's, so what it wrote outside its package is taken out here first.
+    /// </summary>
+    public const string PrepareUninstall = "Before you uninstall";
+
+    public const string PrepareUninstallHint = "Takes out what an uninstall can't reach: Claude Code's hooks and Chrome's registry entry";
+
+    public const string PrepareUninstallQuestion =
+        "Remove what Viblyy keeps outside its own folder? Its hooks come out of Claude Code's settings, in WSL too, the registry entry that lets Chrome find Viblyy is deleted, and Viblyy quits. Then uninstall it from Settings > Apps > Installed apps.";
+
+    public const string PrepareUninstallDone =
+        "Done. Nothing of Viblyy's is left outside its own folder, which the uninstall deletes. Uninstall it from Settings > Apps > Installed apps.";
+
+    /// <summary>What could not be taken out, one line each. Viblyy stays running so that it can be tried again.</summary>
+    public static string PrepareUninstallFailed(IReadOnlyList<string> failures) =>
+        "Viblyy could not remove everything, so it is still running:\n\n" + string.Join("\n", failures.Select(f => "- " + f)) +
+        "\n\nTry again, or see viblyy.com/support#remove.";
+
     /// <summary>Settings' Privacy row. With the account, one thing is sent — the address — and the row says so.</summary>
     public static string PrivacyHint(bool account) => account
         ? "Your email address, for the account. No analytics, and nothing about your music or Claude is sent"

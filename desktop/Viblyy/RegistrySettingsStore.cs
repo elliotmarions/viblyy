@@ -3,11 +3,11 @@ using Microsoft.Win32;
 namespace Viblyy;
 
 /// <summary>
-/// The Windows store for a person's choices: <c>HKCU\Software\Viblyy</c>, where they have always
-/// been. Packaged, it is the real key since the package turned registry virtualization off for
-/// Chrome's sake (AppxManifest.xml), so it stays after an uninstall. The kinds are the ones the
-/// values were written with before the store existed — an int is a DWORD, a string[] a
-/// MULTI_SZ — so every choice made on an earlier version reads the same.
+/// The Windows store for a person's choices when the exe is not packaged:
+/// <c>HKCU\Software\Viblyy</c>, where they have always been. The packaged app keeps them in
+/// its LocalState instead (<see cref="PackagedSettings"/>), so that an uninstall takes them.
+/// The kinds are the ones the values were written with before the store existed — an int is
+/// a DWORD, a string[] a MULTI_SZ — so every choice made on an earlier version reads the same.
 /// </summary>
 public sealed class RegistrySettingsStore : ISettingsStore
 {

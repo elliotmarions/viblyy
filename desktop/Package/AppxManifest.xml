@@ -13,7 +13,10 @@
 
   unvirtualizedResources so that the app's writes to HKCU are the real ones: Chrome reads
   one of them to find Viblyy Desktop when the extension asks for it (see Properties, and
-  NativeHost.cs).
+  NativeHost.cs). That key is the only thing the packaged app writes outside its package;
+  its choices are a file in LocalState (PackagedSettings.cs), and Settings > Before you
+  uninstall takes the key out (TrayApp.PrepareUninstall). What the Store was told is in
+  docs/store-unvirtualized-resources.md.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -40,9 +43,9 @@
 
          Until 2026-09-25 only that key was excluded (virtualization:ExcludedKeys), which is
          Windows 11 only: on Windows 10 the key went into the package's private hive, and
-         the extension said "Viblyy Desktop was not found" with the app running. The price
-         of all of HKCU: Viblyy's preferences (Software\Viblyy) stay after an uninstall, as
-         the Chrome key already did. -->
+         the extension said "Viblyy Desktop was not found" with the app running. So that all
+         of HKCU being real costs nothing else, the packaged app writes no other key there:
+         its preferences went from Software\Viblyy to LocalState on 2026-10-01. -->
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 

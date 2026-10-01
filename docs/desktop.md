@@ -334,7 +334,23 @@ is gone: Chrome answers "host not found", which Settings shows as not found.
 Excluded keys are Windows 11 and later, and on Windows 10 the key went into the package's
 hive — the link was simply not there, and the extension said the app was not found while it
 ran. `desktop6` is Windows 10 1903 and later. The price is that the rest of HKCU is real
-too: the preferences under `Software\Viblyy` stay after an uninstall, like the key.
+too: the preferences under `Software\Viblyy` stayed after an uninstall, like the key.
+
+*Changed 2026-10-01, when the Store turned `unvirtualizedResources` down* and asked why less
+is not enough, how its scope is kept small, and what happens to what it writes at an
+uninstall. Less is not enough: Chrome finds a native host only through that registry key,
+and with no virtualization flag at all the key lands in the package's hive on every Windows.
+So the scope was made as small as the flag allows. The packaged app keeps its choices in
+`settings.json` in LocalState (`PackagedSettings`, copied once from `Software\Viblyy` if an
+earlier build left them there), and the Chrome key is the only thing it writes outside its
+package — one string, the path of a manifest in LocalState, written only when it differs.
+File-system writes stay virtualized. And Settings > About has **Before you uninstall** on the
+packaged app (`TrayApp.PrepareUninstall`): it takes out Claude Code's hooks, those in WSL,
+and Chrome's key with its manifest (`WindowsNativeHost.Unregister`, only while the key still
+names this app's manifest), then quits. Left in place after an uninstall without it, the key
+names a file that the uninstall deleted, so Chrome starts nothing and the extension says the
+app is not found; installing again writes the same key over it. The text given to the Store
+is `docs/store-unvirtualized-resources.md`.
 
 **Started from inside another app, 2026-09-25.** The loose exe has the same problem when a
 packaged app starts it: it runs in that app's container, and its key goes into that app's
@@ -357,7 +373,7 @@ Verified with the dev package (`pack-msix.ps1 -Register`): the key read from out
 package named the LocalState manifest, and a `cmd.exe /c "alias" chrome-extension://…/ <in
 >out` — how Chrome starts a host — answered a ping and put `duck` and `release` on the pipe
 (`browser/claude`, the tray's log, 1 ms). The Store has to approve `unvirtualizedResources`
-at submission; the reason to give is the sentence above. **Check from here:** `reg query`
+at submission; the reason to give is in `docs/store-unvirtualized-resources.md`. **Check from here:** `reg query`
 run inside the Claude app sees the Claude package's merged view — the real key shows, but a
 key written only to another package's hive never does, which is what makes it a fair test.
 

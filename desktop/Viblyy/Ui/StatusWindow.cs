@@ -66,6 +66,7 @@ internal sealed record WindowActions(
     Action PasteCode,
     Action SignOut,
     Action DeleteAccount,
+    Action PrepareUninstall,
     Action Quit);
 
 /// <summary>
@@ -132,7 +133,7 @@ internal sealed class StatusWindow : Form
     // Settings
     private readonly TextBlock _settingsTitle;
     private readonly SectionHeader _whereHeader, _behaviourHeader, _appearanceHeader, _accountHeader, _aboutHeader;
-    private readonly SettingRow _hooks, _wsl, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _accountRow, _deleteRow, _log, _privacy;
+    private readonly SettingRow _hooks, _wsl, _desktop, _browser, _mode, _duckAt, _duckLevel, _sessions, _autostart, _theme, _accountRow, _deleteRow, _log, _privacy, _uninstall;
     private readonly Segmented _duckAtChoice;
     private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
@@ -321,12 +322,19 @@ internal sealed class StatusWindow : Form
         privacy.Click += (_, _) => _do.OpenPrivacy();
         _privacy = new SettingRow(_look, Glyph.Shield, "Privacy",
             () => (WindowText.PrivacyHint(AccountConfig.IsConfigured), false), privacy);
+        // Packaged only: the Store's uninstall runs none of Viblyy's code, so this is where the
+        // hooks and Chrome's key come out (TrayApp.PrepareUninstall). A loose exe has Disconnect,
+        // and is removed by hand.
+        var cleanUp = new FluentButton(_look, "Clean up");
+        cleanUp.Click += (_, _) => _do.PrepareUninstall();
+        _uninstall = new SettingRow(_look, Glyph.Delete, WindowText.PrepareUninstall, () => (WindowText.PrepareUninstallHint, false), cleanUp);
+        _uninstall.Visible = Packaged.IsPackaged;
         _footer = new TextBlock(_look, () =>
             [new Run($"Viblyy {Version} · Closing this window keeps Viblyy running in the notification area.", _look.T.Caption, _look.P.Text3)]);
         _quit = new FluentButton(_look, "Quit Viblyy");
         _quit.Click += (_, _) => _do.Quit();
         _settings.Controls.AddRange([_settingsTitle, _whereHeader, _hooks, _wsl, _desktop, _browser, _behaviourHeader, _mode, _duckAt, _duckLevel, _sessions, _autostart,
-            _appearanceHeader, _theme, _accountHeader, _accountRow, _deleteRow, _aboutHeader, _log, _privacy, _footer, _quit]);
+            _appearanceHeader, _theme, _accountHeader, _accountRow, _deleteRow, _aboutHeader, _log, _privacy, _uninstall, _footer, _quit]);
 
         _tick.Tick += (_, _) => Refresh(_state());
         ShowPage();
@@ -761,7 +769,8 @@ internal sealed class StatusWindow : Form
         }
         stack.Put(_aboutHeader, _aboutHeader.Natural, gap: S(8));
         stack.Put(_log, S(64), gap: S(4));
-        stack.Put(_privacy, S(64), gap: S(16));
+        stack.Put(_privacy, S(64), gap: Packaged.IsPackaged ? S(4) : S(16));
+        if (Packaged.IsPackaged) stack.Put(_uninstall, S(64), gap: S(16));
         var quit = _quit.Natural;
         var row = stack.Take(quit.Height, gap: 0);
         _quit.Bounds = new Rectangle(stack.X + stack.Width - quit.Width, row, quit.Width, quit.Height);
