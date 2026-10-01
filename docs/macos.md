@@ -156,7 +156,9 @@ sandboxed.
    `AXMenuButton` and `AXPopUpButton`.
 2. What the tree does behind another window, on another Space and in full screen. On
    Windows it stood still only while minimised; the ChatGPT app's stood still when covered
-   too. The watcher treats covered as shown.
+   too. The watcher treats covered as shown. The other reading is built and off: with
+   `Covered` tuned to `still`, a Claude Desktop that is not the app in front has its button
+   read as usual and its CPU may end the turn, as for the ChatGPT app on Windows.
 3. What a walk costs. The log says the first one ("a look is N elements in M ms") and every
    slow one; a look is never made more often than it takes, and a tree over 20 000 elements
    is given up on. If a long conversation makes it slow, the walk has to start nearer the
@@ -164,8 +166,24 @@ sandboxed.
 4. Whether the cache gets its file when an answer ends with no window shown.
 5. The CPU's shape. `MinimisedAnswer`'s numbers are from one Windows machine with 12 cores;
    on Apple silicon the streaming band is likely elsewhere.
-6. Claude Desktop in another language than English: the names are English, as on Windows,
-   where Viblyy says so (`ClaudeLanguage`). The Mac app does not say so yet.
+6. Claude Desktop in another language than English: the names are English, as on Windows.
+   Viblyy says so there and here (`ClaudeLanguage`, in Core): Settings' Claude Desktop row
+   and the log. What is taken over from Windows is where the choice is kept
+   (`~/Library/Application Support/Claude/config.json`, `locale`) and the list of
+   translations; the system's languages are read from `defaults read -g AppleLanguages`.
+
+**Trying another answer without a build.** Every name and number above can be set in
+`settings.json` beside the log, under `ClaudeDesktop.*` (`ClaudeDesktopTuning.cs` lists
+them: the four buttons' names, the roles, the two intervals, the CPU's shape, `Covered`).
+They are read when the app starts, and the log says which were taken from the file.
+`tools/mac-session.sh tune <key> <json>` writes one and restarts the app; `untune` takes
+them all out. What a measurement settles goes into the code, and the file is emptied.
+
+**The session itself** is run through [`tools/mac-session.sh`](../tools/mac-session.sh):
+`check` says what is on the Mac and what Viblyy sees; `record <name>` writes down the
+players' volume at each change, Viblyy's log and the probe's view of the window, with
+notes typed as it runs, since nobody hears the music over a remote screen; `pack` makes one
+file of it to take home. CI runs it on the runner at every run.
 
 **What CI shows.** `viblyy look` runs on both chips on every run: the calls load and
 answer. On a manual run Claude Desktop is installed on the runner and started signed out,
@@ -255,8 +273,10 @@ developer.apple.com and signing a new release with a new one.
    music is down: it must stay where you put it.
 7. Sign out while the music is down: it comes back up, and the next answer moves nothing.
 8. Quit from the menu bar while the music is down: it comes back first.
-9. Claude Desktop. Run `…/Viblyy.app/Contents/MacOS/viblyy look` in a terminal first: it
-   says whether Accessibility is allowed, whether the chat cache is there, and what it sees.
+9. Claude Desktop. Run `tools/mac-session.sh check` in a terminal first (or
+   `…/Viblyy.app/Contents/MacOS/viblyy look`): it says whether Accessibility is allowed,
+   whether the chat cache is there, and what Viblyy sees. Run every step below inside
+   `tools/mac-session.sh record <name>`, one name per step.
    Then Settings → Claude Desktop → Allow in System Settings, turn Viblyy on in the list, and
    look again with a chat open: `stop no, send no` with an empty box, `send yes` with text
    in it, `stop yes` while an answer streams. If the names differ, `viblyy-ax-probe dump`

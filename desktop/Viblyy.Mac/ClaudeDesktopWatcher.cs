@@ -26,8 +26,6 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     public const string Session = Sources.ClaudeDesktopChat;
     public const string CodeSession = Sources.ClaudeDesktopCode;
 
-    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan LookWhileTyping = TimeSpan.FromMilliseconds(150);
     private static readonly TimeSpan LookForApp = TimeSpan.FromSeconds(5);
 
     /// <summary>A look this slow is said in the log: it is what decides how often there can be one.</summary>
@@ -42,7 +40,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     {
         if (!OperatingSystem.IsMacOS()) return;
 
-        var turns = new StopButtonTurns();
+        // The names and numbers, the code's own unless settings.json says otherwise.
+        var tuning = ClaudeDesktopTuning.Read();
+        log($"reading by {tuning.Describe()}");
+        var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
         var code = new StopButtonTurns();
         var saved = new SavedAnswers();
         using var cache = new ChatCacheFiles(log);
@@ -50,7 +51,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         AxApp? app = null;
         Process? process = null;
         string? bundle = null;
-        bool? wasAllowed = null, wasShown = null, wasPresent = null, wasCode = null;
+        bool? wasAllowed = null, wasShown = null, wasPresent = null, wasCode = null, wasCovered = null;
         var saidCost = false;
         var lastSlow = DateTimeOffset.MinValue;
 
@@ -58,7 +59,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         {
             while (!ct.IsCancellationRequested)
             {
-                var wait = Look;
+                var wait = tuning.Look;
                 try
                 {
                     var allowed = Accessibility.Allowed;
@@ -95,16 +96,20 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                         app = new AxApp(process.Id);
                         var woke = app.Wake();
                         log($"following Claude Desktop's chat and Code tab (pid {process.Id}, AXManualAccessibility: {(woke == 0 ? "accepted" : $"error {woke}")})");
+                        // Its buttons are found by their English names. In another language
+                        // nothing will be seen, and the log should say why.
+                        if (ClaudeLanguage.Read() is { } locale && !ClaudeLanguage.IsEnglish(locale))
+                            log($"Claude Desktop is set to {ClaudeLanguage.Name(locale)} ({locale}): its buttons are looked for by their English names and will not be found");
                     }
 
                     var began = Stopwatch.GetTimestamp();
-                    var look = app!.Look();
+                    var look = app!.Look(tuning);
                     var took = Stopwatch.GetElapsedTime(began);
                     if (look is not { } seen)
                     {
                         // Claude Desktop did not answer inside its second. No look, rather than
                         // a window taken for gone.
-                        ct.WaitHandle.WaitOne(Look);
+                        ct.WaitHandle.WaitOne(tuning.Look);
                         continue;
                     }
 
@@ -136,6 +141,16 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                         lastSlow = now;
                     }
 
+                    // Behind another app's window. Only asked when the tuning says the tree may
+                    // stand still there (CoveredAs.Still); otherwise covered is shown, the
+                    // Windows answer for Claude Desktop.
+                    var covered = tuning.Covered == CoveredAs.Still && seen.Shown && IsBehind(process.Id, AxApp.FrontmostPid());
+                    if (seen.Shown && tuning.Covered == CoveredAs.Still && covered != wasCovered)
+                    {
+                        log(covered ? "window behind another app" : "window in front");
+                        wasCovered = covered;
+                    }
+
                     if (seen.Shown != wasShown) log(seen.Shown ? "window shown" : "no window shown (minimised, hidden or closed)");
                     if (seen.Shown && buttons.Stop != wasPresent) log(buttons.Stop ? "stop button showed" : "stop button gone");
                     if (seen.Shown && buttons.CodeStop != wasCode) log(buttons.CodeStop ? "Code tab: stop button showed" : "Code tab: stop button gone");
@@ -160,17 +175,21 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                     }
 
                     double? cpu = null;
-                    if (minimised && turns.InTurn)
+                    if ((minimised || covered) && turns.InTurn)
                     {
                         cpu = cpuOf.Sample(bundle!, now);
                         if (cpu is { } sampled) log($"cpu {sampled:F2} %");
                     }
                     else cpuOf.Pause();
 
-                    if (turns.Observe(buttons.Stop, minimised, now, cpu, buttons.SendReady) is { } ev)
+                    if (turns.Observe(buttons.Stop, minimised, now, cpu, buttons.SendReady, covered) is { } ev)
                     {
                         if (minimised && ev == "turn-start") log("sent, then the window went before the stop button showed");
                         else if (minimised) log($"the answer looks done from Claude Desktop's CPU ({cpu:F2} %), with no window shown");
+                        // Covered, a button that went is the tree moving; only one still standing
+                        // was ended by the CPU.
+                        else if (covered && ev == "turn-end" && cpu is not null && buttons.Stop)
+                            log($"the answer looks done from Claude Desktop's CPU ({cpu:F2} %), behind another app");
                         post(new Signal(Source, ev, Session, null));
                     }
 
@@ -181,7 +200,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                     }
 
                     // A look that takes long is not made more often than it takes.
-                    wait = turns.Typing || code.Typing ? LookWhileTyping : Look;
+                    wait = turns.Typing || code.Typing ? tuning.TypingLook : tuning.Look;
                     if (took > wait) wait = took;
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
@@ -218,9 +237,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             // Chromium builds the tree a moment after it is first asked for.
             Thread.Sleep(TimeSpan.FromSeconds(2));
             var began = Stopwatch.GetTimestamp();
-            var look = app.Look();
+            var tuning = ClaudeDesktopTuning.Read();
+            var look = app.Look(tuning);
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-            var head = $"Claude Desktop: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}";
+            var head = $"Claude Desktop: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, reading by {tuning.Describe()}";
             if (look is not { } seen) return $"{head}\nlook: no answer in {ms:F0} ms";
             if (!seen.Shown) return $"{head}\nlook: no window shown (minimised, hidden or closed)";
             var b = seen.Buttons;
@@ -243,6 +263,12 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         }
         return (null, null);
     }
+
+    /// <summary>
+    /// Behind another app: something else is in front. When macOS does not say which app is in
+    /// front, the window is taken for in front, so the button is read as usual.
+    /// </summary>
+    public static bool IsBehind(int claude, int? frontmost) => frontmost is { } front && front != claude;
 
     /// <summary><c>/Applications/Claude.app</c> for its main executable's path, and null for anything else.</summary>
     public static string? BundleOf(string? executable) =>

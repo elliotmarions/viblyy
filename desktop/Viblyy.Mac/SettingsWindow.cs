@@ -188,7 +188,7 @@ public sealed class SettingsWindow : Window
         _connect.IsVisible = !installed;
 
         var allowed = Accessibility.Allowed;
-        _desktop.Text = DesktopHint(allowed);
+        _desktop.Text = DesktopHint(allowed, ClaudeLanguage.Read());
         _allow.IsVisible = !allowed;
 
         var release = _app.Updates?.Available;
@@ -266,6 +266,16 @@ public sealed class SettingsWindow : Window
     }
 
     /// <summary>What Settings says about Claude Desktop's window, allowed or not: the same promise both ways.</summary>
+    /// <param name="locale">
+    /// Claude Desktop's language (ClaudeLanguage), null where it has never run. In any other
+    /// than English its buttons are not found, and that is said before anything else, as the
+    /// Windows window says it.
+    /// </param>
+    public static string DesktopHint(bool allowed, string? locale) =>
+        locale is not null && !ClaudeLanguage.IsEnglish(locale)
+            ? $"{WindowText.LanguageTitle}{WindowText.LanguageHint(ClaudeLanguage.Name(locale))}"
+            : DesktopHint(allowed);
+
     public static string DesktopHint(bool allowed) => allowed
         ? "Followed through its window. Viblyy looks for the stop button and nothing else; the chat is never read."
         : "To follow Claude Desktop, macOS has to allow Viblyy under Privacy & Security → Accessibility. Viblyy looks for the stop button and nothing else; the chat is never read.";

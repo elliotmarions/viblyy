@@ -86,7 +86,7 @@ internal sealed class AxApp : IDisposable
     /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
     /// to the watcher: nothing on screen to read.
     /// </summary>
-    public (bool Shown, ClaudeButtons Buttons)? Look()
+    public (bool Shown, ClaudeButtons Buttons)? Look(ClaudeDesktopTuning? tuning = null)
     {
         if (Native.BoolAttribute(_app, Native.Names.Hidden) == true) return (false, default);
 
@@ -103,11 +103,31 @@ internal sealed class AxApp : IDisposable
                 var window = Native.CFArrayGetValueAtIndex(windows, i);
                 if (Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(new AxElement(window));
             }
-            return shown.Count == 0 ? (false, default) : (true, AxButtons.Look(shown));
+            return shown.Count == 0 ? (false, default) : (true, AxButtons.Look(shown, tuning: tuning));
         }
         finally
         {
             Native.CFRelease(windows);
+        }
+    }
+
+    /// <summary>
+    /// The app in front, the one the keyboard goes to, or null when macOS does not say. It is
+    /// what "behind another window" is read from, as the foreground window is on Windows.
+    /// </summary>
+    public static int? FrontmostPid()
+    {
+        var system = Native.AXUIElementCreateSystemWide();
+        try
+        {
+            Native.AXUIElementSetMessagingTimeout(system, 1f);
+            if (Native.AXUIElementCopyAttributeValue(system, Native.Names.FocusedApplication, out var front) != 0 || front == 0) return null;
+            try { return Native.AXUIElementGetPid(front, out var pid) == 0 ? pid : null; }
+            finally { Native.CFRelease(front); }
+        }
+        finally
+        {
+            Native.CFRelease(system);
         }
     }
 
@@ -160,6 +180,8 @@ internal static class Native
     [DllImport(ApplicationServices)] public static extern int AXUIElementCopyAttributeValue(nint element, nint attribute, out nint value);
     [DllImport(ApplicationServices)] public static extern int AXUIElementSetAttributeValue(nint element, nint attribute, nint value);
     [DllImport(ApplicationServices)] public static extern int AXUIElementSetMessagingTimeout(nint element, float seconds);
+    [DllImport(ApplicationServices)] public static extern nint AXUIElementCreateSystemWide();
+    [DllImport(ApplicationServices)] public static extern int AXUIElementGetPid(nint element, out int pid);
 
     [DllImport(CoreFoundation)] public static extern void CFRelease(nint cf);
     [DllImport(CoreFoundation)] public static extern nuint CFGetTypeID(nint cf);
@@ -196,6 +218,7 @@ internal static class Native
         public static readonly nint Minimized = String("AXMinimized");
         public static readonly nint Hidden = String("AXHidden");
         public static readonly nint ManualAccessibility = String("AXManualAccessibility");
+        public static readonly nint FocusedApplication = String("AXFocusedApplication");
     }
 
     /// <summary>A CFString the caller owns.</summary>

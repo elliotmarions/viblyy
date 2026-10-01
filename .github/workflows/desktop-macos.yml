@@ -184,6 +184,32 @@ jobs:
             arch -x86_64 dist/macos/x64/Viblyy.app/Contents/MacOS/viblyy look
           fi
 
+          # The session script (tools/mac-session.sh), on the system it is written for: its
+          # check, a value tuned into settings.json and read back by the app, taken out again,
+          # and a few seconds of recording. The players are not there; "-" is their volume.
+          export VIBLYY="$PWD/$exe"
+          tools/mac-session.sh check | tee session-check.log
+          grep -q '^macOS ' session-check.log
+          tools/mac-session.sh tune LookMs 300
+          tools/mac-session.sh tune StopLabels '["Stop generating", "Stop response"]'
+          "$exe" look | tee look-tuned.log
+          grep -q 'tuning\|reading by\|Claude Desktop: not running' look-tuned.log
+          tools/mac-session.sh check | grep '^tuning: ' | tee tuned.log
+          grep -q 'ClaudeDesktop.LookMs=300' tuned.log
+          grep -q 'ClaudeDesktop.StopLabels=\["Stop generating","Stop response"\]' tuned.log
+          grep -q 'reading by from settings.json: StopLabels, LookMs' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          tools/mac-session.sh untune
+          tools/mac-session.sh check | grep -q '^tuning: none'
+          tools/mac-session.sh record ci < /dev/null > record.log 2>&1 &
+          recording=$!
+          sleep 8
+          kill -TERM $recording; wait $recording || true
+          cat record.log
+          ls -l "$HOME/viblyy-session/ci"
+          grep -q 'Spotify - | Music -' "$HOME/viblyy-session/ci/volumes.log"
+          tools/mac-session.sh pack
+          "$exe" quit || true
+
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             brew install --cask claude
             xattr -dr com.apple.quarantine /Applications/Claude.app || true

@@ -15,6 +15,7 @@ using Viblyy;
 SettingsStore.Current = new RegistrySettingsStore();
 AppPlatform.DataFolder = Packaged.DataFolder;
 AppPlatform.Secrets = new DpapiSecretBox();
+AppPlatform.SystemLanguages = WindowsLanguages.Preferred;
 
 // No arguments at all is the common case — a double-click, or Windows at login — so the
 // rest is taken with Skip rather than args[1..], which throws on an empty array.

@@ -26,7 +26,7 @@ public static class ChatCache
 
     // On the Mac the same tree is under ~/Library/Application Support, spelled out rather than
     // taken from SpecialFolder, whose macOS answers have moved between .NET versions.
-    private static string AppData => OperatingSystem.IsMacOS()
+    internal static string AppData => OperatingSystem.IsMacOS()
         ? Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             "Library", "Application Support")
         : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
