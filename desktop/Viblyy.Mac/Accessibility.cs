@@ -1,0 +1,236 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Viblyy.Mac;
+
+/// <summary>
+/// One element of another app's accessibility tree, as far as Viblyy looks at one: what kind
+/// it is, what a button is called and whether it is on, and what is under it. The seam the
+/// walk is tested through (<see cref="AxButtons"/>); the real one is <see cref="AxElement"/>.
+/// </summary>
+public interface IAxNode
+{
+    /// <summary>AXRole: "AXButton", "AXGroup", "AXStaticText", …</summary>
+    string? Role { get; }
+
+    /// <summary>
+    /// What a control is called: AXDescription, which is where Chromium puts an aria-label,
+    /// else AXTitle. Asked of buttons only; a text's label is the conversation.
+    /// </summary>
+    string? Label { get; }
+
+    bool Enabled { get; }
+
+    /// <summary>The elements under this one. They are good only until <paramref name="each"/> returns.</summary>
+    void Children(Action<IAxNode> each);
+}
+
+/// <summary>
+/// Whether macOS lets Viblyy read other apps' windows: System Settings → Privacy &amp; Security →
+/// Accessibility. Nothing of Claude Desktop's window can be read without it, and macOS never
+/// asks by itself; <see cref="Ask"/> is the one call that makes it ask.
+///
+/// The permission is kept per signature. An ad hoc signed build is a new app to macOS at
+/// every build, so it has to be allowed again each time; a Developer ID build keeps it.
+/// </summary>
+public static class Accessibility
+{
+    public const string SettingsUrl = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+
+    public static bool Allowed => OperatingSystem.IsMacOS() && Native.AXIsProcessTrusted() != 0;
+
+    /// <summary>
+    /// macOS's own question, and Viblyy put in the list for the person to turn on. It shows
+    /// once; after that the list is the only way, which is what <see cref="SettingsUrl"/> opens.
+    /// </summary>
+    public static bool Ask()
+    {
+        if (!OperatingSystem.IsMacOS()) return false;
+        var key = Native.String("AXTrustedCheckOptionPrompt");
+        var options = Native.CFDictionaryCreate(0, [key], [Native.True], 1, Native.KeyCallBacks, Native.ValueCallBacks);
+        try { return Native.AXIsProcessTrustedWithOptions(options) != 0; }
+        finally
+        {
+            Native.CFRelease(options);
+            Native.CFRelease(key);
+        }
+    }
+}
+
+/// <summary>
+/// Another app, as the Accessibility API hands it out: its windows, and whether it is hidden.
+/// Every call goes to that app and waits for it, so the wait is cut to a second: a busy app
+/// costs one look, not the thread.
+/// </summary>
+internal sealed class AxApp : IDisposable
+{
+    private readonly nint _app;
+
+    public AxApp(int pid)
+    {
+        _app = Native.AXUIElementCreateApplication(pid);
+        Native.AXUIElementSetMessagingTimeout(_app, 1f);
+    }
+
+    /// <summary>
+    /// Chromium, and so Electron, builds its accessibility tree only for a client that asks.
+    /// Setting this attribute is how one other than VoiceOver says it is there. The AX error
+    /// is returned for the log: some Electron versions answer "unsupported" and build the tree
+    /// all the same.
+    /// </summary>
+    public int Wake() => Native.AXUIElementSetAttributeValue(_app, Native.Names.ManualAccessibility, Native.True);
+
+    /// <summary>
+    /// One look: whether any window is up, and the buttons in those that are. Null when the app
+    /// did not answer, which is no look at all and must not be read as a window gone.
+    /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
+    /// to the watcher: nothing on screen to read.
+    /// </summary>
+    public (bool Shown, ClaudeButtons Buttons)? Look()
+    {
+        if (Native.BoolAttribute(_app, Native.Names.Hidden) == true) return (false, default);
+
+        var error = Native.AXUIElementCopyAttributeValue(_app, Native.Names.Windows, out var windows);
+        if (error == Native.NoValue) return (false, default);
+        if (error != 0 || windows == 0) return null;
+        try
+        {
+            if (Native.CFGetTypeID(windows) != Native.CFArrayGetTypeID()) return null;
+            var shown = new List<IAxNode>();
+            var count = Native.CFArrayGetCount(windows);
+            for (nint i = 0; i < count; i++)
+            {
+                var window = Native.CFArrayGetValueAtIndex(windows, i);
+                if (Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(new AxElement(window));
+            }
+            return shown.Count == 0 ? (false, default) : (true, AxButtons.Look(shown));
+        }
+        finally
+        {
+            Native.CFRelease(windows);
+        }
+    }
+
+    public void Dispose() => Native.CFRelease(_app);
+}
+
+/// <summary>An element that someone else holds: the array it came out of keeps it alive.</summary>
+internal sealed class AxElement(nint handle) : IAxNode
+{
+    public string? Role => Native.StringAttribute(handle, Native.Names.Role);
+
+    public string? Label =>
+        Native.StringAttribute(handle, Native.Names.Description) ?? Native.StringAttribute(handle, Native.Names.Title);
+
+    // A control that does not say is on: only a button that says it is off is taken for off.
+    public bool Enabled => Native.BoolAttribute(handle, Native.Names.Enabled) != false;
+
+    public void Children(Action<IAxNode> each)
+    {
+        if (Native.AXUIElementCopyAttributeValue(handle, Native.Names.Children, out var children) != 0 || children == 0) return;
+        try
+        {
+            if (Native.CFGetTypeID(children) != Native.CFArrayGetTypeID()) return;
+            var count = Native.CFArrayGetCount(children);
+            for (nint i = 0; i < count; i++) each(new AxElement(Native.CFArrayGetValueAtIndex(children, i)));
+        }
+        finally
+        {
+            Native.CFRelease(children);
+        }
+    }
+}
+
+/// <summary>
+/// The Accessibility API and the little of CoreFoundation it speaks in. Called on macOS only;
+/// on Windows the project compiles, and its tests go through <see cref="IAxNode"/> instead.
+/// </summary>
+internal static class Native
+{
+    private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
+    private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    private const uint Utf8 = 0x08000100;   // kCFStringEncodingUTF8
+
+    /// <summary>kAXErrorNoValue: the attribute is there and empty, as AXWindows is with no window.</summary>
+    public const int NoValue = -25212;
+
+    [DllImport(ApplicationServices)] public static extern byte AXIsProcessTrusted();
+    [DllImport(ApplicationServices)] public static extern byte AXIsProcessTrustedWithOptions(nint options);
+    [DllImport(ApplicationServices)] public static extern nint AXUIElementCreateApplication(int pid);
+    [DllImport(ApplicationServices)] public static extern int AXUIElementCopyAttributeValue(nint element, nint attribute, out nint value);
+    [DllImport(ApplicationServices)] public static extern int AXUIElementSetAttributeValue(nint element, nint attribute, nint value);
+    [DllImport(ApplicationServices)] public static extern int AXUIElementSetMessagingTimeout(nint element, float seconds);
+
+    [DllImport(CoreFoundation)] public static extern void CFRelease(nint cf);
+    [DllImport(CoreFoundation)] public static extern nuint CFGetTypeID(nint cf);
+    [DllImport(CoreFoundation)] public static extern nuint CFStringGetTypeID();
+    [DllImport(CoreFoundation)] public static extern nuint CFArrayGetTypeID();
+    [DllImport(CoreFoundation)] public static extern nuint CFBooleanGetTypeID();
+    [DllImport(CoreFoundation)] public static extern nint CFArrayGetCount(nint array);
+    [DllImport(CoreFoundation)] public static extern nint CFArrayGetValueAtIndex(nint array, nint index);
+    [DllImport(CoreFoundation)] public static extern byte CFBooleanGetValue(nint boolean);
+    [DllImport(CoreFoundation)] public static extern nint CFStringGetLength(nint text);
+    [DllImport(CoreFoundation)] public static extern nint CFStringGetMaximumSizeForEncoding(nint length, uint encoding);
+    [DllImport(CoreFoundation)] public static extern byte CFStringGetCString(nint text, byte[] buffer, nint size, uint encoding);
+    [DllImport(CoreFoundation)] private static extern nint CFStringCreateWithCString(nint allocator, byte[] text, uint encoding);
+    [DllImport(CoreFoundation)] public static extern nint CFDictionaryCreate(nint allocator, nint[] keys, nint[] values, nint count, nint keyCallBacks, nint valueCallBacks);
+
+    private static readonly nint Library = NativeLibrary.Load(CoreFoundation);
+
+    /// <summary>kCFBooleanTrue: the export is a pointer to the object.</summary>
+    public static readonly nint True = Marshal.ReadIntPtr(NativeLibrary.GetExport(Library, "kCFBooleanTrue"));
+
+    // The two callback tables are structs, and the export is the struct itself.
+    public static readonly nint KeyCallBacks = NativeLibrary.GetExport(Library, "kCFTypeDictionaryKeyCallBacks");
+    public static readonly nint ValueCallBacks = NativeLibrary.GetExport(Library, "kCFTypeDictionaryValueCallBacks");
+
+    /// <summary>The attributes asked for, made once: an AX attribute's name is a CFString.</summary>
+    public static class Names
+    {
+        public static readonly nint Role = String("AXRole");
+        public static readonly nint Description = String("AXDescription");
+        public static readonly nint Title = String("AXTitle");
+        public static readonly nint Enabled = String("AXEnabled");
+        public static readonly nint Children = String("AXChildren");
+        public static readonly nint Windows = String("AXWindows");
+        public static readonly nint Minimized = String("AXMinimized");
+        public static readonly nint Hidden = String("AXHidden");
+        public static readonly nint ManualAccessibility = String("AXManualAccessibility");
+    }
+
+    /// <summary>A CFString the caller owns.</summary>
+    public static nint String(string text) => CFStringCreateWithCString(0, [.. Encoding.UTF8.GetBytes(text), 0], Utf8);
+
+    public static string? StringAttribute(nint element, nint name)
+    {
+        if (AXUIElementCopyAttributeValue(element, name, out var value) != 0 || value == 0) return null;
+        try
+        {
+            if (CFGetTypeID(value) != CFStringGetTypeID()) return null;
+            var length = CFStringGetLength(value);
+            if (length == 0) return null;
+            var size = CFStringGetMaximumSizeForEncoding(length, Utf8) + 1;
+            var buffer = new byte[size];
+            if (CFStringGetCString(value, buffer, size, Utf8) == 0) return null;
+            var end = Array.IndexOf(buffer, (byte)0);
+            return Encoding.UTF8.GetString(buffer, 0, end < 0 ? buffer.Length : end);
+        }
+        finally
+        {
+            CFRelease(value);
+        }
+    }
+
+    public static bool? BoolAttribute(nint element, nint name)
+    {
+        if (AXUIElementCopyAttributeValue(element, name, out var value) != 0 || value == 0) return null;
+        try
+        {
+            return CFGetTypeID(value) == CFBooleanGetTypeID() ? CFBooleanGetValue(value) != 0 : null;
+        }
+        finally
+        {
+            CFRelease(value);
+        }
+    }
+}

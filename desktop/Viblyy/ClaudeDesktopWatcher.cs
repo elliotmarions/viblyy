@@ -42,7 +42,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     /// The chat's stop button, as measured. A Swedish label has not been measured; a label
     /// that is guessed is one that dies quietly.
     /// </summary>
-    public static readonly string[] StopLabels = ["Stop response"];
+    public static readonly string[] StopLabels = [ClaudeDesktopLabels.Stop];
 
     /// <summary>
     /// The Code tab, one session to the tracker as the chat is. What it follows is a session in
@@ -58,14 +58,14 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
     /// window in front and behind another one, and stood still while it was minimised, as the
     /// chat's does. "Send" is on while there is text in the box.
     /// </summary>
-    public const string CodeStopLabel = "Stop";
-    public const string CodeSendLabel = "Send";
+    public const string CodeStopLabel = ClaudeDesktopLabels.CodeStop;
+    public const string CodeSendLabel = ClaudeDesktopLabels.CodeSend;
 
     /// <summary>
     /// The chat's send button, as measured 2026-09-21: on while there is text in the box, off
     /// from the moment of the send. The Code tab's is <see cref="CodeSendLabel"/>.
     /// </summary>
-    public const string SendLabel = "Send message";
+    public const string SendLabel = ClaudeDesktopLabels.Send;
 
     private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(500);
 
@@ -120,7 +120,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         var code = new StopButtonTurns();
         var claudeCpu = new ClaudeCpu();
         var saved = new SavedAnswers();
-        using var cache = new CacheFiles(log);
+        using var cache = new ChatCacheFiles(log);
         IUIAutomationElement? window = null;
         nint handle = 0;
         bool? wasPresent = null, wasMinimised = null, wasCode = null;
@@ -265,85 +265,6 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         {
             return false;
         }
-    }
-
-    /// <summary>
-    /// Every new file in Claude Desktop's cache folder, read as it lands, into the finished
-    /// answers it holds (<see cref="ChatCache"/>). The first is the newest file already there,
-    /// so an answer saved before anything moved is not taken for a new one. A file that cannot
-    /// be read — gone before it was, or not the format — is skipped, and said once.
-    /// </summary>
-    private sealed class CacheFiles : IDisposable
-    {
-        private readonly System.Collections.Concurrent.ConcurrentQueue<IReadOnlySet<string>> _read = new();
-        private readonly Action<string> _log;
-        private readonly FileSystemWatcher? _watcher;
-        private int _failed;
-
-        public CacheFiles(Action<string> log)
-        {
-            _log = log;
-            var folder = ChatCache.Folder;
-            if (!Directory.Exists(folder))
-            {
-                log($"no chat cache at {folder}; minimised answers end on the CPU alone");
-                return;
-            }
-            var newest = new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories)
-                .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault();
-            if (newest is not null) Read(newest.FullName);
-
-            _watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true, InternalBufferSize = 64 * 1024 };
-            _watcher.Created += (_, e) => Read(e.FullPath);
-            _watcher.EnableRaisingEvents = true;
-        }
-
-        public IReadOnlySet<string>? Next() => _read.TryDequeue(out var finished) ? finished : null;
-
-        /// <summary>
-        /// Watching, and the last file read was in the format. One that was not, and the CPU
-        /// goes back to ending answers on its own.
-        /// </summary>
-        public bool Working => _watcher is not null && _lastRead;
-
-        private volatile bool _lastRead;
-
-        // On the watcher's thread. Chromium writes the file in a few pieces; it is read once
-        // its size has held for 50 ms.
-        private void Read(string path)
-        {
-            try
-            {
-                long last = -1;
-                for (var attempt = 0; attempt < 40; attempt++)
-                {
-                    var size = new FileInfo(path).Length;
-                    if (size > 0 && size == last)
-                    {
-                        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        var bytes = new byte[stream.Length];
-                        stream.ReadExactly(bytes);
-                        if (ChatCache.FinishedAnswers(bytes) is { } finished)
-                        {
-                            _lastRead = true;
-                            _read.Enqueue(finished);
-                        }
-                        else
-                        {
-                            _lastRead = false;
-                            if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
-                        }
-                        return;
-                    }
-                    last = size;
-                    Thread.Sleep(50);
-                }
-            }
-            catch (IOException) { }                 // replaced before it was read
-            catch (UnauthorizedAccessException) { }
-        }
-
-        public void Dispose() => _watcher?.Dispose();
     }
 
     /// <summary>

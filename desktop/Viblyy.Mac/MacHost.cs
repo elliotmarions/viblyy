@@ -5,8 +5,9 @@ namespace Viblyy.Mac;
 /// <summary>
 /// The macOS app without its window: the inbox and the transcripts feed the state machine,
 /// which ducks and restores through <see cref="PlayerHands"/>. The Windows AppHost, minus what
-/// macOS does not have yet — the Claude Desktop and ChatGPT windows (read through UIA there,
-/// to be measured through the Accessibility API here). The extension is linked as on
+/// macOS does not have yet — the ChatGPT app's Chat mode (read through UIA there). Claude
+/// Desktop's window is read through the Accessibility API (<see cref="ClaudeDesktopWatcher"/>),
+/// once macOS allows it. The extension is linked as on
 /// Windows: its relay brings the browser's words in through the inbox, and the app's decisions
 /// go out to the tabs through <see cref="SocketOutbox"/>.
 /// <c>viblyy run</c> puts it in a terminal and the menu bar app around it.
@@ -101,6 +102,12 @@ public sealed class MacHost(
         var codex = new CodexWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/codex] {m}"));
         var watchingCodex = codex.RunAsync(ct);
 
+        // Claude Desktop's chat and Code tab, which no hook reaches: the stop button in its
+        // window, as on Windows. It waits by itself until Accessibility is allowed.
+        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            m => log($"[viblyy/claude-desktop] {m}"));
+        var watchingClaudeDesktop = claudeDesktop.RunAsync(ct);
+
         var carrying = executor.RunAsync(CancellationToken.None);
         try
         {
@@ -110,6 +117,7 @@ public sealed class MacHost(
         {
             await Settle(watchingTranscripts, "transcript").ConfigureAwait(false);
             await Settle(watchingCodex, "codex").ConfigureAwait(false);
+            await Settle(watchingClaudeDesktop, "claude-desktop").ConfigureAwait(false);
             // Stopping must not leave the music down: a closed app is the one state from which
             // nothing will ever bring it back.
             executor.Complete();

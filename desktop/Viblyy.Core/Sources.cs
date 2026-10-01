@@ -23,3 +23,25 @@ public static class Sources
     /// <summary>The extension, through Chrome's native messaging host (NativeHost).</summary>
     public const string Browser = "browser";
 }
+
+/// <summary>
+/// Claude Desktop's buttons by the names its accessibility tree gives them, in English: what
+/// the Windows watcher finds through UI Automation and the macOS one through the Accessibility
+/// API. Measured on Windows (docs/desktop.md, D5 and 2026-09-27 for the Code tab); the app is
+/// the same Electron page on the Mac, and the names there are to be confirmed by
+/// tools/macos-probe/ax.swift.
+/// </summary>
+public static class ClaudeDesktopLabels
+{
+    /// <summary>The chat's stop button: there from the send to the end of the answer.</summary>
+    public const string Stop = "Stop response";
+
+    /// <summary>The chat's send button: on while there is text in the box.</summary>
+    public const string Send = "Send message";
+
+    /// <summary>The Code tab's stop button.</summary>
+    public const string CodeStop = "Stop";
+
+    /// <summary>The Code tab's send button.</summary>
+    public const string CodeSend = "Send";
+}

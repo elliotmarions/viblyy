@@ -38,6 +38,9 @@ before anything is read:
   as on Windows: a volume moved by hand while down is left where the hand put it, only what
   Viblyy paused is played again, and a duck a crash left is put back at the next start
   (`DuckJournal`, `Recovery`).
+- **Claude Desktop**, its chat and its Code tab, through the Accessibility API, once macOS
+  allows it — written, and **not yet measured on a Mac**: see
+  [Claude Desktop on the Mac](#claude-desktop-on-the-mac).
 - **Music in Chrome** follows through the extension, as it does without the app today, and
   with "Link with Viblyy Desktop" on, both ways, as on Windows: the extension's ducks move
   Spotify and Music, and the app's move the tabs. The relay is the same code as on Windows
@@ -55,8 +58,10 @@ before anything is read:
   new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
   version newer than `Viblyy.Mac.csproj` builds.
 - Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
-  Open at login (a LaunchAgent), the log.
-- The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`.
+  Claude Desktop (whether macOS allows it, and the button that asks), Open at login (a
+  LaunchAgent), the log.
+- The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`, and
+  `look`, which says what Viblyy sees of Claude Desktop's window right now.
 - **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until
   someone is signed in. Sign in via browser opens AuthKit; viblyy.com/signin hands the code
   back through `viblyy://signin` (`CFBundleURLTypes` in Info.plist), which macOS delivers to the
@@ -85,10 +90,11 @@ In the order they are needed for the launch:
    once there is a Developer ID. The window it opens in — the app, an arrow,
    Applications — is written by dmgbuild from [`tools/dmg-settings.py`](../tools/dmg-settings.py)
    rather than arranged in Finder, and CI keeps a screenshot of it as `dmg-window`.
-3. **Claude Desktop and the ChatGPT app's Chat mode.** On Windows they are read through UIA
-   (ClaudeDesktopWatcher, ChatGptWatcher). The Mac equivalent is the Accessibility API, which
-   needs its own permission and a measurement like D5's on a Mac — see
-   [`desktop.md`](desktop.md). Until then, Claude Desktop's chat is not followed on the Mac.
+3. **Claude Desktop, measured, and the ChatGPT app's Chat mode.** Decided 2026-10-01: the Mac
+   app is not released until it follows Claude Desktop the way the Windows app does. The
+   watcher is written ([Claude Desktop on the Mac](#claude-desktop-on-the-mac)); what is left
+   is the measurement like D5's on a Mac ([`desktop.md`](desktop.md)), and whatever it changes.
+   The ChatGPT app's Chat mode (ChatGptWatcher on Windows) is not written for the Mac yet.
    The measurement is ready to run: [`tools/macos-probe/ax.swift`](../tools/macos-probe/ax.swift)
    (built in CI by `macos-probe.yml`). On the Mac, with Xcode's command line tools:
    `swiftc -O tools/macos-probe/ax.swift -o viblyy-ax-probe`, allow the terminal under
@@ -109,6 +115,62 @@ In the order they are needed for the launch:
    `LSMinimumSystemVersion`). So the app starts on macOS 12 and later, and is *promised* for
    macOS 15 and later — that is what the download page says (Elliot's choice, 2026-09-29).
    On Windows, .NET 10 supports Windows 11 and the Windows 10 editions still in support.
+
+## Claude Desktop on the Mac
+
+Built 2026-10-01, ahead of its measurement, so that the first session with a Mac is spent
+reading a log rather than writing code. Everything below that is not marked measured is the
+Windows answer taken over.
+
+**How it is read.** `ClaudeDesktopWatcher` in `Viblyy.Mac` is the Windows watcher with the
+Accessibility API where that one has UI Automation. The app is found by where it runs from
+(`…/Claude.app/Contents/MacOS/Claude`; Claude Code is a `claude` too). `AXManualAccessibility`
+is set on it, since Electron builds its tree only for a client that asks. Every half second
+(0.15 s while someone types) the windows that are up are walked for four buttons, by the
+names measured on Windows (`ClaudeDesktopLabels` in Core): "Stop response" and "Send message"
+in the chat, "Stop" and "Send" in the Code tab. What is seen goes to the same
+`StopButtonTurns` as on Windows.
+
+**What is never read.** Of every element only its role; a label only of buttons
+(`AxButtons`, and its test "Only a button is asked what it is called"). No `AXValue`
+anywhere. The conversation is static text in the same tree and is passed over.
+
+**No window on screen** — minimised, hidden with Cmd+H, or closed with the app still
+running — is one state, the Mac's "minimised". The end of an answer then comes from the
+chat's cache on disk, the same files as on Windows under
+`~/Library/Application Support/Claude/IndexedDB/https_claude.ai_0.indexeddb.blob`
+(`ChatCacheFiles` in Core, shared by both apps), and from Claude Desktop's CPU behind it.
+
+**The permission.** System Settings → Privacy & Security → Accessibility. macOS never asks
+by itself: Settings → Claude Desktop → Allow in System Settings makes it ask once and opens
+the list. Until it is allowed the watcher waits and says so in the log, and everything else
+works. The permission is kept per signature, so an ad hoc build has to be allowed again
+after every build; a Developer ID build keeps it. No entitlement is needed: the app is not
+sandboxed.
+
+**Not measured, in the order the probe answers them** (`tools/macos-probe/ax.swift`, and
+`viblyy look` for the app's own reading of the same window):
+
+1. The buttons' names and roles in the Mac's tree, and whether `AXDescription` or `AXTitle`
+   carries them. The watcher reads the first and then the second, of `AXButton`,
+   `AXMenuButton` and `AXPopUpButton`.
+2. What the tree does behind another window, on another Space and in full screen. On
+   Windows it stood still only while minimised; the ChatGPT app's stood still when covered
+   too. The watcher treats covered as shown.
+3. What a walk costs. The log says the first one ("a look is N elements in M ms") and every
+   slow one; a look is never made more often than it takes, and a tree over 20 000 elements
+   is given up on. If a long conversation makes it slow, the walk has to start nearer the
+   composer rather than at the window.
+4. Whether the cache gets its file when an answer ends with no window shown.
+5. The CPU's shape. `MinimisedAnswer`'s numbers are from one Windows machine with 12 cores;
+   on Apple silicon the streaming band is likely elsewhere.
+6. Claude Desktop in another language than English: the names are English, as on Windows,
+   where Viblyy says so (`ClaudeLanguage`). The Mac app does not say so yet.
+
+**What CI shows.** `viblyy look` runs on both chips on every run: the calls load and
+answer. On a manual run Claude Desktop is installed on the runner and started signed out,
+and looked at through the app and through the probe — the real tree through the real
+calls, with no chat in it.
 
 ## Building it
 
@@ -185,7 +247,16 @@ developer.apple.com and signing a new release with a new one.
    music is down: it must stay where you put it.
 7. Sign out while the music is down: it comes back up, and the next answer moves nothing.
 8. Quit from the menu bar while the music is down: it comes back first.
-9. In Chrome, turn on "Link with Viblyy Desktop" in the extension's settings: it says On,
+9. Claude Desktop. Run `…/Viblyy.app/Contents/MacOS/viblyy look` in a terminal first: it
+   says whether Accessibility is allowed, whether the chat cache is there, and what it sees.
+   Then Settings → Claude Desktop → Allow in System Settings, turn Viblyy on in the list, and
+   look again with a chat open: `stop no, send no` with an empty box, `send yes` with text
+   in it, `stop yes` while an answer streams. If the names differ, `viblyy-ax-probe dump`
+   says what they are. Then with music playing: an answer with the window in front, behind
+   another window, on another Space, minimised, hidden (Cmd+H) and closed (Cmd+W), and one
+   with a web search in it, minimised. The log says which of button, cache and CPU ended
+   each. The Code tab the same way, with a session in the cloud.
+10. In Chrome, turn on "Link with Viblyy Desktop" in the extension's settings: it says On,
    with nothing to do. Play Spotify, and let an answer finish on claude.ai: Spotify goes down.
    Then play something in a tab, and let Claude Code answer: the tab goes down. The log
    says `registered with Google/Chrome` at the start and `a browser is listening` when the

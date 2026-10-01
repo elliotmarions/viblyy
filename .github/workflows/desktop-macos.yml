@@ -164,6 +164,33 @@ jobs:
             echo "::warning::No Rosetta on this runner, so the Intel build was packed but not started"
           fi
 
+      # Claude Desktop's window, read through the Accessibility API (ClaudeDesktopWatcher).
+      # `viblyy look` on every run shows that the calls load and answer on both chips. On a
+      # manual run Claude Desktop itself is installed and started, signed out, and looked at:
+      # no chat, so no stop button, but its real tree through the real calls, with the walk's
+      # size and time, beside the probe's own dump of the same window. Whether the runner may
+      # read other apps' windows is the runner's to say; "not allowed" is printed, not failed.
+      - name: Look at Claude Desktop
+        run: |
+          exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
+          "$exe" look | tee look.log
+          grep -q '^accessibility: ' look.log
+          grep -q '^Claude Desktop: ' look.log
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 dist/macos/x64/Viblyy.app/Contents/MacOS/viblyy look
+          fi
+
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            brew install --cask claude
+            open -a Claude
+            sleep 20
+            "$exe" look | tee look-claude.log
+            swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
+            "$RUNNER_TEMP/viblyy-ax-probe" dump | tail -150 || true
+            screencapture -x claude-window.png || true
+            grep -q '^Claude Desktop: pid ' look-claude.log
+          fi
+
       # Notarized after the start, so what Apple is sent is what was just seen to run. The
       # ticket is stapled to the .app, so a Mac without a network opens it too, and the zip is
       # made again around the stapled app.
@@ -232,7 +259,9 @@ jobs:
         continue-on-error: true
         with:
           name: dmg-window
-          path: dmg-window.png
+          path: |
+            dmg-window.png
+            claude-window.png
           retention-days: 2
           if-no-files-found: ignore
 
