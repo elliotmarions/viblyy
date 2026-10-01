@@ -41,6 +41,8 @@ before anything is read:
 - **Claude Desktop**, its chat and its Code tab, through the Accessibility API, once macOS
   allows it — written, and **not yet measured on a Mac**: see
   [Claude Desktop on the Mac](#claude-desktop-on-the-mac).
+- **The ChatGPT app's Chat mode**, through the same permission — written, and **not yet
+  measured on a Mac**: see [The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac).
 - **Music in Chrome** follows through the extension, as it does without the app today, and
   with "Link with Viblyy Desktop" on, both ways, as on Windows: the extension's ducks move
   Spotify and Music, and the app's move the tabs. The relay is the same code as on Windows
@@ -94,7 +96,8 @@ In the order they are needed for the launch:
    app is not released until it follows Claude Desktop the way the Windows app does. The
    watcher is written ([Claude Desktop on the Mac](#claude-desktop-on-the-mac)); what is left
    is the measurement like D5's on a Mac ([`desktop.md`](desktop.md)), and whatever it changes.
-   The ChatGPT app's Chat mode (ChatGptWatcher on Windows) is not written for the Mac yet.
+   The ChatGPT app's Chat mode is written too, 2026-10-01, and waits for the same session
+   ([The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac)).
    The measurement is ready to run: [`tools/macos-probe/ax.swift`](../tools/macos-probe/ax.swift)
    (built in CI by `macos-probe.yml`). On the Mac, with Xcode's command line tools:
    `swiftc -O tools/macos-probe/ax.swift -o viblyy-ax-probe`, allow the terminal under
@@ -107,7 +110,12 @@ In the order they are needed for the launch:
    extension shows the switch on the Mac from 1.1.1. Not tried in a real browser yet: step 9
    below.
 5. **Every other player**, through process taps (macOS 14.4+), after the measurements in
-   [`macos-measurement.md`](macos-measurement.md). Until then they are not touched.
+   [`macos-measurement.md`](macos-measurement.md). Until then they are not touched. **Not
+   before the launch** (Elliot, 2026-10-01): Spotify, Apple Music and the browser are what
+   the Mac app moves, and the page says so. SoundCloud has no Mac app of its own to ask — its
+   old one is long gone, and what is called one now is a web page in a frame or someone
+   else's program, none of them scriptable — so on a Mac it is followed in Chrome through
+   the extension, where soundcloud.com is already on the list.
 6. ~~**.NET 10.**~~ — done 2026-09-29, with Avalonia 12.1: .NET 8 is supported until 10
    November 2026 and .NET 9 no longer, so the whole desktop side moved. **What it means for
    Macs:** Microsoft supports .NET 10 on macOS 15, 26 and 27 only, while its binaries ask for
@@ -173,8 +181,9 @@ sandboxed.
    translations; the system's languages are read from `defaults read -g AppleLanguages`.
 
 **Trying another answer without a build.** Every name and number above can be set in
-`settings.json` beside the log, under `ClaudeDesktop.*` (`ClaudeDesktopTuning.cs` lists
-them: the four buttons' names, the roles, the two intervals, the CPU's shape, `Covered`).
+`settings.json` beside the log, under `ClaudeDesktop.*` (`WindowTuning.cs` lists
+them: the four buttons' names, the roles, the two intervals, the CPU's shape, `Covered`,
+`Minimised`; the ChatGPT app's are the same under `ChatGpt.*`).
 They are read when the app starts, and the log says which were taken from the file.
 `tools/mac-session.sh tune <key> <json>` writes one and restarts the app; `untune` takes
 them all out. What a measurement settles goes into the code, and the file is emptied.
@@ -197,6 +206,41 @@ with none of the four buttons in it, as it should be. The first try stood still 
 minutes, on `open` waiting for Gatekeeper and not on the look; the look got its two-second
 limit all the same, and a look given up on counts as no look. That is all a signed-out
 window can say: the list above stands until a Mac with a chat in it.
+
+## The ChatGPT app on the Mac
+
+Built 2026-10-01, the same day and the same way as the Claude Desktop watcher, and further
+from its measurement. `ChatGptWatcher` in `Viblyy.Mac` reads the app's stop and send
+buttons through the Accessibility API, under the permission Claude Desktop's watcher
+already asks for, and feeds `StopButtonTurns` as the Windows watcher does. Its Work mode is
+Codex and was followed from the start, through `~/.codex/sessions`; the tracker keeps the
+file's turn when both see one.
+
+The Mac app is not the Windows app. That one is a web page in a Chromium frame; this one is
+its own program, drawn by macOS (`/Applications/ChatGPT.app`, `com.openai.chat`). So nothing
+taken over from Windows is likely to hold as it stands, and each is set under `ChatGpt.*`
+in `settings.json` (`WindowTuning`):
+
+1. **The buttons' names.** "Stop"/"Stoppa" and "Send"/"Skicka" are the Windows app's.
+   `viblyy-ax-probe dump com.openai.chat` and `watch com.openai.chat` say what the Mac's
+   are, and under which role. A minute of the window shown without one known button is
+   said in the log and in Settings ("Use the ChatGPT app in English or Swedish").
+2. **Minimised.** A Chromium window's tree stands still while minimised, which is why the
+   CPU ends a hidden answer there. An app drawn by macOS may keep its tree moving; if the
+   probe shows the stop button going at the end while minimised, `ChatGpt.Minimised` =
+   `read` reads it as if it were shown, and the CPU is not needed.
+3. **Behind another window, on another Space.** Taken for shown. `ChatGpt.Covered` = `still`
+   if it is not.
+4. **The CPU's shape**, for whichever of the two above still needs it. The numbers are the
+   Windows app's minimised ones, in milliseconds a second, from a four-core machine.
+5. **No `AXManualAccessibility`.** That is Chromium's switch; the watcher does not set it
+   for this app. If the tree turns out empty, the app is a web frame after all.
+6. **Whether the tree holds the conversation as buttons.** Only a button is asked its name,
+   as for Claude Desktop; if a message's own controls are buttons with the message's text
+   as their name, the walk has to start nearer the composer.
+
+`tools/mac-session.sh record` runs the probe on the ChatGPT app too when it is up, into
+`probe-chatgpt.log`.
 
 ## Building it
 
@@ -284,6 +328,8 @@ developer.apple.com and signing a new release with a new one.
    another window, on another Space, minimised, hidden (Cmd+H) and closed (Cmd+W), and one
    with a web search in it, minimised. The log says which of button, cache and CPU ended
    each. The Code tab the same way, with a session in the cloud.
+   Then the ChatGPT app's Chat mode through the same states, after
+   `viblyy-ax-probe dump com.openai.chat` has said what its buttons are called.
 10. In Chrome, turn on "Link with Viblyy Desktop" in the extension's settings: it says On,
    with nothing to do. Play Spotify, and let an answer finish on claude.ai: Spotify goes down.
    Then play something in a tab, and let Claude Code answer: the tab goes down. The log

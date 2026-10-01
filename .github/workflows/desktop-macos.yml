@@ -180,6 +180,7 @@ jobs:
           "$exe" look | tee look.log
           grep -q '^accessibility: ' look.log
           grep -q '^Claude Desktop: ' look.log
+          grep -q '^ChatGPT app: ' look.log
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
             arch -x86_64 dist/macos/x64/Viblyy.app/Contents/MacOS/viblyy look
           fi
@@ -192,12 +193,16 @@ jobs:
           grep -q '^macOS ' session-check.log
           tools/mac-session.sh tune LookMs 300
           tools/mac-session.sh tune StopLabels '["Stop generating", "Stop response"]'
+          tools/mac-session.sh tune ChatGpt.Minimised '"read"'
+          if tools/mac-session.sh tune Spotify.Volume 3; then echo "::error::a key outside the two prefixes was taken"; exit 1; fi
           "$exe" look | tee look-tuned.log
           grep -q 'tuning\|reading by\|Claude Desktop: not running' look-tuned.log
           tools/mac-session.sh check | grep '^tuning: ' | tee tuned.log
           grep -q 'ClaudeDesktop.LookMs=300' tuned.log
           grep -q 'ClaudeDesktop.StopLabels=\["Stop generating","Stop response"\]' tuned.log
-          grep -q 'reading by from settings.json: StopLabels, LookMs' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          grep -q 'ChatGpt.Minimised="read"' tuned.log
+          grep -q 'claude-desktop\] reading by from settings.json: StopLabels, LookMs' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          grep -q 'chatgpt\] reading by from settings.json: Minimised' "$HOME/Library/Application Support/Viblyy/viblyy.log"
           tools/mac-session.sh untune
           tools/mac-session.sh check | grep -q '^tuning: none'
           tools/mac-session.sh record ci < /dev/null > record.log 2>&1 &

@@ -3,7 +3,8 @@ namespace Viblyy.Mac;
 /// <summary>What one look at Claude Desktop's windows found: the chat's two buttons and the Code tab's two.</summary>
 /// <param name="Nodes">How many elements the look went through, for the log: the look's cost is its size.</param>
 /// <param name="Whole">False when the look was given up on, for size or for time: what it did not see is not known to be absent.</param>
-public readonly record struct ClaudeButtons(bool Stop, bool SendReady, bool CodeStop, bool CodeSendReady, int Nodes, bool Whole = true);
+/// <param name="SendSeen">A send button was there, on or off: the names fit the app, whatever the box holds.</param>
+public readonly record struct ClaudeButtons(bool Stop, bool SendReady, bool CodeStop, bool CodeSendReady, int Nodes, bool Whole = true, bool SendSeen = false);
 
 /// <summary>
 /// The walk through Claude Desktop's accessibility tree, for the four buttons the Windows
@@ -27,13 +28,13 @@ public static class AxButtons
     /// </summary>
     public static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(2);
 
-    /// <param name="tuning">The names and roles to look for; the code's own when null (<see cref="ClaudeDesktopTuning"/>).</param>
-    public static ClaudeButtons Look(IEnumerable<IAxNode> windows, TimeProvider? clock = null, ClaudeDesktopTuning? tuning = null)
+    /// <param name="tuning">The names and roles to look for; the code's own when null (<see cref="WindowTuning"/>).</param>
+    public static ClaudeButtons Look(IEnumerable<IAxNode> windows, TimeProvider? clock = null, WindowTuning? tuning = null)
     {
         clock ??= TimeProvider.System;
-        var seen = new Seen { Clock = clock, Began = clock.GetTimestamp(), By = tuning ?? ClaudeDesktopTuning.Default };
+        var seen = new Seen { Clock = clock, Began = clock.GetTimestamp(), By = tuning ?? WindowTuning.Claude };
         foreach (var window in windows) Walk(window, 0, seen);
-        return new ClaudeButtons(seen.Stop, seen.SendReady, seen.CodeStop, seen.CodeSendReady, seen.Nodes, !seen.Partial);
+        return new ClaudeButtons(seen.Stop, seen.SendReady, seen.CodeStop, seen.CodeSendReady, seen.Nodes, !seen.Partial, seen.SendSeen);
     }
 
     private static void Walk(IAxNode node, int depth, Seen seen)
@@ -58,7 +59,11 @@ public static class AxButtons
             // The same reading as the Windows watcher's: a stop button counts whether it is on
             // or not, a send button only while it is on, which is while there is text in the box.
             if (by.StopLabels.Contains(label)) seen.Stop = true;
-            else if (by.SendLabels.Contains(label)) seen.SendReady |= node.Enabled;
+            else if (by.SendLabels.Contains(label))
+            {
+                seen.SendSeen = true;
+                seen.SendReady |= node.Enabled;
+            }
             else if (by.CodeStopLabels.Contains(label)) seen.CodeStop = true;
             else if (by.CodeSendLabels.Contains(label)) seen.CodeSendReady |= node.Enabled;
         }
@@ -68,11 +73,11 @@ public static class AxButtons
 
     private sealed class Seen
     {
-        public bool Stop, SendReady, CodeStop, CodeSendReady;
+        public bool Stop, SendReady, SendSeen, CodeStop, CodeSendReady;
         public int Nodes;
         public bool GaveUp, Partial;
         public required TimeProvider Clock;
-        public required ClaudeDesktopTuning By;
+        public required WindowTuning By;
         public long Began;
     }
 }

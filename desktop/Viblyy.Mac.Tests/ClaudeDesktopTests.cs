@@ -176,11 +176,11 @@ public sealed class ClaudeDesktopTests
 
     // ------------------------------------------------------------ the tuning
 
-    private static ClaudeDesktopTuning Tuned(params (string Name, object Value)[] values)
+    private static WindowTuning Tuned(params (string Name, object Value)[] values)
     {
         var store = new MemorySettingsStore();
-        foreach (var (name, value) in values) store.Set(ClaudeDesktopTuning.Prefix + name, value);
-        return ClaudeDesktopTuning.Read(store);
+        foreach (var (name, value) in values) store.Set(WindowTuning.ClaudePrefix + name, value);
+        return WindowTuning.ReadClaude(store);
     }
 
     [Fact]
@@ -190,9 +190,10 @@ public sealed class ClaudeDesktopTests
         Assert.Empty(tuning.FromFile);
         Assert.Equal([ClaudeDesktopLabels.Stop], tuning.StopLabels);
         Assert.Equal([ClaudeDesktopLabels.Send], tuning.SendLabels);
-        Assert.Equal(ClaudeDesktopTuning.Default.Look, tuning.Look);
+        Assert.Equal(WindowTuning.Claude.Look, tuning.Look);
         Assert.Equal(MinimisedAnswer.Claude, tuning.Cpu);
         Assert.Equal(CoveredAs.Shown, tuning.Covered);
+        Assert.Equal(MinimisedAs.Still, tuning.Minimised);
         Assert.Contains("the code's own", tuning.Describe());
     }
 
@@ -222,8 +223,8 @@ public sealed class ClaudeDesktopTests
             ("Covered", "sometimes"));
         Assert.Empty(tuning.FromFile);
         Assert.Equal([ClaudeDesktopLabels.Stop], tuning.StopLabels);
-        Assert.Equal(ClaudeDesktopTuning.Default.Look, tuning.Look);
-        Assert.Equal(ClaudeDesktopTuning.Default.TypingLook, tuning.TypingLook);
+        Assert.Equal(WindowTuning.Claude.Look, tuning.Look);
+        Assert.Equal(WindowTuning.Claude.TypingLook, tuning.TypingLook);
         Assert.Equal(CoveredAs.Shown, tuning.Covered);
     }
 
@@ -248,7 +249,7 @@ public sealed class ClaudeDesktopTests
     [InlineData(null, false)]
     public void A_cpu_shape_is_five_numbers_that_make_a_band(string? text, bool reads)
     {
-        Assert.Equal(reads, ClaudeDesktopTuning.ParseShape(text) is not null);
+        Assert.Equal(reads, WindowTuning.ParseShape(text) is not null);
     }
 
     // The file the Mac app really reads: a JSON object beside the log.
@@ -266,7 +267,7 @@ public sealed class ClaudeDesktopTests
                   "ClaudeDesktop.Cpu": "1,10,0.5,5,3"
                 }
                 """);
-            var tuning = ClaudeDesktopTuning.Read(new JsonSettingsStore(path));
+            var tuning = WindowTuning.ReadClaude(new JsonSettingsStore(path));
             Assert.Equal(["Stop"], tuning.StopLabels);
             Assert.Equal(TimeSpan.FromMilliseconds(300), tuning.Look);
             Assert.Equal(new MinimisedAnswer.Shape(1, 10, 0.5, 5, 3), tuning.Cpu);
@@ -275,6 +276,72 @@ public sealed class ClaudeDesktopTests
         {
             File.Delete(path);
         }
+    }
+
+    // ------------------------------------------------------------ the ChatGPT app
+
+    [Fact]
+    public void The_chatgpt_apps_buttons_are_its_own_names_and_it_has_no_code_tab()
+    {
+        var by = WindowTuning.ReadChatGpt(new MemorySettingsStore());
+        Assert.Empty(by.FromFile);
+        Assert.Equal(ChatGptShapes.StopLabels, by.StopLabels);
+        Assert.Empty(by.CodeStopLabels);
+
+        var streaming = AxButtons.Look([Group(Button("Stop"), Button("Send", enabled: false))], tuning: by);
+        Assert.True(streaming.Stop);
+        Assert.False(streaming.SendReady);
+        Assert.True(streaming.SendSeen);
+        // Read by Claude's names the same tree is the Code tab's: the two apps do not share a reading.
+        Assert.False(AxButtons.Look([Group(Button("Stop"))]).Stop);
+        Assert.True(AxButtons.Look([Group(Button("Stoppa"))], tuning: by).Stop);
+        // Claude's own names are nothing to it.
+        Assert.False(AxButtons.Look([Group(Button("Stop response"))], tuning: by).Stop);
+    }
+
+    [Fact]
+    public void The_chatgpt_app_is_tuned_under_its_own_prefix()
+    {
+        var store = new MemorySettingsStore();
+        store.Set(WindowTuning.ChatGptPrefix + "StopLabels", new[] { "Stop generating" });
+        store.Set(WindowTuning.ChatGptPrefix + "Minimised", "read");
+        store.Set(WindowTuning.ClaudePrefix + "LookMs", 300);
+
+        var chatGpt = WindowTuning.ReadChatGpt(store);
+        Assert.Equal(["Stop generating"], chatGpt.StopLabels);
+        Assert.Equal(MinimisedAs.Read, chatGpt.Minimised);
+        Assert.Equal(WindowTuning.ChatGpt.Look, chatGpt.Look);
+
+        var claude = WindowTuning.ReadClaude(store);
+        Assert.Equal([ClaudeDesktopLabels.Stop], claude.StopLabels);
+        Assert.Equal(MinimisedAs.Still, claude.Minimised);
+        Assert.Equal(TimeSpan.FromMilliseconds(300), claude.Look);
+    }
+
+    [Fact]
+    public void A_button_known_is_a_stop_or_a_send_on_or_off()
+    {
+        var by = WindowTuning.ChatGpt;
+        Assert.True(ChatGptWatcher.Known(AxButtons.Look([Group(Button("Send", enabled: false))], tuning: by)));
+        Assert.True(ChatGptWatcher.Known(AxButtons.Look([Group(Button("Stop"))], tuning: by)));
+        Assert.False(ChatGptWatcher.Known(AxButtons.Look([Group(Button("Senden"), Text("Stop"))], tuning: by)));
+    }
+
+    [Fact]
+    public void Settings_says_when_the_chatgpt_apps_buttons_are_not_found()
+    {
+        Assert.StartsWith(WindowText.ChatGptLanguageTitle, SettingsWindow.ChatGptHint(allowed: true, unrecognised: true));
+        Assert.Contains("Accessibility", SettingsWindow.ChatGptHint(allowed: false, unrecognised: false));
+        Assert.Contains("Codex", SettingsWindow.ChatGptHint(allowed: true, unrecognised: false));
+    }
+
+    [Theory]
+    [InlineData("/Applications/ChatGPT.app/Contents/MacOS/ChatGPT", "/Applications/ChatGPT.app")]
+    [InlineData("/Applications/ChatGPT.app/Contents/MacOS/ChatGPTHelper", null)]
+    [InlineData("/Applications/Claude.app/Contents/MacOS/Claude", null)]
+    public void The_chatgpt_app_is_told_by_where_it_runs_from(string executable, string? bundle)
+    {
+        Assert.Equal(bundle, MacApp.BundleOf(executable, ChatGptWatcher.ProcessName));
     }
 
     // ------------------------------------------------------------ behind another app
@@ -342,5 +409,6 @@ public sealed class ClaudeDesktopTests
         Assert.False(Accessibility.Allowed);
         Assert.False(Accessibility.Ask());
         Assert.Contains("macOS only", ClaudeDesktopWatcher.Describe());
+        Assert.Contains("macOS only", ChatGptWatcher.Describe());
     }
 }
