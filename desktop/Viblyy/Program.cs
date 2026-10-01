@@ -10,9 +10,9 @@ using Viblyy;
 // started from; see Terminal.
 
 // What the shared code (Viblyy.Core) is given from Windows, before anything reads a setting,
-// a file or a token: the registry for choices, the package's or the user's folder for files,
-// and DPAPI for the account.
-SettingsStore.Current = new RegistrySettingsStore();
+// a file or a token: a file in the package's LocalState for choices when packaged and the
+// registry when not, the package's or the user's folder for files, and DPAPI for the account.
+SettingsStore.Current = Packaged.IsPackaged ? PackagedSettings.Open(Packaged.DataFolder) : new RegistrySettingsStore();
 AppPlatform.DataFolder = Packaged.DataFolder;
 AppPlatform.Secrets = new DpapiSecretBox();
 AppPlatform.SystemLanguages = WindowsLanguages.Preferred;
