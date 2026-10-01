@@ -182,7 +182,7 @@ jobs:
 
           if [ "${{ github.event_name }}" = workflow_dispatch ]; then
             brew install --cask claude
-            open -a Claude
+            open /Applications/Claude.app
             sleep 20
             "$exe" look | tee look-claude.log
             swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
