@@ -295,6 +295,13 @@ class Cdp {
   }
 
   send(method, params = {}, sessionId) {
+    // A closed socket discards what it is given without a word, so a command sent after
+    // the browser went away used to wait for ever — and a promise nothing will settle
+    // does not keep Node alive. The process ended mid-run, silently, with exit code 0:
+    // seen 2026-10-01 as a run that printed one line and reported nothing.
+    if (this.#ws.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error(`${method}: the browser closed`));
+    }
     const id = ++this.#seq;
     return new Promise((ok, fail) => {
       this.#pending.set(id, { ok, fail, method });
@@ -803,7 +810,17 @@ async function main() {
     return;
   }
 
+  // Unknown until a report says otherwise. Whatever ends this process before the report
+  // is written — the fault above, or the next one of its kind — must not end it green:
+  // the scheduler reads the exit code, and 0 means every service was checked.
+  let reported = false;
+  process.exitCode = 2;
+  process.on('exit', () => {
+    if (!reported) console.error('canary: ended without a report — nothing was checked');
+  });
+
   const results = await run({ registry, plan: PLAN, profile, headless: false, only });
+  reported = true;
   const when = new Date();
   const text = summarise(results, registry, when);
   console.log(`\n${text}`);

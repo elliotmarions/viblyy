@@ -77,10 +77,13 @@ the extension observing real turns — and not from here.
 
 ## Open, as of 2026-10-01
 
-- **A run ended without a report.** `node tools/canary-providers.mjs` printed
-  `claude-code: opening https://claude.ai/code` and exited 0 with no summary and no
-  `latest.txt`. Seen once, on a signed-out profile, not reproduced and not diagnosed. A
-  canary that can exit green having checked nothing is not ready to be scheduled.
+- **A run ended without a report**, and the cause is fixed but the original run is not
+  reproduced. `node tools/canary-providers.mjs` printed one line and exited 0 with no
+  summary. A command sent to a browser that had gone away waited for ever, and Node
+  exits 0 when nothing is left to wait on. `send` now rejects on a closed socket, and the
+  exit code is 2 until a report exists. Measured by closing the browser under a pending
+  run; whether that is what closed it on the day is an inference — most likely the window
+  was closed by hand.
 - **No signed-in run exists.** Everything measured above is signed out.
 - **Not scheduled anywhere.** `canary-schedule.ps1` has never been run.
 
