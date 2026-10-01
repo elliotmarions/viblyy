@@ -161,6 +161,15 @@ jobs:
               > "$RUNNER_TEMP/inserted.c"
             clang -dynamiclib -arch arm64 "$RUNNER_TEMP/inserted.c" -o "$RUNNER_TEMP/inserted.dylib"
             inserted() { DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/inserted.dylib" "$1" signal turn-start --source claude-code --session nobody < /dev/null 2>&1 | grep -c 'viblyy-inserted' || true; }
+            echo "::group::what the runner enforces"
+            csrutil status || true
+            codesign --display --verbose=4 --entitlements - dist/macos/arm64/Viblyy.app 2>&1 || true
+            printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/plain.c"
+            clang -arch arm64 "$RUNNER_TEMP/plain.c" -o "$RUNNER_TEMP/plain"
+            codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$RUNNER_TEMP/plain"
+            echo "a plain hardened program, inserted: $(DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/inserted.dylib" "$RUNNER_TEMP/plain" 2>&1 | grep -c 'viblyy-inserted' || true)"
+            echo "the app, inserted: $(inserted dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)"
+            echo "::endgroup::"
             [ "$(inserted dist/macos/publish-arm64/viblyy)" -gt 0 ] || { echo "::error::the control loaded no inserted library, so the check measures nothing"; exit 1; }
             [ "$(inserted dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)" -eq 0 ] || { echo "::error::dyld loaded an inserted library, so the hardened runtime is not on"; exit 1; }
           fi

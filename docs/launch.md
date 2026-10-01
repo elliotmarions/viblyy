@@ -6,8 +6,9 @@ back in draft PR #136. This is the order of that day, and what has to be true be
 
 ## Before the day
 
-- [ ] **Apple Developer Program** membership active, and the Developer ID made and in the
-      repository's secrets ([`macos.md`](macos.md#signing-and-notarizing)).
+- [x] **Apple Developer Program** membership active, and the Developer ID made and in the
+      repository's secrets ([`macos.md`](macos.md#signing-and-notarizing)). Done 2026-10-02:
+      the certificate is valid until 2031-09-17.
 - [ ] **The first notarized run** of desktop-macos (Run workflow on `main`) is green: that is
       the test of `Viblyy.entitlements` under the enforced hardened runtime.
 - [ ] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
