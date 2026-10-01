@@ -77,16 +77,18 @@ In the order they are needed for the launch:
 
 1. **Developer ID and notarization.** Apple Developer Program (99 USD a year). Without it a
    downloaded copy is opened with right-click → Open the first time, and macOS 15 hides even
-   that behind System Settings → Privacy & Security → Open Anyway. Everything but the
-   certificate is ready (2026-09-29): the app is signed with the hardened runtime and
-   [`Viblyy.entitlements`](../desktop/Viblyy.Mac/Viblyy.entitlements), and
-   `desktop-macos.yml` has the import and notarization steps, which run once these
-   repository secrets exist: `MACOS_CERT_P12` (the Developer ID Application certificate as
-   base64 .p12), `MACOS_CERT_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and
-   `APPLE_APP_PASSWORD` (an app-specific password from account.apple.com). The first run
-   with them is the real test of the entitlements: an ad hoc signature does not have the
-   hardened runtime enforced, so CI could not show whether the JIT needs them. The
-   certificate is made from Windows too: see [Signing and notarizing](#signing-and-notarizing).
+   that behind System Settings → Privacy & Security → Open Anyway. The certificate is made
+   (2026-10-02, valid until 2031-09-17) and in the repository's secrets: `MACOS_CERT_P12`
+   (the Developer ID Application certificate as base64 .p12), `MACOS_CERT_PASSWORD`,
+   `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (an app-specific password from
+   account.apple.com). With them `desktop-macos.yml` signs the app with the Developer ID, the
+   hardened runtime and [`Viblyy.entitlements`](../desktop/Viblyy.Mac/Viblyy.entitlements),
+   starts it, and notarizes it. That start is not the test of the entitlements it was meant
+   to be: GitHub's runners have system integrity protection off, and then the hardened
+   runtime is enforced for no program, whoever signed it (a plain C program signed the same
+   way took a library through `DYLD_INSERT_LIBRARIES`, 2026-10-02). Whether the JIT needs
+   more than the two entitlements is seen on a Mac, in [Testing it on a Mac](#testing-it-on-a-mac).
+   The certificate is made from Windows: see [Signing and notarizing](#signing-and-notarizing).
 2. ~~**A .dmg**~~ — done 2026-09-29: [`tools/make-dmg.sh`](../tools/make-dmg.sh) puts the
    app and an Applications link on an image per chip, signed and notarized with the app
    once there is a Developer ID. The window it opens in — the app, an arrow,
@@ -289,10 +291,13 @@ It keeps everything in `%USERPROFILE%\viblyy-signing`, never in the repository.
 5. `tools/developer-id.sh secrets` asks for the Apple ID, the team id and that password, and sets
    the five secrets with `gh`, each on stdin.
 6. Actions → desktop-macos → Run workflow on `main`. That run signs with the Developer ID,
-   checks that dyld no longer reads `DYLD_*` (the hardened runtime is enforced), starts both
-   chips under it, and notarizes and staples both apps and both images. If a start fails there
-   and not ad hoc, the JIT needs an entitlement that `Viblyy.entitlements` leaves out: add the
-   one the crash names, and only that one.
+   starts both chips, and notarizes and staples both apps and both images. The runner does not
+   enforce the hardened runtime (system integrity protection is off there, and the run says
+   so), so a start that works there does not show that the entitlements are enough. If the
+   notarized app crashes at start on a real Mac, the JIT needs an entitlement that
+   `Viblyy.entitlements` leaves out: add the one the crash names, and only that one.
+   "Invalid credentials" (401) from notarytool means the Apple ID or the app-specific password
+   in the secrets is wrong: run `secrets` again.
 
 **Back up the `viblyy-signing` folder** (a USB stick or a password manager's file store): the key
 in it is what signs as you. Losing it means a new certificate; leaking it means revoking it at
