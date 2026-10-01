@@ -73,7 +73,8 @@ restart() {
 check() {
   echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(uname -m)"
   local app
-  for app in "/Applications/Viblyy.app" "/Applications/Claude.app" "/Applications/Spotify.app" "/Applications/ChatGPT.app"; do
+  # Viblyy where it is run from (VIBLYY), which in a session is not always /Applications.
+  for app in "${viblyy%/Contents/MacOS/viblyy}" "/Applications/Claude.app" "/Applications/Spotify.app" "/Applications/ChatGPT.app"; do
     if [ -d "$app" ]; then
       echo "$(basename "$app" .app): $(defaults read "$app/Contents/Info" CFBundleShortVersionString 2> /dev/null || echo '?')"
     else
