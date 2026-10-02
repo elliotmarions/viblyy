@@ -35,6 +35,11 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    # A green run takes five minutes. Without a limit a job waits on Apple for GitHub's
+    # six hours: `notarytool --wait` did, for a disk image, on the first notarized run
+    # (2026-10-02), and macOS minutes count ten times. Apple keeps the submission, so a run
+    # stopped here loses nothing but the wait.
+    timeout-minutes: 60
     env:
       HAS_DEVELOPER_ID: ${{ secrets.MACOS_CERT_P12 != '' }}
 
