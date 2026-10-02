@@ -6,12 +6,18 @@ back in draft PR #136. This is the order of that day, and what has to be true be
 
 ## Before the day
 
-- [ ] **Apple Developer Program** membership active, and the Developer ID made and in the
-      repository's secrets ([`macos.md`](macos.md#signing-and-notarizing)).
-- [ ] **The first notarized run** of desktop-macos (Run workflow on `main`) is green: that is
-      the test of `Viblyy.entitlements` under the enforced hardened runtime.
+- [x] **Apple Developer Program** membership active, and the Developer ID made and in the
+      repository's secrets ([`macos.md`](macos.md#signing-and-notarizing)). Done 2026-10-02:
+      the certificate is valid until 2031-09-17.
+- [x] **The first notarized run** of desktop-macos (Run workflow on `main`) is green: Apple
+      has taken both apps and both images. Done 2026-10-02, on the branch
+      `developer-id-real-certificate` and not on `main` (run 36936207887, third attempt):
+      the apps in a minute, the images in a minute and a half. The first attempt waited six
+      hours on Apple for an image and was cancelled there, which a first submission from a
+      new account can do.
 - [ ] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
-      the notarized image, written into that file.
+      the notarized image, written into that file. This is also the test of
+      `Viblyy.entitlements` under the enforced hardened runtime, which the runner cannot give.
 - [ ] **Cloudflare R2**: bucket `viblyy-downloads`, `download.viblyy.com` connected,
       `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the secrets
       ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).

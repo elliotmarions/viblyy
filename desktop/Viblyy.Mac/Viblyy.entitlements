@@ -6,11 +6,11 @@
 
   allow-jit and allow-unsigned-executable-memory: the .NET runtime compiles code as it runs.
   Both are in Microsoft's default set for .NET (learn.microsoft.com, "macOS notarization
-  issues"). They cannot be measured away in CI: an ad hoc signature does not have the
-  hardened runtime enforced (dyld still read DYLD_PRINT_LIBRARIES, 2026-09-29), so the app
-  started there without any entitlement proves nothing. Once there is a Developer ID,
-  desktop-macos.yml starts the Developer ID build before notarizing it, and checks that the
-  runtime is enforced; that is the measurement.
+  issues"). They cannot be measured away in CI: GitHub's runners have system integrity
+  protection off, and then the hardened runtime is enforced for no program, with a Developer
+  ID as little as ad hoc (2026-10-02), so the app started there without any entitlement
+  proves nothing. The measurement is the notarized app started on a Mac (docs/macos.md,
+  "Testing it on a Mac").
 
   The rest of Microsoft's set is left out on purpose: allow-dyld-environment-variables (only
   for debugging) and disable-library-validation (every library in the app is signed with
