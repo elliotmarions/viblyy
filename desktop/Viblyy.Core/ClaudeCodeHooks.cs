@@ -129,6 +129,46 @@ public static class ClaudeCodeHooks
         }
     }
 
+    /*
+      HOOKS THAT RUN AN EXE THAT IS GONE, since 2026-10-02. Found on Elliot's PC: the hooks
+      had been written on 2026-09-27 by a viblyy.exe started from inside an archive, so they
+      named a folder under %TEMP% that was deleted the same evening. For five days no hook
+      reached the app, Claude Code said nothing about it, and the window said "Connected",
+      which only asks whether a hook of ours is in the file (HooksStatus.IsInstalled). It
+      showed as an answer that finished with Claude Desktop minimised and the music left up:
+      the Code tab's stop button cannot be read then, and the hooks were the other way.
+
+      So the app looks at its start, and points hooks whose exe is gone at itself. Only then:
+      hooks that run another viblyy.exe that is still there work, since any of them reaches
+      the app that is running, and they are somebody's choice.
+    */
+
+    /// <summary>
+    /// Viblyy's hooks in <paramref name="settingsPath"/> pointed at <paramref name="exePath"/>
+    /// when one of them runs a program that is not there, with <paramref name="gone"/> as the
+    /// one that was missing. Null when there was nothing to mend: no file, no hooks of ours,
+    /// or every one of them runs something that exists.
+    /// </summary>
+    public static Outcome? Repair(string settingsPath, string exePath, out string? gone, Func<string, bool>? exists = null)
+    {
+        gone = null;
+        exists ??= File.Exists;
+        try
+        {
+            if (!File.Exists(settingsPath)) return null;
+            // One that already names this exe is never called gone, whatever the file system
+            // says of it: writing the same line again at every start would mend nothing.
+            var here = exePath.Replace('\\', '/');
+            gone = HooksStatus.Programs(File.ReadAllText(settingsPath)).FirstOrDefault(program =>
+                !string.Equals(program.Replace('\\', '/'), here, StringComparison.OrdinalIgnoreCase) && !exists(program));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+        return gone is null ? null : Install(settingsPath, exePath);
+    }
+
     /// <summary>
     /// The settings file with Viblyy's hooks in it, or null with the reason when it will not
     /// be touched. The rules, each because the file is someone else's:

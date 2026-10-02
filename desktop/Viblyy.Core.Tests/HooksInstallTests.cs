@@ -293,4 +293,109 @@ public class HooksInstallTests
         Assert.True(outcome.Ok);
         Assert.False(File.Exists(path));
     }
+
+    // ---- hooks that run an exe that is gone (2026-10-02)
+
+    private const string Gone = "C:/Users/a/AppData/Local/Temp/Rar$EXa21628.23500/viblyy.exe";
+
+    /// <summary>A settings path in a folder of its own, and the file as it was left, or "" for none.</summary>
+    private static string InFolder(Action<string> with)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "viblyy-hooks-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var path = Path.Combine(folder, ".claude", "settings.json");
+            with(path);
+            return File.Exists(path) ? File.ReadAllText(path) : "";
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Hooks_that_run_an_exe_that_is_gone_are_pointed_at_this_one()
+    {
+        var after = InFolder(path =>
+        {
+            Assert.True(ClaudeCodeHooks.Install(path, Gone).Ok);
+
+            var outcome = ClaudeCodeHooks.Repair(path, Moved, out var gone, exists: _ => false);
+
+            Assert.NotNull(outcome);
+            Assert.True(outcome.Ok);
+            Assert.Equal(Gone, gone);
+        });
+
+        Assert.DoesNotContain("Rar$EXa", after);
+        Assert.Equal(new[] { "D:/Tools/viblyy.exe" }, HooksStatus.Programs(after));
+    }
+
+    [Fact]
+    public void Hooks_that_run_another_exe_that_is_still_there_are_left_alone()
+    {
+        InFolder(path =>
+        {
+            Assert.True(ClaudeCodeHooks.Install(path, Exe).Ok);
+            var before = File.ReadAllText(path);
+
+            Assert.Null(ClaudeCodeHooks.Repair(path, Moved, out var gone, exists: _ => true));
+
+            Assert.Null(gone);
+            Assert.Equal(before, File.ReadAllText(path));
+        });
+    }
+
+    [Fact]
+    public void Hooks_that_already_run_this_exe_are_not_written_again()
+    {
+        InFolder(path =>
+        {
+            Assert.True(ClaudeCodeHooks.Install(path, Exe).Ok);
+            var before = File.ReadAllText(path);
+
+            // Whatever the file system says of it: the same line again would mend nothing.
+            Assert.Null(ClaudeCodeHooks.Repair(path, Exe, out _, exists: _ => false));
+
+            Assert.Equal(before, File.ReadAllText(path));
+        });
+    }
+
+    [Fact]
+    public void A_file_with_no_hooks_of_ours_is_not_given_any()
+    {
+        InFolder(path =>
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            const string theirs = """{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "say done" } ] } ] } }""";
+            File.WriteAllText(path, theirs);
+
+            Assert.Null(ClaudeCodeHooks.Repair(path, Moved, out _, exists: _ => false));
+
+            Assert.Equal(theirs, File.ReadAllText(path));
+        });
+    }
+
+    [Fact]
+    public void No_settings_file_is_nothing_to_mend()
+    {
+        var after = InFolder(path => Assert.Null(ClaudeCodeHooks.Repair(path, Moved, out _, exists: _ => false)));
+        Assert.Equal("", after);
+    }
+
+    [Fact]
+    public void The_hooks_written_for_WSL_are_not_asked_about()
+    {
+        // Their path is the one Linux sees; Windows has no answer for it.
+        var settings = ClaudeCodeHooks.Merge(null, "/mnt/c/Users/a/Viblyy/viblyy.exe", out _, wsl: "Ubuntu")!;
+        Assert.Empty(HooksStatus.Programs(settings));
+    }
+
+    [Fact]
+    public void A_command_pasted_without_quotes_is_read_to_its_first_space()
+    {
+        const string byHand = """{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "C:/Tools/viblyy.exe signal turn-end --source claude-code" } ] } ] } }""";
+        Assert.Equal(new[] { "C:/Tools/viblyy.exe" }, HooksStatus.Programs(byHand));
+    }
 }
