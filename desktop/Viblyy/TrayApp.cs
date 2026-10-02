@@ -121,6 +121,7 @@ public sealed class TrayApp : ApplicationContext
             mayDuck: () => _account.MayDuck);
 
         OfferAutostart(file);
+        RepairHooks(file);
 
         // The keys do what the button does, and only that: pressed while Viblyy is paused, the
         // music is already up and the pause stays.
@@ -154,6 +155,20 @@ public sealed class TrayApp : ApplicationContext
             file.Write(refused is null ? "[viblyy] first start: Start with Windows turned on" : $"[viblyy] first start: Start with Windows not turned on: {refused}");
         }
         catch (Exception e) { file.Write($"[viblyy] first start: could not turn on Start with Windows: {e.Message}"); }
+    }
+
+    /// <summary>
+    /// Claude Code's hooks pointed at this exe when the one they ran is gone
+    /// (<see cref="ClaudeCodeHooks.Repair"/>). Written down either way it ends: a hook that
+    /// calls nothing fails without a word anywhere else.
+    /// </summary>
+    private void RepairHooks(LogFile file)
+    {
+        var exe = Packaged.HookCommandPath(_exe);
+        if (ClaudeCodeHooks.Repair(HooksStatus.SettingsPath, exe, out var gone) is not { } outcome) return;
+        file.Write(outcome.Ok
+            ? $"[viblyy] Claude Code's hooks ran {gone}, which is gone: they run {exe} now"
+            : $"[viblyy] Claude Code's hooks run {gone}, which is gone, and could not be mended: {outcome.Message}");
     }
 
     private void Open(OpenRequest.Page page)
