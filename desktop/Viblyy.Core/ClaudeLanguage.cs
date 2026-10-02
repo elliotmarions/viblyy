@@ -30,7 +30,7 @@ public static class ClaudeLanguage
 
     private const string DismissedValue = "ClaudeLanguageDismissed";
 
-    public static string ConfigPath => Path.Combine(ChatCache.AppData, "Claude", "config.json");
+    public static string ConfigPath => Path.Combine(ClaudeDesktopData.Folder, "config.json");
 
     /// <summary>Claude Desktop's language now, or null where it has never run for this user.</summary>
     public static string? Read()

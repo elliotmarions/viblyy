@@ -524,6 +524,26 @@ chat's buttons and posts them as the session `claude-desktop/code` through a
 minimised, and the catch-up after a restore is quiet. It has no cache and no CPU rule, so a
 cloud turn that ends minimised leaves the music where it was.
 
+**A local session that ends minimised — measured 2026-10-02.** It was reported as the music
+staying up after an answer with Claude Desktop minimised. The hooks would have covered it
+and ran an exe that was gone (see `ClaudeCodeHooks.Repair`), which left the tab's button,
+standing still. Claude Desktop keeps a file per Code tab session,
+`claude-code-sessions\…\local_<id>.json` in its data folder, and `completedTurns` in it
+went up at the end of each of three turns: 1.2 s and 1.9 s after the button went with the
+window shown, and at 11:14:36 in a turn minimised from 11:14:25 to 11:14:50. `CodeSessionFiles`
+reads that count, and a turn open in a minimised Code tab ends on it
+(`StopButtonTurns.CountedDone`). With the window up the button stays the end.
+
+Not measured: a cloud session, which may have no such file and then stays as above; two
+sessions working at once, where the one sent to last is taken for the one in the window;
+and the Mac, where none of this is wired.
+
+**Where Claude Desktop keeps its files.** The same day showed that the Claude Desktop from
+the Microsoft Store keeps them inside its package
+(`%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude`) and that `%APPDATA%\Claude`
+did not exist on that machine. The chat's cache and the language were looked for there and
+never found. `ClaudeDesktopData.Folder` now takes whichever of the two was written to last.
+
 A local session in the Code tab is heard twice, through its hooks and through the tab. The
 tracker keeps the hooks: a tab turn-start within 5 s of a hook's `turn-start` is ignored with
 its end, and a hook `turn-start` within 5 s of the tab's removes the tab's session

@@ -153,6 +153,7 @@ public sealed class StopButtonTurns
 
         if (present == _present) return null;
         _present = present;
+        if (!present) _goneAt = now;
         _answer.Reset();
         _coveredAnswer.Reset();
         _saved = false;
@@ -179,6 +180,33 @@ public sealed class StopButtonTurns
         return "turn-end";
     }
 
+    /// <summary>
+    /// How long after the button went a count of finished turns is still that turn's own.
+    /// Measured 2026-10-02: the Code tab's session file said so 1.2 s and 1.9 s after the
+    /// button went (<see cref="CodeSessionFiles"/>). Five is margin, not measurement.
+    /// </summary>
+    public static readonly TimeSpan CountedAfterGone = TimeSpan.FromSeconds(5);
+
+    private DateTimeOffset? _goneAt;
+
+    /// <summary>
+    /// The app counted a turn as finished somewhere the window's state does not reach: the
+    /// Code tab's session file. Minimised with a turn open, that is the end. With the window
+    /// up the button says it sooner, and nothing is remembered: a count is not tied to a
+    /// turn, and one kept for later could end the wrong one.
+    ///
+    /// A count that comes within <see cref="CountedAfterGone"/> of the button going is the
+    /// turn the button already ended, told late. Someone who sends again and minimises
+    /// inside that time is then left without an end, as before this existed.
+    /// </summary>
+    public string? CountedDone(DateTimeOffset now)
+    {
+        if (!_present || !_minimised) return null;
+        if (_goneAt is { } gone && now - gone < CountedAfterGone) return null;
+        End();
+        return "turn-end";
+    }
+
     // An end taken while minimised leaves the stale button in the tree; see the class summary.
     private void End()
     {
@@ -201,6 +229,7 @@ public sealed class StopButtonTurns
         _sendReady = false;
         _sentAt = null;
         _lastShownLook = null;
+        _goneAt = null;
         _covered = false;
         _endedCovered = false;
         _answer.Reset();

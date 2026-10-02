@@ -116,8 +116,11 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         var turns = new StopButtonTurns();
         // The Code tab has neither the chat's cache nor a usable CPU: the app works at 3-5 %
         // idle and 10-30 % through a cloud turn (2026-09-27), with nothing that marks the end.
-        // Minimised, its turn is left to end quietly when the window is back.
+        // Minimised, a local session's turn ends when Claude Desktop counts it as finished
+        // in the session's file (CodeSessionFiles, 2026-10-02). A turn with no such file is
+        // left to end quietly when the window is back.
         var code = new StopButtonTurns();
+        using var sessions = new CodeSessionFiles(log);
         var claudeCpu = new ClaudeCpu();
         var saved = new SavedAnswers();
         using var cache = new ChatCacheFiles(log);
@@ -196,6 +199,13 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                 }
 
                 var now = DateTimeOffset.UtcNow;
+                while (sessions.Next())
+                {
+                    if (code.CountedDone(now) is not { } countedEnd) continue;
+                    log("Code tab: the turn was counted as finished in the session's file, minimised");
+                    post(new Signal(Source, countedEnd, CodeSession, null));
+                }
+
                 double? cpu = null;
                 if (minimised && turns.InTurn)
                 {
