@@ -65,7 +65,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -705,6 +705,30 @@ export function summarise(results, registry, when = new Date()) {
 const exitCodeFor = results =>
   results.some(r => r.status === 'changed') ? 1 : results.some(r => r.status === 'unknown') ? 2 : 0;
 
+/**
+ * Is this run worth opening on somebody's screen? Pure, for verify-canary-verdict.mjs.
+ *
+ * A change always is. An `unknown` is when it is new: a session that expired overnight
+ * has to be heard about, or the canary is blind to that service from then on and looks
+ * no different. The same `unknown` as yesterday is not — chatgpt.com answers the driven
+ * Chrome with a bot check on every run (2026-10-02), and a summary opened every morning
+ * for that is the one nobody reads on the day it says CHANGED.
+ *
+ * `previous` is the results of the run before, or null when there was none.
+ */
+export function worthTelling(results, previous) {
+  const was = new Map((previous ?? []).map(r => [r.id, r.status]));
+  return results.some(r => r.status === 'changed' || (r.status === 'unknown' && was.get(r.id) !== 'unknown'));
+}
+
+/** The results of the last run that left a report, or null. */
+function lastResults() {
+  try {
+    const last = readdirSync(OUT).filter(f => f.endsWith('.json')).sort().pop();
+    return last ? JSON.parse(readFileSync(join(OUT, last), 'utf8')).results ?? null : null;
+  } catch { return null; }
+}
+
 // ------------------------------------------------------------ the self-test
 
 /**
@@ -844,6 +868,7 @@ async function main() {
   console.log(`\n${text}`);
 
   mkdirSync(OUT, { recursive: true });
+  const previous = lastResults();
   const stamp = when.toISOString().slice(0, 19).replace(/:/g, '');
   writeFileSync(join(OUT, `${stamp}.json`), JSON.stringify({ at: when.toISOString(), registry: registry.version, results }, null, 2));
   writeFileSync(join(OUT, 'latest.txt'), `${text}\n`);
@@ -851,8 +876,9 @@ async function main() {
   process.exitCode = exitCodeFor(results);
 
   // Unattended, a red run that nobody is told about is the same as no run. The summary
-  // is opened where it will be seen; a green run opens nothing.
-  if (process.exitCode && args.includes('--notify')) {
+  // is opened where it will be seen; a green run opens nothing, and neither does one that
+  // only repeats yesterday's `unknown` (`worthTelling`).
+  if (args.includes('--notify') && worthTelling(results, previous)) {
     const [cmd, ...rest] = process.platform === 'win32' ? ['notepad.exe']
       : process.platform === 'darwin' ? ['open', '-t'] : ['xdg-open'];
     spawn(cmd, [...rest, join(OUT, 'latest.txt')], { detached: true, stdio: 'ignore' }).unref();

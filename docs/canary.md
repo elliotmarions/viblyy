@@ -53,7 +53,10 @@ powershell -File tools\canary-schedule.ps1
 ```
 
 registers it as a daily task at 09:00 (`-At 13:30` for another time, `-Remove` to take it
-out). The task runs with `--notify`, which opens the summary when the run is not green.
+out). The task runs with `--notify`, which opens the summary when a field has changed, or
+when a service is **unknown** that was not on the run before. The same **unknown** as
+yesterday opens nothing: a summary on screen every morning is not read on the day it
+matters.
 
 `node tools/canary-providers.mjs --self-test` runs the driver against a local fake
 provider, healthy and rebuilt, with no account involved.
@@ -79,8 +82,9 @@ chatgpt.com showed its stop button and kept it, left the prompt in the composer,
 completion request and wrote no answer. The first report called that **CHANGED** on three
 fields. It was not: the same registry entry turned the music down on real turns in an
 everyday Chrome the next morning. A message still in the composer at the end, with no
-request and no answer, is now **unknown**. Why chatgpt.com does not take the send from the
-driven Chrome is not measured, and nothing here tries to get past it.
+request and no answer, is now **unknown**. A second run the same morning got a bot check
+in place of the page, so chatgpt.com does not want the driven Chrome, and nothing here
+tries to get past it.
 
 For a service that does not let the canary through, the daily check has to come from
 somewhere a person's own browser already is — the extension observing real turns — and
@@ -97,7 +101,8 @@ not from here.
   was closed by hand.
 - **chatgpt and copilot are not checked.** Both end **unknown** on the one signed-in run,
   so a rebuild of either would go unnoticed by the canary.
-- **Not scheduled anywhere.** `canary-schedule.ps1` has never been run.
+- **Scheduled on one machine**, since 2026-10-02, daily at 09:00. No scheduled run has
+  been seen yet.
 
 ## When it says CHANGED
 

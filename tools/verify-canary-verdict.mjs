@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { PLAN, isCompletion, judge, patternToRegExp, providerFor, scrub } from './canary-providers.mjs';
+import { PLAN, isCompletion, judge, patternToRegExp, providerFor, scrub, worthTelling } from './canary-providers.mjs';
 
 const problems = [];
 const expect = (what, got, want) => {
@@ -164,6 +164,18 @@ expect('a provider nobody planned for', judge({ id: 'new-ai', match: ['*://new.e
   expect('claude-code: composer only', r.status, 'ok');
   expect('claude-code: says the turn was not run', r.checks.some(c => c.field === 'turn' && c.status === 'not-run'), true);
   expect('claude-code: claims nothing about the stop button', r.checks.some(c => c.field === 'dom.stopButton'), false);
+}
+
+// ------------------------------------------------------------ what a scheduled run opens
+
+{
+  const run = (...pairs) => pairs.map(([id, s]) => ({ id, status: s }));
+  expect('a change is told', worthTelling(run(['claude', 'changed']), run(['claude', 'changed'])), true);
+  expect('a green run is not', worthTelling(run(['claude', 'ok'], ['cowork', 'skipped']), null), false);
+  expect('a first unknown is told', worthTelling(run(['chatgpt', 'unknown']), null), true);
+  expect('a session that expired overnight is told', worthTelling(run(['claude', 'unknown']), run(['claude', 'ok'])), true);
+  expect('the same unknown as yesterday is not',
+    worthTelling(run(['claude', 'ok'], ['chatgpt', 'unknown']), run(['claude', 'ok'], ['chatgpt', 'unknown'])), false);
 }
 
 if (problems.length) {

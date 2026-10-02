@@ -45,4 +45,7 @@ Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settin
   -Principal $principal -Force | Out-Null
 
 Write-Output "Registered '$name', daily at $At. It runs: $node `"$script`" --notify"
-Write-Output "Reports land in captures\canary\ — latest.txt is the last run."
+# ASCII only in this file. Windows PowerShell 5.1 reads a script without a byte order mark
+# in the system code page, where the last byte of a UTF-8 dash is a closing quote: the
+# line below ended its own string and the script did not parse (2026-10-02).
+Write-Output "Reports land in captures\canary\ and latest.txt is the last run."
