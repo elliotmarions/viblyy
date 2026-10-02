@@ -138,6 +138,22 @@ expect('the driver throwing', status({ error: 'the browser closed' }), 'unknown'
   obs.turn = { typed: true, active: false, sentAt: 1000 };
   expect('a message that never went out', status(obs), 'unknown');
 }
+{
+  // chatgpt.com, 2026-10-02: the stop button came up and stayed, and the prompt never left
+  // the composer. The page moved, so the turn counts as active — and nothing was sent.
+  const obs = healthy();
+  obs.landedAs = 'chatgpt';
+  obs.turn.unsent = true;
+  obs.turn.stop = { error: null, before: false, firstAt: 1300, goneAt: null, stuck: true };
+  obs.turn.answer = { error: null, firstAt: null, chars: 0 };
+  expect('a message still in the composer', judge(chatgpt, PLAN.chatgpt, obs).status, 'unknown');
+
+  // Text in the composer beside a turn that ran is not that: the fields were tested.
+  obs.turn.networkAt = 1010;
+  expect('…and not when the request went out',
+    judge(chatgpt, PLAN.chatgpt, obs).checks.filter(c => c.status === 'changed').map(c => c.field),
+    ['dom.stopButton', 'dom.answerText']);
+}
 
 expect('a skipped provider', judge(byId('cowork'), PLAN.cowork, {}).status, 'skipped');
 expect('a provider nobody planned for', judge({ id: 'new-ai', match: ['*://new.example/*'] }, undefined, {}).status, 'unknown');

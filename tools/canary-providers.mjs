@@ -46,8 +46,8 @@
  * Chrome on three runs of three and it did not clear in 48 seconds; perplexity did on two
  * of three and let the third through. Such a run is reported `unknown` and nothing here
  * tries to get past the check — it is the site saying it does not want a driven browser,
- * and a canary that argues with that is a different kind of tool. Whether a profile a
- * person has signed in to is treated differently is NOT measured yet.
+ * and a canary that argues with that is a different kind of tool. Signed in, one
+ * run on 2026-10-02, claude.ai let the profile through; docs/canary.md has the rest.
  *
  * No dependencies. Chrome is driven over the DevTools protocol with Node's own WebSocket,
  * for the reason probe-extension-reload.mjs gives: playwright is not a dependency chain
@@ -210,6 +210,19 @@ export function judge(provider, plan, obs) {
   const turn = obs.turn ?? {};
   if (!turn.typed) { add('turn', 'unknown', 'the composer was found and nothing could be typed into it'); return result(); }
   if (!turn.active) { add('turn', 'unknown', 'the message was typed and nothing followed — no answer, no request, no stop button'); return result(); }
+
+  /*
+    THE PAGE MOVED AND THE MESSAGE NEVER LEFT. Seen on chatgpt.com on the first signed-in
+    run, 2026-10-02: the stop button came up and stayed, the prompt was still in the
+    composer, no completion request went out and no answer was written. That read as
+    three fields changed at once, while the same registry entry turned the music down for
+    real turns in an everyday Chrome the next morning. The page had not taken the send
+    from the driven browser, so no field was put to the test.
+  */
+  if (turn.unsent && turn.networkAt == null && !(turn.answer?.chars > 0)) {
+    add('turn', 'unknown', 'the message was typed and was still in the composer at the end, with no request and no answer — the page did not take the send');
+    return result();
+  }
 
   const ms = at => (at == null ? null : at - turn.sentAt);
 
@@ -557,10 +570,11 @@ async function observe(browser, registry, provider, plan, inspector, log) {
     await tab.send('Input.insertText', { text: PROMPT });
     await sleep(500);
 
-    turn.typed = await tab.evaluate(`(() => {
+    const composerHasText = `(() => {
       const el = document.querySelector(${q(input)});
       return !!(el && ((typeof el.value === 'string' ? el.value : el.textContent) ?? '').trim());
-    })()`);
+    })()`;
+    turn.typed = await tab.evaluate(composerHasText);
     if (!turn.typed) return obs;
 
     await tab.evaluate('window.__viblyCanary.markSent()');
@@ -606,6 +620,10 @@ async function observe(browser, registry, provider, plan, inspector, log) {
       if (!turn.active && now - turn.sentAt > 40000) break;
       if (now - turn.sentAt > 150000) { stuck = s.stopNow && !s.stopBefore; break; }
     }
+
+    // A sent message leaves the composer. One that is still there when the watching ends
+    // was never taken by the page, whatever else moved meanwhile — see `judge`.
+    turn.unsent = await tab.evaluate(composerHasText).catch(() => false);
 
     turn.stop = { error: s?.stopError ?? null, before: !!s?.stopBefore, firstAt: s?.stopFirstAt ?? null, goneAt: s?.stopGoneAt ?? null, stuck };
     turn.answer = { error: s?.answerError ?? null, firstAt: s?.answerFirstAt ?? null, chars: s ? s.answerMax - s.answerBase : 0 };

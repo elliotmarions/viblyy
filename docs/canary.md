@@ -71,11 +71,22 @@ a verification page on three runs of three, and it did not clear by itself. Perp
 did the same on two of three. The canary reports that as **unknown** and does nothing to
 get past it.
 
-Whether a signed-in profile is let through is not measured yet. If it is not, the daily
-check for that service has to come from somewhere a person's own browser already is —
-the extension observing real turns — and not from here.
+Signed in, 2026-10-02, one run: claude.ai let the canary profile through with no check,
+and claude, claude-code, gemini and perplexity were **ok**. Copilot took the typed message
+and did nothing with it (**unknown**).
 
-## Open, as of 2026-10-01
+chatgpt.com showed its stop button and kept it, left the prompt in the composer, sent no
+completion request and wrote no answer. The first report called that **CHANGED** on three
+fields. It was not: the same registry entry turned the music down on real turns in an
+everyday Chrome the next morning. A message still in the composer at the end, with no
+request and no answer, is now **unknown**. Why chatgpt.com does not take the send from the
+driven Chrome is not measured, and nothing here tries to get past it.
+
+For a service that does not let the canary through, the daily check has to come from
+somewhere a person's own browser already is — the extension observing real turns — and
+not from here.
+
+## Open, as of 2026-10-02
 
 - **A run ended without a report**, and the cause is fixed but the original run is not
   reproduced. `node tools/canary-providers.mjs` printed one line and exited 0 with no
@@ -84,7 +95,8 @@ the extension observing real turns — and not from here.
   exit code is 2 until a report exists. Measured by closing the browser under a pending
   run; whether that is what closed it on the day is an inference — most likely the window
   was closed by hand.
-- **No signed-in run exists.** Everything measured above is signed out.
+- **chatgpt and copilot are not checked.** Both end **unknown** on the one signed-in run,
+  so a rebuild of either would go unnoticed by the canary.
 - **Not scheduled anywhere.** `canary-schedule.ps1` has never been run.
 
 ## When it says CHANGED
