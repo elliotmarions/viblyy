@@ -119,7 +119,8 @@ public sealed class MenuBarApp : Application
         DispatcherTimer.Run(() => { KeepAccount(); return !_quitting; }, TimeSpan.FromMinutes(1));
         _ = StartAccountAsync();
 
-        if (OpenSettingsAtStart || !Account.MayDuck) ShowSettings();
+        // From a disk image Settings says to move the app, however it was started (RunsFrom).
+        if (OpenSettingsAtStart || !Account.MayDuck || RunsFrom.Here != Place.Stays) ShowSettings();
         base.OnFrameworkInitializationCompleted();
     }
 

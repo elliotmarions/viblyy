@@ -75,6 +75,13 @@ static int PrintHooks()
 
 static int InstallHooks()
 {
+    // The hooks hold this app's path, and from a disk image that path goes away (RunsFrom).
+    if (RunsFrom.Line(RunsFrom.Here) is { } moveFirst)
+    {
+        PrintError($"viblyy: {moveFirst}.");
+        return 1;
+    }
+
     var outcome = ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Environment.ProcessPath ?? "viblyy");
     PrintError(outcome.Ok ? $"{outcome.Message} ({HooksStatus.SettingsPath})" : outcome.Message);
     return outcome.Ok ? 0 : 1;
