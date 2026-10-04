@@ -305,6 +305,10 @@ developer.apple.com and signing a new release with a new one.
 
 ## Testing it on a Mac
 
+0. **On a borrowed Mac, before anything is downloaded**, open Terminal and type
+   `unset HISTFILE; date +%s > ~/.viblyy-start`. That time is what
+   [`tools/mac-cleanup.sh`](../tools/mac-cleanup.sh) holds everything against at the end; see
+   [Leaving a borrowed Mac as it was](#leaving-a-borrowed-mac-as-it-was).
 1. Download `viblyy-macos`, open the `.dmg` for the Mac's chip (`arm64` for Apple silicon,
    `x64` for Intel; `uname -m` says which), and drag Viblyy onto Applications.
 2. Right-click → Open, and Open again in the warning. Settings opens on Sign in to Viblyy,
@@ -344,3 +348,29 @@ developer.apple.com and signing a new release with a new one.
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The log is in
 `~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).
+
+## Leaving a borrowed Mac as it was
+
+The Mac of the first session (2026-10-04) is lent, so the session leaves as little as it can.
+Decided then: one line before anything else, one script after everything else.
+
+- **First**, in Terminal: `unset HISTFILE; date +%s > ~/.viblyy-start`. The repository is
+  private, so the script cannot be fetched before git is there; a time is all it needs.
+  `unset HISTFILE` is per window, so a new Terminal window gets it again.
+- **Use Claude Code inside Claude Desktop** (its Code tab) rather than installing the CLI on
+  its own: the installer can write into the owner's shell files, which the script cannot
+  take back.
+- **At the end**: `tools/mac-session.sh pack`, get the results off the Mac (write them in here
+  and push), sign out of Claude Desktop, Spotify and claude.ai, then
+  `tools/mac-cleanup.sh` to see what would go, and `tools/mac-cleanup.sh --yes` to take it off.
+
+What the script removes is whatever was born after the mark (APFS keeps a birth time): apps
+in /Applications, the folders in ~/Library named after an app that came with the session,
+Viblyy's NativeMessagingHosts entries, everything new in the home folder (.claude,
+.claude.json, the clone), new files in Downloads, Desktop and the Trash, Xcode's command line
+tools if they came then, the login Keychain items made since, the permissions of the apps
+it removes, and the quarantine record of the downloads. A folder of the owner's that the
+session only wrote into is older than the mark and stays. It refuses while the clone has
+work that is not pushed, or while a Claude Code of the owner's still calls Viblyy. What it
+leaves for hands — Terminal's own permissions, a browser the owner had, the shell history of
+a window that ran without `unset HISTFILE`, Recent Items — it prints at the end.
