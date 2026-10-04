@@ -105,7 +105,10 @@ public sealed class PlayerHands(
                 else if (now is { } state && Math.Abs(state.Volume - h.Target) <= Tolerance)
                 {
                     await scripts.RampAsync(h.Player, state.Volume, h.Before, RestoreFadeMs, CancellationToken.None).ConfigureAwait(false);
-                    log($"brought {h.Player.Name} back {state.Volume} -> {h.Before}");
+                    var landed = await LandAsync(h.Player, h.Before).ConfigureAwait(false);
+                    log(landed == h.Before
+                        ? $"brought {h.Player.Name} back {state.Volume} -> {h.Before}"
+                        : $"brought {h.Player.Name} back {state.Volume} -> {h.Before}, and it reads {landed}");
                 }
                 else
                 {
@@ -142,6 +145,7 @@ public sealed class PlayerHands(
                 case RecoveryVerdict.Restore when state is not null:
                     var before = (int)Math.Round(record.Before * 100);
                     await scripts.RampAsync(player, state.Volume, before, RestoreFadeMs, ct).ConfigureAwait(false);
+                    await LandAsync(player, before).ConfigureAwait(false);
                     log($"put {player.Name} back to {before} after a run that ended with it down");
                     break;
                 case RecoveryVerdict.Wait:
@@ -150,6 +154,22 @@ public sealed class PlayerHands(
             }
         }
         journal.Save(keep);
+    }
+
+    /// <summary>
+    /// Makes a volume that was put back read what it read before. Spotify reads one lower
+    /// than it is given at most levels: measured on a Mac, 2026-10-04, given 48, 49, 50, 51
+    /// and 52 it read 47, 48, 49, 50 and 51, and only at a few (40, 60, 100) what it was
+    /// given. Putting back the number that was read therefore lost one at every answer: 52,
+    /// 51, 50, 49 over three. A level that reads one short is given one more, which is the
+    /// number that reads as wanted. What it reads in the end is returned, for the log.
+    /// </summary>
+    private async Task<int> LandAsync(Player player, int wanted)
+    {
+        if (await scripts.ReadAsync(player, CancellationToken.None).ConfigureAwait(false) is not { } state) return wanted;
+        if (state.Volume != wanted - 1 || wanted >= 100) return state.Volume;
+        await scripts.RampAsync(player, state.Volume, wanted + 1, 0, CancellationToken.None).ConfigureAwait(false);
+        return await scripts.ReadAsync(player, CancellationToken.None).ConfigureAwait(false) is { } after ? after.Volume : wanted;
     }
 
     private void Hold(Held h)

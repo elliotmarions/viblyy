@@ -79,6 +79,37 @@ public sealed class PlayerHandsTests : IDisposable
         Assert.Equal(80, _players.Volume(Spotify));
     }
 
+    // Spotify on a Mac, 2026-10-04: one lower than it is given, except at a few levels.
+    [Fact]
+    public async Task A_player_that_reads_one_lower_than_it_is_given_does_not_sink_with_every_answer()
+    {
+        _players.ReadsOneLower = true;
+        _players.Set(Spotify, playing: true, volume: 51);
+        var hands = Hands();
+
+        for (var answer = 0; answer < 3; answer++)
+        {
+            await hands.DuckAsync(default);
+            Assert.InRange(_players.Volume(Spotify), 6, 8);
+            await hands.RestoreAsync(default);
+            Assert.Equal(51, _players.Volume(Spotify));
+        }
+        Assert.DoesNotContain(_log, l => l.Contains("it reads", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_level_the_player_reads_as_given_is_not_given_one_more()
+    {
+        _players.ReadsOneLower = true;
+        _players.Set(Spotify, playing: true, volume: 60);
+        var hands = Hands();
+
+        await hands.DuckAsync(default);
+        await hands.RestoreAsync(default);
+
+        Assert.Equal(60, _players.Volume(Spotify));
+    }
+
     [Fact]
     public async Task A_second_answer_does_not_go_lower()
     {
@@ -148,6 +179,9 @@ public sealed class PlayerHandsTests : IDisposable
         private readonly Dictionary<Player, (bool Playing, int Volume, int Plays)> _state = [];
         public List<Player> Asked { get; } = [];
 
+        /// <summary>Spotify's rounding: a level it is given reads one lower, except every twentieth.</summary>
+        public bool ReadsOneLower { get; set; }
+
         public void Set(Player p, bool playing, int volume) =>
             _state[p] = (playing, volume, _state.TryGetValue(p, out var s) ? s.Plays : 0);
 
@@ -170,7 +204,7 @@ public sealed class PlayerHandsTests : IDisposable
         {
             Asked.Add(player);
             var s = _state[player];
-            _state[player] = s with { Volume = to };
+            _state[player] = s with { Volume = ReadsOneLower && to % 20 != 0 ? to - 1 : to };
             return Task.FromResult(true);
         }
 
