@@ -45,6 +45,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         log($"reading by {tuning.Describe()}");
         var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
         var code = new StopButtonTurns();
+        // The Code tab, minimised: a local session's turn ends when Claude Desktop counts it
+        // as finished in the session's file, as on Windows (CodeSessionFiles). The folder is
+        // there on a Mac (2026-10-04); what its files say there has not been measured.
+        using var sessions = new CodeSessionFiles(log);
         var saved = new SavedAnswers();
         using var cache = new ChatCacheFiles(log);
         var cpuOf = new AppCpu(ProcessName);
@@ -172,6 +176,13 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                             post(new Signal(Source, saidEnd, Session, null));
                         }
                         else log("an answer was saved to Claude Desktop's cache");
+                    }
+
+                    while (sessions.Next())
+                    {
+                        if (code.CountedDone(now) is not { } countedEnd) continue;
+                        log("Code tab: the turn was counted as finished in the session's file, with no window shown");
+                        post(new Signal(Source, countedEnd, CodeSession, null));
                     }
 
                     double? cpu = null;
