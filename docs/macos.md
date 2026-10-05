@@ -285,21 +285,48 @@ three answers with that build read 48, 6, 48 each time. With the same build, thr
 music down put it back to 48 first; under Pause, Spotify was paused and played again; and
 after `kill -9` with the music at 6, the next start put it back to 48 from the journal.
 
+**The day after, 2026-10-05**, with the notarized build of `main` at b0e8867 (run
+37296509329), which has what the first day changed:
+
+- **Opened in the image's window**, it ran from `/Volumes/Viblyy/Viblyy.app`, logged
+  "running from a disk image", left Chrome's manifest byte for byte as it was, and its
+  window held one button, Quit Viblyy, and three texts — read through the probe
+  (`viblyy-ax-probe dump com.viblyy.desktop`), not seen by a person.
+- **Replacing the app in Applications kept the Accessibility permission**: the new build
+  said "allowed to read Claude Desktop's window" at its first start, with nothing turned on
+  again. The permission follows the Developer ID, as written above.
+- **Hidden is "no window shown".** Claude Desktop hidden as Cmd+H hides it (`AXHidden` set
+  from outside) at 12:33:15 and shown again at 12:33:21: the watcher said "no window
+  shown" and "window shown" at those two looks. No answer ended while it was hidden.
+- **A hook from a terminal reaches the app.** Claude Code 2.1.286 started with `-p` in a
+  terminal sent turn-start and session-end. It was not signed in there, so no answer and
+  no turn-end came of it: a whole turn in a terminal is still not tried.
+
+- **The screen locked is "no window shown" too**, since that day. Locked, Claude Desktop
+  answers a question about what is under it with itself, and that with itself again, each
+  time beside its whole menu bar: one dump at 12:46 was 81 applications deep, 18 374 menu
+  items, 20 558 elements, 1.2 s to walk; it was there at the first look after the screen
+  locked and gone at the first after it opened. Viblyy's look stopped at its 20 000 every time and waited
+  five seconds for the next. It cost Claude Desktop little — a median of 1.5 % of a core
+  over three minutes locked, with Viblyy and one more look every five seconds — so the
+  80–100 % of the first day, with the probe walking beside it, was the probe's. Now the app is not asked while the session says the screen is locked
+  (`CGSSessionScreenIsLocked`, absent with the screen open and 1 with it locked), and the
+  walk does not go into an `AXApplication`. Tried locked, both builds side by side: the
+  old one "20000 elements in 844 ms, given up on", the new one "no window shown", and 358
+  elements in 68 ms once the screen was open again. An answer that ends while locked then
+  ends as a minimised one does; none was tried.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
-1. Another Space, full screen, hidden with Cmd+H, and closed with Cmd+W.
-2. **The screen locked.** With the probe and an earlier build running, the tree read
-   20 481 elements from the second the screen locked (13:43:24) for as long as it was
-   recorded, two hours; each walk took 0.9–1.7 s, Viblyy gave up on every look, and Claude
-   Desktop stood at 80–100 % of a core whenever it was read. Seen once, with two readers, and not tried
-   again with Viblyy alone: whether the app should stop looking while `loginwindow` is in
-   front is not decided.
-3. A session in the cloud in the Code tab, minimised.
-4. Claude Desktop in another language than English.
-5. Apple Music, "As it arrives", and the extension's link in Chrome (step 10).
-6. The account: this build's `AccountConfig.ClientId` is the placeholder, so Settings said
+1. Another Space, full screen, closed with Cmd+W, and an answer that ends while hidden or
+   with the screen locked.
+2. A session in the cloud in the Code tab, minimised.
+3. Claude Desktop in another language than English.
+4. Apple Music, "As it arrives", a whole Claude Code turn in a terminal, and the
+   extension's link in Chrome (step 10).
+5. The account: this build's `AccountConfig.ClientId` is the placeholder, so Settings said
    "No account needed on this build" and `viblyy://signin` was not exercised.
-7. The ChatGPT app, and an Intel Mac.
+6. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
 

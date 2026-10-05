@@ -84,10 +84,12 @@ internal sealed class AxApp : IDisposable
     /// One look: whether any window is up, and the buttons in those that are. Null when the app
     /// did not answer, which is no look at all and must not be read as a window gone.
     /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
-    /// to the watcher: nothing on screen to read.
+    /// to the watcher: nothing on screen to read. So is a locked screen, where the app is not
+    /// even asked: what it answers then is itself, over and over (<see cref="AxButtons.ApplicationRole"/>).
     /// </summary>
     public (bool Shown, ClaudeButtons Buttons)? Look(WindowTuning? tuning = null)
     {
+        if (Native.ScreenLocked()) return (false, default);
         if (Native.BoolAttribute(_app, Native.Names.Hidden) == true) return (false, default);
 
         var error = Native.AXUIElementCopyAttributeValue(_app, Native.Names.Windows, out var windows);
@@ -104,7 +106,9 @@ internal sealed class AxApp : IDisposable
             for (nint i = 0; i < count; i++)
             {
                 var window = Native.CFArrayGetValueAtIndex(windows, i);
-                if (readMinimised || Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(new AxElement(window));
+                var element = new AxElement(window);
+                if (!AxButtons.IsWindow(element)) continue;
+                if (readMinimised || Native.BoolAttribute(window, Native.Names.Minimized) != true) shown.Add(element);
             }
             return shown.Count == 0 ? (false, default) : (true, AxButtons.Look(shown, tuning: tuning));
         }
@@ -172,6 +176,7 @@ internal static class Native
 {
     private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+    private const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
     private const uint Utf8 = 0x08000100;   // kCFStringEncodingUTF8
 
     /// <summary>kAXErrorNoValue: the attribute is there and empty, as AXWindows is with no window.</summary>
@@ -199,6 +204,8 @@ internal static class Native
     [DllImport(CoreFoundation)] public static extern byte CFStringGetCString(nint text, byte[] buffer, nint size, uint encoding);
     [DllImport(CoreFoundation)] private static extern nint CFStringCreateWithCString(nint allocator, byte[] text, uint encoding);
     [DllImport(CoreFoundation)] public static extern nint CFDictionaryCreate(nint allocator, nint[] keys, nint[] values, nint count, nint keyCallBacks, nint valueCallBacks);
+    [DllImport(CoreFoundation)] private static extern nint CFDictionaryGetValue(nint dictionary, nint key);
+    [DllImport(CoreGraphics)] private static extern nint CGSessionCopyCurrentDictionary();
 
     private static readonly nint Library = NativeLibrary.Load(CoreFoundation);
 
@@ -222,6 +229,29 @@ internal static class Native
         public static readonly nint Hidden = String("AXHidden");
         public static readonly nint ManualAccessibility = String("AXManualAccessibility");
         public static readonly nint FocusedApplication = String("AXFocusedApplication");
+    }
+
+    private static readonly nint ScreenIsLocked = String("CGSSessionScreenIsLocked");
+
+    /// <summary>
+    /// Whether the screen is locked, from the login session's own description. The key is
+    /// there only while it is: measured on a Mac, 2026-10-05, absent with the screen open and
+    /// 1 with it locked. A process with no session to ask (a daemon, ssh) is not locked.
+    /// </summary>
+    public static bool ScreenLocked()
+    {
+        var session = CGSessionCopyCurrentDictionary();
+        if (session == 0) return false;
+        try
+        {
+            var value = CFDictionaryGetValue(session, ScreenIsLocked);
+            if (value == 0) return false;
+            return CFGetTypeID(value) != CFBooleanGetTypeID() || CFBooleanGetValue(value) != 0;
+        }
+        finally
+        {
+            CFRelease(session);
+        }
     }
 
     /// <summary>A CFString the caller owns.</summary>

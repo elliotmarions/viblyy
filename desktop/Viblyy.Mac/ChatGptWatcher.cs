@@ -171,7 +171,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                         wasCovered = covered;
                     }
 
-                    if (seen.Shown != wasShown) log(seen.Shown ? "window shown" : "no window shown (minimised, hidden or closed)");
+                    if (seen.Shown != wasShown) log(seen.Shown ? "window shown" : "no window shown (minimised, hidden, closed, or the screen locked)");
                     if (seen.Shown && buttons.Stop != wasPresent) log(buttons.Stop ? "stop button showed" : "stop button gone");
                     wasShown = seen.Shown;
                     if (seen.Shown) wasPresent = buttons.Stop;
@@ -232,7 +232,7 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             var head = $"ChatGPT app: pid {process.Id}, {bundle}, reading by {tuning.Describe()}";
             if (look is not { } seen) return $"{head}; no answer in {ms:F0} ms";
-            if (!seen.Shown) return $"{head}; no window shown (minimised, hidden or closed)";
+            if (!seen.Shown) return $"{head}; no window shown (minimised, hidden, closed, or the screen locked)";
             var b = seen.Buttons;
             return $"{head}; {b.Nodes} elements in {ms:F0} ms{(b.Whole ? "" : ", given up on")}; stop {(b.Stop ? "yes" : "no")}, send {(b.SendReady ? "yes" : b.SendSeen ? "off" : "no")}";
         }

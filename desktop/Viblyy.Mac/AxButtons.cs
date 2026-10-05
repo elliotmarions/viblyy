@@ -22,6 +22,18 @@ public static class AxButtons
     public const int MaxDepth = 100;
 
     /// <summary>
+    /// The application itself. With the screen locked, Claude Desktop answered a question
+    /// about what is under it with itself, and that with itself again, each time beside its
+    /// whole menu bar (measured on a Mac, 2026-10-05: 81 applications deep, 18 374 menu items,
+    /// 20 558 elements, a second to walk). It is no window and holds no button, so it is
+    /// neither counted as one nor gone into.
+    /// </summary>
+    public const string ApplicationRole = "AXApplication";
+
+    /// <summary>Whether what an app gave as a window is one, and not the app again.</summary>
+    public static bool IsWindow(IAxNode node) => node.Role != ApplicationRole;
+
+    /// <summary>
     /// How long one look may take. Every question waits on Claude Desktop, up to a second each
     /// when it does not answer, so a count alone does not bound a look: on a runner where the
     /// app was starting up, one went on for nine minutes (2026-10-01).
@@ -51,10 +63,12 @@ public static class AxButtons
             seen.Partial = true;
             return;
         }
+        var role = node.Role;
+        if (role == ApplicationRole) return;
         seen.Nodes++;
 
         var by = seen.By;
-        if (node.Role is { } role && by.ButtonRoles.Contains(role) && node.Label is { } label)
+        if (role is not null && by.ButtonRoles.Contains(role) && node.Label is { } label)
         {
             // The same reading as the Windows watcher's: a stop button counts whether it is on
             // or not, a send button only while it is on, which is while there is text in the box.
