@@ -439,6 +439,16 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   the other turns replayed (`ClaudeCpuTests`). The Mac's shape is now that
   (`WindowTuning.ClaudeCpu`); Windows keeps three. Hidden and closed were not tried
   again with two.
+- **A session in the cloud in the Code tab**, where no hook runs and the button is all
+  there is. Shown and left alone: the button showed at 15:31:20.1 and went at
+  15:32:04.6, and Spotify was at 8 at 15:32:06.9. Typed at: sent at 15:34:13.7, the
+  button gone at 15:34:15.5 with the first word in the box, and Spotify at 8 two seconds
+  later; back at 15:34:30.9 when the text was taken out, and the music with it; gone for
+  good at 15:34:54.3. "The music went down when I wrote, which it should not." So what
+  `TwinHeld` does for a local session is still wrong for one in the cloud, and the Code
+  tab's reader now takes a stop button that goes with "Send" on in its place for a draft
+  hiding it (`StopButtonTurns.DraftHidesStop`), on Windows too, where the tab is the same
+  page but this was not measured.
 - **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
@@ -447,7 +457,8 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
    a Mac that has the chat cache.
-2. A session in the cloud in the Code tab, minimised.
+2. A session in the cloud in the Code tab, minimised, and the draft rule with a build
+   that has it.
 3. Claude Desktop in another language than English.
 4. The paste-a-code way in, and deleting the account.
 5. The ChatGPT app, and an Intel Mac.

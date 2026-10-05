@@ -45,7 +45,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         var tuning = WindowTuning.ReadClaude();
         log($"reading by {tuning.Describe()}");
         var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
-        var code = new StopButtonTurns();
+        var code = new StopButtonTurns(draftHidesStop: true);
         // The Code tab, minimised: a local session's turn ends when Claude Desktop counts it
         // as finished in the session's file, as on Windows (CodeSessionFiles). The folder is
         // there on a Mac (2026-10-04); what its files say there has not been measured.

@@ -119,7 +119,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         // Minimised, a local session's turn ends when Claude Desktop counts it as finished
         // in the session's file (CodeSessionFiles, 2026-10-02). A turn with no such file is
         // left to end quietly when the window is back.
-        var code = new StopButtonTurns();
+        var code = new StopButtonTurns(draftHidesStop: true);
         using var sessions = new CodeSessionFiles(log);
         var claudeCpu = new ClaudeCpu();
         var saved = new SavedAnswers();

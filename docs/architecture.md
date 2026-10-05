@@ -561,6 +561,15 @@ mid-turn. The price grows with it: a cloud turn in the tab while that local sess
 is not followed. The ChatGPT app's button is not held this way, since nothing of the kind
 has been measured there.
 
+A session in the cloud has no hook to hold the tab for it, and the same day showed the same
+fault there: the button went 1.8 s after the send, as the first word was typed. So the Code
+tab's `StopButtonTurns` is made with `draftHidesStop`: a stop button that goes with the send
+button on in its place has not gone, and the turn stays open until the stop button is back,
+or until the draft has been gone for four seconds without it (`DraftThenStop`: a draft sent
+brings the stop button, 0.26–3.6 s after the send on claude.ai/code). An answer that ends
+behind a draft is then not heard at its end. The chat's reader is as it was; whether its
+stop button goes while one types has not been looked at.
+
 ### The ChatGPT app for Windows — measured 2026-09-28
 
 It decides whether Viblyy Desktop can follow the ChatGPT app the way it follows Claude
