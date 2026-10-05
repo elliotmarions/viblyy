@@ -15,7 +15,7 @@ back in draft PR #136. This is the order of that day, and what has to be true be
       the apps in a minute, the images in a minute and a half. The first attempt waited six
       hours on Apple for an image and was cancelled there, which a first submission from a
       new account can do.
-- [ ] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
+- [x] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
       the notarized image, written into that file. This is also the test of
       `Viblyy.entitlements` under the enforced hardened runtime, which the runner cannot give.
       Begun 2026-10-04 ([`macos.md`](macos.md#measured-on-a-mac-2026-10-04)): the entitlements
@@ -24,7 +24,10 @@ back in draft PR #136. This is the order of that day, and what has to be true be
       2026-10-05. Apple Music, "As it arrives", the screen locked and the extension's
       link were tried that day too, and the Code tab on another Space, in full screen,
       closed, hidden and locked, and the sign-in and the sign-out with a build that has
-      Staging's client id. Left: a Claude Code turn in a terminal.
+      Staging's client id, and a Claude Code turn in a terminal. Done 2026-10-05, as far
+      as what this item said was left. Not tried, from step 9: the chat in those states, a
+      cloud session minimised, another language, and the ChatGPT app (the last list in
+      that section).
 - [ ] **Cloudflare R2**: bucket `viblyy-downloads`, `download.viblyy.com` connected,
       `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the secrets
       ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).

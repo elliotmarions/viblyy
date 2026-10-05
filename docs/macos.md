@@ -300,7 +300,7 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   shown" and "window shown" at those two looks. No answer ended while it was hidden.
 - **A hook from a terminal reaches the app.** Claude Code 2.1.286 started with `-p` in a
   terminal sent turn-start and session-end. It was not signed in there, so no answer and
-  no turn-end came of it: a whole turn in a terminal is still not tried.
+  no turn-end came of it. A whole turn in a terminal was tried the day after.
 
 - **The screen locked is "no window shown" too**, since that day. Locked, Claude Desktop
   answers a question about what is under it with itself, and that with itself again, each
@@ -392,6 +392,13 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   to 14:54:50.9, began with "not signed in: the music stays where it is", and Spotify
   stayed at 53 through its end, heard and in the log. Signed in again, the next send said
   "signed in: the music follows the answers again".
+- **A whole Claude Code turn in a terminal**, with the Claude Code 2.1.286 that comes with
+  Claude Desktop, started by its path in Terminal and signed in with `/login`. The music
+  was down from the last answer. The send's hook came at 15:00:46.721 and Spotify was back
+  at 53 at 15:00:48.9; the answer was short, and the turn-end came at 15:00:47.748, so the
+  duck was decided at 15:00:48.948 and Spotify was at 8 at 15:00:50.1. The person at the
+  Mac heard it go down. The session was a new one (`047d27db`, in the home folder) beside
+  the Code tab's, and each was followed on its own.
 - **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
@@ -403,9 +410,8 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
    cache, so with no window shown the chat's end is the CPU's.
 2. A session in the cloud in the Code tab, minimised.
 3. Claude Desktop in another language than English.
-4. A whole Claude Code turn in a terminal.
-5. The paste-a-code way in, and deleting the account.
-6. The ChatGPT app, and an Intel Mac.
+4. The paste-a-code way in, and deleting the account.
+5. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
 
