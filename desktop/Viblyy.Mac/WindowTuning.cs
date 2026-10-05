@@ -18,7 +18,7 @@ namespace Viblyy.Mac;
 /// "ClaudeDesktop.ButtonRoles":    ["AXButton", "AXMenuButton", "AXPopUpButton"]
 /// "ClaudeDesktop.LookMs":         500
 /// "ClaudeDesktop.TypingLookMs":   150
-/// "ClaudeDesktop.Cpu":            "0.2,3,0.15,5,3"
+/// "ClaudeDesktop.Cpu":            "0.2,3,0.15,5,2"
 /// "ClaudeDesktop.Covered":        "shown"
 /// "ClaudeDesktop.Minimised":      "still"
 /// </code>
@@ -49,7 +49,20 @@ public sealed record WindowTuning(
 
     private static readonly string[] Buttons = ["AXButton", "AXMenuButton", "AXPopUpButton"];
 
-    /// <summary>Claude Desktop, as measured on Windows (ClaudeDesktopLabels, MinimisedAnswer.Claude).</summary>
+    /// <summary>
+    /// Claude Desktop's CPU with no window shown, on a Mac: the Windows band and quiet level,
+    /// and two seconds of quiet where Windows has three. Measured 2026-10-05 on an M3 with
+    /// eight cores, the chat closed, hidden and with the screen locked (macos.md): it streamed
+    /// at 0.14–0.97 % and idled at 0.03–0.19 %, with single seconds of 0.25–0.27 % in the
+    /// idle. Those broke a run of three twice in one turn, and the music went down 13 s after
+    /// the answer, well after the phone had said so. With two, the end came 2–5 s after the
+    /// answer in two turns, and replayed over the day's six turns with no window shown, two
+    /// never ended one before its last second of work. Six turns on one Mac, and the
+    /// stream's floor is close to the quiet level: the next measurement may move this.
+    /// </summary>
+    public static readonly MinimisedAnswer.Shape ClaudeCpu = MinimisedAnswer.Claude with { Quiet = 2 };
+
+    /// <summary>Claude Desktop, with the names measured on Windows (ClaudeDesktopLabels) and the Mac's own CPU.</summary>
     public static readonly WindowTuning Claude = new(
         [ClaudeDesktopLabels.Stop],
         [ClaudeDesktopLabels.Send],
@@ -58,7 +71,7 @@ public sealed record WindowTuning(
         Buttons,
         TimeSpan.FromMilliseconds(500),
         TimeSpan.FromMilliseconds(150),
-        MinimisedAnswer.Claude,
+        ClaudeCpu,
         CoveredAs.Shown,
         MinimisedAs.Still);
 
