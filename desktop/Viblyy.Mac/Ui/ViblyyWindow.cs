@@ -116,7 +116,7 @@ public sealed class ViblyyWindow : Window
         Width = 840;
         Height = 640;
         MinWidth = 720;
-        MinHeight = 440;
+        MinHeight = 360;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // The page's colour runs up under the title bar and its three buttons, as in the
         // Windows window, where the caption is drawn in the page's colour.
@@ -125,6 +125,8 @@ public sealed class ViblyyWindow : Window
         Build();
         _tick.Tick += (_, _) => Refresh();
         Opened += (_, _) => _tick.Start();
+        // A size the person chose is kept: from then on the window is never fitted again.
+        Resized += (_, e) => { if (e.Reason == WindowResizeReason.User) _sizedByHand = true; };
         Closed += (_, _) => _tick.Stop();
     }
 
@@ -172,6 +174,7 @@ public sealed class ViblyyWindow : Window
     private Control Now()
     {
         var stack = new StackPanel { Margin = new Thickness(32, 12, 32, 24) };
+        _nowPage = stack;
 
         if (_last.MoveBody is { } move) stack.Children.Add(MoveCard(move));
 
@@ -261,6 +264,7 @@ public sealed class ViblyyWindow : Window
                 {
                     var keep = _setup;
                     _setup = new SetupCard(_p, s, _do, FinishSetup);
+                    _setup.StepShown += () => FitToNow($"setup {_setup.Step}");
                     if (keep is not null) _setup.Show(keep.Step, keep.Uses);
                     _setupPalette = _p;
                 }
@@ -307,11 +311,42 @@ public sealed class ViblyyWindow : Window
             var more = dips.Count - Math.Min(dips.Count, ListedDips);
             earlier.Text = WindowText.Earlier(more);
             earlier.IsVisible = more > 0;
+
+            FitToNow(s.MoveBody is not null ? "move" : s.SignInBlocks ? "sign-in" : setup ? $"setup {_setup!.Step}" : "now");
         });
         return stack;
     }
 
     private Palette? _setupPalette;
+    private StackPanel? _nowPage;
+    private string? _fittedTo;
+    private bool _sizedByHand;
+
+    /// <summary>
+    /// The window's height to what Now holds, as the Windows window's FitToNow: a short setup
+    /// card does not stand in a tall empty window, and a long page is not cut at 640. Done
+    /// again when what covers the page changes — the sign-in, a step of the setup, nothing —
+    /// and never once the window was sized by hand.
+    /// </summary>
+    private void FitToNow(string shows)
+    {
+        if (_fittedTo == shows || _page != 0 || _sizedByHand || WindowState != WindowState.Normal || _nowPage is null) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_nowPage is not { } page || _page != 0 || _sizedByHand) return;
+            var screen = Screens.ScreenFromWindow(this);
+            var cap = screen is null ? 900 : screen.WorkingArea.Height / screen.Scaling - 48;
+            // Its desired height, margins included: a scroll viewer stretches what it holds to itself.
+            var needed = TitleBar + 4 + 44 + page.DesiredSize.Height;
+            // The page itself no lower than Windows' 440; a card that covers it may be.
+            var least = shows == "now" ? 440 : MinHeight;
+            var height = Math.Clamp(Math.Ceiling(needed), least, Math.Max(least, cap));
+            // From one step of the setup to the next it only grows, so Next stays where it was.
+            var stepToStep = shows.StartsWith("setup", StringComparison.Ordinal) && _fittedTo?.StartsWith("setup", StringComparison.Ordinal) == true;
+            if (!stepToStep || height > Height) Height = height;
+            _fittedTo = shows;
+        }, DispatcherPriority.Background);
+    }
 
     private void FinishSetup(SetupUses? uses)
     {

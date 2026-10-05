@@ -5,6 +5,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace Viblyy.Mac.Ui;
 
@@ -161,6 +162,9 @@ public sealed class SetupCard : Border
 
     public SetupUses Uses => _uses;
 
+    /// <summary>A step was shown: the window fits its height to it.</summary>
+    public event Action? StepShown;
+
     /// <summary>For the screenshots: a step as it looks with these answers.</summary>
     public void Show(SetupStep step, SetupUses uses)
     {
@@ -239,6 +243,7 @@ public sealed class SetupCard : Border
     {
         _refresh.Clear();
         _slowShown = ShowSlowHint;
+        Dispatcher.UIThread.Post(() => StepShown?.Invoke());
         Avalonia.Automation.AutomationProperties.SetName(this, Title());
         var s = _step;
 
