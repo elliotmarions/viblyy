@@ -269,7 +269,7 @@ public sealed class SetupCard : Border
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { next, skip } },
                 },
             };
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,40,300") };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,32,240") };
             grid.Children.Add(words);
             var curve = new IntroCurve(_p) { Height = 108, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(curve, 2);
@@ -460,7 +460,7 @@ public sealed class IntroCurve(Palette p) : Control
         var dot = new SolidColorBrush(p.Text);
         g.DrawEllipse(dot, null, new Point(X(0.3225), (top + low) / 2), 4, 4);
         g.DrawEllipse(dot, null, new Point(X(0.6625), (top + low) / 2), 4, 4);
-        g.DrawText(caption, new Point(X(0.31) - caption.Width, r.Bottom - caption.Height));
+        g.DrawText(caption, new Point(Math.Max(0, X(0.31) - caption.Width), r.Bottom - caption.Height));
         g.DrawText(Words("You send", p.Text2, strong: true), new Point(X(0.69), r.Bottom - caption.Height));
         var read = Words("you read", p.Text3);
         g.DrawText(read, new Point(X(0.4925) - read.Width / 2, low - read.Height - 2));
