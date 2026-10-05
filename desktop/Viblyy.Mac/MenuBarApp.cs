@@ -11,8 +11,8 @@ using Viblyy.Mac.Ui;
 namespace Viblyy.Mac;
 
 /// <summary>
-/// The app in the menu bar: an icon with a menu that says what the music is doing, Settings,
-/// and Quit. No Dock icon (<c>LSUIElement</c> in Info.plist, and <c>ShowInDock</c> in Program),
+/// The app in the menu bar: an icon with a menu that says what the music is doing and brings
+/// it back, the Windows flyout's things (MenuBarMenu), then the window and Quit. No Dock icon (<c>LSUIElement</c> in Info.plist, and <c>ShowInDock</c> in Program),
 /// the way the Windows app lives in the notification area and nowhere else.
 ///
 /// It holds the account as the Windows tray does (docs/accounts.md): nothing moves the music
@@ -33,9 +33,8 @@ public sealed class MenuBarApp : Application
     private readonly CancellationTokenSource _stop = new();
     private MacHost? _host;
     private Task? _running;
-    private NativeMenuItem? _status;
-    private NativeMenuItem? _signInItem;
-    private NativeMenuItem? _updateItem;
+    private readonly NativeMenu _menu = new();
+    private string _menuShown = "";
     private ViblyyWindow? _window;
     private TrackerView _view = TrackerView.Empty;
     private DateTimeOffset? _lastHook;
@@ -74,31 +73,12 @@ public sealed class MenuBarApp : Application
                     _ = Account.FinishSignInAsync(code);
             };
 
-        _status = new NativeMenuItem(WindowText.Title(_view)) { IsEnabled = false };
-        _signInItem = new NativeMenuItem(WindowText.AccountTitle(Account.Status)) { IsVisible = !Account.MayDuck };
-        _signInItem.Click += (_, _) => ShowSettings();
-        // A newer version, when viblyy.com has one (Updates): the page to download it from.
-        _updateItem = new NativeMenuItem { IsVisible = false };
-        _updateItem.Click += (_, _) => { if (Updates.Available is { } r) OpenUrl(r.Url); };
-        var settings = new NativeMenuItem("Settings…");
-        settings.Click += (_, _) => ShowSettings();
-        var quit = new NativeMenuItem("Quit Viblyy");
-        quit.Click += (_, _) => _ = QuitAsync();
-
-        var menu = new NativeMenu();
-        menu.Add(_status);
-        menu.Add(_signInItem);
-        menu.Add(_updateItem);
-        menu.Add(new NativeMenuItemSeparator());
-        menu.Add(settings);
-        menu.Add(new NativeMenuItemSeparator());
-        menu.Add(quit);
-
+        ShowMenu();
         var tray = new TrayIcon
         {
             Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://viblyy/Assets/TrayIcon.png"))),
             ToolTipText = "Viblyy",
-            Menu = menu,
+            Menu = _menu,
             IsVisible = true,
         };
         TrayIcon.SetIcons(this, [tray]);
@@ -132,13 +112,14 @@ public sealed class MenuBarApp : Application
         Updates.Changed += () => Dispatcher.UIThread.Post(ShowUpdate);
         _ = Updates.RunAsync(_stop.Token);
 
-        // The account is looked at once a minute: the offline allowance is read against the
-        // clock, and every twelve hours it is confirmed with the server (Account.CheckEvery).
-        DispatcherTimer.Run(() => { KeepAccount(); return !_quitting; }, TimeSpan.FromMinutes(1));
+        // The account and the menu are looked at once a minute: a pause ends by the clock, the
+        // offline allowance is read against the clock, and every twelve hours the account is
+        // confirmed with the server (Account.CheckEvery).
+        DispatcherTimer.Run(() => { KeepAccount(); ShowMenu(); return !_quitting; }, TimeSpan.FromMinutes(1));
         _ = StartAccountAsync();
 
         // From a disk image Settings says to move the app, however it was started (RunsFrom).
-        if (OpenSettingsAtStart || !Account.MayDuck || RunsFrom.Here != Place.Stays) ShowSettings();
+        if (OpenSettingsAtStart || !Account.MayDuck || RunsFrom.Here != Place.Stays) ShowWindow();
         base.OnFrameworkInitializationCompleted();
     }
 
@@ -187,22 +168,69 @@ public sealed class MenuBarApp : Application
         var may = Account.MayDuck;
         if (_mayDuckWas && !may) _host?.BringMusicBack();
         _mayDuckWas = may;
-        if (_signInItem is not null)
-        {
-            _signInItem.Header = WindowText.AccountTitle(Account.Status);
-            _signInItem.IsVisible = !may;
-        }
+        ShowMenu();
         _window?.Refresh();
     }
 
     private void ShowUpdate()
     {
-        if (_updateItem is not null && Updates.Available is var release)
-        {
-            _updateItem.Header = release is null ? "" : $"Viblyy {Updates.Show(release.Version)} is out: download…";
-            _updateItem.IsVisible = release is not null;
-        }
+        ShowMenu();
         _window?.Refresh();
+    }
+
+    /// <summary>
+    /// The menu from the icon (MenuBarMenu), made again only when a line of it has changed:
+    /// the view changes at every signal, and a menu made again while it is open would close.
+    /// </summary>
+    private void ShowMenu()
+    {
+        var now = DateTimeOffset.Now;
+        var lines = MenuBarMenu.Build(_view, now, _player?.Name, !Account.MayDuck, Account.Status,
+            Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null);
+        var shown = Say(lines);
+        if (shown == _menuShown) return;
+        _menuShown = shown;
+        _menu.Items.Clear();
+        foreach (var line in lines) _menu.Items.Add(Native(line));
+
+        static string Say(IEnumerable<MenuLine> lines) =>
+            string.Join("\n", lines.Select(l => $"{l.Text}|{l.Do}|{l.Key}|{l.Checked}|{(l.Under is { } under ? Say(under) : "")}"));
+    }
+
+    private NativeMenuItemBase Native(MenuLine line)
+    {
+        if (line.IsSeparator) return new NativeMenuItemSeparator();
+        var item = new NativeMenuItem(line.Text) { IsEnabled = line.Enabled };
+        if (line.Checked)
+        {
+            item.ToggleType = MenuItemToggleType.CheckBox;
+            item.IsChecked = true;
+        }
+        if (line.Under is { } under)
+        {
+            item.Menu = new NativeMenu();
+            foreach (var l in under) item.Menu.Items.Add(Native(l));
+        }
+        if (line.Do == MenuDo.OpenSettings) item.Gesture = new Avalonia.Input.KeyGesture(Avalonia.Input.Key.OemComma, Avalonia.Input.KeyModifiers.Meta);
+        item.Click += (_, _) => Do(line);
+        return item;
+    }
+
+    private void Do(MenuLine line)
+    {
+        switch (line.Do)
+        {
+            case MenuDo.BringBack: _host?.BringMusicBack(); break;
+            case MenuDo.Resume: _host?.Resume(); break;
+            case MenuDo.Pause: _host?.Pause(WindowText.PauseUntil(line.Choice, DateTimeOffset.Now, TimeZoneInfo.Local)); break;
+            case MenuDo.FollowAll: _host?.Unlock(); break;
+            case MenuDo.FollowOnly when line.Key is { } key: _host?.Lock(key); break;
+            case MenuDo.Download: if (Updates.Available is { } r) OpenUrl(r.Url); break;
+            case MenuDo.SignIn:
+            case MenuDo.OpenNow: ShowWindow(); _window?.ShowNow(); break;
+            case MenuDo.OpenSettings: ShowWindow(); _window?.ShowSettings(); break;
+            case MenuDo.Quit: _ = QuitAsync(); break;
+        }
     }
 
     /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
@@ -211,16 +239,17 @@ public sealed class MenuBarApp : Application
         if (player is not null) _player = player;
         else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host?.Outbox?.Readers > 0)) _player = null;
         else return;
+        ShowMenu();
         _window?.Refresh();
     }
 
     private void Show(TrackerView view)
     {
         _view = view;
+        ShowMenu();
         if (_history.Observe(view, DateTimeOffset.Now) is { } ended)
             _totals.Add(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(ended.Start, TimeZoneInfo.Local).DateTime), ended.Length(DateTimeOffset.Now));
         _anythingYet |= view.Sessions.Count > 0 || view.Ducked;
-        if (_status is not null) _status.Header = WindowText.Title(view);
         _window?.Refresh();
     }
 
@@ -229,13 +258,14 @@ public sealed class MenuBarApp : Application
         switch (word)
         {
             case Quit: _ = QuitAsync(); break;
-            case OpenSettings: ShowSettings(); break;
+            case OpenSettings: ShowWindow(); break;
             // A code left beside the log by `viblyy viblyy://signin?code=…` (Program).
-            case SignIn: _ = Account.PickUpCodeAsync(); ShowSettings(); break;
+            case SignIn: _ = Account.PickUpCodeAsync(); ShowWindow(); _window?.ShowNow(); break;
         }
     }
 
-    private void ShowSettings()
+    /// <summary>The window, on the page it was left on; a new one opens on Now.</summary>
+    private void ShowWindow()
     {
         if (_window is null)
         {

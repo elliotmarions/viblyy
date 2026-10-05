@@ -51,6 +51,11 @@ public sealed class MacHost(
 
     public void Unlock() => _loop?.Post(t => { t.Unlock(); log("[viblyy] every session moves the music again, by hand"); });
 
+    /// <summary>Nothing moves the music until then; the music comes back up now if it was down.</summary>
+    public void Pause(DateTimeOffset until) => _loop?.Decide(t => t.Pause(until, DateTimeOffset.Now, "paused, by hand"));
+
+    public void Resume() => _loop?.Post(t => { t.Resume(); log("[viblyy] resumed, by hand"); });
+
     /// <summary>The music back up now, whatever the turn: for a sign-out while it is down, as on Windows.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
 
