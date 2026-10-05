@@ -116,9 +116,8 @@
 <!--
   The Windows app's page, since the launch: the Microsoft Store listing is where it is got,
   and the Store signs and updates it (docs/desktop.md, D7b). Until the launch this page took
-  addresses for one mail ("Tell me", POST /api/notify in worker/index.js); the route stays so
-  that the list can be read and the mail sent, and each address deleted after it, as the
-  form promised.
+  addresses for one mail ("Tell me", POST /api/notify in worker/index.js). The list was empty
+  at the launch, 2026-10-05, and the route answers 410 since.
 
   No price, on purpose: see docs/store-listing.md on the Non-Trader declaration.
 -->

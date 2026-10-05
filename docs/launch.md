@@ -73,6 +73,10 @@ back in draft PR #136. This is the order of that day, and what has to be true be
 
 ## The mail to the "Tell me" list
 
+**2026-10-05: no address was on the list, so no mail went out.** `/api/notify` answers 410
+and the `NOTIFY` binding is out of `wrangler.jsonc`; the namespace itself is deleted in the
+Cloudflare dashboard (Workers & Pages → KV). What follows is kept for the record.
+
 The addresses are keys in the Workers KV namespace `NOTIFY`, `windows:<address>`. From the
 repository, signed in to Cloudflare with `npx wrangler login`:
 
