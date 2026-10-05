@@ -18,7 +18,8 @@ public sealed class MacHost(
     Action<TurnCommand>? onCommand = null,
     Action<TrackerView>? onChanged = null,
     Action<string>? onControl = null,
-    Func<bool>? mayDuck = null)
+    Func<bool>? mayDuck = null,
+    Action<Player?>? onDucked = null)
 {
     public const string DuckJournalFile = "ducks.json";
 
@@ -31,6 +32,24 @@ public sealed class MacHost(
 
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
     public SocketOutbox? Outbox { get; private set; }
+
+    /// <summary>
+    /// Only this session moves the music from now on: "Follow only this" on the Now page.
+    /// Posted to the loop like a signal, as in the Windows AppHost. A session that ended in the
+    /// meantime is not locked to; the next view shows that.
+    /// </summary>
+    public void Lock(string key) => _loop?.Decide(t =>
+    {
+        if (!t.Lock(key))
+        {
+            log($"[viblyy] could not lock to {key}: gone");
+            return [];
+        }
+        log($"[viblyy] only {key} moves the music, by hand");
+        return t.LetGoOfOthers($"locked to {key}, by hand");
+    });
+
+    public void Unlock() => _loop?.Post(t => { t.Unlock(); log("[viblyy] every session moves the music again, by hand"); });
 
     /// <summary>The music back up now, whatever the turn: for a sign-out while it is down, as on Windows.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
@@ -49,6 +68,7 @@ public sealed class MacHost(
         var hands = new PlayerHands(new OsascriptPlayers(m => log($"[viblyy/players] {m}")), journal,
             Prefs.ReadDuckLevel, Prefs.ReadMode, m => log($"[viblyy/hands] {m}"));
         Hands = hands;
+        if (onDucked is not null) hands.Ducked += onDucked;
         await hands.RecoverAsync(ct).ConfigureAwait(false);
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 

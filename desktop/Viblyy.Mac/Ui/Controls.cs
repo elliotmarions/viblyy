@@ -56,13 +56,16 @@ public sealed class PushButton : Button
     private readonly ButtonKind _kind;
     private Border? _face;
     private TextBlock? _label;
+    private readonly string? _icon;
     private string _text;
 
-    public PushButton(Palette p, string text, ButtonKind kind = ButtonKind.Standard)
+    /// <param name="icon">An icon alone, with no words: the Windows FluentButton's glyph, as on the tip's cross.</param>
+    public PushButton(Palette p, string text, ButtonKind kind = ButtonKind.Standard, string? icon = null)
     {
         _p = p;
         _kind = kind;
         _text = text;
+        _icon = icon;
         VerticalAlignment = VerticalAlignment.Center;
         Template = new FuncControlTemplate<PushButton>((b, _) => b.Build());
     }
@@ -87,7 +90,9 @@ public sealed class PushButton : Button
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        _face = new Border { Height = 32, Padding = new Thickness(12, 0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Child = _label };
+        _face = _icon is null
+            ? new Border { Height = 32, Padding = new Thickness(12, 0), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Child = _label }
+            : new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Child = Icons.Draw(_icon, _p.Text2) };
         Paint();
         return _face;
     }
@@ -487,13 +492,17 @@ public sealed class InfoBar : Border
 }
 
 /// <summary>
-/// A session on Now: its tile, its name, where it runs, and what it is doing. The Windows
-/// SessionRow.
+/// A session on Now: its tile, its name, where it runs, and what it is doing. Pointing at it
+/// shows the button that makes it the only session that moves the music. The Windows SessionRow.
 /// </summary>
 public sealed class SessionRow : Border
 {
-    public SessionRow(Palette p, SessionInfo session, string detail)
+    private readonly Palette _p;
+    private readonly PushButton _only;
+
+    public SessionRow(Palette p, SessionInfo session, string detail, bool locked, Action follow)
     {
+        _p = p;
         Background = new SolidColorBrush(p.Card);
         BorderBrush = new SolidColorBrush(p.Line);
         BorderThickness = new Thickness(1);
@@ -517,6 +526,12 @@ public sealed class SessionRow : Border
             VerticalAlignment = VerticalAlignment.Center,
             Children = { Ramp.Text(TrayText.Name(session), Ramp.Body, p.Text, strong: true), Ramp.Text(detail, Ramp.Caption, p.Text3) },
         };
+        // Seen only while pointed at, as on Windows, but there for the keyboard all along:
+        // a button that is not there cannot be tabbed to.
+        _only = new PushButton(p, locked ? "Follow every session" : "Follow only this") { Opacity = 0, Margin = new Thickness(12, 0, 0, 0) };
+        _only.Click += (_, _) => follow();
+        _only.GotFocus += (_, _) => Track();
+        _only.LostFocus += (_, _) => Track();
         var (dot, ink) = session.Phase switch
         {
             SessionPhase.Working => (p.Ok, p.Text2),
@@ -527,7 +542,7 @@ public sealed class SessionRow : Border
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
-            Margin = new Thickness(12, 0, 16, 0),
+            Margin = new Thickness(16, 0, 16, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
@@ -535,12 +550,27 @@ public sealed class SessionRow : Border
                 Ramp.Text(phase, Ramp.Body, ink),
             },
         };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
         grid.Children.Add(tile);
         Grid.SetColumn(words, 1);
         grid.Children.Add(words);
-        Grid.SetColumn(status, 2);
+        Grid.SetColumn(_only, 2);
+        grid.Children.Add(_only);
+        Grid.SetColumn(status, 3);
         grid.Children.Add(status);
         Child = grid;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsPointerOverProperty) Track();
+    }
+
+    private void Track()
+    {
+        var shown = IsPointerOver || _only.IsFocused;
+        _only.Opacity = shown ? 1 : 0;
+        Background = new SolidColorBrush(shown ? _p.CardHover : _p.Card);
     }
 }

@@ -43,4 +43,14 @@ public static class MacText
         unrecognised ? $"{WindowText.ChatGptLanguageTitle}{WindowText.ChatGptLanguageHint}"
         : allowed ? "Its chat is followed through its window, the same way as Claude Desktop. Its Work mode and Codex are followed through the files Codex writes."
         : "Its Work mode and Codex are followed through the files Codex writes. Its chat is followed once Viblyy is allowed under Accessibility, above.";
+
+    /// <summary>
+    /// The Now page's one next step (Tips), less the one about the taskbar: a Mac's menu bar
+    /// shows Viblyy's icon all along, and there is nothing to drag it onto.
+    /// </summary>
+    public static Tip? NextTip(SetupUses uses, bool hooksInstalled, bool browserLinked, DuckAt duckAt, int allAnswers) =>
+        Tips.Next(uses, hooksInstalled, browserLinked, duckAt, allAnswers, Tips.ReadClosed()) is { } tip && tip != Tip.Taskbar ? tip : null;
+
+    /// <summary>The name a player goes by in the window: Apple Music's process is called Music.</summary>
+    public static string PlayerName(string name) => name == "Music" ? "Apple Music" : name;
 }

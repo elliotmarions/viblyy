@@ -41,6 +41,12 @@ public sealed class MenuBarApp : Application
     private DateTimeOffset? _lastHook;
     private DateTimeOffset _accountChecked;
     private bool _mayDuckWas = true;
+    // What the Now page counts, as the Windows tray keeps it: the dips since the start, the
+    // days' totals kept across starts, and the music last turned down.
+    private readonly LevelHistory _history = new();
+    private readonly DailyTotals _totals = DailyTotals.Load(AppPlatform.DataFolder);
+    private PlayerInfo? _player;
+    private bool _anythingYet;
     private bool _quitting;
 
     public Account Account { get; private set; } = null!;
@@ -104,11 +110,22 @@ public sealed class MenuBarApp : Application
             {
                 _file.Write(LogFile.Line(s));
                 if (s.Source == ClaudeCodeHooks.Source) _lastHook = DateTimeOffset.Now;
+                // The tabs the extension turned down, named with their favicon.
+                if (s.Event == Signal.Music)
+                {
+                    var tabs = s.Cwd is { } names ? new PlayerInfo(names, PlayerIcons.FromDataUrl(s.Icon), NowPlaying.Side.Tabs) : null;
+                    Dispatcher.UIThread.Post(() => ShowPlayer(tabs, NowPlaying.Side.Tabs));
+                }
             },
             onCommand: c => _file.Write(LogFile.Line(c)),
             onChanged: view => Dispatcher.UIThread.Post(() => Show(view)),
             onControl: word => Dispatcher.UIThread.Post(() => Control(word)),
-            mayDuck: () => Account.MayDuck);
+            mayDuck: () => Account.MayDuck,
+            onDucked: found =>
+            {
+                var player = found is null ? null : new PlayerInfo(MacText.PlayerName(found.Name), PlayerIcons.Of(found));
+                Dispatcher.UIThread.Post(() => ShowPlayer(player, NowPlaying.Side.Programs));
+            });
         _running = Task.Run(() => _host.RunAsync(_stop.Token));
 
         Updates = new Updates(typeof(MenuBarApp).Assembly.GetName().Version ?? new Version(0, 0, 0), Updates.MacFeed, Log);
@@ -188,9 +205,21 @@ public sealed class MenuBarApp : Application
         _window?.Refresh();
     }
 
+    /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
+    private void ShowPlayer(PlayerInfo? player, NowPlaying.Side told)
+    {
+        if (player is not null) _player = player;
+        else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host?.Outbox?.Readers > 0)) _player = null;
+        else return;
+        _window?.Refresh();
+    }
+
     private void Show(TrackerView view)
     {
         _view = view;
+        if (_history.Observe(view, DateTimeOffset.Now) is { } ended)
+            _totals.Add(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(ended.Start, TimeZoneInfo.Local).DateTime), ended.Length(DateTimeOffset.Now));
+        _anythingYet |= view.Sessions.Count > 0 || view.Ducked;
         if (_status is not null) _status.Header = WindowText.Title(view);
         _window?.Refresh();
     }
@@ -218,27 +247,50 @@ public sealed class MenuBarApp : Application
     }
 
     /// <summary>Everything the window shows, as it is now.</summary>
-    private WindowView State() => new(
-        View: _view,
-        Now: DateTimeOffset.Now,
-        HooksInstalled: HooksStatus.IsInstalled(),
-        LastHook: _lastHook,
-        DesktopAllowed: Accessibility.Allowed,
-        ClaudeLocale: ClaudeLanguage.Read(),
-        ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
-        BrowserLinked: _host?.Outbox?.Readers > 0,
-        OpenAtLogin: LoginItem.IsOn(),
-        Account: Account.Status,
-        Email: Account.Session?.Email,
-        AccountBusy: Account.Busy,
-        AccountWaiting: Account.Waiting,
-        AccountProblem: Account.Problem,
-        NewVersion: Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null,
-        MoveBody: RunsFrom.Body(RunsFrom.Here),
-        Version: Version);
+    private WindowView State()
+    {
+        var now = DateTimeOffset.Now;
+        return new(
+            View: _view,
+            Now: now,
+            Data: Data(now),
+            HooksInstalled: HooksStatus.IsInstalled(),
+            LastHook: _lastHook,
+            DesktopAllowed: Accessibility.Allowed,
+            ClaudeLocale: ClaudeLanguage.Read(),
+            ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
+            BrowserLinked: _host?.Outbox?.Readers > 0,
+            OpenAtLogin: LoginItem.IsOn(),
+            Account: Account.Status,
+            Email: Account.Session?.Email,
+            AccountBusy: Account.Busy,
+            AccountWaiting: Account.Waiting,
+            AccountProblem: Account.Problem,
+            NewVersion: Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null,
+            MoveBody: RunsFrom.Body(RunsFrom.Here),
+            Version: Version);
+    }
+
+    private NowData Data(DateTimeOffset now)
+    {
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
+        var today = _totals.Today(day, _history.Open, now, TimeZoneInfo.Local);
+        return new NowData(
+            Dips: _history.Recent(now),
+            Today: today,
+            Streak: _totals.Streak(day, today.Answers),
+            AllAnswers: _totals.AllAnswers,
+            TodayDips: _history.StartedToday(now, TimeZoneInfo.Local),
+            Started: _history.Started,
+            Player: _player,
+            NothingYet: !_anythingYet);
+    }
 
     private WindowActions Actions() => new(
         BringMusicBack: () => _host?.BringMusicBack(),
+        Lock: key => _host?.Lock(key),
+        Unlock: () => _host?.Unlock(),
+        CloseTip: Tips.Close,
         ConnectHooks: () => Log($"[viblyy] {ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Environment.ProcessPath ?? "viblyy").Message}"),
         DisconnectHooks: () => Log($"[viblyy] {ClaudeCodeHooks.Uninstall(HooksStatus.SettingsPath).Message}"),
         // macOS asks once, by its own dialog; after that the list in System Settings is the

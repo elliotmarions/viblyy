@@ -12,6 +12,7 @@ namespace Viblyy.Mac.Ui;
 public sealed record WindowView(
     TrackerView View,
     DateTimeOffset Now,
+    NowData Data,
     bool HooksInstalled,
     DateTimeOffset? LastHook,
     bool DesktopAllowed,
@@ -32,9 +33,30 @@ public sealed record WindowView(
     public bool SignInBlocks => Account is AccountStatus.SignedOut or AccountStatus.NeedsCheck;
 }
 
+/// <summary>
+/// What the Now page counts and shows, beside the tracker's view: the last fifteen minutes,
+/// today's numbers, today's answers, and the music that was turned down. The Windows
+/// WindowState's same fields.
+/// </summary>
+public sealed record NowData(
+    IReadOnlyList<Dip> Dips,
+    DayTotal Today,
+    int Streak,
+    int AllAnswers,
+    IReadOnlyList<Dip> TodayDips,
+    DateTimeOffset Started,
+    PlayerInfo? Player,
+    bool NothingYet)
+{
+    public static readonly NowData Empty = new([], new DayTotal(0, TimeSpan.Zero), 0, 0, [], DateTimeOffset.Now, null, true);
+}
+
 /// <summary>What the window can ask the app to do. The window decides nothing itself.</summary>
 public sealed record WindowActions(
     Action BringMusicBack,
+    Action<string> Lock,
+    Action Unlock,
+    Action<Tip> CloseTip,
     Action ConnectHooks,
     Action DisconnectHooks,
     Action AllowDesktop,
@@ -55,7 +77,7 @@ public sealed record WindowActions(
 {
     /// <summary>For a window that is only looked at: the screenshots.</summary>
     public static readonly WindowActions None = new(
-        () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
+        () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
         () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { });
 }
 
@@ -78,6 +100,8 @@ public sealed class ViblyyWindow : Window
     private bool _deleteAsked;
     private string? _accountSaid;
     private StackPanel _sessionRows = new();
+    private StackPanel _todayRows = new();
+    private string _todayShown = "\0";
 
     public ViblyyWindow(Func<WindowView> state, WindowActions actions)
     {
@@ -120,6 +144,7 @@ public sealed class ViblyyWindow : Window
         _p = Palette.Current;
         _refresh.Clear();
         _sessionsShown = "\0";
+        _todayShown = "\0";
         RequestedThemeVariant = _p.IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
         Background = new SolidColorBrush(_p.Page);
 
@@ -161,16 +186,43 @@ public sealed class ViblyyWindow : Window
         var why = new TextBlock { FontSize = Ramp.Body, LineHeight = Ramp.Line(Ramp.Body), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
         var bringBack = new PushButton(_p, "Music back up now") { Margin = new Thickness(24, 0, 0, 0) };
         bringBack.Click += (_, _) => _do.BringMusicBack();
+        var player = new PlayerCard(_p) { Margin = new Thickness(12, 0, 0, 0) };
         var words = new StackPanel
         {
             VerticalAlignment = VerticalAlignment.Center,
             Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { title, since } }, why },
         };
-        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 0, 0, 20), MinHeight = 76 };
+        // The title and its sentence on the left; the hand and the player on the right.
+        var header = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto"), Margin = new Thickness(0, 0, 0, 20), MinHeight = 76 };
         header.Children.Add(words);
         Grid.SetColumn(bringBack, 1);
         header.Children.Add(bringBack);
+        Grid.SetColumn(player, 2);
+        header.Children.Add(player);
         stack.Children.Add(header);
+
+        // The one next step (Tips): Claude Code's hooks, the link with Chrome, the other moment
+        // for the music. Its button does it; its cross closes it.
+        var tip = new TipCard(_p, t =>
+        {
+            if (t == Tip.ConnectCode) _do.ConnectHooks();
+            else if (t == Tip.AsItArrives) _do.SetDuckAt(DuckAt.AsItArrives);
+            _do.CloseTip(t);
+            Refresh();
+        }, t => { _do.CloseTip(t); Refresh(); }) { Margin = new Thickness(0, 0, 0, 20) };
+        stack.Children.Add(tip);
+
+        // Wispr Flow's three numbers, for what Viblyy gives: answers, quiet, days in a row.
+        StatTile answers = new(_p), quiet = new(_p), streak = new(_p);
+        var tiles = new Grid { ColumnDefinitions = new ColumnDefinitions("*,12,*,12,*"), Margin = new Thickness(0, 0, 0, 12) };
+        tiles.Children.Add(answers);
+        Grid.SetColumn(quiet, 2);
+        tiles.Children.Add(quiet);
+        Grid.SetColumn(streak, 4);
+        tiles.Children.Add(streak);
+        stack.Children.Add(tiles);
+        var curve = new CurveView(_p) { Margin = new Thickness(0, 0, 0, 24) };
+        stack.Children.Add(curve);
 
         var following = new SectionHeader(_p, "Following", () => WindowText.FollowHint(_last.View)) { Margin = new Thickness(0, 4, 0, 8) };
         var noSession = new SettingRow(_p, Icons.Info, "No session yet", () => ("Start Claude Code, or send a message in Claude Desktop.", false), null);
@@ -179,36 +231,90 @@ public sealed class ViblyyWindow : Window
         stack.Children.Add(noSession);
         stack.Children.Add(_sessionRows);
 
+        // Today's answers under the sessions, the latest first.
+        var today = new SectionHeader(_p, "Today", () => WindowText.TodaySince(_last.Data.Started, _last.Now, TimeZoneInfo.Local)) { Margin = new Thickness(0, 20, 0, 8) };
+        _todayRows = new StackPanel { Spacing = 4 };
+        var earlier = Ramp.Text("", Ramp.Caption, _p.Text3);
+        earlier.Margin = new Thickness(0, 4, 0, 0);
+        stack.Children.Add(today);
+        stack.Children.Add(_todayRows);
+        stack.Children.Add(earlier);
+
         _refresh.Add(() =>
         {
             var s = _last;
+            var d = s.Data;
             var cover = s.SignInBlocks || s.MoveBody is not null;
             signIn.IsVisible = s.SignInBlocks && s.MoveBody is null;
             language.IsVisible = !s.SignInBlocks && ClaudeLanguage.Warn(s.ClaudeLocale);
             chatGpt.IsVisible = !s.SignInBlocks && s.ChatGptUnrecognised;
-            header.IsVisible = following.IsVisible = _sessionRows.IsVisible = !cover;
+            header.IsVisible = tiles.IsVisible = curve.IsVisible = following.IsVisible = _sessionRows.IsVisible = !cover;
             title.Text = WindowText.Title(s.View, s.Now);
             var paused = s.View.IsPaused(s.Now);
             since.Text = !paused && s.View.Ducked && s.View.DuckedSince is { } at ? WindowText.Since(s.Now - at) : "";
             var sentence = WindowText.Why(s.View, s.Now);
             Ramp.Sentence(why, sentence.Bold, sentence.Rest, _p);
-            bringBack.IsVisible = s.View.Ducked && !paused;
+            bringBack.IsVisible = s.View.Ducked && !paused && !d.NothingYet;
+            player.IsVisible = d.Player is not null && !d.NothingYet;
+            if (d.Player is { } music) player.Show(music, s.View.Ducked);
+
+            var next = cover ? null : MacText.NextTip(Setup.ReadUses(), s.HooksInstalled, s.BrowserLinked, s.View.DuckAt, d.AllAnswers);
+            tip.IsVisible = next is not null;
+            if (next is { } t) tip.Show(t);
+
+            answers.Show(WindowText.AnswersToday(d.Today.Answers));
+            quiet.Show(WindowText.QuietToday(d.Today.Quiet));
+            streak.Show(WindowText.Streak(d.Streak));
+            curve.Dips = d.Dips;
+            curve.Now = s.Now;
+            curve.Ducked = s.View.Ducked;
+            curve.InvalidateVisual();
+
             following.Refresh();
             noSession.IsVisible = !cover && s.View.Sessions.Count == 0;
-            ShowSessions(cover ? [] : s.View.Sessions);
+            ShowSessions(cover ? [] : s.View.Sessions, s.View.LockedTo);
+
+            var dips = cover ? [] : d.TodayDips;
+            ShowToday(dips, s.Now);
+            today.IsVisible = _todayRows.IsVisible = dips.Count > 0;
+            today.Refresh();
+            var more = dips.Count - Math.Min(dips.Count, ListedDips);
+            earlier.Text = WindowText.Earlier(more);
+            earlier.IsVisible = more > 0;
         });
         return stack;
     }
 
+    /// <summary>How many of today's answers are listed; the rest are counted under them.</summary>
+    private const int ListedDips = 6;
+
     // Rows are made again only when what they say has changed: once a second is how often the
     // window looks, and a row made again under the pointer would lose its hover.
-    private void ShowSessions(IReadOnlyList<SessionInfo> sessions)
+    private void ShowSessions(IReadOnlyList<SessionInfo> sessions, string? lockedTo)
     {
-        var shown = string.Join("\n", sessions.Select(s => $"{s.Key}|{s.Phase}|{s.Cwd}|{WindowText.Detail(s, sessions)}"));
+        var shown = lockedTo + "\n" + string.Join("\n", sessions.Select(s => $"{s.Key}|{s.Phase}|{s.Cwd}|{WindowText.Detail(s, sessions)}"));
         if (shown == _sessionsShown) return;
         _sessionsShown = shown;
         _sessionRows.Children.Clear();
-        foreach (var s in sessions) _sessionRows.Children.Add(new SessionRow(_p, s, WindowText.Detail(s, sessions)));
+        foreach (var s in sessions)
+        {
+            var locked = lockedTo == s.Key;
+            _sessionRows.Children.Add(new SessionRow(_p, s, WindowText.Detail(s, sessions), locked, () =>
+            {
+                if (locked) _do.Unlock(); else _do.Lock(s.Key);
+            }));
+        }
+    }
+
+    private void ShowToday(IReadOnlyList<Dip> dips, DateTimeOffset now)
+    {
+        var mode = Prefs.ReadMode();
+        var listed = dips.Take(ListedDips).Select(d => (At: WindowText.At(d.Start, TimeZoneInfo.Local), d.Who, Length: WindowText.DipLength(d, now, mode), Now: d.End is null)).ToList();
+        var shown = string.Join("\n", listed);
+        if (shown == _todayShown) return;
+        _todayShown = shown;
+        _todayRows.Children.Clear();
+        foreach (var row in listed) _todayRows.Children.Add(new DipRow(_p, row.At, row.Who, row.Length, row.Now));
     }
 
     /// <summary>From a disk image or a translocated copy this card is the page (RunsFrom).</summary>
@@ -331,8 +437,9 @@ public sealed class ViblyyWindow : Window
             levelRow.IsVisible = mode.Selected == 0;
             Refresh();
         };
-        Row(new SettingRow(_p, Icons.Filter, "Sessions that move the music", () => ("Every session Viblyy hears from", false),
-            Ramp.Text("Every session", Ramp.Body, _p.Text2)));
+        var followed = Ramp.Text("", Ramp.Body, _p.Text2);
+        Row(new SettingRow(_p, Icons.Filter, "Sessions that move the music", () => ("Every session, or only one you pick on the Now page", false), followed));
+        _refresh.Add(() => followed.Text = _last.View.LockedTo is null ? "Every session" : WindowText.FollowHint(_last.View));
         var login = new Toggle(_p, "Open at login", _last.OpenAtLogin);
         login.IsCheckedChanged += (_, _) => _do.SetOpenAtLogin(login.On);
         Row(new SettingRow(_p, Icons.Power, "Open at login", () => ("Viblyy waits in the menu bar from the moment you log in", false), login));
