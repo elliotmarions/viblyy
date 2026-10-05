@@ -489,7 +489,8 @@ developer.apple.com and signing a new release with a new one.
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The first time, 2026-10-04, is in
 [Measured on a Mac](#measured-on-a-mac-2026-10-04): steps 1, 2, 4, 5, 8 and most of 9 were
-done, step 3 could not be (the account is off in this build), and 6 and 10 were done the day after.
+done, step 3 could not be (the account is off in this build), and 6 and 10 were done the
+day after.
 Step 1 went wrong before it went right — the app was opened in the image's window — which
 is what `RunsFrom` is for. The log is in
 `~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).
