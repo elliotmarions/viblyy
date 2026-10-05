@@ -595,6 +595,30 @@ else is on it.
 The disk images are uploaded as `viblyy-macos` only on a manual run (Actions → desktop-macos → Run
 workflow, on main or a branch), for two days; pull requests pack and check them without uploading.
 
+## Publishing a release
+
+The download page, [`site/mac.html`](../site/mac.html), links to
+`https://download.viblyy.com/mac/Viblyy-arm64.dmg` and `…/Viblyy-x64.dmg`. The images are too big
+for the site itself (a Workers asset may be at most 25 MiB; an image is about 43 MB), so they live
+in a Cloudflare R2 bucket behind that address, under names that stay the same from release to
+release. Each release is also kept under its version (`Viblyy-0.1.0-arm64.dmg`).
+
+**Once, before the first release** (in the Cloudflare dashboard, Elliot's account):
+1. R2 → Create bucket `viblyy-downloads` (location automatic). The free tier is 10 GB of storage
+   and free downloads; R2 asks for a payment method before it can be turned on.
+2. The bucket → Settings → Custom Domains → Connect `download.viblyy.com` (the zone is already in
+   the account, so the DNS record is made for you). Leave the r2.dev address off.
+3. My Profile → API Tokens → Create Token, with the permission *Account · Workers R2 Storage ·
+   Edit* for this account only. Add it to the repository's secrets as `CLOUDFLARE_API_TOKEN`, and
+   the account id (on the dashboard's right-hand side) as `CLOUDFLARE_ACCOUNT_ID`.
+
+**Each release:**
+1. Raise `<Version>` in `desktop/Viblyy.Mac/Viblyy.Mac.csproj` and merge it.
+2. Actions → desktop-macos → Run workflow on `main`, with *Publish* ticked. It packs, starts,
+   notarizes and publishes; it refuses without a Developer ID or off `main`.
+3. Check both links download, then raise `version` in `site/mac/latest.json` and merge it. The
+   copies out there are told about the new version from that moment, and not before.
+
 ## Signing and notarizing
 
 Once, after the Apple Developer Program membership is active, and all of it from Windows. Apple's

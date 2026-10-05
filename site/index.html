@@ -86,7 +86,7 @@
           "name": "Does it work with Claude and Claude Code?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Yes. Viblyy works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, as long as they run in a Chrome tab. The desktop apps are not in a browser tab, so Viblyy cannot see them."
+            "text": "Yes. The extension works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, in a Chrome tab. For Claude Code in a terminal or an editor, the Claude desktop app, the ChatGPT app and Codex, there is Viblyy Desktop for Windows and Mac."
           }
         },
         {
@@ -102,7 +102,7 @@
           "name": "Does it work with the Spotify desktop app?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Not yet. A browser extension cannot change the volume of a program outside the browser. Play Spotify in the web player at open.spotify.com and Viblyy handles it. A Windows app that reaches desktop players is in progress."
+            "text": "Yes, with Viblyy Desktop. A browser extension cannot change the volume of a program outside the browser, so the Windows app turns down any program playing sound, and the Mac app turns down Spotify and Apple Music. In the browser, the extension handles the Spotify web player at open.spotify.com."
           }
         },
         {
@@ -193,9 +193,8 @@
     flex-wrap: wrap;
     gap: 12px;
   }
-  /* The desktop app is not built yet: the same shape as the store button, one step quieter,
-     so the one thing a visitor can install today stays the loudest. It leads to the page
-     that takes a mail address for when it is ready. */
+  /* The desktop apps: the same shape as the store button, one step quieter, so the
+     extension, which needs nothing else, stays the loudest. */
   .cta-soon { border-color: var(--line); color: var(--text-2); }
   .cta-soon small { color: var(--text-3); }
   .cta-soon:hover { background: var(--surface); border-color: var(--text-3); color: var(--text); }
@@ -475,7 +474,7 @@
   that is not the headline, the button or the demo had to earn its place.
 
   The rest of the site is three pages beside this one, sharing site.css: privacy.html (the
-  policy, word for word — see the note there), support.html and windows.html. The three
+  policy, word for word — see the note there), support.html, windows.html and mac.html. The three
   settings under the demo are the only ones worth a visitor's attention; each names the
   control by the words the popup and settings page print.
 
@@ -525,8 +524,12 @@
         <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
       </a>
       <a class="cta cta-soon" href="windows.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
+        <span><small>Viblyy Desktop for</small><strong>Windows</strong></span>
+      </a>
+      <a class="cta cta-soon" href="mac.html">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 26.5h8M16 22v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-        <span><small>Coming soon</small><strong>Viblyy Desktop</strong></span>
+        <span><small>Viblyy Desktop for</small><strong>Mac</strong></span>
       </a>
     </div>
   </section>
@@ -609,7 +612,7 @@
     </div>
     <div class="ask-item">
       <h3>Does it work with Claude and Claude Code?</h3>
-      <p>Yes. Viblyy works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, as long as they run in a Chrome tab. The desktop apps are not in a browser tab, so Viblyy cannot see them.</p>
+      <p>Yes. The extension works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, in a Chrome tab. For Claude Code in a terminal or an editor, the Claude desktop app, the ChatGPT app and Codex, there is Viblyy Desktop for Windows and Mac.</p>
     </div>
     <div class="ask-item">
       <h3>Which music services does it turn down?</h3>
@@ -617,7 +620,7 @@
     </div>
     <div class="ask-item">
       <h3>Does it work with the Spotify desktop app?</h3>
-      <p>Not yet. A browser extension cannot change the volume of a program outside the browser. Play Spotify in the web player at <a href="https://open.spotify.com">open.spotify.com</a> and Viblyy handles it. A Windows app that reaches desktop players is in progress.</p>
+      <p>Yes, with Viblyy Desktop. A browser extension cannot change the volume of a program outside the browser, so the <a href="windows.html">Windows app</a> turns down any program playing sound, and the <a href="mac.html">Mac app</a> turns down Spotify and Apple Music. In the browser, the extension handles the Spotify web player at <a href="https://open.spotify.com">open.spotify.com</a>.</p>
     </div>
     <div class="ask-item">
       <h3>Can it pause the music instead of turning it down?</h3>
@@ -637,7 +640,8 @@
     <a href="works-with.html">Works with</a>
     <a href="privacy.html">Privacy</a>
     <a href="support.html">Support</a>
-    <a href="windows.html">Windows app — get notified</a>
+    <a href="windows.html">Windows app</a>
+    <a href="mac.html">Mac app</a>
   </nav>
 </footer>
 

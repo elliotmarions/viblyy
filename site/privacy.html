@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the Windows app&rsquo;s account is your email address.">
+<meta name="description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the desktop apps&rsquo; account is your email address.">
 <title>Viblyy privacy policy — nothing leaves your computer</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/privacy">
 <meta property="og:title" content="Viblyy privacy policy — nothing leaves your computer">
-<meta property="og:description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the Windows app&rsquo;s account is your email address.">
+<meta property="og:description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the desktop apps&rsquo; account is your email address.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -119,14 +119,14 @@
 <article class="policy">
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 1 October 2026</p>
+<p class="meta">Chrome extension and the Windows and Mac apps &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 5 October 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
   writes an answer, and turns it back up afterwards. Everything it needs to do that stays
   on your computer. The Chrome extension has no account, no server, no analytics, and no
   advertising, and it does not collect, transmit, sell or share your personal data. The
-  Windows app asks you to sign in: your account is your email address, and nothing about
+  Windows and Mac apps ask you to sign in: your account is your email address, and nothing about
   your music, your conversations or when you use Viblyy is ever sent with it (see
   <a href="#account">Your account</a>). Viblyy never keeps what you or an AI assistant
   write: where it looks at text on the page, it is to answer a yes-or-no question — is the
@@ -207,7 +207,7 @@ developer or by any third party.</p>
   <tr>
     <td>Your settings</td>
     <td>On/off, duck or pause, the volume level, the resume rule, when the music goes
-    down, theme. While the extension is linked with the Viblyy Windows app, the app&rsquo;s
+    down, theme. While the extension is linked with the Viblyy app for Windows or Mac, the app&rsquo;s
     choices for the last three are kept here too, so they stay the same when the app
     closes</td>
     <td>Until you change them or uninstall</td>
@@ -219,8 +219,8 @@ developer or by any third party.</p>
     <td>Cleared when the browser closes</td>
   </tr>
   <tr>
-    <td>The Windows app&rsquo;s state</td>
-    <td>Only while linked with the Viblyy Windows app: whether it is linked, which assistant
+    <td>The desktop app&rsquo;s state</td>
+    <td>Only while linked with the Viblyy app for Windows or Mac: whether it is linked, which assistant
     it is following (Claude Code, the Claude desktop app, the ChatGPT app or Codex), whether that answer is
     being worked on, waiting for your approval or finished, whether its music is down or
     it is paused, and its three music settings. No folder names, no conversation ids, no
@@ -316,11 +316,11 @@ reason it is kept short.</p>
   Observation only: Viblyy does not block, redirect or modify any request, and does not read
   request or response bodies.</td></tr>
   <tr><td><code>favicon</code></td><td>To read a music tab&rsquo;s small site icon from
-  Chrome&rsquo;s own icon cache, so the Viblyy Windows app can show it next to the name of
+  Chrome&rsquo;s own icon cache, so the Viblyy app for Windows or Mac can show it next to the name of
   what was turned down. Nothing is fetched from the site, and the icon is used only when the
   extension is linked with the app.</td></tr>
   <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Link with
-  Viblyy Desktop&rdquo;: to talk to the Viblyy Windows app on your computer, and to nothing
+  Viblyy Desktop&rdquo;: to talk to the Viblyy app for Windows or Mac on your computer, and to nothing
   else. The extension tells the app when the music went down or back up, and which music
   sites it turned down, by name (such as &ldquo;YouTube&rdquo;) with the site&rsquo;s icon,
   never a page address or title; the app tells the
@@ -514,9 +514,101 @@ already uninstalled, you can delete that entry with the Registry Editor, and rem
 lines that run <code>viblyy</code> from Claude Code&rsquo;s settings file by hand; left
 there, the entry points at a file that is gone, and nothing is started.</p>
 
+<h2>Viblyy for Mac</h2>
+<p>Viblyy is also a Mac app, downloaded from <a href="https://viblyy.com/mac">viblyy.com/mac</a>.
+It does the same for Claude Code, the Claude desktop app, the ChatGPT app and Codex on a Mac,
+and turns down Spotify and Apple Music.
+Like the Windows app it has no analytics and no advertising, it asks you to sign in with
+the same kind of account (see <a href="#account">Your account</a>, which applies to it
+word for word), and everything it looks at and stores stays on your Mac.</p>
+
+<h3>What it looks at</h3>
+<ul>
+  <li><strong>Spotify and Apple Music.</strong> Through macOS&rsquo; Apple Events, the way
+  a script would, Viblyy asks these two players whether they are playing and at what volume,
+  and tells them to go down, pause, play or go back up. The first time, macOS asks you
+  whether Viblyy may control each of them, and you can change that in System Settings,
+  Privacy &amp; Security, Automation. It does not ask them what is playing, and it touches
+  no other program&rsquo;s sound.</li>
+  <li><strong>Claude Code, its transcript, and Codex,</strong> exactly as described for the
+  Windows app above: the same hooks, the same yes-or-no reading of the transcript, and the
+  same reading of the files in the <code>.codex</code> folder in your home folder. The text of
+  your conversations is never read, kept or sent.</li>
+  <li><strong>The Claude desktop app&rsquo;s buttons, if you allow it.</strong> Through
+  macOS&rsquo; accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop
+  response&rdquo; button is showing, and whether its &ldquo;Send message&rdquo; button is
+  on; in its Code tab, the same for its &ldquo;Stop&rdquo; and &ldquo;Send&rdquo; buttons.
+  To find them it goes through the parts of the Claude window and asks each what kind of
+  part it is; only a button is asked its name. It never reads the text of the conversation
+  or of what you are typing. macOS lets no app do this until you turn it on yourself, in
+  System Settings, Privacy &amp; Security, Accessibility; until you do, and again if you
+  turn it off there, Viblyy does not look at the Claude app&rsquo;s window at all. That
+  permission would let an app read and control other apps&rsquo; windows; Viblyy uses it
+  for these buttons in the Claude app, the same in the ChatGPT app, and for nothing else, and controls nothing with
+  it.</li>
+  <li><strong>The ChatGPT app&rsquo;s buttons, if you allow it.</strong> Under the same
+  permission and in the same way as for the Claude app: whether the ChatGPT app&rsquo;s stop
+  button is showing and whether its send button is on, never the text of the conversation or
+  of what you are typing. And how busy the ChatGPT app is, as a share of the processor, for
+  an answer that ends while its window is not showing.</li>
+  <li><strong>Which app is in front,</strong> through the same interface: whether it is the
+  Claude app, the ChatGPT app or another one. Viblyy keeps nothing about the other app and looks at nothing in it.</li>
+  <li><strong>The Claude desktop app&rsquo;s cache, how busy it is, and its language,</strong>
+  exactly as described for the Windows app above: whether a new answer has been marked as
+  finished in the file where the Claude app keeps the conversation it has open, in
+  <code>~/Library/Application Support/Claude</code>, never its text; the Claude app&rsquo;s
+  share of the processor; and the language setting in the Claude app&rsquo;s settings file,
+  with the list of languages in macOS&rsquo; settings.</li>
+  <li><strong>The Viblyy extension, if you link them,</strong> exactly as described for the
+  Windows app above, through Chrome or another Chromium browser on your Mac and nowhere
+  else.</li>
+</ul>
+
+<h3>What it sends over the network</h3>
+<p>Two things. The account&rsquo;s requests, as described under
+<a href="#account">Your account</a>. And, once when it starts and once a day while it runs,
+a request for a single file, <code>https://viblyy.com/mac/latest.json</code>, which says
+which version of the Mac app is the newest, so the app can tell you when there is one to
+download. The request carries no parameters, no identifier, no version and nothing about
+you or your use of Viblyy; like any request it reveals your IP address to the server that
+answers, which is Viblyy&rsquo;s own website, delivered by Cloudflare, Inc. You can turn it
+off in Settings, &ldquo;Check for updates once a day&rdquo;. The app never downloads or
+installs anything by itself.</p>
+
+<h3>What it stores</h3>
+<p>Everything is on your Mac and is never sent anywhere:</p>
+<ul>
+  <li><strong>In <code>~/Library/Application Support/Viblyy</code>:</strong> your settings
+  (the same choices as on Windows, and whether to check for updates); a log of what it saw
+  and did, with times, the events above, conversation ids and folder names, at most about
+  2 MB; while the music is down, which player it turned down and its volume before and
+  after, so that the volume can be put back if the app stops unexpectedly; and your sign-in,
+  encrypted with a key that is kept in your login Keychain, under the name &ldquo;Viblyy
+  account key&rdquo;.</li>
+  <li><strong>If you turn on &ldquo;Open at login&rdquo;,</strong> a small file in
+  <code>~/Library/LaunchAgents</code>, <code>com.viblyy.desktop.plist</code>, that starts
+  the app when you log in.</li>
+  <li><strong>A note for each Chromium browser you have</strong> (Chrome, Edge, Brave,
+  Vivaldi, Arc or Chromium) saying where the app is, so that the extension can find it if you
+  link them: a file named <code>com.viblyy.desktop.json</code> in the
+  <code>NativeMessagingHosts</code> folder of that browser&rsquo;s own folder in
+  <code>~/Library/Application Support</code>.</li>
+</ul>
+
+<h3>Deleting it</h3>
+<p>Delete your account in Settings first if you want it gone too, and press
+&ldquo;Disconnect&rdquo; next to Claude Code for the same reason as on Windows. Moving
+Viblyy to the Trash removes the app, but macOS leaves what it stored where it is. To remove
+all of it, delete the <code>Viblyy</code> folder in <code>~/Library/Application
+Support</code>, the file <code>com.viblyy.desktop.plist</code> in
+<code>~/Library/LaunchAgents</code>, the files named <code>com.viblyy.desktop.json</code>
+in the browsers&rsquo; <code>NativeMessagingHosts</code> folders, and the item &ldquo;Viblyy
+account key&rdquo; in Keychain Access. None of them holds anything about you except the
+sign-in and the log.</p>
+
 <h2>Children</h2>
 <p>Viblyy is a volume control. It is not directed at children. The only personal
-information it collects from anyone is the Windows app&rsquo;s account, described above.</p>
+information it collects from anyone is the Windows and Mac apps&rsquo; account, described above.</p>
 
 <h2>Changes to this policy</h2>
 <p>If Viblyy ever begins handling data differently, this page will be updated before the
@@ -539,7 +631,8 @@ only here.</p>
     <a href="works-with.html">Works with</a>
     <a href="privacy.html" aria-current="page">Privacy</a>
     <a href="support.html">Support</a>
-    <a href="windows.html">Windows app — get notified</a>
+    <a href="windows.html">Windows app</a>
+    <a href="mac.html">Mac app</a>
   </nav>
 </footer>
 </body>
