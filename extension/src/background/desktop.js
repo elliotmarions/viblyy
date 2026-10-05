@@ -44,7 +44,8 @@ const STATUS_KEY = 'vibly/desktop-status';
  */
 const STATE_KEY = 'vibly/desktop-state';
 
-const SURFACES = new Set(['claude-code', 'claude-desktop']);
+// chatgpt and codex since 2026-09-28: the ChatGPT app and the Codex CLI, from Codex's session files.
+const SURFACES = new Set(['claude-code', 'claude-desktop', 'chatgpt', 'codex']);
 const PHASES = new Set(['working', 'waiting', 'answered']);
 const MODES = new Set(['duck', 'pause']);
 const DUCK_ATS = new Set(['on-response-start', 'on-response-end']);
@@ -162,6 +163,20 @@ async function remember(result) {
 export function tellDesktop(event, providerId = null, host = null) {
   (async () => {
     const result = await send({ v: 1, event, provider: providerId ?? undefined, host: host || undefined });
+    if (result.error !== 'off') await remember(result);
+  })().catch(() => {});
+}
+
+/**
+ * What a duck turned down in the tabs, by name (`YouTube`), so the app's window can say it:
+ * the app never touches a browser's audio, and without this it named only the programs it
+ * had turned down itself (NativeHost.ToSignal, NowPlaying). Sent after every duck, an empty
+ * list too, which says the tabs held nothing. Names only — the registry's label or the
+ * host — never a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
+ */
+export function tellDesktopMusic(names, icon = null) {
+  (async () => {
+    const result = await send({ v: 1, event: 'music', names, icon: icon ?? undefined });
     if (result.error !== 'off') await remember(result);
   })().catch(() => {});
 }

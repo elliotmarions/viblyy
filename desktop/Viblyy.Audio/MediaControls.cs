@@ -83,6 +83,18 @@ public sealed record MediaSession
     public bool MatchesSource(AudioSource source) =>
         MatchesSource(AppId, source.ProcessName, source.PackageFamily);
 
+    /// <summary>
+    /// Does the session belong to a call program (<see cref="AudioSessionController.IsVoiceProcess"/>)?
+    /// Pause mode must not pause a call any more than the volume may turn it down. Installed
+    /// programs often carry an AppId of their installer's making (Squirrel's
+    /// <c>com.squirrel.Discord.Discord</c>, the new Teams' <c>MSTeams_…!MSTeams</c>), so every
+    /// part of it is tried, not only the exe.
+    /// </summary>
+    public static bool IsVoiceId(string appId) =>
+        AudioSessionController.IsVoiceProcess(GuessProcess(appId))
+        || appId.Split('.', '!', '_').Any(part =>
+            AudioSessionController.IsVoiceProcess(part) || part.Equals("MSTeams", StringComparison.OrdinalIgnoreCase));
+
     internal static bool IsBrowserHostedId(string appId)
     {
         var guess = GuessProcess(appId);
@@ -180,7 +192,7 @@ public sealed class MediaControls
                 var appId = session.SourceAppUserModelId ?? "";
                 if (appId.Length == 0) continue;
 
-                if (MediaSession.IsBrowserHostedId(appId)) continue;
+                if (MediaSession.IsBrowserHostedId(appId) || MediaSession.IsVoiceId(appId)) continue;
 
                 var info = session.GetPlaybackInfo();
                 if (info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="What Viblyy looks at, what it keeps, and what it sends: no account, no server, no analytics.">
+<meta name="description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the Windows app&rsquo;s account is your email address.">
 <title>Viblyy privacy policy — nothing leaves your computer</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/privacy">
 <meta property="og:title" content="Viblyy privacy policy — nothing leaves your computer">
-<meta property="og:description" content="What Viblyy looks at, what it keeps, and what it sends: no account, no server, no analytics.">
+<meta property="og:description" content="What Viblyy looks at, what it keeps, and what it sends. No analytics; the Windows app&rsquo;s account is your email address.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -119,16 +119,18 @@
 <article class="policy">
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 25 September 2026</p>
+<p class="meta">Chrome extension and Windows app &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 1 October 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
   writes an answer, and turns it back up afterwards. Everything it needs to do that stays
-  on your computer. Viblyy has no account, no server, no analytics, and no advertising. It
-  does not collect, transmit, sell or share your personal data. It never keeps what you or
-  an AI assistant write: where it looks at text on the page, it is to answer a yes-or-no
-  question — is the message box empty, has the answer begun — and the text is let go in
-  the same step.</p>
+  on your computer. The Chrome extension has no account, no server, no analytics, and no
+  advertising, and it does not collect, transmit, sell or share your personal data. The
+  Windows app asks you to sign in: your account is your email address, and nothing about
+  your music, your conversations or when you use Viblyy is ever sent with it (see
+  <a href="#account">Your account</a>). Viblyy never keeps what you or an AI assistant
+  write: where it looks at text on the page, it is to answer a yes-or-no question — is the
+  message box empty, has the answer begun — and the text is let go in the same step.</p>
 </div>
 
 <h2>Who is responsible</h2>
@@ -218,8 +220,8 @@ developer or by any third party.</p>
   </tr>
   <tr>
     <td>The Windows app&rsquo;s state</td>
-    <td>Only while linked with the Viblyy Windows app: whether it is linked, which kind of
-    Claude it is following (Claude Code or the Claude desktop app), whether that answer is
+    <td>Only while linked with the Viblyy Windows app: whether it is linked, which assistant
+    it is following (Claude Code, the Claude desktop app, the ChatGPT app or Codex), whether that answer is
     being worked on, waiting for your approval or finished, whether its music is down or
     it is paused, and its three music settings. No folder names, no conversation ids, no
     text</td>
@@ -243,6 +245,12 @@ developer or by any third party.</p>
     <td>Debug trace</td>
     <td>The last 120 diagnostic lines the extension wrote about its own behaviour</td>
     <td>Cleared when the browser closes</td>
+  </tr>
+  <tr>
+    <td>Music level</td>
+    <td>When the music was turned down and back up in the last 15 minutes, as start and end
+    times only, for the curve in the popup. No tab, service or page</td>
+    <td>Older than 15 minutes dropped; cleared when the browser closes</td>
   </tr>
   <tr>
     <td>Service list</td>
@@ -307,15 +315,30 @@ reason it is kept short.</p>
   started and finished — the earliest and most reliable sign that an answer is coming.
   Observation only: Viblyy does not block, redirect or modify any request, and does not read
   request or response bodies.</td></tr>
+  <tr><td><code>favicon</code></td><td>To read a music tab&rsquo;s small site icon from
+  Chrome&rsquo;s own icon cache, so the Viblyy Windows app can show it next to the name of
+  what was turned down. Nothing is fetched from the site, and the icon is used only when the
+  extension is linked with the app.</td></tr>
   <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Link with
   Viblyy Desktop&rdquo;: to talk to the Viblyy Windows app on your computer, and to nothing
-  else. The extension tells the app when the music went down or back up; the app tells the
+  else. The extension tells the app when the music went down or back up, and which music
+  sites it turned down, by name (such as &ldquo;YouTube&rdquo;) with the site&rsquo;s icon,
+  never a page address or title; the app tells the
   extension what it is doing and which music settings it uses, as listed under
   &ldquo;Viblyy for Windows&rdquo; below; and the popup&rsquo;s &ldquo;Open Viblyy
   Desktop&rdquo; button asks the app to open its window. Not asked for at install.</td></tr>
+  <tr><td><code>activeTab</code></td><td>When you click the Viblyy button, to see which site
+  the tab you clicked it on is showing, so that music playing on a site outside the list
+  can be offered to you by name. Only that tab, only the site&rsquo;s name, and it is
+  neither stored nor sent anywhere.</td></tr>
   <tr><td>Site access to the listed AI and music services</td><td>Viblyy can only act on
   sites it is allowed to see. The list ships with the extension and you can view it on
   the settings page.</td></tr>
+  <tr><td>Site access you add (optional)</td><td>Only when you press &ldquo;Allow on
+  &lt;site&gt;&rdquo; in the popup, for music playing on a site outside the list: Chrome then
+  asks you to allow that one site, and Viblyy treats it like the listed music services.
+  The settings page shows every site you added and removes any of them. Nothing is added
+  without you, and never a site for calls.</td></tr>
 </table>
 
 <h2>What Viblyy never does</h2>
@@ -348,9 +371,10 @@ Web Store User Data Policy</a>, including the Limited Use requirements.</p>
 
 <h2>Viblyy for Windows</h2>
 <p>Viblyy is also a Windows app, from the Microsoft Store. It does the same thing for AI
-assistants that run outside the browser: Claude Code and the Claude desktop app. Like the
-extension, it has no account, no server, no analytics and no advertising, and it sends
-nothing over the network.</p>
+assistants that run outside the browser: Claude Code, the Claude desktop app, the ChatGPT app and Codex. It has no
+analytics and no advertising. Unlike the extension, it asks you to sign in, and its account
+is the one thing it sends over the network (see <a href="#account">Your account</a>).
+Everything below that it looks at and stores stays on your computer.</p>
 
 <h3>What it looks at</h3>
 <ul>
@@ -360,10 +384,12 @@ nothing over the network.</p>
   Code tells the app when you send a message, when an answer is finished, and when it waits
   for your approval. Each message holds the kind of event, Claude Code&rsquo;s id for the
   conversation, the folder it runs in, and where Claude Code keeps the conversation&rsquo;s
-  transcript on your computer. It never holds what you or Claude wrote.</li>
+  transcript on your computer. It never holds what you or Claude wrote. If you connect Claude Code in WSL, the Linux inside Windows, the same hooks go into
+  Claude Code&rsquo;s own settings in each WSL distribution.</li>
   <li><strong>The Claude desktop app&rsquo;s buttons.</strong> Through Windows&rsquo;
   accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop response&rdquo;
-  button is showing, and whether its &ldquo;Send message&rdquo; button is on. It checks
+  button is showing, and whether its &ldquo;Send message&rdquo; button is on; in its Code
+  tab, the same for its &ldquo;Stop&rdquo; and &ldquo;Send&rdquo; buttons. It checks
   whether the buttons are there, and never reads the text of the conversation or of what you
   are typing.</li>
   <li><strong>The Claude desktop app&rsquo;s cache on your computer.</strong> While the
@@ -374,27 +400,82 @@ nothing over the network.</p>
   anywhere.</li>
   <li><strong>How busy the Claude desktop app is,</strong> as a share of the processor, as a
   fallback for the same question.</li>
+  <li><strong>The Claude desktop app&rsquo;s language.</strong> Viblyy finds Claude&rsquo;s
+  buttons by their English names, so it checks which language the Claude app is set to and
+  tells you if it is not English. It reads only that setting from the Claude app&rsquo;s
+  settings file, and the list of languages in Windows&rsquo; settings, which the Claude app
+  goes by when none is set.</li>
   <li><strong>Claude Code&rsquo;s transcript.</strong> If you choose to have the music go
   down as the answer arrives, while Claude is working on an answer Viblyy reads the lines Claude Code adds to the conversation&rsquo;s
   transcript file on your computer, and checks only whether a line is Claude&rsquo;s
   finished answer: what kind of line it is and whether it ends the turn. This works when the
   window is hidden and in a terminal. The text is in the same file; Viblyy does not read it,
   keep it or send it anywhere.</li>
+  <li><strong>The ChatGPT app and Codex.</strong> The ChatGPT app for Windows and the Codex
+  command line keep each conversation in a file on your computer, in the
+  <code>.codex</code> folder in your user folder. Viblyy reads the lines added to the files
+  of the last few days, and checks only whether a line says that an answer has started or
+  finished. From the first line of each file it reads which program wrote it, the folder
+  it runs in, and whether it is a helper&rsquo;s conversation rather than yours. The text of
+  your conversations is in the same files. Viblyy does not read it, keep it or send it
+  anywhere. If you connect WSL, Viblyy also adds hooks to Codex&rsquo;s own settings in each
+  WSL distribution that has Codex, which tell the app when you send a message and when an
+  answer is finished, in the same way as Claude Code&rsquo;s hooks.</li>
+  <li><strong>The ChatGPT app&rsquo;s buttons, and how busy it is.</strong> The ChatGPT
+  app&rsquo;s Chat mode keeps no such file. So, as for the Claude desktop app, Viblyy
+  checks through Windows&rsquo; accessibility interface whether its stop button is showing
+  and whether its send button is on, and never reads the text of the conversation or of
+  what you are typing. While the window is minimised or behind another one, it also
+  checks how busy the app is, as a share of the processor, to tell when the answer is
+  finished.</li>
   <li><strong>The Viblyy extension, if you link them.</strong> If you have both and turn on
   &ldquo;Link with Viblyy Desktop&rdquo; in the extension&rsquo;s settings, the two talk on
   your computer, through Chrome, and nowhere else. The extension tells the app when it turned
   the music down or back up, and on which AI site (for example claude.ai); nothing from the
-  page is in the message. The app tells the extension which kind of Claude it is following
-  (Claude Code or the Claude desktop app), whether that answer is being worked on, waiting
+  page is in the message. The app tells the extension which assistant it is following
+  (Claude Code, the Claude desktop app, the ChatGPT app or Codex), whether that answer is being worked on, waiting
   for your approval or finished, whether its music is down or it is paused, and its three
   music settings, so the extension can show them and use them; it never sends folder
   names, conversation ids or text. The extension&rsquo;s &ldquo;Open Viblyy Desktop&rdquo;
   button asks the app to open its window.</li>
 </ul>
 
-<h3>What it stores</h3>
-<p>Everything is on your computer and is never sent anywhere:</p>
+<h3 id="account">Your account</h3>
+<p>The account exists so that Viblyy Desktop can be yours, and later be paid for. It knows
+who you are, and never what Viblyy did for you.</p>
 <ul>
+  <li><strong>What it holds.</strong> Your email address; an id; which way you signed in
+  (Google, Microsoft or a code by email); when the account was made and when you last signed
+  in. If you sign in with Google or Microsoft, that service also shares the name and the
+  picture on your account with it, and they are stored with it; Viblyy does not use them.</li>
+  <li><strong>Who keeps it.</strong> WorkOS, Inc., in the United States, which runs the
+  sign-in and stores the account on Viblyy&rsquo;s behalf, as a processor under a data
+  processing agreement, and uses it for nothing else. For security, WorkOS keeps a record of
+  each signed-in session with the IP address and the browser it came from; the sign-in
+  emails are sent through it too. Google or Microsoft, if you sign in with them, know that
+  you signed in to Viblyy, under their own privacy policies.</li>
+  <li><strong>What the app sends.</strong> When you sign in, the code from the sign-in page.
+  After that, about twice a day, a request that keeps you signed in and confirms the account
+  still exists. When you sign out or delete the account, that request. Each holds only the
+  account&rsquo;s tokens: nothing about your music, your conversations, which programs are
+  playing, or when you use Viblyy.</li>
+  <li><strong>Offline.</strong> Viblyy keeps working for 30 days without reaching the
+  server, and asks to check the account after that.</li>
+  <li><strong>Delete it.</strong> Settings, &ldquo;Delete account&rdquo;, removes the account
+  and your email address from the server for good, and signs you out on the computer. You
+  can also write to <a href="mailto:support@viblyy.com">support@viblyy.com</a> and it will
+  be deleted for you.</li>
+</ul>
+<p>Viblyy handles your email address because you need it to use the app (the performance of
+a contract, under the GDPR), and you can ask to see, correct or delete it at the address
+above.</p>
+
+<h3>What it stores</h3>
+<p>Everything else is on your computer and is never sent anywhere:</p>
+<ul>
+  <li><strong>Your sign-in</strong>, in the app&rsquo;s folder, encrypted by Windows so that
+  only your Windows user can read it: the tokens that keep you signed in, your account&rsquo;s
+  id and email address, and when the account was last confirmed.</li>
   <li><strong>A log</strong>, in the app&rsquo;s own folder, of what it saw and did: times,
   the events above, conversation ids and folder names. It helps with support when the music
   did not do what you expected, and you can open it from the app&rsquo;s settings. It holds
@@ -404,29 +485,38 @@ nothing over the network.</p>
   program&rsquo;s location on your computer), and its volume before and after. If the app
   stops unexpectedly while the music is down, this is how it puts the volume back the next
   time it starts. The file is deleted as soon as nothing is turned down.</li>
-  <li><strong>Your settings</strong>: what to do with the music, when it goes down, how far,
-  whether it starts with Windows, and whether you have closed its welcome card.</li>
+  <li><strong>How many answers each day had</strong>, and how long the music stayed down for
+  them, in the same folder: one number of answers and one number of seconds per day, for the
+  counts on the app&rsquo;s first page. It holds no names, no times of day and nothing you or
+  Claude wrote, and it keeps about a year.</li>
+  <li><strong>Your settings</strong>, in the same folder: what to do with the music, when it goes down, how far,
+  whether it starts with Windows, light or dark, where you said you use Claude when you set
+  it up, whether you have finished setting it up, and which of its suggestions you have
+  closed.</li>
   <li><strong>A note for Chrome</strong> saying where the app is, so that the extension can
   find it if you link them: a small file in the app&rsquo;s folder, and an entry in the
   Windows registry pointing to it.</li>
 </ul>
 
 <h3>Deleting it</h3>
-<p>Uninstalling Viblyy from Windows removes the app and its folder, and with it the log,
-the list of programs it has turned down, and the file for Chrome. Two small things
-stay behind, because Windows keeps them outside the app&rsquo;s folder, and neither holds
-anything about you: your settings, under <code>HKEY_CURRENT_USER\Software\Viblyy</code>, and
+<p>Uninstalling Viblyy from Windows removes the app and its folder, and with it your
+sign-in, the log, the list of programs it has turned down, the daily counts, and the file
+for Chrome. It does not delete your account: do that in Settings first, or write to
+support.</p>
+<p>Before you uninstall, press &ldquo;Clean up&rdquo; next to &ldquo;Before you
+uninstall&rdquo; in the app&rsquo;s settings. An uninstall cannot reach two things the app
+keeps outside its folder, and this removes both, then closes the app: Viblyy&rsquo;s hooks
+in Claude Code&rsquo;s settings file, in WSL too, if you connected Claude Code, and
 Chrome&rsquo;s registry entry, under
-<code>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop</code>.
-You can delete both with the Registry Editor.</p>
-<p>If you connected Claude Code, press &ldquo;Disconnect&rdquo; next to Claude Code hooks in
-the app&rsquo;s settings before you uninstall. An uninstall cannot reach Claude Code&rsquo;s
-settings file, so otherwise the hooks stay there, calling an app that is gone; you can
-then remove the lines that run <code>viblyy</code> from that file by hand.</p>
+<code>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\com.viblyy.desktop</code>,
+which only says where the file for Chrome is and holds nothing about you. If you have
+already uninstalled, you can delete that entry with the Registry Editor, and remove the
+lines that run <code>viblyy</code> from Claude Code&rsquo;s settings file by hand; left
+there, the entry points at a file that is gone, and nothing is started.</p>
 
 <h2>Children</h2>
-<p>Viblyy is a volume control. It is not directed at children, and it collects no personal
-information from anyone, of any age.</p>
+<p>Viblyy is a volume control. It is not directed at children. The only personal
+information it collects from anyone is the Windows app&rsquo;s account, described above.</p>
 
 <h2>Changes to this policy</h2>
 <p>If Viblyy ever begins handling data differently, this page will be updated before the

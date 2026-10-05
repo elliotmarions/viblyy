@@ -7,12 +7,12 @@
  * have been painted in the wrong mode. A blocking script in the head starts the
  * read as early as possible.
  *
- * The read is still asynchronous — chrome.storage has no synchronous path — so
- * anyone who picked a mode that does NOT match their system has a theoretical
- * one-frame window where the wrong palette shows. In practice the read finishes
- * well before first paint for a page this size, but it is a race and not a
- * guarantee. The price of closing it entirely would be holding the page invisible
- * until storage answers, and a blank popup is worse than one frame of wrong color.
+ * DARK IS THE DEFAULT, since 2026-09-26, as in Viblyy Desktop. Both pages carry
+ * `data-theme="dark"` in their own markup, so the first frame is dark before anything
+ * has been read, and this script only has something to do for someone who chose Light.
+ * The read is asynchronous — chrome.storage has no synchronous path — so that person
+ * has a theoretical one-frame window of dark; holding the page invisible until storage
+ * answers would be worse than one frame of the other palette.
  *
  * The value is read straight from storage rather than through the service worker:
  * the worker may be asleep, and waking it costs far more than this read.
@@ -20,18 +20,16 @@
 (() => {
   const KEY = 'vibly/settings';
 
-  /** 'system' stamps nothing — then prefers-color-scheme is the only thing in play. */
+  /** Only a chosen Light is light: nothing chosen, and anything else, is the default. */
   function apply(theme) {
-    const root = document.documentElement;
-    if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
-    else delete root.dataset.theme;
+    document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
   }
 
   try {
     chrome.storage.local.get(KEY, stored => {
       // Rule 4: storage failing to answer must not cost the page its appearance.
       if (chrome.runtime.lastError) return;
-      apply(stored?.[KEY]?.theme ?? 'system');
+      apply(stored?.[KEY]?.theme);
     });
-  } catch { /* no storage — the system mode applies, which is the right default anyway */ }
+  } catch { /* no storage — the markup's dark applies, which is the default anyway */ }
 })();

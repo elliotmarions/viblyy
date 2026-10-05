@@ -195,7 +195,8 @@ function grantedPill(label, title, origin) {
   return el;
 }
 
-const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '');
+// `*://*.svtplay.se/*`, as the popup's "Allow on svtplay.se" asks for it, reads svtplay.se.
+const hostOf = origin => origin.replace(/^\*:\/\//, '').replace(/\/\*$/, '').replace(/^\*\./, '');
 
 async function render() {
   const granted = await grantedOrigins();
@@ -546,23 +547,31 @@ async function renderSupportWarning() {
  * The stamp is applied immediately, not at the next page load: someone switching
  * mode wants to see the switch. `theme-init.js` does the same at startup, and the
  * popup re-reads the value the next time it opens.
+ *
+ * Two modes, and dark unless Light was chosen — as in Viblyy Desktop since 2026-09-26.
+ * A stored 'system' from before that day reads as dark, the default it now is.
  */
-function applyTheme(theme) {
-  const root = document.documentElement;
-  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
-  else delete root.dataset.theme;
+const THEME_HELP = {
+  dark: 'Dark, the default. This page and the popup',
+  light: 'Light pages and cards. This page and the popup',
+};
+
+function applyTheme(stored) {
+  const theme = stored === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
 
   for (const button of document.querySelectorAll('#theme button')) {
     button.setAttribute('aria-pressed', String(button.dataset.value === theme));
   }
+  document.getElementById('theme-help').textContent = THEME_HELP[theme];
 }
 
 async function renderTheme() {
   try {
     const s = await control('status');
-    applyTheme(s?.settings?.theme ?? 'system');
+    applyTheme(s?.settings?.theme ?? 'dark');
   } catch {
-    applyTheme('system');
+    applyTheme('dark');
   }
 }
 
@@ -674,7 +683,7 @@ document.getElementById('resumeMode').addEventListener('change', async ev => {
  * three "on, but" lines are the ways the app can be missing, and each says what to do.
  */
 const DESKTOP_HELP = {
-  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop for Windows, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
+  off: 'Off: only music in your browser tabs moves, and only for AI in the browser. With Viblyy Desktop, Spotify and other apps move too, and your tabs move with Claude Desktop and Claude Code.',
   ok: 'On: music in your other apps moves with your browser tabs, and music in your tabs moves with Claude Desktop and Claude Code.',
   'not-installed': 'On, but Chrome can’t find Viblyy Desktop yet.',
   'not-running': 'On, but Viblyy Desktop isn’t running.',
@@ -683,27 +692,48 @@ const DESKTOP_HELP = {
 };
 
 /**
- * What to do, in order, for each way the link can be missing. "Not found" is the one that
- * needs the most: Chrome finds the app only through a key the app writes when it starts,
- * and an app started from inside another one (Claude Desktop, asked by Claude Code) writes
- * it where Chrome does not look. The app gets out by itself since 2026-09-25, but an older
- * copy does not, and nothing on this page could tell the two apart.
+ * What to do, in order, for each way the link can be missing, in the words of the system the
+ * app runs on. "Not found" is the one that needs the most: the browser finds the app only
+ * through what the app writes when it starts (a registry key on Windows, a file per browser on
+ * the Mac). On Windows an app started from inside another one (Claude Desktop, asked by
+ * Claude Code) writes it where Chrome does not look; the app gets out by itself since
+ * 2026-09-25, but an older copy does not, and nothing on this page could tell the two apart.
  */
 const DESKTOP_STEPS = {
-  'not-installed': [
-    'Install Viblyy Desktop from viblyy.com/windows, if it isn’t installed.',
-    'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
-    'Click Check again.',
-  ],
-  'not-running': [
-    'Start Viblyy Desktop from the Start menu.',
-    'It connects by itself within a minute, or click Check again.',
-  ],
-  failed: [
-    'Quit Viblyy Desktop from its icon by the clock, and start it again from the Start menu.',
-    'Click Check again.',
-  ],
+  win: {
+    'not-installed': [
+      'Install Viblyy Desktop from the Microsoft Store, if it isn’t installed.',
+      'Start it from the Start menu, or by double-clicking viblyy.exe — not through another app such as Claude.',
+      'Click Check again.',
+    ],
+    'not-running': [
+      'Start Viblyy Desktop from the Start menu.',
+      'It connects by itself within a minute, or click Check again.',
+    ],
+    failed: [
+      'Quit Viblyy Desktop from its icon by the clock, and start it again from the Start menu.',
+      'Click Check again.',
+    ],
+  },
+  mac: {
+    'not-installed': [
+      'Install Viblyy Desktop from viblyy.com/mac, if it isn’t installed.',
+      'Open Viblyy from Applications. It tells your browser where it is when it starts.',
+      'Click Check again.',
+    ],
+    'not-running': [
+      'Open Viblyy from Applications.',
+      'It connects by itself within a minute, or click Check again.',
+    ],
+    failed: [
+      'Quit Viblyy from its icon in the menu bar, and open it again from Applications.',
+      'Click Check again.',
+    ],
+  },
 };
+
+/** The systems Viblyy Desktop runs on, as `chrome.runtime.getPlatformInfo` names them. */
+const DESKTOP_SYSTEMS = Object.keys(DESKTOP_STEPS);
 
 /**
  * The worker cannot use a permission granted after it started (desktop.js, `needs-reload`),
@@ -726,19 +756,40 @@ async function renderDesktop() {
   const box = document.getElementById('desktopLink');
   const help = document.getElementById('desktop-help');
   try {
-    if ((await chrome.runtime.getPlatformInfo()).os !== 'win') return;
+    const { os } = await chrome.runtime.getPlatformInfo();
+    if (!DESKTOP_SYSTEMS.includes(os)) return;
     row.hidden = false;
     const s = await control('desktop-status');
     box.checked = !!s?.allowed;
     let error = !s?.allowed || s.ok ? null : (DESKTOP_HELP[s.error] ? s.error : 'failed');
     if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
-    showDesktopSteps(DESKTOP_STEPS[error] ?? null);
+    showDesktopSteps(DESKTOP_STEPS[os][error] ?? null);
+    // The Windows app comes from the Microsoft Store; the Mac one from viblyy.com/mac, in its steps.
+    document.getElementById('desktop-store').hidden = !(os === 'win' && error === 'not-installed');
   } catch {
     help.textContent = 'Could not read the setting.';
     showDesktopSteps(null);
   }
 }
+
+/**
+ * The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop: the row
+ * is brought into view and ringed for two seconds, and the switch takes the focus, so
+ * Space turns it on. Only once the row is showing — it stays hidden where there is no
+ * Viblyy Desktop.
+ */
+function spotlightDesktop() {
+  const row = document.getElementById('desktop-row');
+  if (row.hidden || location.hash !== '#desktop') return;
+  row.scrollIntoView({ block: 'center' });
+  document.getElementById('desktopLink').focus({ preventScroll: true });
+  row.classList.add('spotlight');
+  setTimeout(() => row.classList.remove('spotlight'), 2000);
+}
+
+/** The switch found: the popup's suggestion has done its job (popup.js, `renderInvite`). */
+const INVITE_HIDDEN_KEY = 'vibly/desktop-invite-hidden';
 
 function showDesktopSteps(steps) {
   const list = document.getElementById('desktop-steps');
@@ -770,6 +821,7 @@ document.getElementById('desktopLink').addEventListener('change', async ev => {
     if (ev.target.checked) {
       // Asked for inside the click, which Chrome requires of a permission request.
       if (!(await chrome.permissions.request(permissions))) ev.target.checked = false;
+      else await chrome.storage.local.set({ [INVITE_HIDDEN_KEY]: true });
     } else {
       await chrome.permissions.remove(permissions);
     }
@@ -782,7 +834,7 @@ document.getElementById('desktopLink').addEventListener('change', async ev => {
 render();
 
 renderDuckAt();
-renderDesktop();
+renderDesktop().then(spotlightDesktop).catch(() => { /* rule 4: the ring is never worth an exception */ });
 renderResume();
 renderTheme();
 renderContact();

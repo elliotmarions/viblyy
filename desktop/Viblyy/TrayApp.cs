@@ -25,15 +25,26 @@ public sealed class TrayApp : ApplicationContext
 
     // What the window shows beyond the tracker's view. All of it is touched on this thread only.
     private readonly LevelHistory _history = new();
+    private readonly DailyTotals _totals = DailyTotals.Load(Packaged.DataFolder);
     private Ui.PlayerInfo? _player;
     private DateTimeOffset? _lastHook;
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
+    private (IReadOnlyList<string> Distros, DateTimeOffset ReadAt) _wslDistros = (Array.Empty<string>(), DateTimeOffset.MinValue);
+    private bool _wslBusy;
+    // Claude Desktop's language, read every few seconds, and the last one a notification was
+    // shown for, so each language not English is said once per start (ClaudeLanguage).
+    private (string? Locale, DateTimeOffset ReadAt) _claudeLanguage;
+    private string? _toldLanguage;
+    private bool _toldChatGpt;
     private bool _anythingYet;
     private Ui.StatusWindow? _window;
     private Ui.Flyout? _flyout;
-    private Ui.TrayState _shown = Ui.TrayState.Playing;
+    private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
     private readonly IDisposable _opens;
+    private readonly Hotkey _hotkey;
+    private readonly Account _account;
+    private DateTimeOffset _accountChecked;
 
     private TrayApp(string exe, string pipeName, bool greet, OpenRequest.Page page, string? inside)
     {
@@ -47,7 +58,7 @@ public sealed class TrayApp : ApplicationContext
         _icon = new NotifyIcon
         {
             Icon = LoadIcon(),
-            Text = TrayText.Tooltip(_view),
+            Text = TrayText.Tooltip(_view, DateTimeOffset.Now),
             ContextMenuStrip = menu,
             Visible = true,
         };
@@ -57,7 +68,8 @@ public sealed class TrayApp : ApplicationContext
         _icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Flyout().Toggle(); };
         _icon.MouseDoubleClick += (_, e) => { if (e.Button == MouseButtons.Left) Window().ShowNow(); };
         // A pause runs out on the clock, not on a signal, so the icon is checked now and then.
-        _pauseClock.Tick += (_, _) => ShowState();
+        // So does the account's offline allowance, and its twice-daily check.
+        _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); CheckChatGptLanguage(); };
         _pauseClock.Start();
 
         var file = _log;
@@ -65,12 +77,23 @@ public sealed class TrayApp : ApplicationContext
         // Written into the container's copy of the log, like everything from this start; the
         // window says it where a person looks.
         if (inside is not null) file.Write($"[viblyy] started inside {inside}'s package and could not get out: Chrome will not find this start");
+        // The account comes before the host: the host asks it, at every signal, whether the
+        // music may move (docs/accounts.md).
+        Protocol.Register(exe, file.Write);
+        _account = new Account(AccountStore.Default(), new AccountClient(), file.Write);
+        _account.Changed += OnAccountChanged;
+
         _host = new AppHost(
             log: file.Write,
             onSignal: s =>
             {
                 file.Write(LogFile.Line(s));
                 if (s.Source == ClaudeCodeHooks.Source) OnUi(() => _lastHook = DateTimeOffset.Now);
+                if (s.Event == Signal.Music)
+                {
+                    var tabs = s.Cwd is { } names ? new Ui.PlayerInfo(names, Ui.Players.FromDataUrl(s.Icon), NowPlaying.Side.Tabs) : null;
+                    OnUi(() => ShowPlayer(tabs, NowPlaying.Side.Tabs));
+                }
             },
             onCommand: c =>
             {
@@ -82,9 +105,9 @@ public sealed class TrayApp : ApplicationContext
                 _view = v;
                 OnUi(() =>
                 {
-                    _icon.Text = TrayText.Tooltip(v);
                     ShowState();
-                    _history.Observe(v, DateTimeOffset.Now);
+                    if (_history.Observe(v, DateTimeOffset.Now) is { } ended)
+                        _totals.Add(DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(ended.Start, TimeZoneInfo.Local).DateTime), ended.Length(DateTimeOffset.Now));
                     _anythingYet |= v.Sessions.Count > 0 || v.Ducked;
                     _window?.Refresh(State());
                     if (_flyout?.Visible == true) _flyout.Refresh(State());
@@ -93,16 +116,59 @@ public sealed class TrayApp : ApplicationContext
             onDucked: outcome =>
             {
                 var player = Ui.Players.Of(outcome);
-                if (player is not null) OnUi(() => { _player = player; _window?.Refresh(State()); });
-            });
+                OnUi(() => ShowPlayer(player, NowPlaying.Side.Programs));
+            },
+            mayDuck: () => _account.MayDuck);
+
+        OfferAutostart(file);
+        RepairHooks(file);
+
+        // The keys do what the button does, and only that: pressed while Viblyy is paused, the
+        // music is already up and the pause stays.
+        _hotkey = new Hotkey(() =>
+        {
+            file.Write($"[viblyy] {Hotkey.Keys} pressed");
+            _host.BringMusicBack();
+        }, file.Write);
 
         _running = Task.Run(() => _host.RunAsync(pipeName, _stop.Token));
         _ = WatchAsync();
+        _ = StartAccountAsync();
 
         // Windows 11 puts a new icon in the overflow, where nobody finds it, so a start by
-        // hand opens the window. A start with Windows is quiet: the icon, nothing more.
-        if (greet || inside is not null) Open(page);
+        // hand opens the window. A start with Windows is quiet: the icon, nothing more —
+        // unless no one is signed in, when a quiet icon would be an app silently doing nothing.
+        if (greet || inside is not null || !_account.MayDuck) Open(page);
         _opens = OpenRequest.Listen(pipeName, p => OnUi(() => Open(p)));
+    }
+
+    /// <summary>
+    /// Start with Windows, turned on at the very first start (Setup.TakeAutostartOffer). The
+    /// setup shows the switch, so it is never on without the person seeing where to turn it off.
+    /// </summary>
+    private void OfferAutostart(LogFile file)
+    {
+        if (!Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), _exe) || Autostart.IsOn(_exe)) return;
+        try
+        {
+            var refused = Autostart.Set(true, _exe);
+            file.Write(refused is null ? "[viblyy] first start: Start with Windows turned on" : $"[viblyy] first start: Start with Windows not turned on: {refused}");
+        }
+        catch (Exception e) { file.Write($"[viblyy] first start: could not turn on Start with Windows: {e.Message}"); }
+    }
+
+    /// <summary>
+    /// Claude Code's hooks pointed at this exe when the one they ran is gone
+    /// (<see cref="ClaudeCodeHooks.Repair"/>). Written down either way it ends: a hook that
+    /// calls nothing fails without a word anywhere else.
+    /// </summary>
+    private void RepairHooks(LogFile file)
+    {
+        var exe = Packaged.HookCommandPath(_exe);
+        if (ClaudeCodeHooks.Repair(HooksStatus.SettingsPath, exe, out var gone) is not { } outcome) return;
+        file.Write(outcome.Ok
+            ? $"[viblyy] Claude Code's hooks ran {gone}, which is gone: they run {exe} now"
+            : $"[viblyy] Claude Code's hooks run {gone}, which is gone, and could not be mended: {outcome.Message}");
     }
 
     private void Open(OpenRequest.Page page)
@@ -112,6 +178,10 @@ public sealed class TrayApp : ApplicationContext
             case OpenRequest.Page.Settings: Window().ShowSettings(); break;
             case OpenRequest.Page.Flyout: Flyout().Toggle(); break;
             case OpenRequest.Page.Quit: Quit(); break;
+            case OpenRequest.Page.SignIn:
+                Window().ShowNow();
+                _ = _account.PickUpCodeAsync();
+                break;
             default: Window().ShowNow(); break;
         }
     }
@@ -120,15 +190,26 @@ public sealed class TrayApp : ApplicationContext
 
     private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
 
-    /// <summary>The icon says what the music is doing: playing, down, or Viblyy paused.</summary>
+    /// <summary>The icon and its tooltip say what is happening: playing, Claude answering, down, or Viblyy paused.</summary>
     private void ShowState()
     {
-        var state = Ui.TrayIcons.Of(_view, DateTimeOffset.Now);
+        var now = DateTimeOffset.Now;
+        _icon.Text = TrayText.Tooltip(_view, now);
+        var state = Ui.TrayIcons.Of(_view, now);
         if (state == _shown) return;
         _shown = state;
         var old = _icon.Icon;
-        _icon.Icon = state == Ui.TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
+        _icon.Icon = state == TrayState.Playing ? LoadIcon() : Ui.TrayIcons.Draw(state, SystemInformation.SmallIconSize.Width);
         old?.Dispose();
+    }
+
+    /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
+    private void ShowPlayer(Ui.PlayerInfo? player, NowPlaying.Side told)
+    {
+        if (player is not null) _player = player;
+        else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host.BrowserListeners > 0)) _player = null;
+        else return;
+        _window?.Refresh(State());
     }
 
     private void Pause(WindowText.PauseChoice choice) => _host.Pause(WindowText.PauseUntil(choice, DateTimeOffset.Now, TimeZoneInfo.Local));
@@ -149,12 +230,27 @@ public sealed class TrayApp : ApplicationContext
         SetDuckAt: SetDuckAt,
         SetMode: SetMode,
         SetDuckLevel: SetDuckLevel,
+        SetTheme: SetTheme,
         PreviewDuckLevel: _host.PreviewDuckLevel,
         EndPreview: _host.EndPreview,
         ConnectHooks: ConnectHooks,
         DisconnectHooks: DisconnectHooks,
+        ConnectWsl: ConnectWsl,
+        DisconnectWsl: DisconnectWsl,
         OpenLog: OpenLog,
         OpenPrivacy: () => Open("https://viblyy.com/privacy"),
+        Tell: Tell,
+        CloseTip: tip => { Tips.Close(tip); _window?.Refresh(State()); },
+        DismissLanguage: locale => { ClaudeLanguage.Dismiss(locale); _window?.Refresh(State()); },
+        SignIn: () =>
+        {
+            if (_account.Status == AccountStatus.NeedsCheck) _ = _account.CheckAsync();
+            else _account.BeginSignIn(Open);
+        },
+        PasteCode: PasteCode,
+        SignOut: () => _ = _account.SignOutAsync(),
+        DeleteAccount: DeleteAccount,
+        PrepareUninstall: PrepareUninstall,
         Quit: Quit);
 
     private Ui.WindowState State()
@@ -162,24 +258,89 @@ public sealed class TrayApp : ApplicationContext
         var now = DateTimeOffset.Now;
         // The settings file is read at most every few seconds; the window refreshes every second.
         if (now - _hooks.ReadAt > TimeSpan.FromSeconds(5)) _hooks = (HooksStatus.IsInstalled(), now);
+        if (now - _wslDistros.ReadAt > TimeSpan.FromSeconds(5)) _wslDistros = (Wsl.Distros(), now);
+        if (now - _claudeLanguage.ReadAt > TimeSpan.FromSeconds(5)) _claudeLanguage = (ClaudeLanguage.Read(), now);
+        var day = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).DateTime);
+        var today = _totals.Today(day, _history.Open, now, TimeZoneInfo.Local);
         return new Ui.WindowState(
             View: _view,
             Dips: _history.Recent(now),
-            Today: _history.Today(now, TimeZoneInfo.Local),
+            Today: today,
+            Streak: _totals.Streak(day, today.Answers),
+            AllAnswers: _totals.AllAnswers,
+            TodayDips: _history.StartedToday(now, TimeZoneInfo.Local),
+            Started: _history.Started,
             Player: _player,
             HooksInstalled: _hooks.Installed,
             LastHookSignal: _lastHook,
+            Wsl: new Ui.WslView(_wslDistros.Distros, Prefs.ReadWslHooks(), _wslBusy),
             BrowserLinked: _host.BrowserListeners > 0,
             Inside: _inside,
+            ClaudeLocale: _claudeLanguage.Locale,
+            ChatGptUnrecognised: _host.ChatGptUnrecognised,
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
+            Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
             Now: now);
+    }
+
+    /// <summary>A code a second start left before this one was listening, then the account confirmed once.</summary>
+    private async Task StartAccountAsync()
+    {
+        await _account.PickUpCodeAsync();
+        _accountChecked = DateTimeOffset.Now;
+        await _account.CheckAsync();
+    }
+
+    private void KeepAccount()
+    {
+        _account.Tick();
+        var now = DateTimeOffset.Now;
+        if (_account.Session is null || now - _accountChecked < Account.CheckEvery) return;
+        _accountChecked = now;
+        _ = _account.CheckAsync();
+    }
+
+    // Signed out with the music down, nothing would ever bring it back up: the gate drops the
+    // send that would. So it comes back up the moment the gate closes.
+    private void OnAccountChanged()
+    {
+        var may = _account.MayDuck;
+        if (_mayDuckWas && !may) _host?.BringMusicBack();
+        _mayDuckWas = may;
+        _window?.Refresh(State());
+    }
+
+    private bool _mayDuckWas = true;
+
+    private void PasteCode()
+    {
+        string? text = null;
+        try { text = Clipboard.GetText(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.ExternalException or ThreadStateException) { }
+        if (SignInLink.CodeFrom(text) is { } code) _ = _account.FinishSignInAsync(code);
+        else Tell(WindowText.AccountNoCode);
+    }
+
+    private async void DeleteAccount()
+    {
+        var sure = MessageBox.Show(WindowText.DeleteAccountQuestion, "Viblyy", MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+        if (sure != DialogResult.Yes) return;
+        if (await _account.DeleteAsync()) Tell(WindowText.DeleteAccountDone);
     }
 
     private void SetDuckLevel(int percent)
     {
         try { _host.SetDuckLevel(percent); }
         catch (Exception e) { Tell($"Could not save how far the music goes down: {e.Message}"); }
+    }
+
+    private void SetTheme(AppTheme theme)
+    {
+        try { Prefs.WriteTheme(theme); }
+        catch (Exception e) { Tell($"Could not save the theme: {e.Message}"); }
+        // The flyout needs nothing: it takes the palette each time it opens.
     }
 
     private void SetMode(MusicMode mode)
@@ -213,6 +374,121 @@ public sealed class TrayApp : ApplicationContext
         _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
         _window?.Refresh(State());
         Tell(outcome.Message);
+    }
+
+    /// <summary>
+    /// The hooks into every WSL distribution (<see cref="Wsl"/>). Off the window's thread:
+    /// reaching a distribution's files starts it, and that can take seconds.
+    /// </summary>
+    private async void ConnectWsl()
+    {
+        var exe = Packaged.HookCommandPath(_exe);
+        var distros = Wsl.Distros();
+        _wslBusy = true;
+        _window?.Refresh(State());
+        var outcomes = await Task.Run(() => distros.Select(d => (Distro: d, Outcome: ConnectWslOne(d, exe), Codex: ConnectCodexInWsl(d, exe))).ToList());
+        _wslBusy = false;
+
+        var connected = outcomes.Where(o => o.Outcome.Ok).Select(o => o.Distro).ToList();
+        try { Prefs.WriteWslHooks(Prefs.ReadWslHooks().Concat(connected)); }
+        catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+        foreach (var (distro, outcome, codex) in outcomes)
+        {
+            _log.Write($"[viblyy] connect Claude Code in WSL ({distro}): {outcome.Message}");
+            if (codex is not null) _log.Write($"[viblyy] connect Codex in WSL ({distro}): {codex.Message}");
+        }
+        _window?.Refresh(State());
+        Tell(WindowText.WslConnected(connected, outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList(),
+            outcomes.Where(o => o.Codex?.Ok == true).Select(o => o.Distro).ToList()));
+    }
+
+    private static ClaudeCodeHooks.Outcome ConnectWslOne(string distro, string exe)
+    {
+        var settings = Wsl.SettingsPath(distro);
+        if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
+        return ClaudeCodeHooks.Install(settings, Wsl.ToLinux(exe, Wsl.MountRoot(distro)), distro);
+    }
+
+    /// <summary>Codex's hooks too, where Codex has a folder (<see cref="CodexHooks"/>). Null where it has none.</summary>
+    private static ClaudeCodeHooks.Outcome? ConnectCodexInWsl(string distro, string exe)
+    {
+        var hooks = Wsl.CodexHooksPath(distro);
+        return hooks is null ? null : CodexHooks.Install(hooks, Wsl.ToLinux(exe, Wsl.MountRoot(distro)), distro);
+    }
+
+    private async void DisconnectWsl()
+    {
+        var connected = Prefs.ReadWslHooks();
+        _wslBusy = true;
+        _window?.Refresh(State());
+        var outcomes = await Task.Run(() => connected.Select(d => (Distro: d, Outcome: DisconnectWslOne(d))).ToList());
+        _wslBusy = false;
+
+        // One that has gone from WSL has no settings left to hold the hooks.
+        var left = outcomes.Where(o => !o.Outcome.Ok && Wsl.Distros().Contains(o.Distro, StringComparer.OrdinalIgnoreCase)).Select(o => o.Distro);
+        try { Prefs.WriteWslHooks(left); }
+        catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+        foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] disconnect Claude Code in WSL ({distro}): {outcome.Message}");
+        _window?.Refresh(State());
+        Tell(WindowText.WslDisconnected(outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList()));
+    }
+
+    /// <summary>
+    /// "Before you uninstall", on the packaged app: everything Viblyy wrote outside its package
+    /// comes out — Claude Code's hooks, those in WSL, and Chrome's key with its manifest — and
+    /// then it quits. A Store uninstall runs no code of the app's, and the package's own folder,
+    /// with the settings, the log and the sign-in, goes with it. Anything that could not be
+    /// taken out is said, and the app stays, so that it can be tried again. A start after this
+    /// registers with Chrome again; the hooks wait for Connect.
+    /// </summary>
+    private async void PrepareUninstall()
+    {
+        var sure = MessageBox.Show(WindowText.PrepareUninstallQuestion, "Viblyy", MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (sure != DialogResult.Yes) return;
+        var failures = new List<string>();
+
+        if (HooksStatus.IsInstalled())
+        {
+            var outcome = ClaudeCodeHooks.Uninstall(HooksStatus.SettingsPath);
+            _log.Write($"[viblyy] before uninstall, disconnect Claude Code: {outcome.Message}");
+            if (!outcome.Ok) failures.Add($"Claude Code's hooks: {outcome.Message}");
+            _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
+        }
+
+        var connected = Prefs.ReadWslHooks();
+        if (connected.Count > 0)
+        {
+            _wslBusy = true;
+            _window?.Refresh(State());
+            var outcomes = await Task.Run(() => connected.Select(d => (Distro: d, Outcome: DisconnectWslOne(d))).ToList());
+            _wslBusy = false;
+            var left = outcomes.Where(o => !o.Outcome.Ok && Wsl.Distros().Contains(o.Distro, StringComparer.OrdinalIgnoreCase)).ToList();
+            try { Prefs.WriteWslHooks(left.Select(o => o.Distro)); }
+            catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+            foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] before uninstall, disconnect Claude Code in WSL ({distro}): {outcome.Message}");
+            failures.AddRange(left.Select(o => $"Claude Code's hooks in {o.Distro}: {o.Outcome.Message}"));
+        }
+
+        if (!WindowsNativeHost.Unregister(line => _log.Write(line))) failures.Add("Chrome's registry entry: see the log");
+
+        _window?.Refresh(State());
+        if (failures.Count > 0)
+        {
+            MessageBox.Show(WindowText.PrepareUninstallFailed(failures), "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        MessageBox.Show(WindowText.PrepareUninstallDone, "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Quit();
+    }
+
+    private static ClaudeCodeHooks.Outcome DisconnectWslOne(string distro)
+    {
+        var settings = Wsl.SettingsPath(distro);
+        if (settings is null) return new ClaudeCodeHooks.Outcome(false, "Viblyy could not find its home folder.");
+        // Codex's go with Claude Code's. Not kept apart in the prefs: one Connect wrote both.
+        if (Wsl.CodexHooksPath(distro) is { } codex && File.Exists(codex)) CodexHooks.Uninstall(codex);
+        return ClaudeCodeHooks.Uninstall(settings);
     }
 
     private void CopyHooks()
@@ -262,11 +538,17 @@ public sealed class TrayApp : ApplicationContext
         var open = new ToolStripMenuItem("Open Viblyy") { Font = new Font(menu.Font, FontStyle.Bold) };
         open.Click += (_, _) => Window().ShowNow();
         menu.Items.Add(open);
-        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view)) { Enabled = false });
+        menu.Items.Add(new ToolStripMenuItem(TrayText.Status(view, DateTimeOffset.Now)) { Enabled = false });
+        if (!_account.MayDuck)
+        {
+            var signIn = new ToolStripMenuItem(WindowText.AccountTitle(_account.Status));
+            signIn.Click += (_, _) => Window().ShowNow();
+            menu.Items.Add(signIn);
+        }
         var paused = view.IsPaused(DateTimeOffset.Now);
         if (view.Ducked && !paused)
         {
-            var back = new ToolStripMenuItem("Music back up now");
+            var back = new ToolStripMenuItem("Music back up now") { ShortcutKeyDisplayString = _hotkey.Registered ? Hotkey.Keys : null };
             back.Click += (_, _) => _host.BringMusicBack();
             menu.Items.Add(back);
         }
@@ -387,10 +669,34 @@ public sealed class TrayApp : ApplicationContext
         catch (Exception e)
         {
             _exitCode = 1;
+            _log.Write($"[viblyy] stopped: {e.GetType().Name}: {e.Message}");
             MessageBox.Show($"Viblyy stopped: {e.Message}", "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         _icon.Visible = false;
         ExitThread();
+    }
+
+    /// <summary>
+    /// Claude Desktop not in English: said once in a notification, for someone who never opens
+    /// the window, and after that by the window until it is changed or hidden.
+    /// </summary>
+    private void CheckClaudeLanguage()
+    {
+        var now = DateTimeOffset.Now;
+        var locale = ClaudeLanguage.Read();
+        _claudeLanguage = (locale, now);
+        if (!ClaudeLanguage.Warn(locale) || locale == _toldLanguage) return;
+        _toldLanguage = locale;
+        _log.Write($"[viblyy] Claude Desktop is in {locale}: its buttons are found by their English names, so its chat is not followed");
+        Tell(WindowText.LanguageNotice(ClaudeLanguage.Name(locale!)));
+    }
+
+    /// <summary>The ChatGPT app in a language Viblyy cannot read: said once a run, then by the window.</summary>
+    private void CheckChatGptLanguage()
+    {
+        if (!_host.ChatGptUnrecognised || _toldChatGpt) return;
+        _toldChatGpt = true;
+        Tell(WindowText.ChatGptLanguageNotice);
     }
 
     private void Tell(string text) => _icon.ShowBalloonTip(5000, "Viblyy", text, ToolTipIcon.None);
@@ -412,6 +718,7 @@ public sealed class TrayApp : ApplicationContext
         if (disposing)
         {
             _opens.Dispose();
+            _hotkey.Dispose();
             _pauseClock.Dispose();
             _flyout?.Dispose();
             _window?.Dispose();

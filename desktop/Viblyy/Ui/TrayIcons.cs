@@ -3,8 +3,6 @@ using System.Runtime.InteropServices;
 
 namespace Viblyy.Ui;
 
-internal enum TrayState { Playing, Down, Paused }
-
 /// <summary>
 /// The icon in the notification area, in three states that say what the music is doing
 /// without a click — the tray's version of a status light. Windows' guidelines: a variation
@@ -12,19 +10,21 @@ internal enum TrayState { Playing, Down, Paused }
 /// at the edge of the screen.
 ///
 /// Drawn from the mark's own geometry (tools/vibly.svg): the navy plate and the cream curve.
-/// Music down is the curve that has dropped and stays low; paused is the mark on a muted plate.
+/// Music down is the curve that has dropped and stays low; paused is the mark on a muted plate;
+/// Claude answering is the playing mark with a dot in Claude's colour, cut out of the plate so
+/// it reads on a light taskbar and a dark one — the badge Windows puts on its own icons.
 /// </summary>
 internal static class TrayIcons
 {
     private static readonly Color Plate = Color.FromArgb(0x2e, 0x2a, 0x5d);
     private static readonly Color Muted = Color.FromArgb(0x5f, 0x5c, 0x8a);
     private static readonly Color Stroke = Color.FromArgb(0xf5, 0xf4, 0xef);
+    private static readonly Color Claude = Color.FromArgb(0xd9, 0x77, 0x57);
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(IntPtr handle);
 
-    public static TrayState Of(TrackerView view, DateTimeOffset now) =>
-        view.IsPaused(now) ? TrayState.Paused : view.Ducked ? TrayState.Down : TrayState.Playing;
+    public static TrayState Of(TrackerView view, DateTimeOffset now) => TrayText.State(view, now);
 
     public static Icon Draw(TrayState state, int size)
     {
@@ -57,6 +57,8 @@ internal static class TrayIcons
                 curve.AddLine(92, 64, 115, 64);
             }
             g.DrawPath(pen, curve);
+
+            if (state == TrayState.Working) Badge(g, size);
         }
 
         var handle = bitmap.GetHicon();
@@ -69,5 +71,22 @@ internal static class TrayIcons
         {
             DestroyIcon(handle);
         }
+    }
+
+    // In the bottom right corner, where Windows badges its own icons. The ring around the dot
+    // is cleared to transparent rather than painted, so it takes the taskbar's own colour.
+    // Its size is in pixels, not in the mark's units: at 16 px anything under 6 is a speck.
+    private static void Badge(Graphics g, int size)
+    {
+        var unit = 128f / size;
+        var dot = Math.Max(6, size * 0.36f) * unit;
+        var ring = Math.Max(1.5f, size * 0.08f) * unit;
+        var centre = 128 - dot / 2;
+        g.CompositingMode = CompositingMode.SourceCopy;
+        using (var clear = new SolidBrush(Color.Transparent))
+            g.FillEllipse(clear, centre - dot / 2 - ring, centre - dot / 2 - ring, dot + ring * 2, dot + ring * 2);
+        g.CompositingMode = CompositingMode.SourceOver;
+        using var fill = new SolidBrush(Claude);
+        g.FillEllipse(fill, centre - dot / 2, centre - dot / 2, dot, dot);
     }
 }

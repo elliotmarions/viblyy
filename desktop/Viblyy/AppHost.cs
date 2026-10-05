@@ -12,7 +12,8 @@ public sealed class AppHost(
     Action<Signal>? onSignal = null,
     Action<TurnCommand>? onCommand = null,
     Action<TrackerView>? onChanged = null,
-    Action<DuckOutcome>? onDucked = null)
+    Action<DuckOutcome>? onDucked = null,
+    Func<bool>? mayDuck = null)
 {
     private TurnLoop? _loop;
     private DuckOrchestrator? _orchestrator;
@@ -23,6 +24,11 @@ public sealed class AppHost(
     /// the outbox for as long as its switch is on. What the window shows as "Linked".
     /// </summary>
     public int BrowserListeners => _outbox?.Readers ?? 0;
+
+    /// <summary>The ChatGPT app is open in a language the watcher's labels do not know (<see cref="ChatGptWatcher.Unrecognised"/>).</summary>
+    public bool ChatGptUnrecognised => _chatGpt?.Unrecognised ?? false;
+
+    private ChatGptWatcher? _chatGpt;
 
     /// <summary>The ducks standing now, beside the log. Gone when nothing stands.</summary>
     public const string DuckJournalFile = "ducks.json";
@@ -99,7 +105,7 @@ public sealed class AppHost(
     public async Task RunAsync(string pipeName, CancellationToken ct)
     {
         // The extension finds this exe through Chrome's registry key; see NativeHost.
-        NativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
+        WindowsNativeHost.Register(Environment.ProcessPath ?? "viblyy.exe", log);
 
         // The journal lets a duck outlive a crash: what this run leaves standing, the next one
         // puts back (AudioSessionController, "The duck survives the process").
@@ -131,19 +137,54 @@ public sealed class AppHost(
         // being written, which "As it arrives" ducks on — in any window state and in a
         // terminal too. It follows a session from the hooks' send to its answer, so every
         // signal from the inbox passes by it.
-        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+        // Signed out, the signals are heard and logged but move nothing (Account.MayDuck): the
+        // one gate for Claude Code, Claude Desktop, Codex and the linked tabs alike, since all
+        // arrive here. Said once each way in the log, not at every signal.
+        var gateOpen = true;
+        void Take(Signal s)
+        {
+            var open = mayDuck?.Invoke() ?? true;
+            if (open != gateOpen)
+            {
+                gateOpen = open;
+                log(open ? "[viblyy] signed in: the music follows the answers again" : "[viblyy] not signed in: the music stays where it is");
+            }
+            if (open) loop.Post(s);
+        }
+
+        var transcripts = new TranscriptWatcher(s => { onSignal?.Invoke(s); Take(s); },
             message => log($"[viblyy/transcript] {message}"),
             follow: () => Prefs.ReadDuckAt() == DuckAt.AsItArrives);
         var watchingTranscripts = transcripts.RunAsync(ct);
 
-        var inbox = new Inbox(pipeName, s => { onSignal?.Invoke(s); transcripts.Observe(s); loop.Post(s); },
-            message => log($"[viblyy/inbox] {message}"));
+        // The extension's word for what it turned down in its tabs is for the window alone: it
+        // is no turn, and to the tracker it would be a session named "tabs".
+        var inbox = new Inbox(pipeName, s =>
+        {
+            onSignal?.Invoke(s);
+            if (s.Event == Signal.Music) return;
+            transcripts.Observe(s);
+            Take(s);
+        }, message => log($"[viblyy/inbox] {message}"));
 
         // Claude Desktop's chat, which no hook reaches (D6a). It posts into the same loop as
         // the inbox, so to the tracker it is one more session.
-        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); loop.Post(s); },
+        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); Take(s); },
             message => log($"[viblyy/claude-desktop] {message}"));
         var watching = claudeDesktop.RunAsync(ct);
+
+        // The ChatGPT app for Windows and the Codex CLI, through the session files Codex
+        // writes: a send and an end for each conversation, minimised too. No hook, no setting.
+        var codex = new CodexWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            message => log($"[viblyy/codex] {message}"));
+        var watchingCodex = codex.RunAsync(ct);
+
+        // The ChatGPT app's Chat mode, which writes no session file: its stop button, and its
+        // CPU while hidden. A Work mode turn shows the same button; the tracker keeps the file's.
+        var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            message => log($"[viblyy/chatgpt] {message}"));
+        _chatGpt = chatGpt;
+        var watchingChatGpt = chatGpt.RunAsync(ct);
 
         // The watchdog keeps a list of what is playing, so a duck goes straight out instead of
         // first spending seconds enumerating devices. See AudioSessionController.WatchAsync.
@@ -151,17 +192,34 @@ public sealed class AppHost(
         var carrying = executor.RunAsync(CancellationToken.None);
         // Closing the outbox is how the extension hears the app is gone: its relay says so,
         // and a duck the app decided in the tabs comes back up with the rest of the music.
-        await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
-        try { await watching.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        try { await watchingTranscripts.ConfigureAwait(false); } catch (OperationCanceledException) { }
+        try
+        {
+            await Task.WhenAll(inbox.RunAsync(ct), loop.RunAsync(ct), outbox.RunAsync(ct)).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A watcher that failed is said here and nothing more: on 2026-09-28 the ChatGPT
+            // watcher's fault was rethrown at this point, and the restore below never ran.
+            await Settle(watching, "claude-desktop").ConfigureAwait(false);
+            await Settle(watchingTranscripts, "transcript").ConfigureAwait(false);
+            await Settle(watchingCodex, "codex").ConfigureAwait(false);
+            await Settle(watchingChatGpt, "chatgpt").ConfigureAwait(false);
 
-        // Stopping must not leave the music down. The extension once did exactly that — turning
-        // Viblyy off left the duck standing — and a closed app is the one state from which
-        // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
-        executor.Complete();
-        await carrying.ConfigureAwait(false);
-        await hands.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
-        try { await watch.ConfigureAwait(false); } catch (OperationCanceledException) { }
+            // Stopping must not leave the music down. The extension once did exactly that — turning
+            // Viblyy off left the duck standing — and a closed app is the one state from which
+            // nothing will ever bring it back. RestoreAsync is inert when nothing was ducked.
+            executor.Complete();
+            await carrying.ConfigureAwait(false);
+            await hands.RestoreAsync(CancellationToken.None).ConfigureAwait(false);
+            await Settle(watch, "audio").ConfigureAwait(false);
+        }
+    }
+
+    private async Task Settle(Task task, string what)
+    {
+        try { await task.ConfigureAwait(false); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { log($"[viblyy/{what}] had stopped with an error: {e.GetType().Name}: {e.Message}"); }
     }
 
     /// <summary>

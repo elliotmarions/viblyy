@@ -20,7 +20,7 @@ follows below the table:
 
 | | Viblyy (the extension) | Viblyy Desktop |
 |---|---|---|
-| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 8, MSIX |
+| Form | Chrome extension, MV3 | Windows tray app, C# / .NET 10, MSIX |
 | Where | Chrome Web Store | Microsoft Store |
 | Role | a whole product for AI and music in the browser | a whole product for AI and music outside it |
 | Owns | its state machine, its settings, its UI, the provider registry | its own state machine (`TurnTracker`), its settings, its window; and, while the two are linked, the music settings for both |
@@ -494,6 +494,255 @@ The format belongs to claude.ai, not to anyone who publishes it. If anything in 
 - within 1 s of a look that still had text in the box
 
 A draft minimised in a hurry is then taken for a send. The music comes up, and the turn closes quietly when the window is back.
+
+### Claude Desktop's Code tab with a cloud session — measured 2026-09-27
+
+A Claude Code session that runs in the cloud has no hook on this machine. Opened in Claude
+Desktop, Viblyy Desktop heard nothing of it, and Now said "No session yet". The run is in
+[`desktop-measurement.md`](desktop-measurement.md#the-code-tab-with-a-cloud-session), with
+the probe [`tools/measure-code-tab.ps1`](../tools/measure-code-tab.ps1).
+
+**Setup.** Elliot's machine, Claude Desktop with its interface in English. The session was a
+cloud session in the Code tab. The probe read the window's buttons every 0.4 s and logged
+"Stop", "Send" and the window's state, never text. There were five turns: one in front, three
+behind another window, and one minimised.
+
+| Question | Answer |
+|---|---|
+| 1: "Stop" with a cloud session | **Yes.** It showed at the send (2.2–2.6 s before the hand's mark, which lags) and went at the end, 1.5 s before the hand saw the answer done. Turns were 6–32 s. |
+| 2, behind another window | **Holds.** All three turns ended while the window was covered. |
+| 2, minimised | **Falls, as in the chat.** "Stop" stood from 22:35:57.8 until the window came back at 22:36:55.6, and went 0.12 s later. |
+| 3: a Windows notification at the end | **Not shown.** One was marked in the first run, 17 s after a short turn ended, and none in the minimised turn. |
+| 4: what tells cloud from local | **Not answered.** The local snapshot was not taken. |
+| "Send" | On while there is text in the box and gone at the send, like the chat's "Send message". |
+| The cost | 71–243 ms a read, 38–204 buttons. |
+| The CPU | **Useless here.** Claude Desktop ran at 3–5 % idle and 10–30 % through a cloud turn, with nothing that marks the end. |
+
+**What was built.** `ClaudeDesktopWatcher` reads "Stop" and "Send" in the same look as the
+chat's buttons and posts them as the session `claude-desktop/code` through a
+`StopButtonTurns` of its own. That gives the same rules as the chat: nothing counts
+minimised, and the catch-up after a restore is quiet. It has no cache and no CPU rule, so a
+cloud turn that ends minimised leaves the music where it was.
+
+**A local session that ends minimised — measured 2026-10-02.** It was reported as the music
+staying up after an answer with Claude Desktop minimised. The hooks would have covered it
+and ran an exe that was gone (see `ClaudeCodeHooks.Repair`), which left the tab's button,
+standing still. Claude Desktop keeps a file per Code tab session,
+`claude-code-sessions\…\local_<id>.json` in its data folder, and `completedTurns` in it
+went up at the end of each of three turns: 1.2 s and 1.9 s after the button went with the
+window shown, and at 11:14:36 in a turn minimised from 11:14:25 to 11:14:50. `CodeSessionFiles`
+reads that count, and a turn open in a minimised Code tab ends on it
+(`StopButtonTurns.CountedDone`). With the window up the button stays the end.
+
+Not measured: a cloud session, which may have no such file and then stays as above; two
+sessions working at once, where the one sent to last is taken for the one in the window;
+and the Mac, where none of this is wired.
+
+**Where Claude Desktop keeps its files.** The same day showed that the Claude Desktop from
+the Microsoft Store keeps them inside its package
+(`%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude`) and that `%APPDATA%\Claude`
+did not exist on that machine. The chat's cache and the language were looked for there and
+never found. `ClaudeDesktopData.Folder` now takes whichever of the two was written to last.
+
+A local session in the Code tab is heard twice, through its hooks and through the tab. The
+tracker keeps the hooks: a tab turn-start within 5 s of a hook's `turn-start` is ignored with
+its end, and a hook `turn-start` within 5 s of the tab's removes the tab's session
+(`TurnTracker.HookTwin`). The gap is not measured in Claude Desktop. On claude.ai/code the
+button showed 0.26–3.6 s after the send. The price is that a cloud turn sent within 5 s of a
+local one is not followed.
+
+The tab's button also goes in the middle of a turn: "Stop" is "Send" while the next message
+is typed, and another session or view in the window takes the button with it. Seen on the
+Mac on 2026-10-05 (macos.md): after the first such going the button's return was a cloud
+turn to the tracker, and its next going put the music down under someone typing. So once the
+tab's turn is a hook's twin, the tab is not heard until that session's turn is over —
+answered, closed, or silent for an hour (`TurnTracker.TwinHeld`), which is for one killed
+mid-turn. The price grows with it: a cloud turn in the tab while that local session works
+is not followed. The ChatGPT app's button is not held this way, since nothing of the kind
+has been measured there.
+
+A session in the cloud has no hook to hold the tab for it, and the same day showed the same
+fault there: the button went 1.8 s after the send, as the first word was typed. So the Code
+tab's `StopButtonTurns` is made with `draftHidesStop`: a stop button that goes with the send
+button on in its place has not gone, and the turn stays open until the stop button is back,
+or until the draft has been gone for four seconds without it (`DraftThenStop`: a draft sent
+brings the stop button, 0.26–3.6 s after the send on claude.ai/code). An answer that ends
+behind a draft is then not heard at its end. The chat's reader is as it was; whether its
+stop button goes while one types has not been looked at.
+
+### The ChatGPT app for Windows — measured 2026-09-28
+
+It decides whether Viblyy Desktop can follow the ChatGPT app the way it follows Claude
+Desktop. The run is in
+[`desktop-measurement.md`](desktop-measurement.md#the-chatgpt-app-for-windows), with the probe
+[`tools/measure-chatgpt-app.ps1`](../tools/measure-chatgpt-app.ps1).
+
+**Setup.** Elliot's machine, Windows 10, the ChatGPT app from the Microsoft Store with its
+interface in Swedish. Three turns, each a prompt that took 1–2 minutes: the first sent in
+front and covered by another window after a minute, the second covered throughout, the third
+minimised throughout. The log's clock is local time (UTC+2).
+
+**The app is Codex.** The package is `OpenAI.Codex_2p2nqsd0c76g0` (version 26.924.2738.0), and
+its exe is `app\ChatGPT.exe` in it. The window is Chromium (`Chrome_WidgetWin_1`), like
+Claude Desktop's. The app keeps its Electron data in `%APPDATA%\Codex` and its sessions in
+`%USERPROFILE%\.codex`, the same folder the Codex CLI uses. The probe watched the package's
+folder and `%LOCALAPPDATA%\OpenAI` and saw nothing written there. The files it wrote were found
+afterwards by their times.
+
+| Question | Answer |
+|---|---|
+| 1: what the app is | `ChatGPT.exe`, Chromium, from the package `OpenAI.Codex`. |
+| 2: a button only while writing | **Yes, "Stoppa"** (Swedish; the English label was not measured). It replaces "Skicka" (Send) in the composer. Between them, "Tänker" (Thinking) and "Kommando körs" (Running a command) come and go as the turn works, and at the end "Arbetade i 1m 51s" (Worked for …) is left in the chat. None has an automation id. |
+| 2, behind another window | **Holds.** In turns 1 and 2 "Stoppa" went while the window was covered, 0.7 s and 6.9 s after the session file said the turn was done. |
+| 2, minimised | **Falls, as in Claude Desktop.** Minimised from 13:09:24.7, "Stoppa" stood in the tree until the log ended at 13:10:52, although the turn had ended at 13:10:39.9. What happens on restore was not logged. |
+| 2, in front | The tree stood still for 10 s after the first send (13:05:13–13:05:24, CPU up to 97 %), so "Stoppa" showed only then. Later, while in front, "Tänker" and "Kommando körs" followed within a poll. |
+| 3: a Windows notification | **Came in the two turns that ended unseen:** 0.6 s after "Stoppa" went (covered) and 3.3 s after the turn ended (minimised). The first turn's end was not marked. |
+| 4: the CPU | **Useless.** 1–2 % through thinking, both covered and minimised, with a short 5–30 % blip at the end that is no larger than the blips at other times. |
+| 4: a file at the end | **Yes, and it is the best signal.** See below. |
+| The cost | 40–320 ms a read, 89 buttons; one read of 482 ms saw each button five times over while the window came forward. |
+
+**The session file.** Each chat is a JSONL file in
+`%USERPROFILE%\.codex\sessions\YYYY\MM\DD\rollout-<time>-<id>.jsonl`. Each turn writes an
+`event_msg` with `payload.type` `task_started` when it begins and `task_complete` when it
+ends. All three turns wrote both, minimised too:
+
+| Turn | `task_started` | "Stoppa" came | `task_complete` | "Stoppa" went | Notification |
+|---|---|---|---|---|---|
+| 1, front then covered | 13:05:14.69 | 13:05:24.1 (tree stood still) | 13:07:07.84 | 13:07:08.54 | not marked |
+| 2, covered | 13:07:41.70 | 13:07:42.53 | 13:08:56.00 | 13:09:02.87 | 13:09:03.5 |
+| 3, minimised | 13:09:22.86 | 13:09:23.73 | 13:10:39.95 | never, while minimised | 13:10:43.2 |
+
+`task_complete` follows the final `message` by 0.6 s. The window's "Stoppa" goes 0.7–7 s
+later, while the window still reveals the answer that has already arrived. So the file is a
+little early for the eye, but not for the answer.
+
+**What it means.** The button idea holds for the ChatGPT app as it does for Claude Desktop,
+and falls when minimised in the same way. Its labels follow the app's language, and Viblyy's
+watcher knows only English names today. The session file does not have these problems: it
+is written in every window state and in every language, it names the start and the end, and
+it lies outside the package, where Viblyy Desktop can read it. It also covers the Codex CLI,
+which writes the same files.
+
+**What was built.** `CodexWatcher` follows the session files and posts `task_started` as a
+`turn-start` and `task_complete` or `turn_aborted` as a `turn-end`, into the same loop as
+the hooks, so to the tracker each conversation is one more session. It needs no hook and no
+setting, and with no `.codex` folder it reads nothing.
+
+- **Which files.** Those in the day folders of the last two days, scanned every 5 s, and any
+  file a `FileSystemWatcher` reports written. Codex keeps the file open, and Windows updates
+  an open file's size in its folder late, so the length is read from the file itself, as
+  `TranscriptWatcher` does. A file made in the last 30 s is read from its start, so its
+  first send is heard. Any other file is read from its end, so turns from before Viblyy
+  started are not replayed.
+- **How often.** Every 250 ms for a file that grew in the last 10 minutes, and at each scan
+  for the rest.
+- **Who.** The first line's `originator` tells the app (anything with `desktop` in it,
+  `codex_work_desktop` measured) from the CLI. The app is shown as "ChatGPT" with no folder,
+  because its folder is made per conversation and named after the prompt. The CLI is shown
+  by its folder, as Claude Code is. A file whose `source` is an object (a subagent) or whose
+  `thread_source` is not `user` is not followed, since its end is not the answer.
+- **When.** "As it arrives" does not reach these sessions: the end ducks after the grace,
+  as for Claude Desktop's chat. `task_complete` comes 0.6 s after the final message, so
+  there is little to gain.
+- The extension keeps the surfaces `chatgpt` and `codex` (`desktop.js`). Its popup
+  reads only the phase, so it showed these turns before that too.
+
+**Codex in WSL.** The ChatGPT app ships a Linux `codex` beside `codex.exe`, so a chat can run
+in WSL, and the CLI can too. Its session files are then in the Linux home. Reading them from
+Windows (`\\wsl$`) starts the distribution, and a read every 250 ms would keep it running,
+so the files are not read there. Codex has hooks instead, in Claude Code's shape
+(`~/.codex/hooks.json`, events `UserPromptSubmit`, `Stop`, `Interrupt`, `PermissionRequest`,
+`PostToolUse`, `SessionEnd`, and `session_id`, `cwd` and `transcript_path` on stdin;
+learn.chatgpt.com/docs/hooks, read 2026-09-28). Settings' WSL "Connect" now writes them
+too, in each distribution where `~/.codex` exists (`CodexHooks`, the merge of
+`ClaudeCodeHooks` with its own map). `Stop` is only a completed turn, and a stop by hand is
+`Interrupt`, so both are a `turn-end`. Codex runs a hook only once someone trusts it with
+`/hooks`, and again after it changes, and the connect says so. Written without a WSL to try
+it in, and not yet run live.
+
+**Tried live 2026-09-28** with the CI build of 3042c85 and the app in Swedish:
+
+| Turn in Work mode | `task_started` | Music up | `task_complete` / `turn_aborted` | Music down |
+|---|---|---|---|---|
+| 1 | 13:46:22.71 | 13:46:27.28 (4.6 s, see below) | 13:48:02.32 | 13:48:03.76 |
+| 2 | 13:48:19.37 | 13:48:19.52 | 13:50:18.08 | 13:50:19.33 |
+| 3 | 13:50:39.08 | 13:50:39.22 | 13:52:12.03 | 13:52:13.33 |
+| 4, stopped by hand | 13:52:36.83 | 13:52:37.01 | 13:52:47.30, `turn_aborted` | 13:52:48.60 |
+
+Every end ducked 1.2 s after the file said it, which is the grace. The first send was heard
+4.6 s late. The file had been written last an hour before, and Windows kept that date in
+its folder while the app held it open, so the file was read only at the 5 s scans. Up to
+32 followed files are now all read every 250 ms (`CodexWatcher.FewFiles`).
+
+**The Chat mode writes nothing.** A turn in the app's Chat mode (plain ChatGPT, without
+Codex) made no session file, and Viblyy heard nothing of it. Work mode is Codex, and only
+Codex writes these files.
+
+**The Chat mode, measured 2026-09-28** with the probe, three turns in Chat mode, the app in
+Swedish. The probe now watches `%APPDATA%\Codex` and `%USERPROFILE%\.codex` too.
+
+| Question | Answer |
+|---|---|
+| The stop button | **"Stoppa", as in Work mode.** It showed at the send, as "Skicka" went, in front. |
+| Behind another window | **Mixed.** Turn 1 was sent in front and covered 2 s later; "Stoppa" went at 13:59:25.6 while covered, 2.4 s before the hand's mark. Turn 2 was covered throughout, and "Stoppa" stood until the window came forward at 14:00:16.4, then went 0.15 s later. Chromium stops drawing a window that is fully covered, and the tree stands still with it. |
+| Minimised | **Falls**, as everywhere: "Stoppa" stood until the window came back. |
+| A file at the end | **None.** The app rewrites `.codex-global-state.json` at focus changes and Chromium writes its cookies and Sentry files, none at an answer's end. |
+| The CPU, hidden | **A usable shape.** Covered or minimised, the app ran at 2.2–9 % while the answer streamed (spikes of 12–19 % at the send and the minimise) and fell to 0.6–2.3 % after it, 17–18 s after the send in both hidden turns. In front it idles at 4.7–8.9 %, so the CPU says nothing there. |
+| A notification | None was marked. |
+
+**What was built.** `ChatGptWatcher` reads the window as `ClaudeDesktopWatcher` does: the
+top-level `Chrome_WidgetWin_1` of `ChatGPT.exe`, and a button named "Stoppa" or "Skicka"
+("Stop" and "Send" in English, measured the same day). It posts `chatgpt/chat` through
+`StopButtonTurns`, which now takes the app's CPU shape (`MinimisedAnswer.Shape`: streaming
+2.5–30 %, quiet at or under 2.4 % for 3 s after 5 s of streaming) and a `covered` flag. While
+the window is not in front, the button still counts if it goes, and the CPU can end the
+turn as when minimised. An end taken that way leaves the stale button standing, so it is
+not read again until the window is in front, and the catch-up then is quiet. The CPU rule
+rests on two turns on one machine.
+
+A Work mode turn shows the same button. The tracker's `HookTwin` rule, written for the
+Code tab and Claude Code's hooks, now covers this pair too: a `chatgpt` session-file send
+within 5 s of the button's takes the turn, and the button's turn and its end are dropped.
+
+**Tried live 2026-09-28** with the CI build of 79a7947, in Chat mode and one Work mode turn:
+
+- **In front:** "Stoppa" showed at 14:14:19.0 and went at 14:14:26.0; the music went down 1.2 s later.
+- **Covered:** the CPU ended the answer at 14:14:57.1 (5.99, 3.61, 2.16, … 17.71, 4.38, then
+  1.46, 1.09, 1.09 %). The stale button went quietly when the window came forward at 14:15:02.
+- **Work mode, covered:** the button showed at 14:16:09.9 and the session file's send came
+  3.3 s later, so the tracker dropped the button's turn. The file's end ducked at 14:16:19.5,
+  and the button's end added nothing.
+- **Minimised: never ended.** With nothing reading its tree, the app streamed at 0.4–9.7 % in
+  a ragged few seconds and then sat at 0.00 %, with a lone tick of 0.39 % now and then. The
+  covered numbers came from the probe, which read the tree every 0.3 s even while minimised,
+  and serving those reads cost the app a few percent. The rule wanted five seconds over 2.5 %
+  and never saw a stream. A send made just before a minimise was caught ("sent, then
+  minimised before the stop button showed") and brought the music up.
+
+So minimised has a shape of its own (`ChatGptWatcher.MinimisedCpu`): a stream is two seconds
+above 0.5 %, and three seconds at 0.4 % or less end it. Replayed on the two minimised
+answers, it ends them 3 s after the last streaming second (`MinimisedAnswerTests`).
+
+**Minimised, live with 740df91** (2026-09-28), two Chat mode answers sent and minimised at once:
+
+| Sent | CPU while minimised | Ended | Music down |
+|---|---|---|---|
+| 14:24:21.1 | 12.4, 7.0, 1.6, 4.3, 3.1, 5.1, 14.4, then 0.39, 0.00, 0.00 | 14:24:32.7 | 14:24:33.9 |
+| 14:24:44.7 | 1.9, 2.3, 2.3, 4.7, 3.9, 4.3, then 0.00, 0.00, 2.34, 0.00, 0.78, 0.39, 1.56, 0.00, 0.00, 0.00 | 14:25:02.4 | 14:25:03.6 |
+
+Both ended. In the second, stray ticks after the stream held the end back by up to 9 s
+past the first quiet seconds; when the answer really ended there is not known.
+
+**In English** (the app switched to English, 2026-09-28): "Stop" and "Send", as guessed, in
+Chat mode and in Work mode alike; the watcher saw them. The run found a bug of its own: the
+window was clicked forward at 14:29:24.2 and a send followed at 25.2, and the catch-up
+after coming forward took the new button for the old one. The send was not heard, and
+the music, down from the answer before, stayed down. Coming forward now keeps a button
+that shows quiet only when the CPU had ended the turn and left the old one standing.
+
+**Not yet known.**
+- Whether `CODEX_HOME` moves the folder for the app as it does for the CLI. The app's
+  `codex.exe` reads the variable (the name is in it 76 times), and Viblyy reads the same one.
 
 ### The sensor ran everywhere, and its signals counted everywhere
 
@@ -1132,6 +1381,19 @@ clears the memory. The difference between the modes therefore lives only in `res
 0.30 → 1.00.
 
 ### The appearance is choosable, and that requires three modes — not two
+
+**Superseded 2026-09-26: two modes, dark by default.** The extension took Viblyy Desktop's
+design that day — the popup is the app's flyout, the settings page the app's Settings, and
+both are drawn with the app's components and surfaces (`--page`, `--card`, `--card-hover`,
+`.setting`, `.seg`, the switch with "On"/"Off" beside it, the app's slider). With it came
+Elliot's decision for both products: **Light or Dark, and Dark for everyone at first**. The
+system is no longer asked. Both pages carry `data-theme="dark"` in their markup, so the first
+frame is dark before storage has answered; `theme-init.js` switches to light only when Light
+was chosen, and a stored `'system'` from before reads as Dark. There is one dark palette, so
+the two copies below and their comparison are gone — `verify-theme-modes.mjs` now holds that
+no media query comes back and that the dark block only overrides tokens the base defines, and
+`verify-theme-default.mjs` holds the default. The rest of this section is the history of the
+three-mode design that preceded it.
 
 Added 2026-08-22. Following `prefers-color-scheme` was not enough: anyone wanting a dark
 popup on a light system had no route there. The setting `theme` is

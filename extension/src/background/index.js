@@ -17,7 +17,8 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, tellDesktopMusic, desktopAllowed, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { isCallTab } from './calls.js';
 
 const SESSION_KEY = 'vibly/session';
 
@@ -86,11 +87,11 @@ const DEFAULTS = {
   */
   duckAt: 'on-response-end',      // 'on-response-end' | 'on-response-start'
 
-  // The interface's appearance. 'system' stamps nothing on <html> and lets
-  // prefers-color-scheme rule — see theme-init.js. It sits among the settings rather
-  // than in its own key to get persistence and the message path for free; the worker
-  // itself doesn't care about the value.
-  theme: 'system',           // 'system' | 'light' | 'dark'
+  // The interface's appearance: dark unless Light was chosen, as in Viblyy Desktop
+  // since 2026-09-26 — see theme-init.js. It sits among the settings rather than in its
+  // own key to get persistence and the message path for free; the worker itself doesn't
+  // care about the value.
+  theme: 'dark',             // 'light' | 'dark'
 };
 
 // ------------------------------------------------------------ state
@@ -125,10 +126,37 @@ async function getState() {
  */
 let sessionQueue = Promise.resolve();
 
+/*
+  THE LAST FIFTEEN MINUTES OF THE MUSIC, for the curve in the popup — the same picture as
+  the one in Viblyy Desktop's flyout, one dip per answer. Since 2026-09-26.
+
+  Read off the state rather than told by each caller: the music is down exactly while a
+  tab is held turned down or paused, and every one of the eighteen writers goes through
+  `updateState`, so a dip opens and closes here whichever path moved the music. Times only
+  — no tab, no service, no page — kept in `storage.session`, which Chrome keeps in memory
+  and empties when it closes, and cut to the curve's fifteen minutes on every write.
+*/
+const DIP_WINDOW_MS = 15 * 60_000;
+
+const isHolding = state => ((state.duckedTabs ?? []).length + (state.pausedTabs ?? []).length) > 0;
+
+function recordDips(state, wasHolding, now = Date.now()) {
+  const holding = isHolding(state);
+  const dips = (state.dips ?? []).filter(d => d.end == null || now - d.end < DIP_WINDOW_MS);
+  if (holding && !wasHolding) dips.push({ start: now, end: null });
+  else if (!holding && wasHolding) {
+    const open = dips.findLast(d => d.end == null);
+    if (open) open.end = now;
+  }
+  state.dips = dips;
+}
+
 function updateState(mutate) {
   const next = sessionQueue.catch(() => {}).then(async () => {
     const state = await getState();
+    const wasHolding = isHolding(state);
     const result = await mutate(state);
+    recordDips(state, wasHolding);
     await chrome.storage.session.set({ [SESSION_KEY]: state });
     return result;
   });
@@ -227,6 +255,8 @@ async function findAudibleTabs() {
   const granted = [], blocked = [];
   for (const t of tabs) {
     if (t.id == null) continue;
+    // A call is people talking, not music: never ours to turn down (calls.js).
+    if (t.url && isCallTab(t.url)) continue;
     if (t.url && /^https?:/.test(t.url)) granted.push(t);
     else blocked.push(t);
   }
@@ -603,6 +633,7 @@ async function duck(source = null, mode = null) {
     // setting is on the line above in the same blob.
     noteDuck(s.duckAt);
     noteFor('duck', source);
+    musicToDesktop(results);
     return results;
   }
 
@@ -625,7 +656,64 @@ async function duck(source = null, mode = null) {
   // the music, never to hold it up.
   noteDuck(s.duckAt);
   noteFor('duck', source);
+  musicToDesktop(results);
   return results;
+}
+
+/**
+ * The tabs a duck moved, by the names a person reads, to Viblyy Desktop's window
+ * (desktop.js, `tellDesktopMusic`). Not awaited, like the log: the music has already moved.
+ * The registry's label where it knows the player, else the host; the loudest first is not
+ * known here, so the order is the tabs'. The first tab's favicon goes with them.
+ */
+function musicToDesktop(results) {
+  (async () => {
+    // Not linked, nothing is named and no icon is read: the privacy page promises it.
+    if (!(await desktopAllowed())) return;
+    const names = [];
+    let icon = null;
+    for (const r of results.filter(r => r.affected > 0 && r.origin)) {
+      const provider = await musicProviderFor(`${r.origin}/`).catch(() => null);
+      let name = provider?.label;
+      if (!name) {
+        try { name = new URL(r.origin).hostname.replace(/^www\./, ''); } catch { /* not a url we can read */ }
+      }
+      if (!name || names.includes(name)) continue;
+      names.push(name);
+      if (names.length === 1) icon = await faviconOf(r.tabId);
+    }
+    tellDesktopMusic(names, icon);
+  })().catch(() => {});
+}
+
+/** Larger than this, as a data URL, and the icon stays behind (Signal.MaxIcon in the app). */
+const MAX_ICON = 12 * 1024;
+
+/**
+ * A tab's favicon as a data URL, from Chrome's own favicon cache (`_favicon`, the `favicon`
+ * permission): nothing is fetched from the site. The page's URL is only the key into the
+ * cache and goes nowhere; what leaves is the picture. Null when Chrome has none or it is
+ * too large — the app then shows its music note.
+ */
+async function faviconOf(tabId) {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    if (!tab?.url || !/^https?:/.test(tab.url)) return null;
+    const url = new URL(chrome.runtime.getURL('/_favicon/'));
+    url.searchParams.set('pageUrl', tab.url);
+    url.searchParams.set('size', '32');
+    const res = await fetch(url.toString());
+    if (!res.ok) return null;
+    const type = res.headers.get('content-type') || 'image/png';
+    if (!type.startsWith('image/')) return null;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    const data = `data:${type};base64,${btoa(binary)}`;
+    return data.length <= MAX_ICON ? data : null;
+  } catch {
+    return null;   // rule 4: a missing icon is never worth an exception
+  }
 }
 
 /**
@@ -889,6 +977,47 @@ async function recoverAfterReload() {
   return sweepStrandedTabs();
 }
 
+/**
+ * The tab the popup was opened on, when it plays on a site Viblyy is not allowed on yet.
+ *
+ * ALLOW ON THIS SITE, since 1.1.0. A site outside the manifest used to be a dead end: the
+ * popup said something was playing that Viblyy could not reach, and its button opened a
+ * settings page whose field for adding a site had been parked before the first release.
+ * Now the popup offers the site itself, and Chrome asks once (`optional_host_permissions`).
+ *
+ * The host is known only because the popup was opened: `activeTab` lets Viblyy read the
+ * address of the tab it was clicked on, and no other. That is why a blocked tab in the
+ * background is not offered by name — the popup can only take the person there, and the
+ * offer appears when they open Viblyy on it. `allowed` is the lasting grant, not
+ * `activeTab`'s, which ends when the tab navigates. A call site is never offered
+ * (calls.js). Nothing here is logged or stored.
+ *
+ * THE NAME AND THE GRANT SAY THE SAME SITE. The button reads "Allow on svtplay.se", so a
+ * `www.` host asks for `*://*.svtplay.se/*`: the site without www, with www, and its other
+ * subdomains, which is what the name promises. A host without www is asked for exactly.
+ * `allowed` asks about the tab's own host, so a grant made before 1.1.0 for the exact
+ * `www.` host still counts and the site is not offered twice.
+ */
+async function activeSite() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab?.url || !/^https?:/.test(tab.url)) return null;
+    const host = new URL(tab.url).hostname;
+    const name = host.replace(/^www\./, '');
+    return {
+      tabId: tab.id,
+      host,
+      name,
+      pattern: name === host ? `*://${host}/*` : `*://*.${name}/*`,
+      audible: tab.audible === true,
+      call: isCallTab(tab.url),
+      allowed: await chrome.permissions.contains({ origins: [`*://${host}/*`] }),
+    };
+  } catch {
+    return null;   // rule 4
+  }
+}
+
 async function status() {
   const { granted, blocked } = await findAudibleTabs();
   const perTab = await broadcast({ cmd: 'status' });
@@ -897,8 +1026,10 @@ async function status() {
     session: await getState(),
     audibleTabs: granted.map(t => ({ id: t.id, origin: safeOrigin(t.url), active: t.active })),
     // Tabs that make sound but that we have not been granted access to. The origin is
-    // unknown precisely because the access is missing — we can only count them.
-    blockedTabs: blocked.map(t => ({ id: t.id, needsPermission: true })),
+    // unknown precisely because the access is missing — we can only count them, and take
+    // the person to one (`windowId`), where opening Viblyy shows what it is.
+    blockedTabs: blocked.map(t => ({ id: t.id, windowId: t.windowId, needsPermission: true })),
+    activeSite: await activeSite(),
     grantedOrigins: (await chrome.permissions.getAll()).origins ?? [],
     detection: await detectionStatus(),
     // The same list the picker in the popup is drawn from. It sits here so `viblyStatus()`

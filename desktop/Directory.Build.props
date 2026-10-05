@@ -5,10 +5,12 @@
        reference and pick up a different WinRT projection each. -->
   <PropertyGroup>
     <!-- The version number is needed for the WinRT projections: SMTC lives in
-         Windows.Media.Control and is not reachable from net8.0-windows without a version.
-         17763 is enough for the API; 19041 is the one that can be trusted in practice. -->
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+         Windows.Media.Control and is not reachable from net10.0-windows without a version.
+         17763 is enough for the API; 19041 is the one that can be trusted in practice.
+         The floor is 18362 (1903), not the API's 17763: the link with the extension needs
+         desktop6:RegistryWriteVirtualization, and AppxManifest.xml's MinVersion says the same. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.18362.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <InvariantGlobalization>true</InvariantGlobalization>

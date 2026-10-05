@@ -47,7 +47,9 @@ must(OPTIONS_HTML, 'Resume music I paused myself', 'options.html, the resume tog
 must(OPTIONS_JS, 'Off: if you pause the music yourself, Viblyy leaves it alone.',
      'options.js, the resume help text');
 
-must(POPUP_HTML, 'Watch this AI tab:', 'popup.html, the picker label');
+// Without the colon since 2026-09-26: the popup's rows are Viblyy Desktop's setting rows,
+// and a row's name stands on its own there (desktop/Viblyy/Ui/StatusWindow.cs).
+must(POPUP_HTML, 'Watch this AI tab</label>', 'popup.html, the picker label');
 
 /*
   THE PICKER SAYS NOTHING UNDER ITSELF.
@@ -74,7 +76,7 @@ for (const gone of ['Only one AI tab is open right now',
 }
 
 // The app's words (desktop/Viblyy/Ui/StatusWindow.cs), so the row is the same in both.
-must(OPTIONS_HTML, 'When the music goes down:', 'options.html, the duckAt label');
+must(OPTIONS_HTML, 'When the music goes down</p>', 'options.html, the duckAt label');
 if (OPTIONS_HTML.includes('Quiet the music')) {
   problems.push('options.html: "Quiet the music" is back — the row is "When the music goes down", as in the app');
 }
@@ -114,8 +116,8 @@ must(OPTIONS_HTML, 'Read the privacy policy', 'options.html, the privacy policy 
   different surface from the control that makes that choice, so it has to read alone.
 */
 const modeLabel = POPUP_HTML.match(/id="mode-label"[^>]*>([^<]*)</)?.[1]?.trim();
-if (modeLabel !== 'What to do:') {
-  problems.push(`popup.html: the mode label is ${JSON.stringify(modeLabel)}, not "What to do:"`);
+if (modeLabel !== 'What to do') {
+  problems.push(`popup.html: the mode label is ${JSON.stringify(modeLabel)}, not "What to do"`);
 }
 // The element, not the file: the comment above it names the old wording in order to
 // explain why it went, and a check that read the whole file would forbid the record.
