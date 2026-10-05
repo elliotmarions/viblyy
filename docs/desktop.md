@@ -352,6 +352,11 @@ names a file that the uninstall deleted, so Chrome starts nothing and the extens
 app is not found; installing again writes the same key over it. The text given to the Store
 is `docs/store-unvirtualized-resources.md`.
 
+*Minimum raised 2026-09-25:* the package said Windows 10 1809 (build 17763), the WinRT
+API's own floor, but `desktop6` needs 1903. On 1809 it installed and the link with Chrome
+quietly never worked. `MinVersion` in `AppxManifest.xml` and `SupportedOSPlatformVersion`
+in `Directory.Build.props` are now 10.0.18362.0, so the Store does not offer it there.
+
 **Started from inside another app, 2026-09-25.** The loose exe has the same problem when a
 packaged app starts it: it runs in that app's container, and its key goes into that app's
 hive. Claude Desktop is one — ask Claude Code in it to start Viblyy, and Chrome cannot find

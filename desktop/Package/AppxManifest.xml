@@ -39,7 +39,8 @@
     <Logo>Assets\StoreLogo.png</Logo>
     <!-- Writes to HKCU go to the real hive, because Chrome reads one of them to find the
          host the extension talks to (Software\Google\Chrome\NativeMessagingHosts\
-         com.viblyy.desktop). Windows 10 1903 and later.
+         com.viblyy.desktop). Windows 10 1903 and later, which is why MinVersion below is
+         18362: on 1809 the package would install and the link would silently not work.
 
          Until 2026-09-25 only that key was excluded (virtualization:ExcludedKeys), which is
          Windows 11 only: on Windows 10 the key went into the package's private hive, and
@@ -50,7 +51,7 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.18362.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>

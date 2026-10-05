@@ -714,6 +714,40 @@ document.getElementById('openOptions').addEventListener('click', () => {
   chrome.runtime.openOptionsPage();
 });
 
+// ------------------------------------------------------------ the way to the link
+
+/**
+ * "Link with Viblyy Desktop", shown on Windows while the switch in Settings is off (see
+ * popup.html). Hidden for good by its cross, and by the switch turned on: once someone has
+ * found the switch, they know where it is. Settings writes the same key (options.js).
+ */
+const INVITE_HIDDEN_KEY = 'vibly/desktop-invite-hidden';
+
+async function renderInvite() {
+  const invite = document.getElementById('desktop-invite');
+  try {
+    const [platform, linked, stored] = await Promise.all([
+      chrome.runtime.getPlatformInfo(),
+      chrome.permissions.contains({ permissions: ['nativeMessaging'] }),
+      chrome.storage.local.get(INVITE_HIDDEN_KEY),
+    ]);
+    invite.hidden = platform?.os !== 'win' || linked === true || stored?.[INVITE_HIDDEN_KEY] === true;
+  } catch {
+    invite.hidden = true;   // rule 4: a suggestion is never worth an exception
+  }
+}
+
+// Settings at the switch: the page reads the hash, scrolls to it and marks it.
+document.getElementById('linkDesktop').addEventListener('click', async () => {
+  await chrome.tabs.create({ url: chrome.runtime.getURL('src/ui/options.html#desktop') }).catch(() => {});
+  window.close();
+});
+
+document.getElementById('hideInvite').addEventListener('click', async () => {
+  document.getElementById('desktop-invite').hidden = true;
+  await chrome.storage.local.set({ [INVITE_HIDDEN_KEY]: true }).catch(() => {});
+});
+
 /**
  * The readout follows the turn while you watch it.
  *
@@ -760,5 +794,5 @@ if (typeof setInterval === 'function') setInterval(() => paintCurve(lastDips), 1
   ownedByApp = !!s?.desktop?.owns;
 
   paint();
-  await Promise.all([renderStatus(), renderTabs()]);
+  await Promise.all([renderStatus(), renderTabs(), renderInvite()]);
 })();

@@ -16,7 +16,7 @@ Windows 11*, *Materials*, *Alignment, margin, and padding*, `DWMWINDOWATTRIBUTE`
 
 ## The app it applies to
 
-- WinForms, `net10.0-windows10.0.19041.0`, minimum OS 10.0.17763. Tray app today
+- WinForms, `net10.0-windows10.0.19041.0`, minimum OS 10.0.18362 (1903). Tray app today
   (`TrayApp.cs`); every word it shows lives in `TrayText.cs` so it can be tested — keep that
   split for any window: text in a pure static class, controls elsewhere.
 - Brand tokens are the extension's (`extension/src/ui/theme.css`, `site/site.css`). Dark:
