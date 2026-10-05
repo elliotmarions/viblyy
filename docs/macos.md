@@ -471,6 +471,19 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   tab's reader now takes a stop button that goes with "Send" on in its place for a draft
   hiding it (`StopButtonTurns.DraftHidesStop`), on Windows too, where the tab is the same
   page but this was not measured.
+- **The same session with the draft rule in the app**, build 86 from `main` (run
+  37318964788). Sent at 15:52:56.1; the button gone at 15:52:59.2 with words in the box and
+  back at 15:53:13.4 when they were taken out, and nothing said of either; gone at
+  15:54:02.9 with the answer, and Spotify at 8 at 15:54:05.2. "Wrote, and the music was
+  not turned down. It was only when the answer was done."
+- **A session in the cloud, minimised, is not followed.** Sent at 15:55:48.9 and minimised
+  a second later; the window back at 15:57:19.4 with the answer whole and the button
+  gone in the catch-up. The music stayed at 53 throughout, and nothing was said of an
+  end. A local session ends minimised on its hook, and without one on the count in
+  `claude-code-sessions/…/local_<id>.json`; a session in the cloud has neither, and no
+  file of Claude Desktop's was seen to change at its end. The CPU is not read for the
+  Code tab, and what it looks like there, with tools running between the words, is not
+  measured. It is the same on Windows (architecture.md, "Not measured: a cloud session").
 - **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
@@ -504,8 +517,10 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
    a Mac that has the chat cache.
-2. A session in the cloud in the Code tab, minimised, and the draft rule with a build
-   that has it.
+2. Claude Desktop's CPU through more Code tab turns in the cloud with no window shown,
+   ones with tool steps between the words: one turn without any was measured the evening
+   of 2026-10-05, above, and an end for a minimised session in the cloud would have to be
+   read from it.
 3. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
