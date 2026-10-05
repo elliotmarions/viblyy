@@ -1,0 +1,214 @@
+# Viblyy — accounts
+
+Decided 2026-09-27. Viblyy Desktop requires an account; the Chrome extension never does.
+Everything here is about the Windows app unless it says otherwise.
+
+## What and why
+
+Until now the promise was "no account, no server". It still holds for the extension, which
+stays free and needs nothing. Viblyy Desktop is the product that will be sold, and selling
+it needs to know whose it is. So:
+
+| | Chrome extension | Viblyy Desktop |
+|---|---|---|
+| Account | never | required, from the first start |
+| Price now | free | free, unlimited |
+| Price later | free | a daily allowance of ducks free (about 25), unlimited on a subscription (about $7/month) |
+| Invites | – | later: invite a friend, both get more ducks |
+
+**What the account knows: who you are, never what Viblyy did.** The account is an email
+address. Nothing about the music, the programs playing, Claude, or when Viblyy is used is
+ever sent with it. The duck count that the free tier will limit is kept on the PC
+(`DailyTotals`, which already counts answers per day for the Now page) and is never
+reported. That is a deliberate trade: a count on the PC can be tampered with, and a count on
+the server would break the promise above. The privacy policy says the same in "Your account".
+
+The shape is Wispr Flow's (checked 2026-09-26): sign in through the browser with Google,
+Microsoft, SSO or email; the browser hands the session back to the app with an "Open Wispr
+Flow" button; one account on every device. Unlike Wispr Flow, Viblyy costs nothing per use
+— it runs entirely on the PC — so it never has to be online to work, only to sign in.
+
+## Phases
+
+1. **Now: an account, free.** Sign-in in the app, the gate, sign-out and delete. This
+   document. No payments, no limits.
+2. **Later: the free allowance and the subscription.** The Worker issues a signed licence
+   (plan, daily allowance, expiry) that the app checks offline with a public key; the limit
+   is a check against `DailyTotals`. A merchant of record (Paddle or Lemon Squeezy) handles
+   checkout and EU VAT; its webhook updates the plan.
+3. **Later: invites.** An invite code per account, kept by the Worker (Cloudflare D1, beside
+   the site); a sign-up with a code adds ducks to both accounts, carried in the licence.
+
+Phase 1 deliberately has no licence: while everything is free and unlimited, "signed in"
+is all there is to know, and a signing key to look after would be cost without use.
+
+## How signing in works
+
+The sign-in is WorkOS AuthKit's (chosen 2026-09-27: free up to a million monthly users, and
+its own page for Google, Microsoft and a code by email). The app is a *public client*: it
+carries the client id and never a secret — the same calls WorkOS's own browser client,
+authkit-js, makes.
+
+```
+Viblyy Desktop                     AuthKit (api.workos.com)          viblyy.com/signin
+─────────────                      ────────────────────────          ─────────────────
+Sign in via browser
+  verifier = 32 random bytes  ──►  /user_management/authorize
+  (kept in signin.dat, DPAPI)        ?code_challenge=SHA256(verifier)
+                                     &provider=authkit
+                                   Google / Microsoft / email code
+                                   redirect_uri ─────────────────►  ?code=…
+                                                                     "Open Viblyy Desktop"
+viblyy://signin?code=…  ◄─────────────────────────────────────────── (tried once by itself)
+  second start: code → signin-code.txt, signal the running app
+  running app: POST /user_management/authenticate
+               {client_id, grant_type: authorization_code, code, code_verifier} ──►
+  user, access token (a JWT), refresh token ◄──
+  kept in account.dat, DPAPI
+```
+
+- **PKCE (RFC 7636)** is what makes the code safe in a URL, a log or the clipboard: it is
+  worth nothing without the verifier, which never leaves the app.
+- **AuthKit's page does the signing in.** viblyy.com/signin is only the way back: it shows
+  the code AuthKit sent and opens the app. It holds no session and carries no key.
+- **The way back** is `viblyy://`, declared in `desktop/Package/AppxManifest.xml` and, for
+  a build run from its folder, written to HKCU at each start (`Protocol.cs`). A second start
+  opened by the link leaves the code in `signin-code.txt` and signals the running app
+  (`OpenRequest.Page.SignIn`), so the exchange and any error happen in the window the
+  person is looking at.
+- **When the link cannot open the app** — a browser that blocks it, the sign-in finished on
+  a phone — the page has "Copy code", and the app "Paste code", which reads the clipboard.
+- **Staying signed in.** The app refreshes the session at start and every 12 hours
+  (`Account.CheckEvery`) with `grant_type: refresh_token` and the client id. AuthKit rotates
+  the refresh token each time, so the new one is on disk before anything else happens
+  (`AccountStore`, written beside and moved over). The access token lives minutes; its
+  expiry is read from its own `exp`.
+- **Offline.** A network that is down never signs anyone out; only AuthKit saying no does
+  (a 4xx other than 408 and 429, the split authkit-js makes too). After 30 days without
+  reaching it (`Account.OfflineAllowance`) the app asks to check, and the music stays where
+  it is until it can.
+- **The gate.** Signed out, every signal still arrives and is logged, but none moves the
+  music (`AppHost`, `mayDuck`). The music is brought back up the moment the gate closes, so
+  signing out with the music down never leaves it down.
+- **Sign out** ends the session on AuthKit as well (`/user_management/sessions/logout` with
+  the `sid` from the access token), when it can be reached. **Delete account** goes to the
+  Worker (`POST /api/account/delete`), which checks the access token's signature against
+  WorkOS's keys for this client and deletes the user it names with the API key — never an
+  id the caller sends (`tools/verify-account-delete.mjs`).
+
+Until the WorkOS client id is filled in, `AccountConfig.IsConfigured` is false and the app
+runs as before: no card, no gate, no account section in Settings. `VIBLYY_ACCOUNT=off` does
+the same on a configured build, for screenshots.
+
+## Where the pieces are
+
+| Piece | File |
+|---|---|
+| The client id, the switch | `desktop/Viblyy/AccountConfig.cs` |
+| PKCE and the code in a link | `desktop/Viblyy/SignInLink.cs` |
+| The session on disk, DPAPI | `desktop/Viblyy/AccountStore.cs` |
+| The four calls | `desktop/Viblyy/AccountClient.cs` |
+| Sign in, check, sign out, delete, the status | `desktop/Viblyy/Account.cs` |
+| `viblyy://` | `desktop/Viblyy/Protocol.cs`, `desktop/Package/AppxManifest.xml` |
+| The card, the Settings rows | `desktop/Viblyy/Ui/AccountCard.cs`, `Ui/StatusWindow.cs` |
+| The words | `desktop/Viblyy/WindowText.cs` |
+| Tests | `desktop/Viblyy.Tests/AccountTests.cs` |
+| The way back from AuthKit | `site/signin.html` |
+| Deleting an account | `worker/index.js`, `tools/verify-account-delete.mjs` |
+
+## Setting it up
+
+Done once, by hand, in the WorkOS dashboard and Cloudflare; Google and Microsoft only for
+Production. Nothing in the repository changes except the client id in two places (step 5).
+
+### 1. WorkOS
+
+[workos.com](https://workos.com) → sign up. The dashboard has two environments:
+**Staging**, for trying things, and **Production**, for what ships. Each has its own client
+id and API key. Set up Staging first and try the whole flow with it; do the same steps in
+Production before a release, and ship Production's client id.
+
+### 2. The ways to sign in
+
+**Authentication**: turn on **Magic Auth** (a code by email), **Google OAuth** and
+**Microsoft OAuth**. Turn off **Password**: one less thing to forget, and the three above
+are what the app and the privacy policy promise.
+
+In Staging, Google and Microsoft work with WorkOS's own demo credentials. In Production they
+need Viblyy's own — steps 6 and 7.
+
+Magic Auth's emails are sent by WorkOS; nothing to set up. To send them from `viblyy.com`
+instead of WorkOS's address, add the domain under the email settings and put the DNS records
+it asks for into Cloudflare, where `viblyy.com` already is.
+
+### 3. Where AuthKit may send the browser
+
+**Redirects**: add `https://viblyy.com/signin` as a redirect URI and make it the default.
+Set the sign-out redirect to `https://viblyy.com`. Nothing else: the list is every place a
+sign-in can be sent, and this is the only one.
+
+### 4. What AuthKit looks like
+
+**Branding**: the name Viblyy, the images in `store/workos/` (the icon, and the logo with
+the name in a version for a dark page and one for a light page, all made from
+`tools/vibly.svg`), the dark background `#0b0f17` and the navy `#2e2a5d`, so the page the
+app opens looks like the app. A custom
+domain for it (`auth.viblyy.com`) is optional and can come later.
+
+### 5. The client id and the API key
+
+**API Keys**:
+
+| Value | Goes into | Secret? |
+|---|---|---|
+| Client ID, `client_…` | `AccountConfig.ClientId`, and `vars.WORKOS_CLIENT_ID` in `wrangler.jsonc` | no |
+| API key, `sk_…` | the Worker's secret `WORKOS_API_KEY` only | **yes** |
+
+The secret goes in through Cloudflare, never into a file or a chat: **Workers & Pages →
+vibly → Settings → Variables and Secrets → Add → Secret**, name `WORKOS_API_KEY`; or
+`npx wrangler secret put WORKOS_API_KEY`.
+
+### 6. Google (Production)
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → a new project `Viblyy`.
+2. **Google Auth Platform → Branding**: app name Viblyy, support email, the logo,
+   `viblyy.com` as the authorised domain, `https://viblyy.com/privacy` as the privacy policy.
+   Audience **External**, then **Publish app** (in Testing only listed testers can sign in).
+3. **Clients → Create client → Web application.** Authorised redirect URI: the one WorkOS
+   shows under Authentication → Google OAuth.
+4. Client ID and secret into that same WorkOS page.
+
+Only the basic scopes are asked for (email, profile), so Google's verification is a
+branding check, not a security review.
+
+### 7. Microsoft (Production)
+
+1. [portal.azure.com](https://portal.azure.com) → **Microsoft Entra ID → App registrations
+   → New registration**. Name Viblyy; supported account types **Accounts in any
+   organizational directory and personal Microsoft accounts**; redirect URI (Web): the one
+   WorkOS shows under Authentication → Microsoft OAuth.
+2. **Certificates & secrets → New client secret.** It expires — at most 24 months — and
+   sign-in with Microsoft stops the day it does. Put the date in a calendar.
+3. Application (client) ID and the secret's value into that WorkOS page.
+4. **Branding & properties**: the logo, `https://viblyy.com` as the home page, the privacy
+   policy's address. Without a verified publisher Microsoft shows "unverified" on its consent
+   screen; verifying needs a Microsoft Partner Network id and can come later.
+
+### 8. Try it
+
+1. Merge. Cloudflare deploys the page and the Worker; the desktop workflow builds the app.
+2. Start the app: the sign-in card instead of the Now page. Sign in each of the three ways,
+   and once more with "Paste code".
+3. Settings → Account shows the address. Sign out: the card comes back, the music does not
+   move. Sign in, then Delete account: the user is gone from WorkOS's **Users**.
+
+### 9. The stores
+
+- **Microsoft Store.** Before the first upload that requires sign-in: the new privacy text
+  (`docs/privacy.html`, "Your account", already written), the listing text
+  (`docs/msstore-listing.md`, already changed), a retaken `4-settings.png`, and a
+  **Notes for certification** line: "Viblyy requires a free account. Sign in with any
+  Microsoft or Google account from the window that opens; no payment is involved." The
+  Partner Center privacy declaration changes from "no personal information" to "collects
+  the email address".
+- **Chrome Web Store.** Nothing: the extension has no account and sends nothing new.

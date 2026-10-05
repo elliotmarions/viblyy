@@ -35,8 +35,21 @@ Started by Chrome with the extension's origin as its argument, the same exe is t
 Messaging relay instead (`NativeHost`); nobody starts it that way by hand.
 
 The icon says what the music is doing without a click: the mark while it plays, the curve
-dropped and low while it is down, the mark on a muted plate while Viblyy is paused. A left
-click opens the flyout by the clock; a double click opens the window.
+dropped and low while it is down, the mark on a muted plate while Viblyy is paused. While
+Claude writes an answer and the music still plays, the mark carries a dot in Claude's colour
+in its bottom right corner (2026-09-26): the drop that follows is then expected, and a person
+who does not hear it still sees the answer coming. The ring around the dot is cleared to
+transparent, not painted, so it takes the taskbar's own colour, light or dark. Only a session
+that moves the music counts — with one chosen under *Follow*, the others working say nothing.
+Paused wins over down, and down over working (`TrayText.State`). Like the other states it is
+static: no flashing and no animation, as Windows' guidelines ask of notification-area icons.
+
+The tooltip says the state first and "Viblyy" after it — "Music playing — vibly is
+answering", "Paused until 22:14 — the music stays up" — so a tooltip cut at Windows' 127
+characters loses the name, not the news. It is read again with the icon on the pause
+clock, so the end of a pause shows without a signal.
+
+A left click opens the flyout by the clock; a double click opens the window.
 
 The tray's menu opens the window (*Open Viblyy*, first and bold), says whether the music is
 down and for which folder, brings it back up by hand, pauses Viblyy for an hour, until
@@ -51,14 +64,45 @@ flyout, or starting the app again from the Start menu opens the window (D8). A s
 does not — the icon, nothing more. It has two pages:
 
 - **Now** — whether the music is down, for how long and who answered; *Music back up now*;
-  the program that was turned down, with its own icon; the music's level over the last
-  fifteen minutes, one dip per answer, named after the session; today's answers and the
-  minutes of quiet they gave; the sessions it follows, each with *Follow only this* on hover.
-  Before anything has happened it is a welcome instead: what Viblyy does, whether Claude
-  Code's hooks are in, and that Claude Desktop needs nothing.
+  the program that was turned down, with its own icon; one suggested next step; three
+  numbers — answers today, minutes of quiet reading today, days in a row; the music's level
+  over the last fifteen minutes, one dip per answer, named after the session; the sessions
+  it follows, each with *Follow only this* on hover; and today's answers as a list, the
+  latest first. Until the setup is done or skipped it is the setup instead (below).
 - **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
   *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
-  Windows*, the log, the privacy policy, quit.
+  Windows*, *Theme*, the log, the privacy policy, quit.
+
+**The first start is a setup that ends with the music going down** (2026-09-26, from a
+review of Wispr Flow's first run, whose team found that people who only tried it inside the
+app never met it where they work). The welcome — what Viblyy does, and the curve — leads
+into four or five steps on the Now page (`Setup`, `SetupCard`):
+
+1. **Where do you use Claude?** Claude Code, Claude Desktop, Claude in Chrome, as tiles to
+   tick. The answer decides what the later steps set up, and is kept as `Uses`.
+2. **When should the music go down?** *When it's done* or *As it arrives*, each with a small
+   picture of where the drop falls in the answer. Shown only with Claude Code or Chrome
+   ticked: the chat is only known once the answer is done. Before, the choice sat under
+   Settings → Behaviour, which few open.
+3. **What should happen to the music?** *Turn down* or *Pause*.
+4. **Connect what you use**: *Connect* for Claude Code, the extension's link for Chrome,
+   nothing for Claude Desktop, and *Start with Windows*.
+5. **Try it**: two lines that tick themselves as Claude answers and the music goes down
+   (`Setup.Tried`: a dip that began during the step). Then "It works", and where the icon
+   hides by the clock. After 45 s without a dip it says what usually stands in the way.
+
+Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
+on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy
+before — the old welcome closed (`WelcomeClosed`), Claude Code's hooks in, or any setting
+chosen — is not sent through it. `VIBLYY_SETUP=show` opens it anyway and writes none of its
+flags, for screenshots.
+
+**Start with Windows is turned on at the very first start**, as Wispr Flow does: a
+notification-area app that is gone after a restart looks broken. Once only
+(`AutostartOffered`), never for someone who met Viblyy before — an update must not turn on
+what they may have turned off — and never from a `bin` folder, where a developer's start
+would point Windows at a build. The setup shows the switch. **The first close says the app
+is still running** (`HiddenOnce`), since to someone new a closed window is a quit app.
 
 *Turn down to* is the extension's slider (2026-09-23): 1–60 % of what is playing, 15 by
 default, kept in `HKCU\Software\Viblyy\DuckLevel` and read at every duck. As in the popup, the
@@ -92,15 +136,48 @@ says was done. An answer on claude.ai in Chrome still follows the popup.
 
 It is Windows 11 in WinForms, drawn by hand: Segoe UI Variable on the Windows type ramp,
 4 px grid, 8 px cards and 4 px controls, the title bar drawn by Windows in the page's own
-colour, light or dark after Windows' own setting, sharp at any scale. The colours are the
+colour, dark unless Light is chosen under *Theme*, sharp at any scale. The colours are the
 extension's tokens, so the two products look like one. Every word is in `WindowText`, tested
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
-tracker's views and kept in memory only. `VIBLYY_THEME=dark` or `light` overrides the system
-setting, for screenshots.
+tracker's views and kept in memory only.
+
+**Today's numbers are kept on disk** (2026-09-26, from the review of Wispr Flow's home,
+whose total words, words a minute and day streak lead its first page). `DailyTotals` counts
+an answer when the music comes back up, on the day it went down, with the seconds it stayed
+down, in `stats.json` beside the log — one line a day, about a year of them, and nothing
+else: no folder, no time of day, no conversation. The answer still holding the music is
+added to today on the page, not in the file. *Days in a row* runs back to the first day
+without an answer, and a day without one yet does not break it until it is over. The privacy
+policy says what the file holds. The list under the sessions is the curve's history, so it
+starts when Viblyy did and says so ("Since Viblyy started at 09:14"); six rows, then
+"and 12 earlier".
+
+**One next step at a time** (`Tips`), in a card above the numbers, the first of these that
+applies and has not been closed: connect Claude Code (if it was ticked in the setup and is
+not connected; it replaced the old "isn't connected yet" bar), link Chrome (if ticked and not
+linked), try *As it arrives* (after 20 answers under *When it's done*), and drag the icon
+onto the taskbar (after the first answer). Its button does the step; its cross closes it for
+good, in `HKCU\Software\Viblyy\TipsClosed`.
+
+*Theme* under Settings → Appearance (2026-09-26, Elliot's choice) is **Light** or **Dark**,
+and **Dark is the default for everyone** until they pick Light. It no longer follows Windows'
+own setting for apps: a System choice was built and taken out again the same day, since one
+look everyone starts from is cleaner than a third option. Kept as `light` or `dark` in
+`HKCU\Software\Viblyy\Theme` (`Prefs.ReadTheme`); nothing there, or anything else, is
+Dark. The window switches at once, title bar and scroll bars included, and the flyout takes
+it at its next opening. `VIBLYY_THEME=dark` or `light` overrides it, for screenshots.
 
 The flyout is the two-second version: the state, a mini curve with the player and its level,
 *Music back up now* (or *Resume* while paused), up to four sessions, *Pause for 1 hour* and
 *Open Viblyy*. It closes when it loses focus, like Windows' own flyouts.
+
+**Ctrl+Alt+Shift+M**, anywhere in Windows, is *Music back up now* without opening anything
+(2026-09-28, Elliot's choice; fixed, not a setting). It is a global hotkey (`Hotkey.cs`,
+`RegisterHotKey`). Ctrl+Alt+M was tried first, but another app on Elliot's PC already held
+it (error 1409) and it is Word's Insert Comment too. Pressed while paused it changes
+nothing: the music is already up and the pause stays.
+If another app already holds the keys, the log says so and the menu shows no keys beside
+the command.
 
 A pause brings the music back up and keeps answers from moving it until it runs out.
 Sessions are still followed while paused, so the window stays true.
@@ -122,17 +199,23 @@ capture of the real app — not a mock-up — made with `tools/msstore-screensho
 
 `VIBLYY_THEME=dark` or `light` picks the look without changing Windows' own setting.
 
-The four, taken 2026-09-21/22 at 125 % scale with Spotify playing:
+The four, taken 2026-09-29 for 1.0.2 at 125 % scale with Spotify playing, all dark:
 
 ```
 compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1080 236
 compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 272 side
-compose.sh 3-welcome.png  welcome-light.png light "Claude Code and Claude Desktop." "Desktop is followed on its own. Claude Code takes one paste." 1180 270
+compose.sh 3-welcome.png  setup1-dark.png   dark  "Tick where you use Claude." "Claude Code, Claude Desktop or Chrome. Viblyy sets up only those." 1180 270
 compose.sh 4-settings.png settings-dark.png dark  "Nothing to learn." "No account. Nothing sent over the network. Every setting on one page." 1010 232
 ```
 
-1 and 2 after `stage.sh`, window at `-Height 880`; 3 on a fresh start, `-Height 590`;
-4 as `viblyy settings`, `-Height 1000`.
+1 and 2 after `stage.sh`, window at `-Height 880`; 3 as `VIBLYY_SETUP=show`, the first step
+with Claude Code and Claude Desktop ticked, `-Height 590`; 4 as `viblyy settings`, `-Height 1000`.
+
+Taken from inside Claude Desktop, three things get into the picture. Viblyy started there
+leaves the container through Explorer and loses its environment, so start it with a `.cmd`
+that sets `VIBLYY_THEME`/`VIBLYY_SETUP`, through `explorer.exe`. The Code tab running the
+session is followed as a session of its own, so minimise Claude first. And the session's own
+hooks add a row, so restart, stage and capture in one command, with no tool call between.
 
 Microsoft's guidance asks for no text on screenshots; it is guidance, not a certification
 rule, and Wispr Flow's listing is all marketing composites. The middle kept here: every
@@ -161,7 +244,7 @@ what step 6's state machine grows from.
 **No installer outside the Store.** Users get the app from the Microsoft Store, as an MSIX
 package the Store signs when it certifies it — so no certificate of our own, and no
 SmartScreen. The loose `viblyy.exe` from CI is for development: copied by hand, needs the
-.NET 8 runtime, unsigned, and meets SmartScreen. That is D7b in
+.NET 10 runtime, unsigned, and meets SmartScreen. That is D7b in
 [the build order](#build-order).
 
 **Two kinds of AI.** Claude Code, in any of its surfaces, is followed through its hooks.
@@ -201,6 +284,21 @@ browser. So it passes on what it *decided*, and the app carries it out:
 | `duck` | `answer` | ducks at once, under either `DuckAt` — the extension's duckAt and grace chose the moment |
 | `restore` | `turn-start` | restores, as any send |
 | `release` (switched off, AI tab closed) | `session-end` | restores and forgets the tab |
+| `music` (after every duck, 1.0.8) | `music`, the names in `cwd` | nothing: the window's player only |
+
+**What the tabs held, by name (2026-09-28, extension 1.0.8).** The app never ducks a
+browser's own audio, so its player card could only name the programs it turned down
+itself. With YouTube playing in Chrome it showed no card at all, or went on naming the
+last program it had ever ducked ("Spotify · 15 %") for music it never touched. Now the
+extension says after every duck which tabs it moved, by the registry's label (`YouTube`)
+or the host, never a title or a URL, with the first tab's favicon as a `data:image` URL
+from Chrome's own cache (`_favicon`, the `favicon` permission; at most 12 KB, so the
+pipe's line limit went from 4 to 16 KB). The card draws it where a program's own icon
+would be. An empty list means the tabs held nothing. The word
+never reaches the tracker (`AppHost`), and the window picks between the two sides with
+`NowPlaying`: a name from either side is shown, and a duck that named nothing clears only
+what the same side named. An extension older than 1.0.8 sends no names, and the window
+then shows the programs only, with no stale name left behind.
 
 Chrome starts `viblyy.exe chrome-extension://<id>/` (`NativeHost.IsLaunch`), hands it
 length-prefixed JSON on stdin, and the relay puts one line on the pipe and replies
@@ -236,7 +334,23 @@ is gone: Chrome answers "host not found", which Settings shows as not found.
 Excluded keys are Windows 11 and later, and on Windows 10 the key went into the package's
 hive — the link was simply not there, and the extension said the app was not found while it
 ran. `desktop6` is Windows 10 1903 and later. The price is that the rest of HKCU is real
-too: the preferences under `Software\Viblyy` stay after an uninstall, like the key.
+too: the preferences under `Software\Viblyy` stayed after an uninstall, like the key.
+
+*Changed 2026-10-01, when the Store turned `unvirtualizedResources` down* and asked why less
+is not enough, how its scope is kept small, and what happens to what it writes at an
+uninstall. Less is not enough: Chrome finds a native host only through that registry key,
+and with no virtualization flag at all the key lands in the package's hive on every Windows.
+So the scope was made as small as the flag allows. The packaged app keeps its choices in
+`settings.json` in LocalState (`PackagedSettings`, copied once from `Software\Viblyy` if an
+earlier build left them there), and the Chrome key is the only thing it writes outside its
+package — one string, the path of a manifest in LocalState, written only when it differs.
+File-system writes stay virtualized. And Settings > About has **Before you uninstall** on the
+packaged app (`TrayApp.PrepareUninstall`): it takes out Claude Code's hooks, those in WSL,
+and Chrome's key with its manifest (`WindowsNativeHost.Unregister`, only while the key still
+names this app's manifest), then quits. Left in place after an uninstall without it, the key
+names a file that the uninstall deleted, so Chrome starts nothing and the extension says the
+app is not found; installing again writes the same key over it. The text given to the Store
+is `docs/store-unvirtualized-resources.md`.
 
 *Minimum raised 2026-09-25:* the package said Windows 10 1809 (build 17763), the WinRT
 API's own floor, but `desktop6` needs 1903. On 1809 it installed and the link with Chrome
@@ -264,9 +378,23 @@ Verified with the dev package (`pack-msix.ps1 -Register`): the key read from out
 package named the LocalState manifest, and a `cmd.exe /c "alias" chrome-extension://…/ <in
 >out` — how Chrome starts a host — answered a ping and put `duck` and `release` on the pipe
 (`browser/claude`, the tray's log, 1 ms). The Store has to approve `unvirtualizedResources`
-at submission; the reason to give is the sentence above. **Check from here:** `reg query`
+at submission; the reason to give is in `docs/store-unvirtualized-resources.md`. **Check from here:** `reg query`
 run inside the Claude app sees the Claude package's merged view — the real key shows, but a
 key written only to another package's hive never does, which is what makes it a fair test.
+
+### Calls are left alone
+
+**2026-09-27, found by Elliot in a Discord call:** everything playing outside a browser was
+turned down, so the friends on the call went quiet whenever Claude answered. A call
+program's session is now never ducked, and pause mode never pauses its media session
+(`AudioSessionController.IsVoiceProcess`, `MediaSession.IsVoiceId`): Discord and its test
+builds, Teams (new and classic), Zoom, Skype, Slack, WhatsApp, Telegram, Signal, Webex,
+TeamSpeak, Mumble, Element, Guilded, RingCentral, GoTo and Phone Link. By process name, so
+anything Discord plays besides the call is left alone too; one session carries both, and a
+voice turned down is worse than a video left up. The extension does the same for tabs
+(`extension/src/background/calls.js`, `tools/verify-call-tabs.mjs`): no call site is in the
+manifest, but one granted on the options page, or every site granted in Chrome, made an
+audible Discord or Meet tab a tab like any other.
 
 ### And back: the tabs follow the app
 
@@ -545,6 +673,35 @@ the same rule as the provider registry. Some only signal the end of a turn; then
 has no source and the music would stay down, so an agent with only one hook is not
 supported until something stands in for the other.
 
+
+**Claude Code in WSL, 2026-09-27.** Found in the launch review: Claude Code run in WSL reads
+the Linux home's `~/.claude/settings.json`, not the Windows one "Connect" writes, so it called
+nothing and Viblyy heard nothing. Before native Windows support, WSL was the only way to run
+Claude Code on Windows, so it is not a corner.
+
+A program in WSL can start a Windows exe through WSL's interop, and the exe runs as the
+Windows user, so `viblyy signal` reaches the same pipe. `Wsl` finds the distributions in the
+registry (`HKCU\...\Lxss`, which starts nothing) and leaves out Docker's and Rancher's.
+Settings shows **Claude Code in WSL** where there is one, and Connect writes the same six
+hooks into each distribution's settings through `\\wsl$`:
+- The exe by its Linux path, `/mnt/c/.../viblyy.exe`, under the mount root wsl.conf gives.
+- `--wsl <distro>`, so the transcript's Linux path is read from Windows under `\\wsl$`.
+  Only "As it arrives" needs it.
+- `|| true`, because Windows' uninstall cannot reach these either, and a Linux shell would
+  say "not found" after every message.
+
+The home is the default user's: `[user] default` in `/etc/wsl.conf`, or else `DefaultUid`
+in the registry, looked up in `/etc/passwd`. Reaching those files starts the distribution,
+so it happens only on Connect and Disconnect. Which distributions are connected is kept in
+`HKCU\Software\Viblyy\WslHooks` rather than read back every few seconds.
+
+CI proves the trip on a real distribution (`tools/verify-wsl-signal.ps1`, the `wsl` job):
+the path `wslpath` gives, every signal from a Linux shell arriving, and a hook whose exe has
+gone exiting 0. The runner has WSL 1, and a laptop mostly has WSL 2. What it costs per hook
+there is not measured.
+
+Claude Code over SSH or in a dev container runs on another machine as far as the pipe is
+concerned. It stays out of reach, like a session in the cloud outside Claude Desktop.
 ### Source 2 — AI in its own program
 
 **Measured 2026-09-19 for Claude Desktop.** The full result is in
@@ -562,7 +719,10 @@ Decided 2026-09-19: both. **D6a**, the stop button, is built. `ClaudeDesktopWatc
 for "Stop response" in Claude Desktop's window every half second and posts turn-start and
 turn-end as the session `claude-desktop/chat`. Nothing counts while the window is minimised,
 and a button that goes away within 2 s of a restore is the tree catching up, not an answer
-ending (`StopButtonTurns`). The Code tab's button is called "Stop" and is left to the hooks.
+ending (`StopButtonTurns`). The Code tab's button is called "Stop" and was left to the hooks
+until 2026-09-27. Since then it is read too, as `claude-desktop/code`, for sessions in the
+cloud, and a local session's hooks win over it (see
+[`architecture.md`](architecture.md#claude-desktops-code-tab-with-a-cloud-session--measured-2026-09-27)).
 Verified the same night: three chat turns ducked 1.2 s after the answer, and a minimised one
 left the music where it was. **D6b**, the notification, was measured and does not carry the
 signal. The listener works, but the answer is announced on the phone, not on Windows (see
@@ -597,6 +757,18 @@ If UIA holds, the watcher runs inside the app, not as a hook, and reads the stop
 appears is `turn-start`, disappears is `turn-end`. Its labels are per language — the
 registry already has "Stoppa svar" from another service — so they belong in data next to
 the providers, not in code.
+
+**Not built yet; said instead, 2026-09-27.** Found in the launch review: in any language but
+English the watcher finds no button, the chat and the Code tab's cloud sessions are never
+followed, and nothing said so. Claude Desktop 2.9939 ships eleven languages (`*.json` next
+to its exe: de-DE, en-US, es-419, es-ES, fr-FR, hi-IN, id-ID, it-IT, ja-JP, ko-KR, pt-BR).
+Its code keeps the choice as `locale` in `%APPDATA%\Claude\config.json`, and without one
+takes the first of Windows' preferred languages it has, by the whole tag and then by the
+language alone, else en-US. `ClaudeLanguage` works it out the same way, reading only that
+key. Not English, and Viblyy says "You need to use Claude in English": once as a
+notification per start, as a bar on Now until the language changes or it is hidden (for that
+language only), and in the setup's Claude Desktop row. The Where step says "set to English"
+from the start. The labels as data per language are still the real fix.
 
 The ChatGPT app and Copilot follow the same run, after Claude, one at a time.
 
@@ -763,7 +935,7 @@ says so on its own button, and starting music by itself at the next login would 
 
 CI builds and tests every pull request touching `desktop/`
 (`.github/workflows/desktop.yml`), and its artifact is the one tested by hand. Since
-2026-09-19 one development machine also has the .NET 8 SDK, so
+2026-09-19 one development machine also has the .NET SDK (10 since 2026-09-29), so
 `dotnet test desktop/Viblyy.Tests` runs locally as well.
 
 Three projects since 2026-09-18, sharing their settings through
@@ -773,7 +945,7 @@ Three projects since 2026-09-18, sharing their settings through
 |---|---|---|
 | `Viblyy.Audio` | library | WASAPI, SMTC and `DuckOrchestrator` — the hands |
 | `Vibly.Probe` | `vibly-probe.exe` | the measurement tool above; the published artifact |
-| `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 8 runtime) |
+| `Viblyy` | `viblyy.exe` | the app, a Windows program with a tray icon; published as the `viblyy` artifact, framework-dependent (6.9 MB zipped, needs the .NET 10 runtime) |
 | `Viblyy.Tests` | — | xUnit, run by CI on every pull request; everything that can be tested without a desktop |
 
 The Store build is the same app, self-contained, packed as MSIX by `tools/pack-msix.ps1` on

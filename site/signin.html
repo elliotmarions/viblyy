@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="The last step of signing in to Viblyy Desktop: go back to the app. Your account is your email address, and nothing else is sent.">
+<!-- A page for people sent here by the sign-in, not for a search result: nothing here is
+     worth finding. tools/verify-site-seo.mjs keeps a noindex page out of the sitemap. -->
+<meta name="robots" content="noindex">
+<title>Sign in to Viblyy Desktop</title>
+<link rel="canonical" href="https://viblyy.com/signin">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/signin">
+<meta property="og:title" content="Sign in to Viblyy Desktop">
+<meta property="og:description" content="The last step of signing in to Viblyy Desktop: go back to the app. Your account is your email address, and nothing else is sent.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  /*
+    Where WorkOS AuthKit sends the browser once someone has signed in (AccountConfig.RedirectUri
+    in the app). AuthKit's own page does the signing in — Google, Microsoft, a code by email —
+    so this one only does the way back. One card, one of three things in it, decided by the
+    address:
+      ?code=…    signed in: the way back to the app
+      ?error=…   AuthKit or the provider said no
+      (nothing)  opened by hand: sign-in starts in the app
+    docs/accounts.md has the flow end to end.
+  */
+  .card {
+    max-width: 440px;
+    margin: 40px auto 0;
+    padding: 28px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+  }
+  .state { display: none; }
+  .state.on { display: block; }
+  .card h2 { margin: 0 0 8px; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+  .card p { margin: 0 0 16px; font-size: 16px; line-height: 1.55; color: var(--text-2); }
+  .card p:last-child { margin-bottom: 0; }
+  .card b { color: var(--text); font-weight: 600; }
+
+  .go, .copy {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 16px;
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font: 600 16px/1.2 var(--font);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.18s, background 0.18s;
+  }
+  .copy:hover { border-color: var(--text-3); background: var(--surface-2); }
+  /* The one thing to press: the brand's plate, as the app's primary button. */
+  .go { background: var(--plate); border-color: #4a4585; color: #fff; font-size: 17px; }
+  .go:hover { background: #3a3572; }
+
+  .status { margin: 12px 0 0; font-size: 15px; font-weight: 600; }
+  .status:empty { display: none; }
+  .status.ok { color: var(--play); }
+
+  .code {
+    margin: 16px 0 10px;
+    padding: 10px 12px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    font: 500 14px/1.4 var(--mono);
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .fine { margin: 18px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-3); }
+</style>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main>
+  <section class="page-head">
+    <h1>Sign in to Viblyy Desktop</h1>
+    <p class="lead lede">Your account is your email address. Nothing about your music, or what Claude writes, is ever sent.</p>
+  </section>
+
+  <div class="card" aria-live="polite">
+    <!-- Signed in: the way back to the app, and the way around it. -->
+    <div class="state" id="back">
+      <h2>You&rsquo;re signed in</h2>
+      <p>Go back to Viblyy to finish. If your browser asks whether to open Viblyy, allow it.</p>
+      <a class="go" id="open-app" href="#">Open Viblyy Desktop</a>
+      <p class="fine">Viblyy didn&rsquo;t open? Copy the code, then press <b>Paste code</b> in Viblyy.</p>
+      <div class="code" id="code"></div>
+      <button type="button" class="copy" id="copy">Copy code</button>
+      <p class="status" id="copy-status" role="status"></p>
+    </div>
+
+    <!-- AuthKit or the provider refused, or the sign-in ran out. -->
+    <div class="state" id="failed">
+      <h2>That didn&rsquo;t work</h2>
+      <p id="failed-why">The sign-in was cancelled or has expired.</p>
+      <p>Go back to Viblyy Desktop and press <b>Sign in via browser</b> to start again.</p>
+    </div>
+
+    <!-- Opened by hand. -->
+    <div class="state" id="start">
+      <h2>Start in the app</h2>
+      <p>Sign-in begins in Viblyy Desktop, so that the account lands in the app on this computer.
+      Open Viblyy and press <b>Sign in via browser</b>.</p>
+      <p>No Viblyy Desktop yet? <a href="windows.html">Get it for Windows</a>.</p>
+    </div>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>Your account is your email address. Nothing you listen to, read or type is sent.</span>
+  <nav aria-label="Footer">
+    <a href="start.html">Get started</a>
+    <a href="works-with.html">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app</a>
+  </nav>
+</footer>
+
+<script>
+  const query = new URLSearchParams(location.search);
+  const show = id => {
+    for (const el of document.querySelectorAll('.state')) el.classList.toggle('on', el.id === id);
+  };
+
+  const code = query.get('code');
+  const error = query.get('error_description') || query.get('error');
+
+  if (code && /^[A-Za-z0-9_-]{8,256}$/.test(code)) {
+    // The code is worth nothing without the PKCE verifier that stayed in the app, so it is
+    // fine on screen and on the clipboard. It is taken out of the address bar so that a
+    // reload does not offer a spent code again.
+    history.replaceState(null, '', location.pathname);
+    show('back');
+    const link = `viblyy://signin?code=${encodeURIComponent(code)}`;
+    document.getElementById('open-app').href = link;
+    document.getElementById('code').textContent = code;
+    // Tried once by itself, as Wispr Flow does; the button stays for a browser that asks first.
+    setTimeout(() => { location.href = link; }, 400);
+
+    document.getElementById('copy').addEventListener('click', async () => {
+      const status = document.getElementById('copy-status');
+      try {
+        await navigator.clipboard.writeText(code);
+        status.textContent = 'Copied. Now press Paste code in Viblyy.';
+        status.className = 'status ok';
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById('code'));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+        // The Mac app signs in through this page too (docs/macos.md): its copy key is ⌘C.
+        const mac = /Mac/.test(navigator.platform || navigator.userAgent);
+        status.textContent = `Press ${mac ? '⌘C' : 'Ctrl+C'} to copy the selected code.`;
+        status.className = 'status';
+      }
+    });
+  } else if (error) {
+    history.replaceState(null, '', location.pathname);
+    document.getElementById('failed-why').textContent = error.replace(/\+/g, ' ');
+    show('failed');
+  } else {
+    show('start');
+  }
+</script>
+</body>
+</html>

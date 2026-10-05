@@ -125,7 +125,7 @@ public sealed class DuckOrchestrator : IDisposable
             await Task.WhenAll(held.Select(pid => _audio.RelevelAsync(pid, duckFactor, fadeMs, ct))).ConfigureAwait(false);
 
             var sources = _audio.Warmed ?? await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false);
-            var fresh = sources.Where(s => s.IsPlaying && !s.IsBrowser && !held.Contains(s.ProcessId)).ToList();
+            var fresh = sources.Where(s => s.IsDuckable && !held.Contains(s.ProcessId)).ToList();
             foreach (var source in fresh) _previewing.Add(source.ProcessId);
             await Task.WhenAll(fresh.Select(s => _audio.DuckAsync(s.ProcessId, duckFactor, fadeMs, ct))).ConfigureAwait(false);
         }
@@ -181,7 +181,7 @@ public sealed class DuckOrchestrator : IDisposable
         {
             _previewing.Clear();
             var playing = (_audio.Warmed ?? await _audio.ListWithPeakAsync(ct: ct).ConfigureAwait(false))
-                .Where(s => s.IsPlaying && !s.IsBrowser).ToList();
+                .Where(s => s.IsDuckable).ToList();
             paused = await _media.PauseAsync(ct).ConfigureAwait(false);
             bool WasPaused(AudioSource s) =>
                 paused.Any(appId => MediaSession.MatchesSource(appId, s.ProcessName, s.PackageFamily));

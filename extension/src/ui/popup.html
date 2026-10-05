@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <title>Viblyy</title>
@@ -7,39 +7,46 @@
   <link rel="stylesheet" href="theme.css">
   <style>
     /*
-      The popup is read in a second. The order is therefore fixed: state first (what
-      Viblyy is doing right now), controls next, the way onward last.
+      THE POPUP IS VIBLYY DESKTOP'S FLYOUT, since 2026-09-26 — the panel above the clock
+      that a click on the app's icon opens (desktop/Viblyy/Ui/Flyout.cs). The two products
+      sync, so the two-second view of each is the same view: the mark and the name, the
+      state in large type with a sentence under it, the music's level over the last fifteen
+      minutes on one card with its number, and then what can be changed here, as the app's
+      setting rows. The way onward last.
 
-      HEIGHT IS A BUDGET. Chrome gives the popup 600 px and scrolls everything beyond.
-      The old layout sat at 590 px with two open AI tabs — and grew 39 px for every
-      further tab, so three tabs scrolled. Three changes removed that risk: the picker
-      is a dropdown instead of a vertical list (the same height whatever the count),
-      the help texts moved into the status line which says what will happen anyway,
-      and the resume mode lives on the settings page because it is set once.
-      Measured after: 416 px at rest, 495 px in the tallest state.
+      HEIGHT IS A BUDGET. Chrome gives the popup 600 px and scrolls everything beyond, so
+      nothing here grows with the number of open tabs: the picker is a dropdown, and the
+      level card is the same height whatever it shows. The tallest state, music playing
+      with two AI tabs open, measured 566 px on 2026-09-26; a held duck, 564.
 
-
-      The width is min/max rather than fixed, and the typography is in rem. If someone
-      raises Chrome's minimum font size the popup should grow rather than clip.
+      COMPACT, since 2026-09-26 — Elliot's call: the popup is glanced at, not read, so it
+      is drawn a step smaller than the flyout. 320 px wide rather than 368, 12 px inside
+      rather than 16, rows of 44 px rather than 56, and the controls' text at 13 px. The
+      hit targets stay at the 28 px desktop floor; only the space around them shrank.
     */
     body {
-      min-width: 320px;
-      max-width: 380px;
-      padding: 16px 16px 14px;
+      width: 320px;
+      padding: 12px;
+      background: var(--card);
+      font-size: 0.8125rem;
     }
+
+    /* ---------------------------------------------------------- the mark's row */
 
     .top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 8px;
     }
-    .brand-name { font-size: 0.94rem; }
+    .brand { gap: 8px; }
+    .brand-mark { width: 16px; height: 16px; border-radius: 4px; }
+    .brand-name { font-size: 0.75rem; font-weight: 400; color: var(--text-2); }
 
     /*
       The link to Viblyy Desktop, in the brand's own soft tone so it reads as part of the
-      name and not as a state: the card below owns the states. A dot in --ok says it is
+      name and not as a state: the title below owns the states. A dot in --ok says it is
       live, as the app's "Linked" does — with the words beside it, never the colour alone.
     */
     .link-mark {
@@ -47,8 +54,7 @@
       align-items: center;
       gap: 5px;
       min-width: 0;
-      font-size: 0.68rem;
-      font-weight: 500;
+      font-size: 0.6875rem;
       white-space: nowrap;
       color: var(--brand-ink);
       background: var(--brand-soft);
@@ -56,7 +62,7 @@
       padding: 2px 8px 2px 7px;
     }
     .link-mark[hidden] { display: none; }
-    .link-mark .icon { width: 12px; height: 12px; }
+    .link-mark .glyph { width: 12px; height: 12px; }
     .link-mark::after {
       content: '';
       width: 6px;
@@ -65,105 +71,95 @@
       background: var(--ok);
     }
 
-    /* ---------------------------------------------------------- state */
+    /* ---------------------------------------------------------- the state */
 
-    .status {
-      display: flex;
-      flex-direction: column;
-      gap: 11px;
-      padding: 13px 14px;
-      margin-bottom: 14px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--r-lg);
-      transition: background var(--t), border-color var(--t);
-    }
-    .status.live { background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 28%, transparent); }
-    .status.ducking { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 34%, transparent); }
-    .status.warn { background: color-mix(in srgb, var(--warn) 12%, transparent); border-color: color-mix(in srgb, var(--warn) 34%, transparent); }
-
-    .status-body { min-width: 0; }
-    .status-line { margin: 0; font-size: 0.8rem; font-weight: 500; color: var(--text); }
+    .status { margin-bottom: 10px; }
+    .status-line { color: var(--text); font-size: 1.0625rem; }
+    .status.warn .status-line { color: var(--warn); }
+    .status.err .status-line { color: var(--danger); }
 
     /*
-      The sub-line is silent when it has nothing of its own to say. It used to describe
-      every control separately — abstractly and always — but everything it said could
-      be read off the controls a centimetre further down. Now it only speaks about what
-      canNOT be read anywhere else: that Viblyy is ducking right now, or that it can't
-      reach the tab.
+      The sub-line is silent when it has nothing of its own to say. It only speaks about
+      what cannot be read anywhere else: that Viblyy is holding the music, where the turn
+      is, or that it can't reach the tab.
     */
-    .status-sub { margin: 3px 0 0; font-size: 0.75rem; color: var(--text-2); }
+    .status-sub { margin-top: 2px; }
     .status-sub[hidden] { display: none; }
 
     /* A warning without a way out is a dead end — hence the button. */
-    .fix-btn {
-      font: inherit;
-      font-size: 0.75rem;
-      font-weight: 500;
-      color: var(--text);
-      background: var(--bg);
-      border: 1px solid var(--line-strong);
-      border-radius: 7px;
-      padding: 6px 11px;
-      min-height: 28px;
-      margin-top: 8px;
-      cursor: pointer;
-      transition: background var(--t), border-color var(--t);
-    }
-    .fix-btn:hover { background: var(--surface-2); border-color: var(--brand); }
-
-    /* ---------------------------------------------------------- controls */
-
-    .group { margin-bottom: 12px; }
-    .group[hidden] { display: none; }
-
-    .fader-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
-    .fader-val {
-      font-size: 1.35rem;
-      font-weight: 600;
-      letter-spacing: -.03em;
-      font-variant-numeric: tabular-nums;
-      color: var(--text);
-      line-height: 1.1;
-    }
-    .fader-val small { font-size: 0.8rem; font-weight: 500; color: var(--text-3); margin-left: 1px; }
-
-    .help { margin: 7px 0 0; font-size: 0.72rem; color: var(--text-3); }
-    .help[hidden] { display: none; }
+    #status-fix:empty { display: none; }
+    #status-fix { margin-top: 8px; }
 
     /*
-      The hand-off panel: the brand's soft tone, as the header's mark, so the two read as
-      one fact — linked, and therefore set up over there. Not a state tint: the status
-      card above owns those.
+      THE LEVEL CARD: the flyout's mini curve and its number. The line is the music's level
+      over the last fifteen minutes, one dip per answer, from the times the worker keeps
+      (`dips` in the session state); the dot is now. Green while nothing has moved it, the
+      brand's ink once something has, as in the app. The number is the level the tabs are
+      at now — "100 %", the slider's value while Viblyy holds them down, or "Paused".
+
+      It names no service, like the sentence above it: "Music", and the reader knows which.
     */
-    .handoff {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      padding: 13px 14px;
-      margin-bottom: 12px;
-      background: var(--brand-soft);
-      border: 1px solid color-mix(in srgb, var(--brand-ink) 22%, transparent);
-      border-radius: var(--r-lg);
+    .level {
+      margin-bottom: 8px;
+      padding: 6px 10px;
+      background: var(--card-hover);
+      border: 1px solid var(--line);
+      border-radius: var(--r-control);
     }
-    .handoff[hidden] { display: none; }
-    .handoff-head { display: flex; align-items: flex-start; gap: 10px; }
-    .handoff-icon {
-      flex: none;
-      display: grid;
-      place-items: center;
-      width: 30px;
-      height: 30px;
-      border-radius: var(--r-sm);
-      background: var(--brand);
-      color: var(--on-brand);
-    }
-    .handoff-icon .icon { width: 16px; height: 16px; }
-    .handoff-body { min-width: 0; }
-    .handoff-title { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--text); }
+    .level[hidden] { display: none; }
+    .level-curve { display: block; width: 100%; height: 30px; overflow: visible; }
+    .level-curve polyline { fill: none; stroke: var(--ok); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+    .level-curve.moved polyline { stroke: var(--brand-ink); }
+    .level-curve circle { fill: var(--text); }
+    .level-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; min-height: 20px; }
+    .level-row .glyph { width: 16px; height: 16px; color: var(--text-2); }
+    .level-name { flex: 1; color: var(--text-2); }
+    .level-value { font-size: 1rem; font-variant-numeric: tabular-nums; }
+
+    /* ---------------------------------------------------------- the settings here */
+
+    /* Shorter than the flyout's 56 px rows: 44 px, with the text a step down to match. */
+    /*
+      8 px between the rows and 16 px above the first, since 2026-09-26: at the shared 4 px
+      the rows read as one pressed-together block, and the first sat right under the
+      state. Set on every row here and not only as `.setting + .setting`, because the
+      hidden hand-off panel sits between two of them and breaks that sibling chain; the
+      sibling rule is repeated so theme.css's 4 px, which is more specific, loses.
+    */
+    section.setting, section.infobar, .setting + .setting { margin-top: 8px; }
+    .setting { min-height: 46px; padding: 8px 10px; column-gap: 10px; grid-template-columns: 18px minmax(0, 1fr) auto; }
+    .setting.stack { grid-template-columns: 18px minmax(0, 1fr); row-gap: 2px; }
+    /*
+      The dropdown is a box of its own and needs air under the name; the slider has it in
+      its own height. The space under the box matches the space above it, measured from
+      the words' baseline rather than their line box: 8 px of gap plus the line's half-
+      leading and the font's descent is 13 px to the eye, so the bottom gets 13 px too.
+    */
+    #control-section { row-gap: 8px; padding-bottom: 13px; }
+    .setting-name { font-size: 0.8125rem; }
+    .setting-detail { font-size: 0.6875rem; line-height: 1.4; }
+    .setting > .glyph { width: 14px; height: 14px; }
+    .seg { padding: 1px; }
+    .setting .seg button { padding: 0 8px; font-size: 0.8125rem; }
+    .slider { gap: 8px; }
+    .slider-val { min-width: 2.8em; }
+    .range { height: 24px; }
+    .range::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6px; }
+    .selwrap select { min-height: 28px; font-size: 0.8125rem; padding-left: 9px; }
+    .switch { gap: 8px; min-height: 28px; }
+    .switch::before { font-size: 0.8125rem; }
+    .btn { font-size: 0.8125rem; min-height: 28px; padding: 0 10px; }
+    .infobar { padding: 8px 10px; column-gap: 10px; row-gap: 8px; }
+
+    /*
+      THE HAND-OFF. While Viblyy Desktop is linked the music is set up in the app, so the
+      rows above step aside and this stands in their place: the app's InfoBar, saying where
+      the work is happening, what the app has chosen, the way there and the way back.
+    */
+    .handoff-title { margin: 0; font-weight: 600; }
     .handoff-sub { margin: 2px 0 0; font-size: 0.75rem; color: var(--text-2); }
-    .handoff-note { margin: 0; }
-    .handoff-open { align-self: flex-start; }
+    .handoff-note { margin: 6px 0 0; font-size: 0.75rem; color: var(--text-2); }
+    .handoff-title { font-size: 0.8125rem; }
 
     /* ---------------------------------------------------------- invite */
 
@@ -227,40 +223,19 @@
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      margin-top: 14px;
-      padding-top: 13px;
+      margin-top: 8px;
+      padding-top: 8px;
       border-top: 1px solid var(--line);
     }
-    /*
-      A button, not a link. `<a href="#">` with a click handler is announced as a link
-      by screen readers, doesn't respond to space, and offers "open in new tab" for an
-      address that doesn't exist.
-    */
-    footer button {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font: inherit;
-      font-size: 0.78rem;
-      color: var(--text-2);
-      background: none;
-      border: 0;
-      padding: 6px 2px;
-      min-height: 28px;
-      cursor: pointer;
-      transition: color var(--t);
-    }
-    footer button:hover { color: var(--brand-ink); }
-    footer button .icon { width: 13px; height: 13px; }
-
+    footer .btn .glyph { width: 12px; height: 12px; }
     .keys { display: inline-flex; gap: 3px; }
     kbd {
       font: inherit;
-      font-size: 0.66rem;
+      font-size: 0.625rem;
       color: var(--text-3);
-      padding: 3px 6px;
-      border-radius: 5px;
-      background: var(--surface-2);
+      padding: 1px 5px;
+      border-radius: var(--r-control);
+      background: var(--card-hover);
       border: 1px solid var(--line);
     }
   </style>
@@ -268,11 +243,25 @@
 <body>
   <!--
     The icons live in a sprite rather than in JS strings: the markup stays together
-    with the rest of the page, and `<use>` can be created without innerHTML.
+    with the rest of the page, and `<use>` can be created without innerHTML. Strokes of
+    one weight, drawn after the glyphs the app takes from Segoe Fluent Icons — which a
+    browser on a Mac does not have, so they are drawn rather than borrowed.
   -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <symbol id="i-arrow" viewBox="0 0 16 16">
       <path d="M6 3.5 10.5 8 6 12.5"/>
+    </symbol>
+    <symbol id="g-music" viewBox="0 0 16 16">
+      <path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.25" cy="12" r="1.75"/><circle cx="11.25" cy="10.5" r="1.75"/>
+    </symbol>
+    <symbol id="g-volume-low" viewBox="0 0 16 16">
+      <path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5z"/><path d="M11 6.2a2.6 2.6 0 0 1 0 3.6"/>
+    </symbol>
+    <symbol id="g-tab" viewBox="0 0 16 16">
+      <rect x="1.75" y="3" width="12.5" height="10" rx="1.5"/><path d="M1.75 6h12.5M4 4.5h1"/>
+    </symbol>
+    <symbol id="g-desktop" viewBox="0 0 16 16">
+      <rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/>
     </symbol>
   </svg>
 
@@ -294,15 +283,15 @@
       <!--
         Linked with Viblyy Desktop: the music outside Chrome follows the same answers, and
         the music in it follows Claude Code and Claude Desktop. Beside the name rather than
-        in the card, because it is a fact about the product and not about this moment —
-        the card says what the app's turn is doing, when it is doing something.
+        in the state, because it is a fact about the product and not about this moment.
       -->
       <span class="link-mark" id="desktop-link" title="Linked with Viblyy Desktop" hidden>
-        <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+        <svg class="glyph" aria-hidden="true"><use href="#g-desktop"/></svg>
         Viblyy Desktop
       </span>
     </div>
 
+    <!-- On or off in this browser, with the state written beside it as the app does. -->
     <label class="switch">
       <input type="checkbox" id="enabled" aria-label="Turn Viblyy on or off">
       <span class="track"></span>
@@ -310,97 +299,98 @@
   </header>
 
   <!--
-    `role="status"` with `aria-live="polite"`: the box is swapped by JS, and without
-    this line anyone navigating by ear never learns that Viblyy went from "no music" to
-    "ducking now". The strip is `aria-hidden` — it says the same thing as the text.
+    `role="status"` with `aria-live="polite"`: the text is swapped by JS, and without
+    this anyone navigating by ear never learns that Viblyy went from "no music" to
+    "turned down". The level card is `aria-hidden` — the title says the same thing.
   -->
   <div class="status" id="status" role="status" aria-live="polite">
-    <div class="status-body">
-      <p class="status-line" id="status-line">Loading…</p>
-      <p class="status-sub" id="status-sub" hidden></p>
-      <!-- Its own slot for the action button: it is swapped with replaceChildren rather
-           than searched out of the parent, so the state change never has to guess where
-           an earlier button ended up. -->
-      <div id="status-fix"></div>
+    <p class="subtitle status-line" id="status-line">Loading…</p>
+    <p class="caption status-sub" id="status-sub" hidden></p>
+    <!-- Its own slot for the action button: it is swapped with replaceChildren rather
+         than searched out of the parent, so the state change never has to guess where
+         an earlier button ended up. -->
+    <div id="status-fix"></div>
+  </div>
+
+  <div class="level" id="level" aria-hidden="true" hidden>
+    <svg class="level-curve" id="level-curve" viewBox="0 0 300 30" preserveAspectRatio="none">
+      <polyline points="0,4 300,4"/>
+      <circle r="3" cx="300" cy="4"/>
+    </svg>
+    <div class="level-row">
+      <svg class="glyph"><use href="#g-music"/></svg>
+      <span class="level-name">Music</span>
+      <span class="subtitle level-value" id="level-value"></span>
     </div>
-    <!--
-      The level strip. Eighteen bars, sized from `--lvl` — which popup.js writes out of
-      the level Viblyy actually set, never from the stylesheet. The shares and the reason
-      they are uneven are in theme.css.
-    -->
-    <span class="strip" id="status-strip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
   </div>
 
   <!--
-    "What to do:" and not "When the answer is done:", since 2026-08-28. The old label
-    stated as fact the thing that became a setting that day — WHEN the music quiets is
-    now `duckAt` on the settings page, and this row only ever governed HOW.
-
-    It has to read on its own. The control that decides the timing is on another
-    surface, so nothing beside this row explains it, and a label that only made sense
-    next to its sibling would be a label that made sense nowhere.
+    "What to do" and not "When the answer is done", since 2026-08-28: WHEN the music
+    quiets is `duckAt` on the settings page, and this row only ever governed HOW. The line
+    under the name is the app's, for the choice that is on.
   -->
-  <section class="group" id="mode-section">
-    <div class="inline">
-      <span class="glabel" id="mode-label">What to do:</span>
-      <div class="seg mini" id="mode" role="group" aria-labelledby="mode-label">
+  <section class="setting" id="mode-section">
+    <svg class="glyph" aria-hidden="true"><use href="#g-music"/></svg>
+    <div>
+      <p class="setting-name" id="mode-label">What to do</p>
+      <p class="setting-detail" id="mode-detail"></p>
+    </div>
+    <div class="setting-control">
+      <div class="seg" id="mode" role="group" aria-labelledby="mode-label">
         <button type="button" data-value="duck" aria-pressed="false">Turn down</button>
         <button type="button" data-value="pause" aria-pressed="false">Pause</button>
       </div>
     </div>
   </section>
 
-  <section class="group" id="volume-section">
-    <div class="fader-head">
-      <label class="glabel" for="duckVolume" style="margin:0">Turn down to:</label>
-      <output class="fader-val" id="duckVolumeOut" for="duckVolume"></output>
+  <section class="setting stack" id="volume-section">
+    <svg class="glyph" aria-hidden="true"><use href="#g-volume-low"/></svg>
+    <div>
+      <label class="setting-name" for="duckVolume">Turn down to</label>
+      <p class="setting-detail" id="volumeHelp"></p>
     </div>
-    <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
-    <div class="ticks" aria-hidden="true"><span>1&thinsp;%</span><span>30&thinsp;%</span><span>60&thinsp;%</span></div>
-    <p class="help" id="volumeHelp" hidden></p>
+    <div class="setting-control">
+      <div class="slider">
+        <output class="slider-val" id="duckVolumeOut" for="duckVolume"></output>
+        <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
+      </div>
+    </div>
   </section>
 
   <!--
-    THE HAND-OFF. While Viblyy Desktop is linked the music is set up in the app, so the
-    controls above and the picker below step aside and this stands in their place: where
-    the work is happening, what the app has chosen, the way there, and the way back —
-    closing the app gives the popup its controls again.
-
-    One panel instead of three greyed-out controls, because a control that cannot be used
-    is a question ("why won't it move?") and this is the answer to it.
+    THE HAND-OFF, while Viblyy Desktop is linked. One panel instead of greyed-out
+    controls, because a control that cannot be used is a question ("why won't it move?")
+    and this is the answer to it.
   -->
-  <section class="handoff" id="handoff" hidden>
-    <div class="handoff-head">
-      <span class="handoff-icon" aria-hidden="true">
-        <svg class="icon" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
-      </span>
-      <div class="handoff-body">
-        <p class="handoff-title">Working in Viblyy Desktop</p>
-        <p class="handoff-sub" id="handoff-sub"></p>
-      </div>
+  <section class="infobar" id="handoff" hidden>
+    <svg class="glyph" aria-hidden="true"><use href="#g-desktop"/></svg>
+    <div>
+      <p class="handoff-title">Working in Viblyy Desktop</p>
+      <p class="handoff-sub" id="handoff-sub"></p>
+      <p class="handoff-note">The music in Chrome is set up there too. Close the app to set it up here instead.</p>
     </div>
-    <p class="help handoff-note">The music in Chrome is set up there too. Close the app to set it up here instead.</p>
-    <button type="button" class="btn handoff-open" id="openDesktop">Open Viblyy Desktop</button>
+    <div class="infobar-actions">
+      <button type="button" class="btn primary" id="openDesktop">Open Viblyy Desktop</button>
+    </div>
   </section>
 
   <!--
     Always on the page, in every state — with no AI tab open the row says so, and the
     dropdown is disabled below two tabs because under that there is nothing in it to
-    choose. A control that only exists sometimes cannot be found when you need it, and
-    someone who looks and doesn't see it cannot tell hidden from broken.
-    The empty state costs the same height as any other, so the budget above is unchanged:
-    the tallest state is still the one with tabs in it.
+    choose. A control that only exists sometimes cannot be found when you need it.
 
-    A dropdown and not a vertical list: the list grew 39 px per open AI tab, and the
-    popup's height therefore differed from day to day. A dropdown costs 34 px whatever
-    the number of services running.
+    A dropdown and not a list of sessions as in the flyout: the list grew with every open
+    AI tab, and the popup's height with it. A dropdown costs the same whatever the number.
   -->
-  <section class="group" id="control-section" hidden>
-    <label class="glabel" for="aiTabs">Watch this AI tab:</label>
-    <span class="selwrap">
-      <select id="aiTabs"></select>
-      <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
-    </span>
+  <section class="setting stack" id="control-section" hidden>
+    <svg class="glyph" aria-hidden="true"><use href="#g-tab"/></svg>
+    <label class="setting-name" for="aiTabs">Watch this AI tab</label>
+    <div class="setting-control">
+      <span class="selwrap">
+        <select id="aiTabs"></select>
+        <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 8 10.5 12 6.5"/></svg>
+      </span>
+    </div>
   </section>
 
   <!--
@@ -427,9 +417,9 @@
   </section>
 
   <footer>
-    <button type="button" id="openOptions">
+    <button type="button" class="btn subtle" id="openOptions">
       Settings and diagnostics
-      <svg class="icon"><use href="#i-arrow"/></svg>
+      <svg class="glyph"><use href="#i-arrow"/></svg>
     </button>
     <span class="keys"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>F</kbd></span>
   </footer>

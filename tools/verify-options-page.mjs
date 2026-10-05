@@ -405,15 +405,17 @@ if (!pick(bare, 'custom-group').hidden) {
 }
 if (bare.threw) problems.push(`options.js threw with no hand-added domains: ${bare.threw.message}`);
 
-// The theme buttons are pressed from the setting, not from a click.
+// The theme buttons are pressed from the setting, not from a click. The stub stores
+// 'system', the value from before 2026-09-26, when the choice became Light or Dark with
+// dark first: an install that chose System must land on Dark, pressed and stamped.
 const pressed = quiet.themeButtons.filter(b => b.getAttribute('aria-pressed') === 'true');
-if (pressed.length !== 1 || pressed[0].dataset.value !== 'system') {
-  problems.push(`theme "system" left ${pressed.length} button(s) pressed: ${pressed.map(b => b.dataset.value).join(', ')}`);
+if (pressed.length !== 1 || pressed[0].dataset.value !== 'dark') {
+  problems.push(`a stored "system" left ${pressed.length} button(s) pressed: ${pressed.map(b => b.dataset.value).join(', ')} — it reads as Dark now`);
 }
 
-// The stamp on <html> is what the CSS reads. "system" must stamp nothing at all.
-if ('theme' in quiet.document.documentElement.dataset) {
-  problems.push('theme "system" stamped data-theme on the page, which is what the system already owns');
+// The stamp on <html> is what the CSS reads, and there is no mode without one any more.
+if (quiet.document.documentElement.dataset.theme !== 'dark') {
+  problems.push(`a stored "system" stamped ${JSON.stringify(quiet.document.documentElement.dataset.theme)} on the page, not "dark"`);
 }
 
 // ------------------------------------------------- 2: the report says only what it may
@@ -575,7 +577,8 @@ if (!hostFn) {
 /*
   The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop. The
   promise is that the switch is where the eye lands: brought into view, ringed and focused.
-  Off Windows the row is not there to show, and the hash must not ring a hidden row.
+  Where there is no Viblyy Desktop the row is not there to show, and the hash must not ring
+  a hidden row.
 */
 {
   const arrived = run({ os: 'win', hash: '#desktop' });
@@ -600,10 +603,10 @@ if (!hostFn) {
   await settle();
   if (pick(plain, 'desktop-row').classList.contains('spotlight')) problems.push('opened without #desktop, the row was ringed anyway');
 
-  const elsewhere = run({ os: 'mac', hash: '#desktop' });
+  const elsewhere = run({ os: 'linux', hash: '#desktop' });
   await settle();
-  if (!pick(elsewhere, 'desktop-row').hidden) problems.push('off Windows the Viblyy Desktop row was shown');
-  if (pick(elsewhere, 'desktop-row').classList.contains('spotlight')) problems.push('off Windows a hidden row was ringed');
+  if (!pick(elsewhere, 'desktop-row').hidden) problems.push('where there is no Viblyy Desktop its row was shown');
+  if (pick(elsewhere, 'desktop-row').classList.contains('spotlight')) problems.push('where there is no Viblyy Desktop a hidden row was ringed');
 
   /*
     "Not found" sends people to install the app, and the way there has to be a real one.
@@ -619,6 +622,12 @@ if (!hostFn) {
   const running = run({ os: 'win', desktop: { allowed: true, ok: false, error: 'not-running' } });
   await settle();
   if (!pick(running, 'desktop-store').hidden) problems.push('the app is installed but not running, and the page still offers the Store');
+
+  // The Mac app is not in a store: its steps name viblyy.com/mac, and the button stays away.
+  const missingOnMac = run({ os: 'mac', desktop: { allowed: true, ok: false, error: 'not-installed' } });
+  await settle();
+  if (!pick(missingOnMac, 'desktop-store').hidden) problems.push('on a Mac the page offers the Microsoft Store');
+  if (pick(missingOnMac, 'desktop-actions').hidden) problems.push('on a Mac Chrome cannot find Viblyy, and Check again is hidden');
 }
 
 // ------------------------------------------------------------ outcome

@@ -249,109 +249,15 @@ internal sealed class PlayerCard : Surface
     }
 }
 
-/// <summary>What was turned down: a name to show and the program's own icon, when it has one.</summary>
-internal sealed record PlayerInfo(string Name, Image? Icon);
-
 /// <summary>
-/// The welcome on first start: what Viblyy does, in one heading and one picture of the curve.
-/// Closed with its cross, and then not shown again.
+/// What was turned down: a name to show and the program's own icon, or a tab's favicon, when
+/// there is one; otherwise the music note. <see cref="Side"/> says who named it (<see cref="NowPlaying"/>).
 /// </summary>
-internal sealed class IntroCard : Surface
-{
-    private const string Heading1 = "Read in peace.";
-    private const string Heading2 = "Viblyy handles the volume.";
-    private const string Body =
-        "When Claude has answered, your music drops so you can read. The moment you send your next message, it comes back up. You never touch the volume.";
-
-    public IntroCard(Look look, Action dismiss) : base(look)
-    {
-        Close = new FluentButton(look, "", ButtonKind.Subtle, Glyph.Close) { AccessibleName = "Close the welcome" };
-        Close.Click += (_, _) => dismiss();
-        Controls.Add(Close);
-        AccessibleRole = AccessibleRole.Grouping;
-        AccessibleName = $"{Heading1} {Heading2} {Body}";
-    }
-
-    public FluentButton Close { get; }
-
-    private int PictureWidth => L.S(340);
-
-    public int HeightFor(int width)
-    {
-        var textW = width - L.S(24) - PictureWidth - L.S(32) - L.S(64);
-        var body = Rich.Measure([new Run(Body, L.T.Body, L.P.Text2)], textW).Height;
-        return L.S(24) + L.T.Title.Height * 2 + L.S(8) + body + L.S(24);
-    }
-
-    protected override void OnLayout(LayoutEventArgs e)
-    {
-        base.OnLayout(e);
-        Close.Bounds = new Rectangle(Width - L.S(12 + 32), L.S(12), L.S(32), L.S(32));
-        Tint();
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var p = L.P;
-        var g = e.Graphics;
-        var x = L.S(24);
-        var picture = new Rectangle(Width - L.S(64) - PictureWidth, (Height - L.S(108)) / 2, PictureWidth, L.S(108));
-        var textW = picture.X - L.S(32) - x;
-        var y = L.S(24);
-        TextRenderer.DrawText(g, Heading1, L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-        y += L.T.Title.Height;
-        TextRenderer.DrawText(g, Heading2, L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-        y += L.T.Title.Height + L.S(8);
-        Rich.Draw(g, [new Run(Body, L.T.Body, p.Text2)], textW, new Point(x, y));
-        DrawPicture(g, picture);
-    }
-
-    // Up, down when Claude answers, up again when you send: the whole product in one line.
-    private void DrawPicture(Graphics g, Rectangle r)
-    {
-        var p = L.P;
-        float X(float f) => r.X + f * r.Width;
-        float top = r.Y + r.Height * 0.2f, low = r.Y + r.Height * 0.73f, bottom = r.Bottom - L.T.CaptionStrong.Height - L.S(4);
-        var points = new[]
-        {
-            new PointF(X(0), top), new PointF(X(0.315f), top), new PointF(X(0.33f), low),
-            new PointF(X(0.655f), low), new PointF(X(0.67f), top), new PointF(X(1), top),
-        };
-        using (var fill = new GraphicsPath())
-        {
-            fill.AddLines(points);
-            fill.AddLine(X(1), top, X(1), bottom);
-            fill.AddLine(X(1), bottom, X(0), bottom);
-            fill.CloseFigure();
-            using var brush = new SolidBrush(p.CurveFill);
-            g.FillPath(brush, fill);
-        }
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(p.BrandInk, L.S(2)) { LineJoin = LineJoin.Round })
-            g.DrawLines(pen, points);
-        using (var dot = new SolidBrush(p.Text))
-        {
-            var d = L.S(8);
-            g.FillEllipse(dot, X(0.3225f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
-            g.FillEllipse(dot, X(0.6625f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
-        }
-        g.SmoothingMode = SmoothingMode.None;
-
-        var caption = L.T.CaptionStrong;
-        var ly = r.Bottom - caption.Height;
-        var answers = "Claude answers";
-        var aw = TextRenderer.MeasureText(answers, caption, Size.Empty, TextFormatFlags.NoPadding).Width;
-        TextRenderer.DrawText(g, answers, caption, new Point((int)X(0.31f) - aw, ly), p.Text2, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, "You send", caption, new Point((int)X(0.69f), ly), p.Text2, TextFormatFlags.NoPadding);
-        var read = "you read";
-        var rw = TextRenderer.MeasureText(read, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
-        TextRenderer.DrawText(g, read, L.T.Caption, new Point((int)X(0.4925f) - rw / 2, (int)low - L.T.Caption.Height - L.S(2)), p.Text3, TextFormatFlags.NoPadding);
-    }
-}
+internal sealed record PlayerInfo(string Name, Image? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs);
 
 /// <summary>
 /// The level of the music over the last fifteen minutes. Each dip is an answer, named after
-/// the session that gave it; the dot is now. Under it, what today added up to.
+/// the session that gave it; the dot is now. Today's numbers are in the tiles above it.
 /// </summary>
 internal sealed class CurveView : Surface
 {
@@ -364,7 +270,6 @@ internal sealed class CurveView : Surface
     public IReadOnlyList<Dip> Dips { get; set; } = [];
     public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
     public bool Ducked { get; set; }
-    public IReadOnlyList<(string Text, bool Bold)> Today { get; set; } = [];
 
     public int Natural => L.S(16 + 150 + 8) + L.T.Caption.Height + L.S(12);
 
@@ -442,10 +347,5 @@ internal sealed class CurveView : Surface
         TextRenderer.DrawText(g, "15 min ago", L.T.Caption, new Point(plot.X, axisY), p.Text3, TextFormatFlags.NoPadding);
         var nowW = TextRenderer.MeasureText("now", L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
         TextRenderer.DrawText(g, "now", L.T.Caption, new Point(Width - L.S(16) - nowW, axisY), p.Text3, TextFormatFlags.NoPadding);
-
-        var runs = Today.Select(t => new Run(t.Text, t.Bold ? L.T.CaptionStrong : L.T.Caption, t.Bold ? p.Text : p.Text2)).ToList();
-        AccessibleDescription = string.Concat(Today.Select(t => t.Text));
-        var todayW = Rich.Measure(runs, int.MaxValue).Width;
-        Rich.Draw(g, runs, int.MaxValue, new Point(plot.X + (plot.Width - todayW) / 2, axisY));
     }
 }

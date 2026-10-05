@@ -36,21 +36,20 @@ let settings = null;
  * everything it said could be read off the controls just below. Now it only speaks
  * about what cannot be read anywhere else.
  */
-function showStatus({ line, sub = null, state = '', fix = null, level = 0 }) {
+function showStatus({ line, sub = null, state = '', fix = null, meter = null }) {
   document.getElementById('status').className = state ? `status ${state}` : 'status';
   document.getElementById('status-line').textContent = line;
 
   /*
-    The strip's ceiling, written here and nowhere else.
+    The level card's number, written here and nowhere else.
 
-    Every caller states its level, including the ones where it is zero, because a rule in
-    the stylesheet cannot know what the slider says and an inline property that is only
-    written sometimes is a property left over from the state before. Clamped because it
-    comes from settings, and settings are storage: a number out of range would size the
-    card rather than fail.
+    Every caller states it, including the ones where there is none, because a card left
+    over from the state before would show a level that is no longer true. Null hides the
+    card: with Viblyy off, no music, or a tab it cannot reach, there is no level of its
+    own to show.
   */
-  const pct = Math.min(100, Math.max(0, Math.round(level)));
-  document.getElementById('status-strip').style.setProperty('--lvl', `${pct}%`);
+  document.getElementById('level').hidden = meter == null;
+  document.getElementById('level-value').textContent = meter ?? '';
 
   const subEl = document.getElementById('status-sub');
   subEl.hidden = !sub;
@@ -60,7 +59,7 @@ function showStatus({ line, sub = null, state = '', fix = null, level = 0 }) {
   if (fix) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'fix-btn';
+    button.className = 'btn primary fix-btn';
     button.textContent = fix.label;
     button.addEventListener('click', fix.onClick);
     slot.replaceChildren(button);
@@ -124,12 +123,53 @@ function paintDesktopLink(desktop) {
   document.getElementById('desktop-link').hidden = !desktop?.linked;
 }
 
+/*
+  THE MINI CURVE, as the flyout draws it (desktop/Viblyy/Ui/Flyout.cs, `DrawMini`): the
+  last fifteen minutes left to right, up while the music plays, down while Viblyy holds
+  it, a short ramp at each edge, and a dot at now. The dips are the worker's (`dips` in the
+  session state, index.js): start and end times and nothing else.
+*/
+const CURVE_WINDOW_MS = 15 * 60_000;
+let lastDips = [];
+
+function paintCurve(dips = [], now = Date.now()) {
+  lastDips = dips;
+  const svg = document.getElementById('level-curve');
+  const W = 300, UP = 4, DOWN = 26, RAMP = 4;
+  const from = now - CURVE_WINDOW_MS;
+  const x = t => Math.min(1, Math.max(0, (t - from) / CURVE_WINDOW_MS)) * (W - 4);
+
+  const points = [[0, UP]];
+  for (const d of dips) {
+    const x0 = x(d.start);
+    const x1 = x(d.end ?? now);
+    // A dip narrower than its two ramps would draw a line that crosses itself.
+    const r = Math.min(RAMP, Math.max(0, (x1 - x0) / 2));
+    if (d.start > from) points.push([x0, UP], [x0 + r, DOWN]);
+    else points[points.length - 1] = [0, DOWN];
+    if (d.end != null) points.push([x1 - r, DOWN], [x1, UP]);
+  }
+  const nowX = x(now);
+  const last = points[points.length - 1];
+  if (last[0] < nowX) points.push([nowX, last[1]]);
+
+  // The points are kept on the element as well as drawn, so what the curve says can be
+  // read back (verify-level-card.mjs) without parsing a polyline.
+  svg.dataset.dips = String(dips.length);
+  svg.classList?.toggle('moved', dips.length > 0);
+  svg.querySelector?.('polyline')?.setAttribute('points', points.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
+  const dot = svg.querySelector?.('circle');
+  dot?.setAttribute('cx', nowX.toFixed(1));
+  dot?.setAttribute('cy', String(points[points.length - 1][1]));
+}
+
 async function renderStatus() {
   let s;
   try { s = await send('status'); } catch { s = null; }
 
   paintDesktopLink(s?.desktop);
   takeSettingsFrom(s);
+  paintCurve(s?.session?.dips ?? []);
 
   if (!s) {
     showStatus({ line: "Couldn't reach Viblyy.", state: 'err' });
@@ -139,7 +179,7 @@ async function renderStatus() {
   if (!s.settings?.enabled) {
     // No sub-line: the switch next to it is visibly off already, and a sentence
     // explaining what "off" means is one more line, not help.
-    showStatus({ line: 'Viblyy is off' });  // level 0: nothing is being held down
+    showStatus({ line: 'Viblyy is off' });  // no level: nothing is being held down
     return;
   }
 
@@ -180,9 +220,9 @@ async function renderStatus() {
       // Paused is a state of its own in the picture even though it shares the card's
       // tint: the strip stands flat and still rather than low and moving.
       state: paused ? 'ducking paused' : 'ducking',
-      // The one number the strip exists to show — and zero under pause, where there is
-      // no level, only silence.
-      level: paused ? 0 : level,
+      // The one number the card exists to show — and no number under pause, where there
+      // is no level, only silence.
+      meter: paused ? 'Paused' : `${level} %`,
       line: paused ? 'Music is paused' : `Turned down to ${level} %`,
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
@@ -198,16 +238,48 @@ async function renderStatus() {
     return;
   }
 
+  // Opened on a tab that plays on a site Viblyy may not touch yet: the site is offered by
+  // name, once (the worker's `activeSite`). Not for a call, and not for a silent tab —
+  // opening Viblyy on any page must not read as a request for it.
+  const site = s.activeSite;
+  if (site?.audible && !site.allowed && !site.call) {
+    const name = site.name;
+    showStatus({
+      state: 'warn',
+      line: `Music on ${name} isn't followed yet`,
+      sub: 'Allow Viblyy on this site once, and it turns the music down here too.',
+      fix: { label: `Allow on ${name}`, onClick: () => allowSite(site.pattern) },
+    });
+    return;
+  }
+
   if (!music.length && blocked) {
     // An important distinction: something is playing, but Viblyy may not touch it.
     // Without this text it looks as if no music was found at all. And a warning
-    // without a way out is a dead end, hence the button.
+    // without a way out is a dead end, hence the button: Viblyy cannot read which site
+    // a tab it may not touch is on, so it takes the person there, and opening the popup
+    // on that tab offers the site by name (above).
+    //
+    // The tab may be a call: its address is hidden like any other, so it cannot be told
+    // apart here. The line therefore promises only what the tab will show, and says that a
+    // call is left alone, so landing on Meet and being offered nothing is not a surprise.
+    const tab = s.blockedTabs[0];
     showStatus({
       state: 'warn',
-      level: 100,
       line: "Something is playing, but Viblyy can't reach the tab",
-      sub: 'Allow the service and Viblyy can control the volume.',
-      fix: { label: 'Grant access', onClick: () => chrome.runtime.openOptionsPage() },
+      sub: 'Go to that tab and open Viblyy there. Calls are always left alone.',
+      fix: { label: 'Go to the tab', onClick: () => goToTab(tab) },
+    });
+    return;
+  }
+
+  // Opened on a call that is the only sound: say so, rather than "No music playing" with
+  // people talking, or a way to a tab that has nothing to offer. The call's own address is
+  // visible here (`activeTab`), so it is not among the blocked tabs above.
+  if (site?.audible && site.call && !music.length) {
+    showStatus({
+      line: `Viblyy leaves calls on ${site.name} alone`,
+      sub: 'Music in other tabs still goes down while AI answers.',
     });
     return;
   }
@@ -224,7 +296,7 @@ async function renderStatus() {
   if (!driving) {
     showStatus({
       state: fromDesktop ? 'live' : '',
-      level: 100,
+      meter: '100 %',
       line: 'Music is playing',
       sub: fromDesktop ?? 'No AI tab is open yet.',
     });
@@ -251,7 +323,7 @@ async function renderStatus() {
 
   showStatus({
     state: 'live',
-    level: 100,
+    meter: '100 %',
     line: 'Music is playing',
     /*
       THREE PHASES, THREE WORDS, AND NO MECHANISM.
@@ -279,6 +351,26 @@ async function renderStatus() {
       answering: 'Writing the answer.',
     }[phase],
   });
+}
+
+/**
+ * Chrome asks "Read and change your data on <site>?", and a yes lasts. request() is called
+ * in the click itself: an await before it and Chrome no longer counts the gesture (the same
+ * rule as options.js `toggle`). The worker hears the grant (`permissions.onAdded`),
+ * registers its scripts for the site, and reaches the open tab at the next duck.
+ */
+function allowSite(pattern) {
+  chrome.permissions.request({ origins: [pattern] })
+    .then(() => renderStatus())
+    .catch(() => {});
+}
+
+/** Brings a tab Viblyy cannot reach to the front, so the popup can be opened on it. */
+function goToTab(tab) {
+  if (!tab) return;
+  chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+  if (tab.windowId != null) chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+  window.close();
 }
 
 // ------------------------------------------------------------ controlling tab
@@ -457,25 +549,28 @@ function paintVolume() {
   const slider = document.getElementById('duckVolume');
   const value = Number(slider.value);
 
-  const out = document.getElementById('duckVolumeOut');
-  out.replaceChildren(document.createTextNode(String(value)));
-  const unit = document.createElement('small');
-  unit.textContent = ' %';
-  out.append(unit);
+  // The value on the slider's left, as the app writes it: "15 %".
+  document.getElementById('duckVolumeOut').textContent = `${value} %`;
 
   slider.setAttribute('aria-valuetext', `${value} percent of the volume`);
   slider.style.setProperty('--pct', `${(value / Number(slider.max)) * 100}%`);
 
-  // The slider bottoms out at 1 %, so someone dragging all the way down to get
-  // silence ends up there and wonders why. The answer belongs where the hand is —
-  // but only then. An explanation always on screen is one more line, not help.
-  // Not while the app owns the level: "choose Pause above" points at a control that is
-  // locked, and the line under the controls already says where they are set.
-  const help = document.getElementById('volumeHelp');
+  // The line under the row's name: that a drag is heard, and at the floor why it stops
+  // there — someone dragging all the way down to get silence ends up at 1 % and wonders
+  // why, and the answer belongs where the hand is. It does not repeat the number, since
+  // 2026-09-26: the value beside the slider already says it, and saying it twice in a
+  // row this short was one line too many.
   const atFloor = value <= Number(slider.min);
-  help.hidden = !atFloor;
-  help.textContent = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
+  document.getElementById('volumeHelp').textContent = atFloor
+    ? 'The lowest level is 1%. For silence, choose Pause above.'
+    : 'Drag to hear it';
 }
+
+/** The line under "What to do", in the app's words for the choice that is on. */
+const MODE_DETAIL = {
+  duck: 'Keeps the music playing, quietly',
+  pause: 'Pauses the music, and plays it again when you send',
+};
 
 /*
   WHILE VIBLYY DESKTOP IS LINKED, THE WORK HAPPENS IN THE APP. Since 2026-09-25.
@@ -506,6 +601,7 @@ function handoffLine(s) {
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
+  document.getElementById('mode-detail').textContent = MODE_DETAIL[settings.mode] ?? '';
 
   const pct = Math.round(settings.duckVolume * 100);
   document.getElementById('duckVolume').value = String(pct);
@@ -684,6 +780,11 @@ chrome.storage.onChanged.addListener((_changes, area) => {
     renderStatus().catch(() => { /* the box already says what it can */ });
   }, 150);
 });
+
+// Time moves the curve even when nothing is written: the dot walks right and old dips
+// leave on the left. Once every ten seconds is as smooth as a fifteen-minute axis needs.
+// Guarded because the tests run this file in a bare context with no interval at all.
+if (typeof setInterval === 'function') setInterval(() => paintCurve(lastDips), 10_000);
 
 // ------------------------------------------------------------ start
 

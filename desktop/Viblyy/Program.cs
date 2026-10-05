@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.Json;
 using Viblyy;
 
 // Viblyy Desktop. The plan and its order are in docs/desktop.md, under "Viblyy Desktop -
@@ -11,6 +9,14 @@ using Viblyy;
 // hook opens a console window. The commands that print attach to the console they were
 // started from; see Terminal.
 
+// What the shared code (Viblyy.Core) is given from Windows, before anything reads a setting,
+// a file or a token: a file in the package's LocalState for choices when packaged and the
+// registry when not, the package's or the user's folder for files, and DPAPI for the account.
+SettingsStore.Current = Packaged.IsPackaged ? PackagedSettings.Open(Packaged.DataFolder) : new RegistrySettingsStore();
+AppPlatform.DataFolder = Packaged.DataFolder;
+AppPlatform.Secrets = new DpapiSecretBox();
+AppPlatform.SystemLanguages = WindowsLanguages.Preferred;
+
 // No arguments at all is the common case — a double-click, or Windows at login — so the
 // rest is taken with Skip rather than args[1..], which throws on an empty array.
 var command = args.Length > 0 ? args[0].ToLowerInvariant() : "tray";
@@ -18,7 +24,12 @@ var rest = args.Skip(1).ToArray();
 
 // Chrome starting the host for the extension (NativeHost). First, before anything touches
 // the console: here stdin and stdout are Chrome's pipes.
-if (NativeHost.IsLaunch(args)) return NativeHost.Serve(Inbox.PipeNameForCurrentUser());
+if (NativeHost.IsLaunch(args)) return WindowsNativeHost.Serve(Inbox.PipeNameForCurrentUser());
+
+// The sign-in page handing its code back through viblyy://. The code waits beside the log for
+// the app, which is asked to look, or started to (Protocol). Before the command: the link is
+// the first argument, and would otherwise read as an unknown command.
+if (Protocol.LinkOf(args) is { } link) return SignedIn(link);
 
 if (command is not ("tray" or "settings" or "flyout" or "quit")) Terminal.Attach();
 
@@ -34,6 +45,12 @@ return command switch
     "hooks" => PrintHooks(),
     _ => Usage(),
 };
+
+static int SignedIn(string link)
+{
+    if (SignInLink.CodeFrom(link) is { } code) AccountStore.Default().LeaveCode(code);
+    return OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.SignIn) ? 0 : Tray(["--signin"]);
+}
 
 static int Tray(string[] rest)
 {
@@ -51,6 +68,7 @@ static int Tray(string[] rest)
     using var single = AppHost.TryBeTheOnlyOne(pipeName);
     var page = rest.Contains("--settings") ? OpenRequest.Page.Settings
         : rest.Contains("--flyout") ? OpenRequest.Page.Flyout
+        : rest.Contains("--signin") ? OpenRequest.Page.SignIn
         : OpenRequest.Page.Now;
     if (single is null)
     {
@@ -117,50 +135,35 @@ static async Task<int> RunAsync()
 
 static void Print(Signal s) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.fff}  {LogFile.Line(s)}");
 
-// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]`
+// `viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]`,
+// read by SignalCommand, which the macOS app shares.
 //
 // Never fails a hook over the app being closed: that exits 0 without a word. Only a
-// malformed command line exits non-zero, because that is a mistake in the hook's
-// configuration and the only moment anyone will see it.
+// malformed command line exits non-zero (SignalCommand).
 static int SendSignal(string[] rest)
 {
-    if (rest.Length == 0 || !Signal.Events.Contains(rest[0]))
+    if (SignalCommand.Parse(rest, out var error) is not { } command)
     {
-        Console.Error.WriteLine($"viblyy signal: the first argument must be one of {string.Join(", ", Signal.Events)}.");
+        Console.Error.WriteLine(error);
         return 2;
     }
 
-    var ev = rest[0];
-    string? source = null, session = null, cwd = null, transcript = null;
-    for (var i = 1; i < rest.Length; i++)
-    {
-        var value = i + 1 < rest.Length ? rest[i + 1] : null;
-        switch (rest[i])
-        {
-            case "--source" when value is not null: source = value; i++; break;
-            case "--session" when value is not null: session = value; i++; break;
-            case "--cwd" when value is not null: cwd = value; i++; break;
-            default:
-                Console.Error.WriteLine($"viblyy signal: did not understand '{rest[i]}'.");
-                return 2;
-        }
-    }
-
-    if (string.IsNullOrWhiteSpace(source))
-    {
-        Console.Error.WriteLine("viblyy signal: --source is required, e.g. --source claude-code.");
-        return 2;
-    }
+    var (ev, source, session, cwd, wsl) = command;
+    string? transcript = null;
 
     // A hook hands its context over stdin. Arguments win over it, so the command can be
     // tried by hand with a made-up session.
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = ReadHookInput();
+        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
+
+    // From WSL the transcript's path is Linux's, and the app reads it from Windows. The
+    // folder stays as Linux wrote it: it is only shown, and /home/me/app reads as app.
+    if (wsl is not null && transcript is not null) transcript = Wsl.ToWindows(transcript, wsl);
 
     var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript));
 
@@ -171,32 +174,6 @@ static int SendSignal(string[] rest)
     return 0;
 }
 
-// Claude Code writes one JSON object to the hook's stdin and closes it. The wait is bounded
-// anyway: a caller that leaves stdin open would otherwise hang the user's terminal on a
-// read that never ends, and a signal without a session is better than a stuck prompt.
-static (string? Session, string? Cwd, string? Transcript) ReadHookInput()
-{
-    var read = Task.Run(() =>
-    {
-        using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-        return reader.ReadToEnd();
-    });
-    if (!read.Wait(TimeSpan.FromMilliseconds(300)) || string.IsNullOrWhiteSpace(read.Result))
-        return (null, null, null);
-
-    try
-    {
-        using var doc = JsonDocument.Parse(read.Result);
-        if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null, null);
-        var root = doc.RootElement;
-        return (Signal.Text(root, "session_id"), Signal.Text(root, "cwd"), Signal.Text(root, "transcript_path"));
-    }
-    catch (JsonException)
-    {
-        return (null, null, null);
-    }
-}
-
 static int Usage()
 {
     Console.Error.WriteLine("""
@@ -205,9 +182,10 @@ static int Usage()
           viblyy settings | flyout       The same, opening Settings or the flyout
           viblyy quit                    Quit the running app; the music goes back up first
           viblyy run                    The same app in this console, printing every signal
-          viblyy signal <event> --source <name> [--session <id>] [--cwd <path>]
+          viblyy signal <event> --source <name> [--session <id>] [--cwd <path>] [--wsl <distro>]
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
+                                         --wsl names the WSL distribution a hook runs in.
           viblyy hooks                   Print the Claude Code hooks, with this exe's path in them
           viblyy hooks install           Write them into ~/.claude/settings.json, keeping what is there
         """);

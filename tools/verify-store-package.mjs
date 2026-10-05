@@ -49,16 +49,18 @@ try {
   // ============================================ the permission surface
 
   /*
-    Deferred to v1.1 and asserted here rather than trusted. A wildcard optional host
-    permission is the widest thing a manifest can say; Google states plainly that it
-    lengthens review and it shows in the install prompt. If it comes back, it should come
-    back on purpose — with the field it exists for, and a justification written for the
-    review form.
+    Back on purpose in 1.1.0 (2026-09-28), as this line asked: the popup's "Allow on <site>"
+    requests one site at a time, and docs/store-listing.md carries the justification for
+    the review form. A wildcard optional host permission is the widest thing a manifest can
+    say and Google states plainly that it lengthens review, so it is held to exactly the
+    one pattern the popup needs. Anything else here is a change to argue for, not to drift
+    into.
   */
-  if (manifest.optional_host_permissions !== undefined) {
+  const optional = manifest.optional_host_permissions;
+  if (optional !== undefined && JSON.stringify(optional) !== '["*://*/*"]') {
     problems.push(
-      `optional_host_permissions is back (${JSON.stringify(manifest.optional_host_permissions)}) — ` +
-      'v1 ships the named sites only; if this is intended, the review form needs a justification with it');
+      `optional_host_permissions is ${JSON.stringify(optional)} — ` +
+      'the popup requests one site at a time under ["*://*/*"] and nothing else; if this is intended, the review form needs a justification with it');
   }
 
   const hosts = manifest.host_permissions ?? [];

@@ -1,5 +1,5 @@
 /*
- * Viblyy — the website's two server-side routes.
+ * Viblyy — the website's server-side routes.
  *
  * GET /providers.json is the provider registry, and it runs through the Worker for one
  * header the assets do not send: `Access-Control-Allow-Origin: *`. The extension fetches
@@ -27,6 +27,14 @@
  * page, and the page reads ?notify= to say how it went. With JavaScript the page asks for
  * JSON and stays where it is.
  *
+ * POST /api/account/delete is Viblyy Desktop's "Delete account" (docs/accounts.md).
+ * The app sends the person's own AuthKit access token. The Worker checks its signature
+ * against WorkOS's public keys for this client, and deletes the user the token names with
+ * the API key — the one key that may, and the reason this is here and not in the app. The
+ * key is a Worker secret, never in this repository:
+ *   npx wrangler secret put WORKOS_API_KEY
+ * Nothing is kept about the request. Until the client id and the secret exist, it answers 503.
+ *
  * Every other request goes straight to the assets without running any of this. worker/ sits
  * outside site/ so its source is never served as a file.
  */
@@ -45,6 +53,8 @@ export default {
       res.headers.set("Access-Control-Allow-Origin", "*");
       return res;
     }
+
+    if (url.pathname === "/api/account/delete") return deleteAccount(request, env);
 
     if (url.pathname !== "/api/notify") return env.ASSETS.fetch(request);
     if (request.method !== "POST") {
@@ -78,3 +88,88 @@ export default {
     return answer("ok", 200);
   },
 };
+
+const WORKOS = "https://api.workos.com";
+
+/**
+ * Deletes the account whose access token came with the request, and only that one: the id
+ * is the `sub` of a token WorkOS signed for this client, never something the caller says.
+ */
+async function deleteAccount(request, env) {
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  }
+  const clientId = env.WORKOS_CLIENT_ID;
+  const key = env.WORKOS_API_KEY;
+  if (!clientId || clientId.includes("REPLACE_") || !key) {
+    return Response.json({ error: "accounts are not set up" }, { status: 503 });
+  }
+
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) return Response.json({ error: "no access token" }, { status: 401 });
+
+  let claims;
+  try {
+    claims = await verifiedClaims(token, clientId);
+  } catch {
+    return Response.json({ error: "could not reach the account service" }, { status: 502 });
+  }
+  if (!claims || typeof claims.sub !== "string" || !claims.sub) {
+    return Response.json({ error: "the access token is not valid" }, { status: 401 });
+  }
+
+  try {
+    const gone = await fetch(`${WORKOS}/user_management/users/${encodeURIComponent(claims.sub)}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${key}` },
+    });
+    // Already gone is what was asked for.
+    if (!gone.ok && gone.status !== 404) {
+      return Response.json({ error: "the account could not be deleted" }, { status: 502 });
+    }
+  } catch {
+    return Response.json({ error: "could not reach the account service" }, { status: 502 });
+  }
+  return Response.json({ deleted: true });
+}
+
+/**
+ * The token's claims if WorkOS signed it for this client and it has not expired; null if
+ * not. Throws only when the keys cannot be fetched, which is WorkOS's trouble, not the
+ * caller's. RS256 against the client's JWKS — the same check WorkOS's own SDKs make.
+ */
+async function verifiedClaims(token, clientId) {
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try {
+    header = JSON.parse(base64UrlText(parts[0]));
+    claims = JSON.parse(base64UrlText(parts[1]));
+  } catch {
+    return null;
+  }
+  if (header.alg !== "RS256" || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
+
+  const res = await fetch(`${WORKOS}/sso/jwks/${encodeURIComponent(clientId)}`);
+  if (!res.ok) throw new Error(`jwks ${res.status}`);
+  const { keys = [] } = await res.json();
+  const jwk = keys.find(k => k.kid === header.kid && k.kty === "RSA");
+  if (!jwk) return null;
+
+  const publicKey = await crypto.subtle.importKey(
+    "jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true },
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, base64UrlBytes(parts[2]), signed);
+  return good ? claims : null;
+}
+
+function base64UrlBytes(text) {
+  const b64 = text.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(text.length / 4) * 4, "=");
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+
+function base64UrlText(text) {
+  return new TextDecoder().decode(base64UrlBytes(text));
+}

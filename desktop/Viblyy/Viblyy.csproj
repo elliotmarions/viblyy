@@ -14,9 +14,14 @@
     <AssemblyName>viblyy</AssemblyName>
     <!-- Shown in Settings. Kept equal to the package's version in tools/pack-msix.ps1, whose
          fourth number the Store reserves. -->
-    <Version>1.0.1</Version>
+    <Version>1.0.3</Version>
     <!-- Generated from tools/vibly.svg by tools/build-icons.mjs; never edit it by hand. -->
     <ApplicationIcon>viblyy.ico</ApplicationIcon>
+    <!-- WFO1000 (new in .NET 9's WinForms) asks every public property on a control how the
+         Visual Studio designer should write it into generated code. Nothing here is made in
+         the designer: every window is built in code (Ui/), so there is no generated code for
+         the answer to go into. -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +30,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
+    <ProjectReference Include="..\Viblyy.Core\Viblyy.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

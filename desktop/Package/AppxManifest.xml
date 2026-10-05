@@ -13,7 +13,10 @@
 
   unvirtualizedResources so that the app's writes to HKCU are the real ones: Chrome reads
   one of them to find Viblyy Desktop when the extension asks for it (see Properties, and
-  NativeHost.cs).
+  NativeHost.cs). That key is the only thing the packaged app writes outside its package;
+  its choices are a file in LocalState (PackagedSettings.cs), and Settings > Before you
+  uninstall takes the key out (TrayApp.PrepareUninstall). What the Store was told is in
+  docs/store-unvirtualized-resources.md.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -41,9 +44,9 @@
 
          Until 2026-09-25 only that key was excluded (virtualization:ExcludedKeys), which is
          Windows 11 only: on Windows 10 the key went into the package's private hive, and
-         the extension said "Viblyy Desktop was not found" with the app running. The price
-         of all of HKCU: Viblyy's preferences (Software\Viblyy) stay after an uninstall, as
-         the Chrome key already did. -->
+         the extension said "Viblyy Desktop was not found" with the app running. So that all
+         of HKCU being real costs nothing else, the packaged app writes no other key there:
+         its preferences went from Software\Viblyy to LocalState on 2026-10-01. -->
     <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
 
@@ -70,6 +73,14 @@
           <uap3:AppExecutionAlias>
             <desktop:ExecutionAlias Alias="viblyy.exe" />
           </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- The sign-in page's way back: viblyy://signin?code=... starts viblyy.exe with the
+             link as its argument, and the running app takes the code (Protocol.cs,
+             docs/accounts.md). -->
+        <uap3:Extension Category="windows.protocol" Executable="viblyy.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="viblyy" Parameters="&quot;%1&quot;">
+            <uap:DisplayName>Viblyy</uap:DisplayName>
+          </uap3:Protocol>
         </uap3:Extension>
         <!-- Start with Windows. Off until the person ticks it in the tray's menu; Windows
              lists it under Settings > Apps > Startup. -->
