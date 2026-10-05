@@ -373,6 +373,25 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   answer. Since that day the tab gives way for the whole of its twin's turn
   (`TurnTracker.TwinHeld`). A session in the cloud has no hook to say otherwise, and is
   not tried: typing mid-turn there most likely still ducks.
+- **The same, with the change in the app.** Build 81 (run 37310769729, notarized, from
+  `test/mac-staging-signin-do-not-merge`: `main` with Staging's client id), put over the
+  one in Applications and started at 14:49:24. Accessibility was still allowed, and the
+  browser was listening half a second after the start. In a turn from 14:49:46 to 14:53:33
+  the button went at 14:52:37.8 with "Send" in its place, showed at 14:52:54.9, went at
+  14:53:01.1 and showed at 14:53:04.0, as text was typed and taken out again. Spotify
+  stayed at 53, heard and in the log, and went to 8 at the hook's end as usual.
+- **The sign-in** (step 3), with that build, since `main`'s has the account off. Sign-in
+  opened in the browser at 14:49:27.3, Google was chosen, the browser asked whether to open
+  Viblyy and was allowed, and the app said "signed in as …" at 14:49:38.1: 10.8 s, with no
+  code copied. macOS hands `viblyy://signin` to the app in Applications. Once more
+  afterwards the same way, 14:55:00.7 to 14:55:17.1. This is WorkOS's Staging; Production
+  does not exist yet (`accounts.md`).
+- **Signed out while the music was down** (step 7). Down at 14:53:35 after an answer,
+  53 → 8. "Sign out" at 14:54:27.135: the restore was decided the next millisecond and
+  Spotify was at 53 again at 14:54:28.6; `account.dat` was gone. The next turn, 14:54:39
+  to 14:54:50.9, began with "not signed in: the music stays where it is", and Spotify
+  stayed at 53 through its end, heard and in the log. Signed in again, the next send said
+  "signed in: the music follows the answers again".
 - **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
@@ -385,8 +404,7 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
 2. A session in the cloud in the Code tab, minimised.
 3. Claude Desktop in another language than English.
 4. A whole Claude Code turn in a terminal.
-5. The account: this build's `AccountConfig.ClientId` is the placeholder, so Settings said
-   "No account needed on this build" and `viblyy://signin` was not exercised.
+5. The paste-a-code way in, and deleting the account.
 6. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
@@ -524,8 +542,8 @@ developer.apple.com and signing a new release with a new one.
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The first time, 2026-10-04, is in
 [Measured on a Mac](#measured-on-a-mac-2026-10-04): steps 1, 2, 4, 5, 8 and most of 9 were
-done, step 3 could not be (the account is off in this build), and 6 and 10 were done the
-day after.
+done, and 6 and 10 the day after. Steps 3 and 7 were done that second day too, with a
+build that has Staging's client id, since the account is off in `main`'s.
 Step 1 went wrong before it went right — the app was opened in the image's window — which
 is what `RunsFrom` is for. The log is in
 `~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).
