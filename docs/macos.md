@@ -329,13 +329,27 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   Applications by the next notarized build, the browser was listening again three seconds
   after its start, with nothing done in Chrome.
 
+- **Apple Music**, playing at 100 with Spotify paused: 100 → 15 at 13:43:20, 1.4 s after
+  the duck was decided, and back to 100 at 13:43:52.8, 1.3 s after the send. Music reads
+  what it is given, so nothing had to be given one more. macOS did not ask then whether
+  Viblyy may control Music. The likely reason is that it had asked the day before: a duck
+  reads every listed player that is running, playing or not, Music was running and
+  stopped at the first duck of 2026-10-04, and that duck waited 3.8 s. Nobody wrote down
+  how many questions there were.
+- **"As it arrives", for Claude Code.** Chosen in Settings at 13:44:30 ("duck at:
+  on-response-start" in the log). An aside before a tool call, and fifteen seconds of the
+  tool, moved nothing. The answer that ended the turn was written to the transcript at
+  13:45:32.143, the duck was decided in the same millisecond, Music read 15 at 13:45:33.6,
+  and the hook's turn-end came at 13:45:33.694: 1.55 s after the answer, inside what
+  Windows measured (0.25–1.64 s). One turn, in the Code tab.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
 1. Another Space, full screen, closed with Cmd+W, and an answer that ends while hidden or
    with the screen locked.
 2. A session in the cloud in the Code tab, minimised.
 3. Claude Desktop in another language than English.
-4. Apple Music, "As it arrives", and a whole Claude Code turn in a terminal.
+4. A whole Claude Code turn in a terminal.
 5. The account: this build's `AccountConfig.ClientId` is the placeholder, so Settings said
    "No account needed on this build" and `viblyy://signin` was not exercised.
 6. The ChatGPT app, and an Intel Mac.
@@ -475,8 +489,7 @@ developer.apple.com and signing a new release with a new one.
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
 Windows measurements are written into `desktop.md`. The first time, 2026-10-04, is in
 [Measured on a Mac](#measured-on-a-mac-2026-10-04): steps 1, 2, 4, 5, 8 and most of 9 were
-done, step 3 could not be (the account is off in this build), 10 was done the day after,
-and 6 was not.
+done, step 3 could not be (the account is off in this build), and 6 and 10 were done the day after.
 Step 1 went wrong before it went right — the app was opened in the image's window — which
 is what `RunsFrom` is for. The log is in
 `~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).
