@@ -475,15 +475,32 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
 
+- **The chat, typed at mid-answer**, 2026-10-05 evening, with build 37329788819: a long
+  answer in the chat, a word typed in the box while it was written, and the music went
+  down under the typing. The chat's stop button gives its place to Send for a draft, as
+  the Code tab's does, so the chat's reader takes the same rule since that day
+  (`StopButtonTurns.DraftHidesStop`, `ChatDraftTests`), on Windows too, where the chat is
+  the same page but this was not measured.
+- **Claude Desktop in French**, the same evening: Claude takes the language only after
+  ⌘Q and a new start, and then `config.json` says it; Now showed the notice and Settings'
+  Claude Desktop row said the same.
+
+- **A session in the cloud in the Code tab, minimised**, the same evening, Claude's CPU
+  summed once a second with `ps`: sent at 17:26:40 ("read the repo and sum up each
+  folder") and minimised at once; 0.1–0.5 % from 17:26:41, one rise of 20–22 % at
+  17:29:48–49 and quiet again; the window back at 17:30:00 with the answer done. The work is
+  on the server, so nothing streams on the Mac, and the one rise is most likely the end
+  arriving. One turn with no tool steps is too little to end a turn on: a rise like it may
+  come at each step of a longer one. Not followed, as before; measured again after the launch.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
    a Mac that has the chat cache.
 2. A session in the cloud in the Code tab, minimised, and the draft rule with a build
    that has it.
-3. Claude Desktop in another language than English.
-4. The paste-a-code way in, and deleting the account.
-5. The ChatGPT app, and an Intel Mac.
+3. The paste-a-code way in, and deleting the account.
+4. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
 

@@ -113,7 +113,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             uia.CreateOrConditionFromArray(StopLabels.Append(SendLabel).Append(CodeStopLabel).Append(CodeSendLabel)
                 .Select(l => uia.CreatePropertyCondition(NameProperty, l)).ToArray()));
 
-        var turns = new StopButtonTurns();
+        // The chat's stop button gives its place to Send while a draft is typed, as the Code
+        // tab's does: measured on a Mac, 2026-10-05, and taken on Windows as the same page
+        // (StopButtonTurns.DraftHidesStop).
+        var turns = new StopButtonTurns(draftHidesStop: true);
         // The Code tab has neither the chat's cache nor a usable CPU: the app works at 3-5 %
         // idle and 10-30 % through a cloud turn (2026-09-27), with nothing that marks the end.
         // Minimised, a local session's turn ends when Claude Desktop counts it as finished
