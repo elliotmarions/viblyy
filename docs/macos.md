@@ -39,7 +39,7 @@ before anything is read:
   Viblyy paused is played again, and a duck a crash left is put back at the next start
   (`DuckJournal`, `Recovery`).
 - **Claude Desktop**, its chat and its Code tab, through the Accessibility API, once macOS
-  allows it — written, and **not yet measured on a Mac**: see
+  allows it. Measured on a Mac on 2026-10-04, shown, behind another app and minimised: see
   [Claude Desktop on the Mac](#claude-desktop-on-the-mac).
 - **The ChatGPT app's Chat mode**, through the same permission — written, and **not yet
   measured on a Mac**: see [The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac).
@@ -51,6 +51,13 @@ before anything is read:
   `NativeMessagingHosts` of each Chromium browser that is installed (Chrome and its channels,
   Chromium, Edge, Brave, Vivaldi, Arc), since each reads only its own folder on the Mac.
 - The menu bar: what the music is doing, Settings, Quit. No Dock icon.
+- **Run from the disk image**, or from a copy macOS has translocated, the app writes its own
+  path nowhere — not the browsers' manifests, not Claude Code's hooks, not the login item —
+  and Settings is one card, Move Viblyy to Applications (`RunsFrom`). Both happened within
+  minutes on the first Mac, 2026-10-04: opened in the image's window the app ran from
+  `/Volumes/Viblyy/Viblyy.app`, and a quarantined copy that Finder had not moved ran from
+  `/private/var/folders/…/AppTranslocation/<id>/d/Viblyy.app`; each wrote that path into
+  Chrome's manifest.
 - **Updates, told and not installed.** The app is a download, so nothing updates it. Once at
   the start and once a day it reads `https://viblyy.com/mac/latest.json`
   ([`site/mac/latest.json`](../site/mac/latest.json): a version and a link on viblyy.com,
@@ -87,7 +94,10 @@ In the order they are needed for the launch:
    to be: GitHub's runners have system integrity protection off, and then the hardened
    runtime is enforced for no program, whoever signed it (a plain C program signed the same
    way took a library through `DYLD_INSERT_LIBRARIES`, 2026-10-02). Whether the JIT needs
-   more than the two entitlements is seen on a Mac, in [Testing it on a Mac](#testing-it-on-a-mac).
+   more than the two entitlements was seen on a Mac on 2026-10-04, with system integrity
+   protection on: a plain program took the inserted library and Viblyy refused it, so the
+   hardened runtime is enforced there, and the notarized app started, drew Settings and
+   followed Claude Desktop for an evening. The two entitlements are enough.
    The certificate is made from Windows: see [Signing and notarizing](#signing-and-notarizing).
 2. ~~**A .dmg**~~ — done 2026-09-29: [`tools/make-dmg.sh`](../tools/make-dmg.sh) puts the
    app and an Applications link on an image per chip, signed and notarized with the app
@@ -96,8 +106,9 @@ In the order they are needed for the launch:
    rather than arranged in Finder, and CI keeps a screenshot of it as `dmg-window`.
 3. **Claude Desktop, measured, and the ChatGPT app's Chat mode.** Decided 2026-10-01: the Mac
    app is not released until it follows Claude Desktop the way the Windows app does. The
-   watcher is written ([Claude Desktop on the Mac](#claude-desktop-on-the-mac)); what is left
-   is the measurement like D5's on a Mac ([`desktop.md`](desktop.md)), and whatever it changes.
+   watcher is written and, since 2026-10-04, measured
+   ([Measured on a Mac](#measured-on-a-mac-2026-10-04)); what is left of it is in that
+   section's last list. The ChatGPT app was not on that Mac, and is not measured.
    The ChatGPT app's Chat mode is written too, 2026-10-01, and waits for the same session
    ([The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac)).
    The measurement is ready to run: [`tools/macos-probe/ax.swift`](../tools/macos-probe/ax.swift)
@@ -158,8 +169,9 @@ works. The permission is kept per signature, so an ad hoc build has to be allowe
 after every build; a Developer ID build keeps it. No entitlement is needed: the app is not
 sandboxed.
 
-**Not measured, in the order the probe answers them** (`tools/macos-probe/ax.swift`, and
-`viblyy look` for the app's own reading of the same window):
+**What was not measured when it was written, in the order the probe answers them**
+(`tools/macos-probe/ax.swift`, and `viblyy look` for the app's own reading of the same
+window). The answers of 2026-10-04 are in [Measured on a Mac](#measured-on-a-mac-2026-10-04):
 
 1. The buttons' names and roles in the Mac's tree, and whether `AXDescription` or `AXTitle`
    carries them. The watcher reads the first and then the second, of `AXButton`,
@@ -208,6 +220,86 @@ with none of the four buttons in it, as it should be. The first try stood still 
 minutes, on `open` waiting for Gatekeeper and not on the look; the look got its two-second
 limit all the same, and a look given up on counts as no look. That is all a signed-out
 window can say: the list above stands until a Mac with a chat in it.
+
+### Measured on a Mac, 2026-10-04
+
+One Mac: Apple silicon with 8 cores, macOS 26.6.2 (25G83), system integrity protection on,
+Claude Desktop 2.19675.0 in English on a system in Swedish, Spotify, and the notarized
+Viblyy 0.1.0 of run 37199405133, dragged to Applications. The session was a Code tab
+session in Claude Desktop itself, so every answer in it was a turn to follow. Times are the
+Mac's own clock, from `viblyy.log` and `tools/mac-session.sh record`.
+
+**The names are the Windows names.** `AXButton` with `AXDescription`: "Stop response" and
+"Send message" in the chat, "Stop" and "Send" in the Code tab; a send button with nothing
+to send is there and disabled. Nothing had to be tuned.
+
+**A look** is 320–500 elements in 37–73 ms (the probe, which reads more, 630–750 nodes in
+40–80 ms). The first look after `AXManualAccessibility` is set sees 15 elements: the tree
+is built a moment later, as `Describe` already waits for.
+
+| | Sent | Answer done | Music down | By |
+|---|---|---|---|---|
+| Code tab, shown | — | 22:26:47.5 | 22:26:49.9 | hook, and the button 0.16 s after it |
+| Chat, shown | 22:30:14.9 | 22:30:31.7 | 22:30:34.1 | button |
+| Chat, behind Spotify's window | 22:31:01.6 | 22:31:12.3 | 22:31:14.7 | button |
+| Chat, minimised | 22:37:50.1 | 22:38:12.5 | 22:38:14.9 | CPU |
+| Chat, minimised | 22:38:56.8 | 22:39:20.7 | 22:39:23.0 | CPU |
+| Code tab, minimised | — | 22:47:48.7 | 22:47:51.6 | hook; the session's file said so at 22:47:51.9 |
+
+- **Behind another app's window the tree goes on moving**: the stop button went 10.7 s
+  after the send, with Spotify in front. Covered is shown, the Windows answer, and
+  `Covered` stays as it is.
+- **Minimised, the tree stands still**, as on Windows: the probe had "Stop response"
+  standing from 22:31:37 until the window came back at 22:32:24, and it went in that same
+  look.
+- **The CPU, minimised**, in percent of the whole machine, a second at a time: up to 1.3 for
+  the first seconds after the minimise, 0.15–0.50 while the answer streamed, one
+  second at 7.6 and at 1.1 at its end, then 0.05–0.15. `MinimisedAnswer`'s Windows numbers
+  ended both answers, 22 s and 24 s after the send. The margins are thin: streaming read
+  0.15–0.17 for single seconds, which is the quiet level. Two answers of four hundred
+  words on one Mac; a long one, one with a web search, and an Intel Mac are not measured.
+- **The probe hides that step.** With `viblyy-ax-probe watch` running beside Viblyy the
+  same answer read about 1 % throughout (0.7–1.6), before and after its end, and was never ended:
+  serving the probe's walks is Claude Desktop's own CPU. A minimised answer is measured
+  with `VIBLYY_NO_PROBE=1 tools/mac-session.sh record`.
+- **There was no chat cache.** `IndexedDB/https_claude.ai_0.indexeddb.blob` did not exist,
+  before or after five chat answers; `https_claude.ai_0.indexeddb.leveldb` beside it did.
+  Chromium writes a value as a file of its own only when it is large, so on a Mac where
+  the chat has hardly been used the cache is inside the database, and the CPU is all there
+  is. `ChatCacheFiles` looks for the folder once, at the start: one that appears later is
+  not read until Viblyy is started again.
+- **The Code tab's session files are there**: `claude-code-sessions` under Claude Desktop's
+  folder, and `completedTurns` went up 3.2 s after the hook's turn-end, minimised. The Mac
+  watcher reads them since that day (`CodeSessionFiles`, as on Windows since #150).
+- **Claude Code's hooks fire for a local session in the Code tab**, within half a second of
+  the button either way and nearly always before it. The tracker took the two for one turn
+  each time.
+
+**The players.** Spotify went 41 → 6 over the ramp and back within 1.1 s of the send.
+macOS asked once whether Viblyy may control Spotify, and the first duck waited 3.8 s on
+that question. Spotify reads one lower than it is given at most levels (given 48–52 it
+read 47–51; given 40, 60 or 100, what it was given), and three answers took it 52 → 51 →
+50 → 49: the restore now gives one more when the level reads one short (`LandAsync`), and
+three answers with that build read 48, 6, 48 each time. With the same build, through
+`viblyy signal`: a volume moved by hand to 30 while down was left at 30; `quit` with the
+music down put it back to 48 first; under Pause, Spotify was paused and played again; and
+after `kill -9` with the music at 6, the next start put it back to 48 from the journal.
+
+**Not tried on that Mac**, and so still the Windows answers:
+
+1. Another Space, full screen, hidden with Cmd+H, and closed with Cmd+W.
+2. **The screen locked.** With the probe and an earlier build running, the tree read
+   20 481 elements from the second the screen locked (13:43:24) for as long as it was
+   recorded, two hours; each walk took 0.9–1.7 s, Viblyy gave up on every look, and Claude
+   Desktop stood at 80–100 % of a core whenever it was read. Seen once, with two readers, and not tried
+   again with Viblyy alone: whether the app should stop looking while `loginwindow` is in
+   front is not decided.
+3. A session in the cloud in the Code tab, minimised.
+4. Claude Desktop in another language than English.
+5. Apple Music, "As it arrives", and the extension's link in Chrome (step 10).
+6. The account: this build's `AccountConfig.ClientId` is the placeholder, so Settings said
+   "No account needed on this build" and `viblyy://signin` was not exercised.
+7. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
 
@@ -342,5 +434,9 @@ developer.apple.com and signing a new release with a new one.
    switch is on.
 
 Write what happened into this file, with the Mac, the macOS version and the chip, the way the
-Windows measurements are written into `desktop.md`. The log is in
+Windows measurements are written into `desktop.md`. The first time, 2026-10-04, is in
+[Measured on a Mac](#measured-on-a-mac-2026-10-04): steps 1, 2, 4, 5, 8 and most of 9 were
+done, step 3 could not be (the account is off in this build), and 6 and 10 were not.
+Step 1 went wrong before it went right — the app was opened in the image's window — which
+is what `RunsFrom` is for. The log is in
 `~/Library/Application Support/Viblyy/viblyy.log` (Settings → Open the log).

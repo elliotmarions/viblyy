@@ -43,6 +43,9 @@ public sealed class SettingsWindow : Window
     private readonly Button _signOut = new() { Content = "Sign out" };
     private readonly Button _delete = new() { Content = "Delete account…" };
     private readonly StackPanel _settingsBody = new() { Spacing = 10 };
+    // From a disk image or a translocated copy this card is the page (RunsFrom): every
+    // choice below it would be made in an app that has to be moved first.
+    private readonly StackPanel _moveCard = new() { Spacing = 8, IsVisible = false };
     private bool _deleteAsked;
 
     public SettingsWindow(MenuBarApp app)
@@ -133,6 +136,18 @@ public sealed class SettingsWindow : Window
         };
         _download.Click += (_, _) => { if (_app.Updates.Available is { } r) MenuBarApp.OpenUrl(r.Url); };
 
+        if (RunsFrom.Body(RunsFrom.Here) is { } move)
+        {
+            var quit = new Button { Content = "Quit Viblyy", Classes = { "accent" } };
+            quit.Click += (_, _) => _ = _app.QuitAsync();
+            _moveCard.Children.AddRange([
+                new TextBlock { Text = RunsFrom.Title, FontSize = 20, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = move, TextWrapping = TextWrapping.Wrap },
+                quit,
+            ]);
+            _moveCard.IsVisible = true;
+        }
+
         var openLog = new Button { Content = "Open the log" };
         openLog.Click += (_, _) => Open(Path.GetDirectoryName(_app.LogPath)!);
 
@@ -142,7 +157,7 @@ public sealed class SettingsWindow : Window
             {
                 Margin = new Thickness(24),
                 Spacing = 10,
-                Children = { _accountCard, _settingsBody },
+                Children = { _moveCard, _accountCard, _settingsBody },
             },
         };
         _settingsBody.Children.AddRange(
@@ -208,8 +223,8 @@ public sealed class SettingsWindow : Window
         var account = _app.Account;
         var status = account.Status;
         var blocks = status is AccountStatus.SignedOut or AccountStatus.NeedsCheck;
-        _accountCard.IsVisible = blocks;
-        _settingsBody.IsVisible = !blocks;
+        _accountCard.IsVisible = blocks && !_moveCard.IsVisible;
+        _settingsBody.IsVisible = !blocks && !_moveCard.IsVisible;
         _accountTitle.Text = WindowText.AccountTitle(status);
         _accountBody.Text = WindowText.AccountBody(status);
         _signIn.Content = WindowText.AccountButton(status);

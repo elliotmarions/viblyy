@@ -28,6 +28,9 @@
 #
 # VIBLYY          the app's executable, if it is not in /Applications
 # VIBLYY_AX_PROBE the probe, if it is not beside this script or in the current folder
+# VIBLYY_NO_PROBE set to 1, `record` runs without the probe. Its walks are Claude Desktop's
+#                 own CPU, and they hide the step a minimised answer ends on (docs/macos.md,
+#                 2026-10-04): measure a minimised answer with this set.
 
 set -u
 
@@ -120,7 +123,9 @@ record() {
   local volumes=$!
 
   local probing=""
-  if p=$(probe); then
+  if [ "${VIBLYY_NO_PROBE:-}" = 1 ]; then
+    say "no probe, as asked: the buttons are in Viblyy's log only"
+  elif p=$(probe); then
     "$p" watch > "$dir/probe.log" 2>&1 &
     probing=$!
     # The ChatGPT app too, when it is up at the start: the probe leaves at once for an app

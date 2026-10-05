@@ -8,11 +8,12 @@ namespace Viblyy.Mac;
 /// <see cref="StopButtonTurns"/>, and a minimised answer ends from the same cache on disk
 /// (<see cref="ChatCacheFiles"/>), with Claude Desktop's CPU behind it.
 ///
-/// **Written before it was measured.** The Mac has had no measurement like D5's yet
-/// (docs/macos.md, "Claude Desktop on the Mac"): the labels, what the tree does behind another
-/// window or on another Space, what a look costs and how the CPU reads are the Windows
-/// answers, taken over until tools/macos-probe/ax.swift has been run on a Mac. Everything it
-/// sees is in the log as it changes, so the first session with a Mac can be read afterwards.
+/// **Written before it was measured**, and measured on one Mac on 2026-10-04 (docs/macos.md,
+/// "Measured on a Mac"): the labels are the Windows ones, the tree goes on moving behind
+/// another app's window and stands still minimised, a look is some 400 elements in 40 ms,
+/// and the Windows CPU numbers ended two minimised answers. Another Space, a hidden app, a
+/// locked screen and another language are still the Windows answers. Everything it sees is
+/// in the log as it changes, so a session with a Mac can be read afterwards.
 ///
 /// Nothing is read but the four buttons' presence. The chat's text is in the same tree, and
 /// it is never asked for (<see cref="AxButtons"/>).
@@ -45,6 +46,10 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         log($"reading by {tuning.Describe()}");
         var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
         var code = new StopButtonTurns();
+        // The Code tab, minimised: a local session's turn ends when Claude Desktop counts it
+        // as finished in the session's file, as on Windows (CodeSessionFiles). The folder is
+        // there on a Mac (2026-10-04); what its files say there has not been measured.
+        using var sessions = new CodeSessionFiles(log);
         var saved = new SavedAnswers();
         using var cache = new ChatCacheFiles(log);
         var cpuOf = new AppCpu(ProcessName);
@@ -172,6 +177,13 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                             post(new Signal(Source, saidEnd, Session, null));
                         }
                         else log("an answer was saved to Claude Desktop's cache");
+                    }
+
+                    while (sessions.Next())
+                    {
+                        if (code.CountedDone(now) is not { } countedEnd) continue;
+                        log("Code tab: the turn was counted as finished in the session's file, with no window shown");
+                        post(new Signal(Source, countedEnd, CodeSession, null));
                     }
 
                     double? cpu = null;

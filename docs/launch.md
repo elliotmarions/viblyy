@@ -18,6 +18,10 @@ back in draft PR #136. This is the order of that day, and what has to be true be
 - [ ] **The Mac tried on a Mac**: steps 1–9 in [`macos.md`](macos.md#testing-it-on-a-mac), from
       the notarized image, written into that file. This is also the test of
       `Viblyy.entitlements` under the enforced hardened runtime, which the runner cannot give.
+      Begun 2026-10-04 ([`macos.md`](macos.md#measured-on-a-mac-2026-10-04)): the entitlements
+      hold, and Claude Desktop is followed shown, covered and minimised, with Spotify. Left:
+      the sign-in (the account is off in that build), Apple Music, the screen locked, and a
+      notarized build with what that day changed, tried again.
 - [ ] **Cloudflare R2**: bucket `viblyy-downloads`, `download.viblyy.com` connected,
       `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the secrets
       ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).

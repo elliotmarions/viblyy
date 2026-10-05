@@ -53,7 +53,10 @@ public sealed class MacHost(
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 
         // The extension finds the relay through each browser's manifest; see MacNativeHost.
-        MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
+        // Not from a disk image or a translocated copy: the manifest would name a path that
+        // is gone at the next start (RunsFrom).
+        if (RunsFrom.Line(RunsFrom.Here) is { } moveFirst) log($"[viblyy] {moveFirst}");
+        else MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
         // The music in the browser's tabs, through the extension's relay. What the browser
         // caused itself is not sent back; NativeHost.ForExtension leaves it out.
         var outbox = new SocketOutbox(MacNativeHost.OutboxPath, m => log($"[viblyy/browser] {m}"));
