@@ -40,15 +40,23 @@ public sealed class PlayerHands(
     private readonly List<Held> _held = [];
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
+    /// <summary>
+    /// After a duck that found the music: the player it turned down or paused first, or null
+    /// when nothing was playing. For the window's player card, as the Windows hands' outcome.
+    /// </summary>
+    public event Action<Player?>? Ducked;
+
     /// <summary>Who is down now, for the menu.</summary>
     public IReadOnlyList<string> Holding { get { lock (_held) return [.. _held.Select(h => h.Player.Name)]; } }
 
     public async Task DuckAsync(CancellationToken ct)
     {
+        var ran = false;
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             if (_held.Count > 0) return;   // already down: a second answer does not go lower
+            ran = true;
             var share = Math.Clamp(level(), Prefs.MinDuckLevel, Prefs.MaxDuckLevel);
             var pause = mode() == MusicMode.Pause;
 
@@ -79,6 +87,12 @@ public sealed class PlayerHands(
         finally
         {
             _gate.Release();
+        }
+        if (ran)
+        {
+            Player? first;
+            lock (_held) first = _held.Count > 0 ? _held[0].Player : null;
+            Ducked?.Invoke(first);
         }
     }
 

@@ -50,7 +50,13 @@ before anything is read:
   `outbox.sock`, beside it. At every start the app writes `com.viblyy.desktop.json` into
   `NativeMessagingHosts` of each Chromium browser that is installed (Chrome and its channels,
   Chromium, Edge, Brave, Vivaldi, Arc), since each reads only its own folder on the Mac.
-- The menu bar: what the music is doing, Settings, Quit. No Dock icon.
+- The menu bar, since 2026-10-05: the Windows flyout's things as the icon's menu
+  (`MenuBarMenu`) — what the music is doing and who answered, the player and its level,
+  Music back up now, Pause Viblyy (an hour, until tomorrow, until resumed), up to four
+  sessions and Follow, then Open Viblyy, Settings and Quit. A menu rather than a panel:
+  Avalonia gives a Mac's status item a menu and no click of its own
+  (`native/Avalonia.Native/src/OSX/trayicon.mm` sets the menu and nothing else), so a panel
+  under the icon would need an NSStatusItem of Viblyy's own. No Dock icon.
 - **Run from the disk image**, or from a copy macOS has translocated, the app writes its own
   path nowhere — not the browsers' manifests, not Claude Code's hooks, not the login item —
   and Settings is one card, Move Viblyy to Applications (`RunsFrom`). Both happened within
@@ -66,9 +72,25 @@ before anything is read:
   day" in Settings turns it off. **At each release, raise the version in that file after the
   new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
   version newer than `Viblyy.Mac.csproj` builds.
-- Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
-  Claude Desktop (whether macOS allows it, and the button that asks), Open at login (a
-  LaunchAgent), the log.
+- The window, since 2026-10-05, is the Windows window (`desktop.md`, "The window") under a
+  Mac's title bar: the same palette, light and dark, the same type sizes, cards and words,
+  and the extension's icons drawn as lines, since a Mac has no Segoe Fluent Icons
+  (`Viblyy.Mac/Ui`). **Now** has what the Windows page has: the headline, "Music back up
+  now", the player card with the app's own icon (its `.icns`, made a PNG by `sips` once,
+  under `icons` beside the log) or a tab's favicon, the one next step (`Tips`, less the
+  taskbar's), today's three numbers (`DailyTotals`, kept in `stats.json`), the curve of the
+  last fifteen minutes (`LevelHistory`), the sessions with Follow only this, and today's
+  answers. The first start shows the **setup** there, the Windows one's five steps with a
+  Mac's words (`MacText`): the Claude app for Mac, Accessibility on the Connect step, Open at
+  login (turned on at the very first start, as Start with Windows is), Spotify, Apple Music
+  and macOS's question in the last step. `VIBLYY_SETUP=show` opens it again on a Mac that has
+  done it. **Settings** has every row the Windows one has that
+  means something on a Mac — Claude Code's hooks, Claude Desktop (whether macOS allows
+  it, and the button that asks), the ChatGPT app, Music in Chrome, what to do, when, how
+  far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —
+  and one of its own, Spotify and Apple Music. `desktop/Viblyy.Mac.Snap` draws both pages
+  and every step of the setup in both themes to PNG files with no screen: `dotnet run --project desktop/Viblyy.Mac.Snap
+  -- <folder>`.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`, and
   `look`, which says what Viblyy sees of Claude Desktop's window right now.
 - **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until
