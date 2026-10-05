@@ -21,8 +21,9 @@ back in draft PR #136. This is the order of that day, and what has to be true be
       Begun 2026-10-04 ([`macos.md`](macos.md#measured-on-a-mac-2026-10-04)): the entitlements
       hold, and Claude Desktop is followed shown, covered and minimised, with Spotify. The
       notarized build with what that day changed was installed and started there on
-      2026-10-05. Left: the sign-in (the account is off in that build), Apple Music, and
-      a Claude Code turn in a terminal.
+      2026-10-05. Apple Music, "As it arrives", the screen locked and the extension's
+      link were tried that day too. Left: the sign-in (the account is off in that build)
+      and a Claude Code turn in a terminal.
 - [ ] **Cloudflare R2**: bucket `viblyy-downloads`, `download.viblyy.com` connected,
       `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in the secrets
       ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).
