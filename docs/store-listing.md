@@ -76,6 +76,9 @@ list lives on viblyy.com and on the settings page instead, and
 > The most popular AI assistants and music streaming services, with both playing in
 > Chrome tabs. The full list is on viblyy.com and on the extension's settings page.
 >
+> It is made for music, but a video playing on a supported site is turned down the
+> same way.
+>
 > Nothing to set up. Install it and it works.
 >
 > MAKE IT YOURS

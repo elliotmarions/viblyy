@@ -11,7 +11,7 @@ afterwards, when you are going to read and think, that the quiet is needed.
 | Part | Where | Status |
 |---|---|---|
 | Chrome extension (MV3) | `extension/` | in the Chrome Web Store (1.0.6 live; 1.0.7 is the next upload): the AI sites in the registry, web music players |
-| Windows app, Viblyy Desktop | `desktop/` | in the Microsoft Store (1.0.1.0 live, ID 9MZ572TK9D35): Claude Code through its hooks, the Claude desktop app, any program playing sound |
+| Windows app, Viblyy Desktop | `desktop/` | in the Microsoft Store (1.0.1.0 live, ID 9MZ572TK9D35): Claude Code through its hooks, the Claude desktop app, any program playing sound — music first, and films and series in apps such as Netflix too |
 | The provider registry | `extension/src/registry/providers.json` | works: remote updates from `https://viblyy.com/providers.json` |
 | The website | `site/` | viblyy.com, served by Cloudflare Workers from this repository (`worker/`, `wrangler.jsonc`) |
 

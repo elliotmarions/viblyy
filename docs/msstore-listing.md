@@ -19,7 +19,7 @@ Plain text; the capitals are the headings.
 ```
 Viblyy turns your music down when Claude has answered, so you can read, and brings it back up the moment you send your next message. You never touch the volume.
 
-It works with Claude Code, wherever it runs, with the Claude desktop app, and with the ChatGPT app for Windows and Codex. Whatever you are listening to on your PC is turned down to 15 % of its own volume while the answer is on screen.
+It works with Claude Code, wherever it runs, with the Claude desktop app, and with the ChatGPT app for Windows and Codex. Whatever you are listening to on your PC is turned down to 15 % of its own volume while the answer is on screen. It is made for music, but a film or series works the same way, in the Netflix app or any other player.
 
 HEAR WHEN THE ANSWER IS READY
 On speakers, the drop doubles as a notification. Start a long task, step away, and you will hear when the answer is done or waiting for your approval.
@@ -59,6 +59,7 @@ One per field, each under 200 characters.
 Turns your music down when Claude has answered, and back up the moment you send
 Works with Claude Code, the Claude desktop app, the ChatGPT app for Windows and Codex
 Turns whatever is playing down to 15 % of its own volume while you read
+Made for music, and works for films and series too, in the Netflix app or any other player
 Hear when a long task is done, or when the AI is waiting for your approval
 Bring the music back up any time, from the window, the icon or its menu
 Pause Viblyy for an hour, until tomorrow, or until you resume
