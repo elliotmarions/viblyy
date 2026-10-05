@@ -463,6 +463,14 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   ⌘Q and a new start, and then `config.json` says it; Now showed the notice and Settings'
   Claude Desktop row said the same.
 
+- **A session in the cloud in the Code tab, minimised**, the same evening, Claude's CPU
+  summed once a second with `ps`: sent at 17:26:40 ("read the repo and sum up each
+  folder") and minimised at once; 0.1–0.5 % from 17:26:41, one rise of 20–22 % at
+  17:29:48–49 and quiet again; the window back at 17:30:00 with the answer done. The work is
+  on the server, so nothing streams on the Mac, and the one rise is most likely the end
+  arriving. One turn with no tool steps is too little to end a turn on: a rise like it may
+  come at each step of a longer one. Not followed, as before; measured again after the launch.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
