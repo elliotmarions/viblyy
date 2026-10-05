@@ -1,0 +1,67 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Viblyy;
+using Viblyy.Mac.Ui;
+
+// The Mac window, drawn to PNG files: `dotnet run --project desktop/Viblyy.Mac.Snap -- <folder>`.
+// Each page in each theme, with a morning's worth of made-up sessions, and the sign-in card.
+// No window opens, nothing is read from the Mac it runs on, and the settings are its own.
+
+var folder = args.Length > 0 ? args[0] : "snap";
+Directory.CreateDirectory(folder);
+
+AppBuilder.Configure<SnapApp>()
+    .UseSkia()
+    .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
+    .SetupWithoutStarting();
+
+var now = new DateTimeOffset(2026, 10, 5, 10, 30, 0, TimeSpan.FromHours(2));
+SessionInfo Session(string source, string? id, string? cwd, SessionPhase phase, int secondsAgo) =>
+    new($"{source}/{id}", source, id, cwd, phase, now.AddSeconds(-secondsAgo));
+var sessions = new[]
+{
+    Session("claude-code", "047d27db", "/Users/elliot/code/viblyy", SessionPhase.Answered, 8),
+    Session("claude-code", "bf3585c4", "/Users/elliot/code/viblyy-registry", SessionPhase.Working, 40),
+    Session(Sources.ClaudeDesktop, Sources.ClaudeDesktopChat, null, SessionPhase.Waiting, 90),
+};
+var down = new TrackerView(true, sessions[0].Key, null, sessions, now.AddSeconds(-8));
+var up = new TrackerView(false, null, null, sessions.Skip(1).ToList());
+
+WindowView View(TrackerView view, AccountStatus account = AccountStatus.NotRequired, bool allowed = true) => new(
+    View: view, Now: now, HooksInstalled: true, LastHook: now.AddSeconds(-8), DesktopAllowed: allowed, ClaudeLocale: "en-US",
+    ChatGptUnrecognised: false, BrowserLinked: true, OpenAtLogin: true, Account: account,
+    Email: account == AccountStatus.SignedIn ? "elliot@example.com" : null, AccountBusy: false, AccountWaiting: false,
+    AccountProblem: null, NewVersion: null, MoveBody: null, Version: "0.1.0");
+
+foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
+{
+    Prefs.WriteTheme(theme);
+    var name = theme.ToString().ToLowerInvariant();
+    Shot($"now-{name}", View(down), settings: false);
+    Shot($"now-up-{name}", View(up), settings: false);
+    Shot($"settings-{name}", View(down, AccountStatus.SignedIn), settings: true, height: 1500);
+    Shot($"signin-{name}", View(TrackerView.Empty, AccountStatus.SignedOut), settings: false);
+}
+Console.WriteLine($"drawn into {Path.GetFullPath(folder)}");
+return 0;
+
+void Shot(string name, WindowView view, bool settings, int height = 640)
+{
+    var window = new ViblyyWindow(() => view, WindowActions.None) { Height = height };
+    if (settings) window.ShowSettings();
+    window.Show();
+    Dispatcher.UIThread.RunJobs();
+    AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+    Dispatcher.UIThread.RunJobs();
+    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"nothing was drawn for {name}");
+    frame.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    window.Close();
+}
+
+internal sealed class SnapApp : Application
+{
+    public override void Initialize() => Styles.Add(new FluentTheme());
+}

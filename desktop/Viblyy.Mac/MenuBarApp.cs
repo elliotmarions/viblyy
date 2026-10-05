@@ -6,6 +6,7 @@ using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Viblyy.Mac.Ui;
 
 namespace Viblyy.Mac;
 
@@ -35,7 +36,7 @@ public sealed class MenuBarApp : Application
     private NativeMenuItem? _status;
     private NativeMenuItem? _signInItem;
     private NativeMenuItem? _updateItem;
-    private SettingsWindow? _settings;
+    private ViblyyWindow? _window;
     private TrackerView _view = TrackerView.Empty;
     private DateTimeOffset? _lastHook;
     private DateTimeOffset _accountChecked;
@@ -174,7 +175,7 @@ public sealed class MenuBarApp : Application
             _signInItem.Header = WindowText.AccountTitle(Account.Status);
             _signInItem.IsVisible = !may;
         }
-        _settings?.Refresh();
+        _window?.Refresh();
     }
 
     private void ShowUpdate()
@@ -184,14 +185,14 @@ public sealed class MenuBarApp : Application
             _updateItem.Header = release is null ? "" : $"Viblyy {Updates.Show(release.Version)} is out: download…";
             _updateItem.IsVisible = release is not null;
         }
-        _settings?.Refresh();
+        _window?.Refresh();
     }
 
     private void Show(TrackerView view)
     {
         _view = view;
         if (_status is not null) _status.Header = WindowText.Title(view);
-        _settings?.Refresh();
+        _window?.Refresh();
     }
 
     private void Control(string word)
@@ -207,16 +208,77 @@ public sealed class MenuBarApp : Application
 
     private void ShowSettings()
     {
-        if (_settings is null)
+        if (_window is null)
         {
-            _settings = new SettingsWindow(this);
-            _settings.Closed += (_, _) => _settings = null;
+            _window = new ViblyyWindow(State, Actions());
+            _window.Closed += (_, _) => _window = null;
         }
-        _settings.Show();
-        _settings.Activate();
+        _window.Show();
+        _window.Activate();
     }
 
-    /// <summary>The music back first, then away: a closed app is the one state nothing brings it back from.</summary>
+    /// <summary>Everything the window shows, as it is now.</summary>
+    private WindowView State() => new(
+        View: _view,
+        Now: DateTimeOffset.Now,
+        HooksInstalled: HooksStatus.IsInstalled(),
+        LastHook: _lastHook,
+        DesktopAllowed: Accessibility.Allowed,
+        ClaudeLocale: ClaudeLanguage.Read(),
+        ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
+        BrowserLinked: _host?.Outbox?.Readers > 0,
+        OpenAtLogin: LoginItem.IsOn(),
+        Account: Account.Status,
+        Email: Account.Session?.Email,
+        AccountBusy: Account.Busy,
+        AccountWaiting: Account.Waiting,
+        AccountProblem: Account.Problem,
+        NewVersion: Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null,
+        MoveBody: RunsFrom.Body(RunsFrom.Here),
+        Version: Version);
+
+    private WindowActions Actions() => new(
+        BringMusicBack: () => _host?.BringMusicBack(),
+        ConnectHooks: () => Log($"[viblyy] {ClaudeCodeHooks.Install(HooksStatus.SettingsPath, Environment.ProcessPath ?? "viblyy").Message}"),
+        DisconnectHooks: () => Log($"[viblyy] {ClaudeCodeHooks.Uninstall(HooksStatus.SettingsPath).Message}"),
+        // macOS asks once, by its own dialog; after that the list in System Settings is the
+        // only way in, so the button does both.
+        AllowDesktop: () =>
+        {
+            Accessibility.Ask();
+            OpenUrl(Accessibility.SettingsUrl);
+        },
+        SetMode: Prefs.WriteMode,
+        SetDuckAt: mode =>
+        {
+            if (_host is { } host) host.SetDuckAt(mode);
+            else Prefs.WriteDuckAt(mode);
+        },
+        SetDuckLevel: Prefs.WriteDuckLevel,
+        SetOpenAtLogin: on => LoginItem.Set(on, Environment.ProcessPath ?? "viblyy"),
+        SetTheme: theme =>
+        {
+            Prefs.WriteTheme(theme);
+            RequestedThemeVariant = theme == AppTheme.Light ? ThemeVariant.Light : ThemeVariant.Dark;
+        },
+        SetCheckUpdates: on =>
+        {
+            Prefs.WriteCheckUpdates(on);
+            if (on) _ = Updates.CheckAsync();
+        },
+        Download: () => { if (Updates.Available is { } r) OpenUrl(r.Url); },
+        SignIn: () =>
+        {
+            if (Account.Status == AccountStatus.NeedsCheck) _ = Account.CheckAsync();
+            else Account.BeginSignIn(OpenUrl);
+        },
+        FinishSignIn: code => Account.FinishSignInAsync(code),
+        SignOut: () => _ = Account.SignOutAsync(),
+        DeleteAccount: () => Account.DeleteAsync(),
+        OpenLog: () => OpenUrl(Path.GetDirectoryName(LogPath)!),
+        OpenPrivacy: () => OpenUrl("https://viblyy.com/privacy"),
+        Quit: () => _ = QuitAsync());
+
     public async Task QuitAsync()
     {
         if (_quitting) return;

@@ -66,9 +66,18 @@ before anything is read:
   day" in Settings turns it off. **At each release, raise the version in that file after the
   new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
   version newer than `Viblyy.Mac.csproj` builds.
-- Settings: Turn down to, Turn down / Pause, When it's done / As it arrives, Claude Code,
-  Claude Desktop (whether macOS allows it, and the button that asks), Open at login (a
-  LaunchAgent), the log.
+- The window, since 2026-10-05, is the Windows window (`desktop.md`, "The window") under a
+  Mac's title bar: the same palette, light and dark, the same type sizes, cards and words,
+  and the extension's icons drawn as lines, since a Mac has no Segoe Fluent Icons
+  (`Viblyy.Mac/Ui`). **Now** has the headline, "Music back up now" and the sessions
+  followed; the day's numbers, the curve and the player are still to come, with the menu
+  bar's own panel and the setup. **Settings** has every row the Windows one has that
+  means something on a Mac — Claude Code's hooks, Claude Desktop (whether macOS allows
+  it, and the button that asks), the ChatGPT app, Music in Chrome, what to do, when, how
+  far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —
+  and one of its own, Spotify and Apple Music. `desktop/Viblyy.Mac.Snap` draws both pages
+  in both themes to PNG files with no screen: `dotnet run --project desktop/Viblyy.Mac.Snap
+  -- <folder>`.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`, and
   `look`, which says what Viblyy sees of Claude Desktop's window right now.
 - **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until
