@@ -118,6 +118,8 @@ public sealed class MenuBarApp : Application
         DispatcherTimer.Run(() => { KeepAccount(); ShowMenu(); return !_quitting; }, TimeSpan.FromMinutes(1));
         _ = StartAccountAsync();
 
+        OfferLogin();
+
         // From a disk image Settings says to move the app, however it was started (RunsFrom).
         if (OpenSettingsAtStart || !Account.MayDuck || RunsFrom.Here != Place.Stays) ShowWindow();
         base.OnFrameworkInitializationCompleted();
@@ -143,6 +145,24 @@ public sealed class MenuBarApp : Application
     {
         try { Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { url }, UseShellExecute = false })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception) { }
+    }
+
+    /// <summary>
+    /// Open at login, turned on at the very first start, as Start with Windows is
+    /// (Setup.TakeAutostartOffer): an app in the menu bar that is gone after a restart looks
+    /// broken. The setup shows the switch, so it is never on without the person seeing where
+    /// to turn it off. Not from a disk image, whose path is gone at the next start (RunsFrom).
+    /// </summary>
+    private void OfferLogin()
+    {
+        var exe = Environment.ProcessPath ?? "viblyy";
+        if (RunsFrom.Here != Place.Stays || !Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), exe) || LoginItem.IsOn()) return;
+        try
+        {
+            LoginItem.Set(true, exe);
+            Log("[viblyy] first start: Open at login turned on");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"[viblyy] first start: could not turn on Open at login: {e.Message}"); }
     }
 
     private async Task StartAccountAsync()

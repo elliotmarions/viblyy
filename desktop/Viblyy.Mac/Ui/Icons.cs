@@ -32,6 +32,7 @@ public static class Icons
     public const string Update = "M8 2.5v7.5 M5 7.25l3 3l3 -3 M3 13h10";
     public const string Players = "M5.5 2.5h5a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1 -1.5 1.5h-5a1.5 1.5 0 0 1 -1.5 -1.5v-8a1.5 1.5 0 0 1 1.5 -1.5z M9.75 9.5a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0 M8 5v.1";
     public const string Close = "M4 4l8 8 M12 4l-8 8";
+    public const string Check = "M3.5 8.5l3 3l6 -6.75";
 
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>
     public static string For(SessionInfo s) =>

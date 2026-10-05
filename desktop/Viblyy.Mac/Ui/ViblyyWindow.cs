@@ -101,6 +101,10 @@ public sealed class ViblyyWindow : Window
     private string? _accountSaid;
     private StackPanel _sessionRows = new();
     private StackPanel _todayRows = new();
+    // The setup, decided once the account is settled, so signing in does not skip it. The card
+    // is kept when the page is made again (a tab, a theme), so its step is not lost.
+    private bool? _setupOpen;
+    private SetupCard? _setup;
     private string _todayShown = "\0";
 
     public ViblyyWindow(Func<WindowView> state, WindowActions actions)
@@ -174,6 +178,10 @@ public sealed class ViblyyWindow : Window
         var signIn = SignInCard();
         stack.Children.Add(signIn);
 
+        // The first start: the setup instead of the page, until it is done or skipped.
+        var setupSlot = new ContentControl();
+        stack.Children.Add(setupSlot);
+
         var language = new InfoBar(_p, WindowText.LanguageTitle, WindowText.LanguageHint(ClaudeLanguage.Name(_last.ClaudeLocale ?? "")), null) { Margin = new Thickness(0, 0, 0, 20) };
         var chatGpt = new InfoBar(_p, WindowText.ChatGptLanguageTitle, WindowText.ChatGptLanguageHint, null) { Margin = new Thickness(0, 0, 0, 20) };
         stack.Children.Add(language);
@@ -244,8 +252,26 @@ public sealed class ViblyyWindow : Window
         {
             var s = _last;
             var d = s.Data;
-            var cover = s.SignInBlocks || s.MoveBody is not null;
+            var setup = !s.SignInBlocks && s.MoveBody is null && (_setupOpen ??= !Setup.IsDone(s.HooksInstalled));
+            var cover = s.SignInBlocks || s.MoveBody is not null || setup;
             signIn.IsVisible = s.SignInBlocks && s.MoveBody is null;
+            if (setup)
+            {
+                if (_setup is null || _setupPalette != _p)
+                {
+                    var keep = _setup;
+                    _setup = new SetupCard(_p, s, _do, FinishSetup);
+                    if (keep is not null) _setup.Show(keep.Step, keep.Uses);
+                    _setupPalette = _p;
+                }
+                if (setupSlot.Content != _setup)
+                {
+                    (_setup.Parent as ContentControl)?.SetValue(ContentControl.ContentProperty, null);
+                    setupSlot.Content = _setup;
+                }
+                _setup.Refresh(s);
+            }
+            setupSlot.IsVisible = setup;
             language.IsVisible = !s.SignInBlocks && ClaudeLanguage.Warn(s.ClaudeLocale);
             chatGpt.IsVisible = !s.SignInBlocks && s.ChatGptUnrecognised;
             header.IsVisible = tiles.IsVisible = curve.IsVisible = following.IsVisible = _sessionRows.IsVisible = !cover;
@@ -283,6 +309,25 @@ public sealed class ViblyyWindow : Window
             earlier.IsVisible = more > 0;
         });
         return stack;
+    }
+
+    private Palette? _setupPalette;
+
+    private void FinishSetup(SetupUses? uses)
+    {
+        Setup.MarkDone(uses);
+        _setupOpen = false;
+        _setup = null;
+        Refresh();
+    }
+
+    /// <summary>For the screenshots: the setup open at a step, with these answers.</summary>
+    public void ShowSetup(SetupStep step, SetupUses uses)
+    {
+        _setupOpen = true;
+        Refresh();
+        _setup?.Show(step, uses);
+        Refresh();
     }
 
     /// <summary>How many of today's answers are listed; the rest are counted under them.</summary>

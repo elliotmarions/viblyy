@@ -55,14 +55,19 @@ foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
     Shot($"now-first-{name}", View(TrackerView.Empty), settings: false);
     Shot($"settings-{name}", View(down, data, AccountStatus.SignedIn), settings: true, height: 1500);
     Shot($"signin-{name}", View(TrackerView.Empty, account: AccountStatus.SignedOut), settings: false);
+    // The setup's steps, as someone who uses Claude Code and Claude Desktop sees them.
+    var uses = new SetupUses(Code: true, Desktop: true, Browser: false);
+    foreach (var step in Enum.GetValues<SetupStep>())
+        Shot($"setup-{(int)step}-{step.ToString().ToLowerInvariant()}-{name}", View(TrackerView.Empty, allowed: false), settings: false, setup: (step, uses));
 }
 Console.WriteLine($"drawn into {Path.GetFullPath(folder)}");
 return 0;
 
-void Shot(string name, WindowView view, bool settings, int height = 640)
+void Shot(string name, WindowView view, bool settings, int height = 640, (SetupStep Step, SetupUses Uses)? setup = null)
 {
     var window = new ViblyyWindow(() => view, WindowActions.None) { Height = height };
     if (settings) window.ShowSettings();
+    if (setup is { } at) window.ShowSetup(at.Step, at.Uses);
     window.Show();
     Dispatcher.UIThread.RunJobs();
     AvaloniaHeadlessPlatform.ForceRenderTimerTick();
