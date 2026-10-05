@@ -11,8 +11,8 @@ namespace Viblyy.Mac;
 /// **Written before it was measured**, and measured on one Mac on 2026-10-04 (docs/macos.md,
 /// "Measured on a Mac"): the labels are the Windows ones, the tree goes on moving behind
 /// another app's window and stands still minimised, a look is some 400 elements in 40 ms,
-/// and the Windows CPU numbers ended two minimised answers. Another Space, a hidden app, a
-/// locked screen and another language are still the Windows answers. Everything it sees is
+/// and the Windows CPU numbers ended two minimised answers. A hidden app and a locked screen
+/// are "no window shown"; another Space and another language are still the Windows answers. Everything it sees is
 /// in the log as it changes, so a session with a Mac can be read afterwards.
 ///
 /// Nothing is read but the four buttons' presence. The chat's text is in the same tree, and
@@ -156,7 +156,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
                         wasCovered = covered;
                     }
 
-                    if (seen.Shown != wasShown) log(seen.Shown ? "window shown" : "no window shown (minimised, hidden or closed)");
+                    if (seen.Shown != wasShown) log(seen.Shown ? "window shown" : "no window shown (minimised, hidden, closed, or the screen locked)");
                     if (seen.Shown && buttons.Stop != wasPresent) log(buttons.Stop ? "stop button showed" : "stop button gone");
                     if (seen.Shown && buttons.CodeStop != wasCode) log(buttons.CodeStop ? "Code tab: stop button showed" : "Code tab: stop button gone");
                     wasShown = seen.Shown;
@@ -254,7 +254,7 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
             var head = $"Claude Desktop: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, reading by {tuning.Describe()}";
             if (look is not { } seen) return $"{head}\nlook: no answer in {ms:F0} ms";
-            if (!seen.Shown) return $"{head}\nlook: no window shown (minimised, hidden or closed)";
+            if (!seen.Shown) return $"{head}\nlook: no window shown (minimised, hidden, closed, or the screen locked)";
             var b = seen.Buttons;
             return $"{head}\nlook: {b.Nodes} elements in {ms:F0} ms{(b.Whole ? "" : ", given up on")}; stop {Word(b.Stop)}, send {Word(b.SendReady)}, Code stop {Word(b.CodeStop)}, Code send {Word(b.CodeSendReady)}";
         }

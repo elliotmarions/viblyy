@@ -110,6 +110,24 @@ public sealed class ClaudeDesktopTests
         Assert.True(seen.Stop);
     }
 
+    // The screen locked, 2026-10-05: the app under itself, with its menu bar, eighty deep.
+    [Fact]
+    public void The_app_given_as_its_own_window_is_no_window_and_is_not_gone_into()
+    {
+        var app = new Node("AXApplication", children: [new Node("AXApplication", children: [Group(Button("Stop response"))]), new Node("AXMenuBar")]);
+        Assert.False(AxButtons.IsWindow(app));
+        Assert.True(AxButtons.IsWindow(new Node("AXWindow")));
+
+        var seen = AxButtons.Look([app]);
+        Assert.Equal(0, seen.Nodes);
+        Assert.False(seen.Stop);
+
+        // Under a real window it is passed over, and the rest of the window is still read.
+        var window = new Node("AXWindow", children: [app, Group(Button("Stop response"))]);
+        Assert.True(AxButtons.Look([window]).Stop);
+        Assert.Equal(3, AxButtons.Look([window]).Nodes);
+    }
+
     [Fact]
     public void A_tree_too_large_is_given_up_on_not_walked_to_the_end()
     {
