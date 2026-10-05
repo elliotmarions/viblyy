@@ -765,7 +765,8 @@ async function renderDesktop() {
     if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
     showDesktopSteps(DESKTOP_STEPS[os][error] ?? null);
-    document.getElementById('desktop-store').hidden = os !== 'win' || error !== 'not-installed';
+    // The Windows app comes from the Microsoft Store; the Mac one from viblyy.com/mac, in its steps.
+    document.getElementById('desktop-store').hidden = !(os === 'win' && error === 'not-installed');
   } catch {
     help.textContent = 'Could not read the setting.';
     showDesktopSteps(null);
