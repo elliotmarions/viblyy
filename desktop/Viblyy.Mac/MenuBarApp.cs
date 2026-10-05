@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -35,6 +36,7 @@ public sealed class MenuBarApp : Application
     private Task? _running;
     private readonly NativeMenu _menu = new();
     private string _menuShown = "";
+    private bool _menuOpen;
     private ViblyyWindow? _window;
     private TrackerView _view = TrackerView.Empty;
     private DateTimeOffset? _lastHook;
@@ -73,6 +75,11 @@ public sealed class MenuBarApp : Application
                     _ = Account.FinishSignInAsync(code);
             };
 
+        // Made fresh as it opens, and never made again while open: a menu whose items are
+        // replaced under the pointer closes or jumps.
+        _menu.NeedsUpdate += (_, _) => ShowMenu(opening: true);
+        _menu.Opening += (_, _) => _menuOpen = true;
+        _menu.Closed += (_, _) => _menuOpen = false;
         ShowMenu();
         var tray = new TrayIcon
         {
@@ -101,11 +108,16 @@ public sealed class MenuBarApp : Application
             onChanged: view => Dispatcher.UIThread.Post(() => Show(view)),
             onControl: word => Dispatcher.UIThread.Post(() => Control(word)),
             mayDuck: () => Account.MayDuck,
-            onDucked: found =>
+            // Off the hands' own thread: the first icon is a sips run, and a restore that waits on
+            // the duck would wait on it too. Whatever goes wrong there costs the picture only.
+            onDucked: found => _ = Task.Run(() =>
             {
-                var player = found is null ? null : new PlayerInfo(MacText.PlayerName(found.Name), PlayerIcons.Of(found));
+                Bitmap? icon = null;
+                try { if (found is not null) icon = PlayerIcons.Of(found); }
+                catch (Exception e) { Log($"[viblyy] no icon for {found?.Name}: {e.GetType().Name}: {e.Message}"); }
+                var player = found is null ? null : new PlayerInfo(MacText.PlayerName(found.Name), icon);
                 Dispatcher.UIThread.Post(() => ShowPlayer(player, NowPlaying.Side.Programs));
-            });
+            }));
         _running = Task.Run(() => _host.RunAsync(_stop.Token));
 
         Updates = new Updates(typeof(MenuBarApp).Assembly.GetName().Version ?? new Version(0, 0, 0), Updates.MacFeed, Log);
@@ -202,8 +214,9 @@ public sealed class MenuBarApp : Application
     /// The menu from the icon (MenuBarMenu), made again only when a line of it has changed:
     /// the view changes at every signal, and a menu made again while it is open would close.
     /// </summary>
-    private void ShowMenu()
+    private void ShowMenu(bool opening = false)
     {
+        if (_menuOpen && !opening) return;
         var now = DateTimeOffset.Now;
         var lines = MenuBarMenu.Build(_view, now, _player?.Name, !Account.MayDuck, Account.Status,
             Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null);
