@@ -399,15 +399,54 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   duck was decided at 15:00:48.948 and Spotify was at 8 at 15:00:50.1. The person at the
   Mac heard it go down. The session was a new one (`047d27db`, in the home folder) beside
   the Code tab's, and each was followed on its own.
+- **The chat in the same five states**, the same day and build. That Mac has no chat
+  cache, so with no window shown the end is the CPU's (`MinimisedAnswer`), with the Windows
+  numbers. A story of 600 words each time; "ended" is the last second of work in Claude
+  Desktop's CPU, a second of 1.2–1.9 % and then idle, since nothing else there says it.
+
+  | The window | Sent | Ended | "looks done" | Spotify at 8 |
+  |---|---|---|---|---|
+  | On another Space | 15:12:53.4 | not known | 15:13:36.8 | 15:13:39.1 |
+  | Full screen | 15:15:06.3 | 15:15:34.8, the button | — | 15:15:37.2 |
+  | Closed, the red button | 15:16:38.6 | 15:17:09 | 15:17:14.9 | 15:17:17.3 |
+  | Hidden, Cmd+H | 15:18:10.5 | 15:18:40 | 15:18:43.7 | 15:18:46.1 |
+  | The screen locked | 15:19:29.2 | 15:20:01 | 15:20:11.6 | 15:20:14.0 |
+
+  The music went down all five times, heard, and the answer was whole each time the window
+  came back. Closed, hidden and locked, the CPU has the Windows shape: 0.23–1.15 % while
+  it streams, for about as long as the same story took on screen (28.5 s), and 0.03–0.19 %
+  after.
+  On another Space it did not: 26 s at about 0.1 %, then 0.33–1.21 % for eleven, and the
+  end 43 s after the send. Whether that end was late is not known. Hidden and locked, the
+  window went before the stop button showed, and the send was taken from the send button
+  going ("sent, then the window went before the stop button showed"), each of the four
+  times that day.
+- **Two quiet seconds, not three.** Locked, the idle after the answer read 0.25, 0.07,
+  0.12, 0.25, 0.04, 0.27, 0.25, 0.04, 0.03, 0.05: the run of three was broken twice, and
+  the music went down 13 s after the answer — "a little longer than the notice on the
+  phone", said the person there. With `ClaudeDesktop.Cpu` = `0.2,3,0.15,5,2` in
+  settings.json, locked again:
+
+  | The answer | Sent | Ended | "looks done" | Spotify at 8 |
+  |---|---|---|---|---|
+  | 600 words | 15:22:57.4 | 15:23:28 | 15:23:30.4 | 15:23:32.8 |
+  | 1500 words | 15:25:58.2 | 15:27:18 | 15:27:23.0 | 15:27:25.4 |
+
+  The phone's notice came first and the music about four seconds after it, the second
+  time. These two streamed lower than the first three, 0.14–0.97 %, with single seconds
+  at or under the quiet level and pairs just over it (0.16 and 0.18): two in a row under
+  it and the music goes down mid-answer. It did not happen in 58 s of streaming, nor in
+  the other turns replayed (`ClaudeCpuTests`). The Mac's shape is now that
+  (`WindowTuning.ClaudeCpu`); Windows keeps three. Hidden and closed were not tried
+  again with two.
 - **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
   the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
   own (`viblyy look`), System Events for the windows, and the log.
 
 **Not tried on that Mac**, and so still the Windows answers:
 
-1. The chat, as opposed to the Code tab, on another Space, in full screen, closed, and
-   with an answer that ends while hidden or with the screen locked. That Mac has no chat
-   cache, so with no window shown the chat's end is the CPU's.
+1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
+   a Mac that has the chat cache.
 2. A session in the cloud in the Code tab, minimised.
 3. Claude Desktop in another language than English.
 4. The paste-a-code way in, and deleting the account.

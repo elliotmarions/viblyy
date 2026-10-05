@@ -209,7 +209,7 @@ public sealed class ClaudeDesktopTests
         Assert.Equal([ClaudeDesktopLabels.Stop], tuning.StopLabels);
         Assert.Equal([ClaudeDesktopLabels.Send], tuning.SendLabels);
         Assert.Equal(WindowTuning.Claude.Look, tuning.Look);
-        Assert.Equal(MinimisedAnswer.Claude, tuning.Cpu);
+        Assert.Equal(WindowTuning.ClaudeCpu, tuning.Cpu);
         Assert.Equal(CoveredAs.Shown, tuning.Covered);
         Assert.Equal(MinimisedAs.Still, tuning.Minimised);
         Assert.Contains("the code's own", tuning.Describe());
