@@ -391,14 +391,23 @@ public sealed class TabBar : StackPanel
         Avalonia.Automation.AutomationProperties.SetName(this, "Pages");
         for (var i = 0; i < names.Length; i++)
         {
+            var index = i;
             var tab = new Tab(p, names[i]) { IsChecked = i == 0 };
-            tab.IsCheckedChanged += (_, _) => { if (tab.IsChecked == true) SelectionChanged?.Invoke(this, EventArgs.Empty); };
+            // The tab clicked is checked before the others are unchecked, so asking which tab is
+            // checked then still finds the old one: say which one it was instead.
+            tab.IsCheckedChanged += (_, _) =>
+            {
+                if (tab.IsChecked != true) return;
+                Selected = index;
+                SelectionChanged?.Invoke(this, index);
+            };
             _tabs.Add(tab);
             Children.Add(tab);
         }
     }
 
-    public event EventHandler? SelectionChanged;
+    /// <summary>The page chosen, by its place in the row.</summary>
+    public event EventHandler<int>? SelectionChanged;
 
     public int Selected
     {

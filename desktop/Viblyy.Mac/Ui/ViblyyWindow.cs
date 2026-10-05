@@ -124,7 +124,7 @@ public sealed class ViblyyWindow : Window
         Background = new SolidColorBrush(_p.Page);
 
         var tabs = new TabBar(_p, "Now", "Settings") { Margin = new Thickness(20, TitleBar + 4, 20, 0), Selected = _page };
-        tabs.SelectionChanged += (_, _) => ShowPage(tabs.Selected);
+        tabs.SelectionChanged += (_, page) => ShowPage(page);
         var page = new ScrollViewer { Content = _page == 0 ? Now() : Settings() };
         Avalonia.Automation.AutomationProperties.SetName(page, _page == 0 ? "Now" : "Settings");
         DockPanel.SetDock(tabs, Dock.Top);
