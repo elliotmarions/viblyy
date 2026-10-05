@@ -51,7 +51,7 @@ public sealed class StopButtonTurns
     /// </param>
     /// <param name="draftHidesStop">
     /// For a window whose stop button gives its place to the send button while the next
-    /// message is typed: Claude Desktop's Code tab (<see cref="DraftHidesStop"/>).
+    /// message is typed: Claude Desktop's Code tab and its chat (<see cref="DraftHidesStop"/>).
     /// </param>
     public StopButtonTurns(MinimisedAnswer.Shape? shape = null, MinimisedAnswer.Shape? covered = null, bool draftHidesStop = false)
     {
@@ -67,6 +67,9 @@ public sealed class StopButtonTurns
     /// the music went down under the hands typing it. So a stop button that goes with the
     /// send button on in its place has not gone: the turn is behind a draft, and stays open
     /// until the stop button is back or the draft is gone without it.
+    ///
+    /// The chat does the same: on a Mac, 2026-10-05, a long answer with a word typed in the
+    /// box mid-answer put the music down under the typing.
     ///
     /// The price: an answer that ends while a draft is in the box is not heard. Sent, the
     /// draft is the next turn and the music was up for both; taken out, the end is said

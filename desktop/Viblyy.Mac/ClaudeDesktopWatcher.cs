@@ -44,7 +44,9 @@ public sealed class ClaudeDesktopWatcher(Action<Signal> post, Action<string> log
         // The names and numbers, the code's own unless settings.json says otherwise.
         var tuning = WindowTuning.ReadClaude();
         log($"reading by {tuning.Describe()}");
-        var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
+        // The chat's stop button gives its place to Send while a draft is typed, as the Code
+        // tab's does: measured on a Mac, 2026-10-05 (StopButtonTurns.DraftHidesStop).
+        var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu, draftHidesStop: true);
         var code = new StopButtonTurns(draftHidesStop: true);
         // The Code tab, minimised: a local session's turn ends when Claude Desktop counts it
         // as finished in the session's file, as on Windows (CodeSessionFiles). The folder is
