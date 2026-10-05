@@ -320,10 +320,12 @@
         <p>macOS lets no app look at another app&rsquo;s window until you allow it. Open Viblyy&rsquo;s
         Settings and, under Claude Desktop, press <strong>Allow in System Settings</strong>; then
         turn Viblyy on under <strong>Privacy &amp; Security</strong>, <strong>Accessibility</strong>.
-        Viblyy looks for the Claude and ChatGPT apps&rsquo; stop button and nothing else, and never
+        Viblyy looks for the Claude app&rsquo;s stop button and nothing else, and never
         reads a conversation.</p>
         <p>The Claude app also has to be set to English: Viblyy finds its buttons by their
         English names, and Settings says so when it is set to another language.</p>
+        <p>On a Mac, the ChatGPT app is followed in its Work mode, through the files Codex
+        writes. Its chat is not followed yet; that comes in an update.</p>
       </div>
     </details>
 
@@ -368,13 +370,13 @@
         <p>Open <code>chrome://extensions</code> and press <b>Remove</b> on the Viblyy card. That
         deletes everything Viblyy kept. There is no copy anywhere else, because none was ever
         made.</p>
-        <p><b>The Windows app:</b> if you connected Claude Code, first open Viblyy&rsquo;s
-        settings and press <b>Disconnect</b> next to <b>Claude Code hooks</b>, and next to
-        <b>Claude Code in WSL</b> if it is there &mdash; an
-        uninstall can&rsquo;t reach Claude Code&rsquo;s settings, so the hooks would otherwise
-        stay behind. Then uninstall Viblyy from Windows&rsquo; <b>Installed apps</b>. The
-        <a href="privacy.html">privacy policy</a> lists the two small registry entries Windows
-        keeps afterwards.</p>
+        <p><b>The Windows app:</b> first open Viblyy&rsquo;s settings and press <b>Clean up</b>
+        next to <b>Before you uninstall</b>. It takes out Viblyy&rsquo;s hooks from Claude
+        Code&rsquo;s settings, in WSL too, and the registry entry that lets Chrome find the
+        app &mdash; the two things an uninstall can&rsquo;t reach &mdash; and closes Viblyy.
+        Then uninstall it from Windows&rsquo; <b>Installed apps</b>, which deletes everything
+        else. The <a href="privacy.html">privacy policy</a> says how to remove both by hand
+        if you have already uninstalled.</p>
       </div>
     </details>
 

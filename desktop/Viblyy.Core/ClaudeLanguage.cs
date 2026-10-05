@@ -1,20 +1,20 @@
 using System.Globalization;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace Viblyy;
 
 /// <summary>
-/// The language Claude Desktop shows itself in. <see cref="ClaudeDesktopWatcher"/> finds
-/// Claude's buttons by their English names ("Stop response", "Send message", "Stop",
+/// The language Claude Desktop shows itself in. The watcher (ClaudeDesktopWatcher, one per
+/// platform) finds Claude's buttons by their English names ("Stop response", "Send message", "Stop",
 /// "Send"), so in any other language the chat and the Code tab's cloud sessions are never
 /// followed, and nothing said why. Found in the launch review, 2026-09-27. Until the labels
 /// are data per language, Viblyy says so instead: in the window, in the setup, and once in
 /// a notification.
 ///
-/// Claude Desktop keeps the choice as <c>locale</c> in <c>%APPDATA%\Claude\config.json</c>,
-/// written when the language is changed. Without one it takes the first of Windows'
-/// preferred languages it has a translation for, by the whole tag and then by the language
+/// Claude Desktop keeps the choice as <c>locale</c> in <c>%APPDATA%\Claude\config.json</c>
+/// (on the Mac, <c>~/Library/Application Support/Claude/config.json</c>), written when the
+/// language is changed. Without one it takes the first of the system's preferred languages
+/// (<see cref="AppPlatform.SystemLanguages"/>) it has a translation for, by the whole tag and then by the language
 /// alone, and English when none fits. Read from Claude Desktop 2.9939's own code on
 /// 2026-09-27, and done the same here, so a Claude on a German Windows that was never set
 /// is German here too.
@@ -30,8 +30,7 @@ public static class ClaudeLanguage
 
     private const string DismissedValue = "ClaudeLanguageDismissed";
 
-    public static string ConfigPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "config.json");
+    public static string ConfigPath => Path.Combine(ClaudeDesktopData.Folder, "config.json");
 
     /// <summary>Claude Desktop's language now, or null where it has never run for this user.</summary>
     public static string? Read()
@@ -107,16 +106,15 @@ public static class ClaudeLanguage
         Names.TryGetValue(locale.Split('-')[0], out var name) ? name : locale;
 
     /// <summary>
-    /// Windows' preferred languages, in order: Settings' language list, which is what
-    /// Electron's <c>getPreferredSystemLanguages</c> reads. The display language if the list
-    /// cannot be read.
+    /// The system's preferred languages, in order: what Electron's
+    /// <c>getPreferredSystemLanguages</c> reads, which each app's Program hands over
+    /// (<see cref="AppPlatform.SystemLanguages"/>). The display language if there is no list.
     /// </summary>
     public static IReadOnlyList<string> PreferredLanguages()
     {
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
-            if (key?.GetValue("Languages") is string[] { Length: > 0 } languages) return languages;
+            if (AppPlatform.SystemLanguages() is { Count: > 0 } languages) return languages;
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
         return [CultureInfo.CurrentUICulture.Name];

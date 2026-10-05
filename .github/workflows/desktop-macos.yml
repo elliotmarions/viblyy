@@ -15,6 +15,8 @@ on:
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
+      - 'tools/dmg-settings.py'
+      - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   pull_request:
     paths:
@@ -25,6 +27,8 @@ on:
       - 'desktop/Directory.Build.props'
       - 'tools/pack-macos.sh'
       - 'tools/make-dmg.sh'
+      - 'tools/dmg-settings.py'
+      - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   workflow_dispatch:
     inputs:
@@ -36,6 +40,11 @@ on:
 jobs:
   build:
     runs-on: macos-latest
+    # A green run takes five minutes. Without a limit a job waits on Apple for GitHub's
+    # six hours: `notarytool --wait` did, for a disk image, on the first notarized run
+    # (2026-10-02), and macOS minutes count ten times. Apple keeps the submission, so a run
+    # stopped here loses nothing but the wait.
+    timeout-minutes: 60
     env:
       HAS_DEVELOPER_ID: ${{ secrets.MACOS_CERT_P12 != '' }}
 
@@ -50,6 +59,30 @@ jobs:
         run: |
           dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
           dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj -c Release
+
+      # tools/developer-id.sh makes the .p12 on Windows with openssl, and only a Mac can say
+      # whether `security import` takes it. A throwaway authority stands in for Apple's, so
+      # the file has the real shape (key, certificate, intermediate, 3DES) without a real
+      # certificate; the identity is not trusted, so `find-identity` is asked without -v.
+      - name: The .p12 from developer-id.sh imports
+        run: |
+          fake="$RUNNER_TEMP/fake-developer-id"; mkdir -p "$fake"
+          printf 'keyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' > "$fake/ext"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=Fake Developer ID CA" \
+            -addext basicConstraints=critical,CA:TRUE -keyout "$fake/ca.key" -out "$fake/ca.pem"
+          export VIBLYY_SIGNING="$fake/signing" VIBLYY_DEVELOPER_ID_CA="$fake/ca.pem"
+          tools/developer-id.sh csr ci@example.com "CI"
+          openssl x509 -req -in "$VIBLYY_SIGNING/developer-id.certSigningRequest" -days 1 \
+            -CA "$fake/ca.pem" -CAkey "$fake/ca.key" -CAcreateserial -outform DER -out "$fake/app.cer" \
+            -subj "/CN=Developer ID Application: CI (ABCDE12345)" -extfile "$fake/ext"
+          tools/developer-id.sh p12 "$fake/app.cer"
+          keychain="$RUNNER_TEMP/fake.keychain-db"
+          security create-keychain -p ci "$keychain"
+          security import "$VIBLYY_SIGNING/developer-id.p12" -k "$keychain" \
+            -P "$(cat "$VIBLYY_SIGNING/developer-id.p12.password")" -T /usr/bin/codesign
+          security find-identity -p codesigning "$keychain" | tee "$fake/found"
+          grep -q 'Developer ID Application: CI (ABCDE12345)' "$fake/found"
+          security delete-keychain "$keychain"
 
       # Developer ID signing and notarization (docs/macos.md), off until the secrets exist:
       # MACOS_CERT_P12 (the Developer ID Application certificate as base64 .p12),
@@ -125,20 +158,106 @@ jobs:
           }
           start arm64
 
-          # With a Developer ID, the hardened runtime is enforced and not only written into
-          # the signature: dyld drops DYLD_* variables for a hardened binary. An ad hoc
-          # signature is not enforced (dyld read them, 2026-09-29), so the check runs only
-          # then, and this start is what shows whether Viblyy.entitlements is enough. The
-          # control is the executable as published, before pack-macos.sh signs it.
+          # Whether the hardened runtime is enforced, and not only written into the signature
+          # (pack-macos.sh checks that it is written). Enforced means dyld loads no library
+          # named in DYLD_INSERT_LIBRARIES into a hardened binary, so a library that says its
+          # name when loaded is the measure. DYLD_PRINT_LIBRARIES is not: dyld prints for a
+          # hardened binary too. The runner is asked first, with a plain C program signed the
+          # same way: GitHub's runners have system integrity protection off, and then nothing
+          # is enforced for any program (2026-10-02: the plain program took the library, as
+          # the app did, with a Developer ID). So here the start above shows that the signed
+          # app runs, not that Viblyy.entitlements is enough; that is shown on a Mac
+          # (docs/macos.md, "Testing it on a Mac"). On a runner that does enforce, the app
+          # must refuse the library.
           if [ "$HAS_DEVELOPER_ID" = true ]; then
-            loaded() { DYLD_PRINT_LIBRARIES=1 "$1" signal turn-start --source claude-code --session nobody < /dev/null 2>&1 | grep -c 'dyld' || true; }
-            [ "$(loaded dist/macos/publish-arm64/viblyy)" -gt 0 ] || { echo "::error::the control printed nothing, so the check measures nothing"; exit 1; }
-            [ "$(loaded dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy)" -eq 0 ] || { echo "::error::dyld read DYLD_PRINT_LIBRARIES, so the hardened runtime is not on"; exit 1; }
+            printf '%s\n' '#include <stdio.h>' \
+              '__attribute__((constructor)) static void said(void) { fputs("viblyy-inserted\n", stderr); }' \
+              > "$RUNNER_TEMP/inserted.c"
+            clang -dynamiclib -arch arm64 "$RUNNER_TEMP/inserted.c" -o "$RUNNER_TEMP/inserted.dylib"
+            printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/plain.c"
+            clang -arch arm64 "$RUNNER_TEMP/plain.c" -o "$RUNNER_TEMP/plain"
+            codesign --force --options runtime --timestamp --sign "$MACOS_SIGN_IDENTITY" "$RUNNER_TEMP/plain"
+            inserted() { DYLD_INSERT_LIBRARIES="$RUNNER_TEMP/inserted.dylib" "$@" < /dev/null 2>&1 | grep -c 'viblyy-inserted' || true; }
+            csrutil status || true
+            if [ "$(inserted "$RUNNER_TEMP/plain")" -gt 0 ]; then
+              echo "::notice::This runner does not enforce the hardened runtime, so the entitlements are not measured here"
+            else
+              [ "$(inserted dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy signal turn-start --source claude-code --session nobody)" -eq 0 ] \
+                || { echo "::error::dyld loaded an inserted library, so the hardened runtime is not on"; exit 1; }
+            fi
           fi
           if arch -x86_64 /usr/bin/true 2>/dev/null; then
             start x64 arch -x86_64
           else
             echo "::warning::No Rosetta on this runner, so the Intel build was packed but not started"
+          fi
+
+      # Claude Desktop's window, read through the Accessibility API (ClaudeDesktopWatcher).
+      # `viblyy look` on every run shows that the calls load and answer on both chips. On a
+      # manual run Claude Desktop itself is installed and started, signed out, and looked at:
+      # no chat, so no stop button, but its real tree through the real calls, with the walk's
+      # size and time, beside the probe's own dump of the same window. Whether the runner may
+      # read other apps' windows is the runner's to say; "not allowed" is printed, not failed.
+      # A fresh download is quarantined, and `open` then waits on a Gatekeeper question nobody
+      # is there to answer: the first run stood still for ten minutes (2026-10-01). So the
+      # quarantine is taken off, nothing is waited on without a limit, and the step has one.
+      - name: Look at Claude Desktop
+        timeout-minutes: 6
+        run: |
+          exe=dist/macos/arm64/Viblyy.app/Contents/MacOS/viblyy
+          "$exe" look | tee look.log
+          grep -q '^accessibility: ' look.log
+          grep -q '^Claude Desktop: ' look.log
+          grep -q '^ChatGPT app: ' look.log
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            arch -x86_64 dist/macos/x64/Viblyy.app/Contents/MacOS/viblyy look
+          fi
+
+          # The session script (tools/mac-session.sh), on the system it is written for: its
+          # check, a value tuned into settings.json and read back by the app, taken out again,
+          # and a few seconds of recording. The players are not there; "-" is their volume.
+          export VIBLYY="$PWD/$exe"
+          tools/mac-session.sh check | tee session-check.log
+          grep -q '^macOS ' session-check.log
+          tools/mac-session.sh tune LookMs 300
+          tools/mac-session.sh tune StopLabels '["Stop generating", "Stop response"]'
+          tools/mac-session.sh tune ChatGpt.Minimised '"read"'
+          if tools/mac-session.sh tune Spotify.Volume 3; then echo "::error::a key outside the two prefixes was taken"; exit 1; fi
+          "$exe" look | tee look-tuned.log
+          grep -q 'tuning\|reading by\|Claude Desktop: not running' look-tuned.log
+          tools/mac-session.sh check | grep '^tuning: ' | tee tuned.log
+          grep -q 'ClaudeDesktop.LookMs=300' tuned.log
+          grep -q 'ClaudeDesktop.StopLabels=\["Stop generating","Stop response"\]' tuned.log
+          grep -q 'ChatGpt.Minimised="read"' tuned.log
+          grep -q 'claude-desktop\] reading by from settings.json: StopLabels, LookMs' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          grep -q 'chatgpt\] reading by from settings.json: Minimised' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          tools/mac-session.sh untune
+          tools/mac-session.sh check | grep -q '^tuning: none'
+          tools/mac-session.sh record ci < /dev/null > record.log 2>&1 &
+          recording=$!
+          sleep 8
+          kill -TERM $recording; wait $recording || true
+          cat record.log
+          ls -l "$HOME/viblyy-session/ci"
+          grep -q 'Spotify - | Music -' "$HOME/viblyy-session/ci/volumes.log"
+          tools/mac-session.sh pack
+          "$exe" quit || true
+
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            brew install --cask claude
+            xattr -dr com.apple.quarantine /Applications/Claude.app || true
+            open /Applications/Claude.app &
+            sleep 25
+            pgrep -lf 'Claude.app/Contents/MacOS/Claude' || echo "::warning::Claude Desktop did not start"
+            "$exe" look > look-claude.log 2>&1 &
+            look=$!
+            for i in $(seq 1 30); do kill -0 $look 2>/dev/null || break; sleep 1; done
+            kill $look 2>/dev/null && echo "::error::viblyy look did not come back in 30 s"
+            cat look-claude.log
+            swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
+            "$RUNNER_TEMP/viblyy-ax-probe" dump | grep -v 'AXMenu' | head -150 || true
+            screencapture -x claude-window.png || true
+            grep -q '^Claude Desktop: pid ' look-claude.log
           fi
 
       # Notarized after the start, so what Apple is sent is what was just seen to run. The
@@ -164,6 +283,14 @@ jobs:
       # The download: a disk image per chip around the app as it now is, stapled when it was
       # notarized. The image is notarized and stapled too, since it is what the browser marks
       # as downloaded and what Gatekeeper sees first.
+      # dmgbuild lays out the window the image opens in (tools/dmg-settings.py). In a venv,
+      # since the runner's Python is managed by Homebrew and refuses a plain pip install.
+      - name: dmgbuild
+        run: |
+          python3 -m venv "$RUNNER_TEMP/dmgbuild"
+          "$RUNNER_TEMP/dmgbuild/bin/pip" install --quiet 'dmgbuild>=1.6,<2'
+          echo "DMGBUILD=$RUNNER_TEMP/dmgbuild/bin/dmgbuild" >> "$GITHUB_ENV"
+
       - name: Disk images
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -186,6 +313,27 @@ jobs:
       # requests or pushes: two images of ~43 MB on every run filled the account's included
       # storage on 2026-09-29, as the MSIX did before (desktop.yml). Every run still packs
       # the images and checks them; only the upload is left out. Download "viblyy-macos".
+      # The window as someone who opens the image sees it, since no check above can look at
+      # a layout: Finder opens the image on the runner's screen and the screen is kept. Small
+      # enough to keep on every run; allowed to fail, since it proves nothing the checks need.
+      - name: The window the image opens in
+        continue-on-error: true
+        run: |
+          dmg=$(ls dist/macos/Viblyy-*-arm64.dmg)
+          open "$dmg"
+          sleep 8
+          screencapture -x dmg-window.png
+          hdiutil detach "/Volumes/Viblyy" -force -quiet || true
+      - uses: actions/upload-artifact@v7
+        continue-on-error: true
+        with:
+          name: dmg-window
+          path: |
+            dmg-window.png
+            claude-window.png
+          retention-days: 2
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'workflow_dispatch'
         with:

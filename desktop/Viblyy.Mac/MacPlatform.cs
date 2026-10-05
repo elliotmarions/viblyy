@@ -27,7 +27,39 @@ public static class MacPlatform
         SettingsStore.Current = new JsonSettingsStore(Path.Combine(Folder, "settings.json"));
         AppPlatform.DataFolder = Folder;
         AppPlatform.Secrets = new KeychainSecretBox();
+        AppPlatform.SystemLanguages = () => Languages.Value;
     }
+
+    // Asked once: the list changes only in System Settings, and an app reads it at its start.
+    private static readonly Lazy<IReadOnlyList<string>> Languages = new(() =>
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("/usr/bin/defaults") { RedirectStandardOutput = true, UseShellExecute = false };
+            psi.ArgumentList.Add("read");
+            psi.ArgumentList.Add("-g");
+            psi.ArgumentList.Add("AppleLanguages");
+            using var p = Process.Start(psi)!;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(3000);
+            return LanguagesIn(output);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return [];
+        }
+    });
+
+    /// <summary>
+    /// The languages in what <c>defaults read -g AppleLanguages</c> prints, in order: a list
+    /// in the old property-list form, <c>( "sv-SE", "en-SE" )</c>. It is what Electron's
+    /// <c>getPreferredSystemLanguages</c> returns on the Mac, and so what Claude Desktop picks
+    /// its language from (ClaudeLanguage).
+    /// </summary>
+    public static IReadOnlyList<string> LanguagesIn(string output) =>
+        [.. output.Split('\n')
+            .Select(line => line.Trim().TrimEnd(',').Trim('"'))
+            .Where(tag => tag.Length >= 2 && tag.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))];
 }
 
 /// <summary>

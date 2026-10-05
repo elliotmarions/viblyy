@@ -5,8 +5,9 @@ namespace Viblyy.Mac;
 /// <summary>
 /// The macOS app without its window: the inbox and the transcripts feed the state machine,
 /// which ducks and restores through <see cref="PlayerHands"/>. The Windows AppHost, minus what
-/// macOS does not have yet — the Claude Desktop and ChatGPT windows (read through UIA there,
-/// to be measured through the Accessibility API here). The extension is linked as on
+/// macOS does not have — sound from any app. Claude Desktop's window and the ChatGPT app's
+/// are read through the Accessibility API (<see cref="ClaudeDesktopWatcher"/>,
+/// <see cref="ChatGptWatcher"/>), once macOS allows it. The extension is linked as on
 /// Windows: its relay brings the browser's words in through the inbox, and the app's decisions
 /// go out to the tabs through <see cref="SocketOutbox"/>.
 /// <c>viblyy run</c> puts it in a terminal and the menu bar app around it.
@@ -17,7 +18,8 @@ public sealed class MacHost(
     Action<TurnCommand>? onCommand = null,
     Action<TrackerView>? onChanged = null,
     Action<string>? onControl = null,
-    Func<bool>? mayDuck = null)
+    Func<bool>? mayDuck = null,
+    Action<Player?>? onDucked = null)
 {
     public const string DuckJournalFile = "ducks.json";
 
@@ -25,8 +27,34 @@ public sealed class MacHost(
 
     public PlayerHands? Hands { get; private set; }
 
+    /// <summary>The ChatGPT app's window, for Settings to say when its buttons are not found.</summary>
+    public ChatGptWatcher? ChatGpt { get; private set; }
+
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
     public SocketOutbox? Outbox { get; private set; }
+
+    /// <summary>
+    /// Only this session moves the music from now on: "Follow only this" on the Now page.
+    /// Posted to the loop like a signal, as in the Windows AppHost. A session that ended in the
+    /// meantime is not locked to; the next view shows that.
+    /// </summary>
+    public void Lock(string key) => _loop?.Decide(t =>
+    {
+        if (!t.Lock(key))
+        {
+            log($"[viblyy] could not lock to {key}: gone");
+            return [];
+        }
+        log($"[viblyy] only {key} moves the music, by hand");
+        return t.LetGoOfOthers($"locked to {key}, by hand");
+    });
+
+    public void Unlock() => _loop?.Post(t => { t.Unlock(); log("[viblyy] every session moves the music again, by hand"); });
+
+    /// <summary>Nothing moves the music until then; the music comes back up now if it was down.</summary>
+    public void Pause(DateTimeOffset until) => _loop?.Decide(t => t.Pause(until, DateTimeOffset.Now, "paused, by hand"));
+
+    public void Resume() => _loop?.Post(t => { t.Resume(); log("[viblyy] resumed, by hand"); });
 
     /// <summary>The music back up now, whatever the turn: for a sign-out while it is down, as on Windows.</summary>
     public void BringMusicBack() => _loop?.Decide(t => t.Release("the music back up, by hand"));
@@ -45,11 +73,15 @@ public sealed class MacHost(
         var hands = new PlayerHands(new OsascriptPlayers(m => log($"[viblyy/players] {m}")), journal,
             Prefs.ReadDuckLevel, Prefs.ReadMode, m => log($"[viblyy/hands] {m}"));
         Hands = hands;
+        if (onDucked is not null) hands.Ducked += onDucked;
         await hands.RecoverAsync(ct).ConfigureAwait(false);
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 
         // The extension finds the relay through each browser's manifest; see MacNativeHost.
-        MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
+        // Not from a disk image or a translocated copy: the manifest would name a path that
+        // is gone at the next start (RunsFrom).
+        if (RunsFrom.Line(RunsFrom.Here) is { } moveFirst) log($"[viblyy] {moveFirst}");
+        else MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
         // The music in the browser's tabs, through the extension's relay. What the browser
         // caused itself is not sent back; NativeHost.ForExtension leaves it out.
         var outbox = new SocketOutbox(MacNativeHost.OutboxPath, m => log($"[viblyy/browser] {m}"));
@@ -101,6 +133,18 @@ public sealed class MacHost(
         var codex = new CodexWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/codex] {m}"));
         var watchingCodex = codex.RunAsync(ct);
 
+        // Claude Desktop's chat and Code tab, which no hook reaches: the stop button in its
+        // window, as on Windows. It waits by itself until Accessibility is allowed.
+        var claudeDesktop = new ClaudeDesktopWatcher(s => { onSignal?.Invoke(s); Take(s); },
+            m => log($"[viblyy/claude-desktop] {m}"));
+        var watchingClaudeDesktop = claudeDesktop.RunAsync(ct);
+
+        // The ChatGPT app's Chat mode, which writes no session file: its stop button, under
+        // the same permission. A Work mode turn shows the same button; the tracker keeps the file's.
+        var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/chatgpt] {m}"));
+        ChatGpt = chatGpt;
+        var watchingChatGpt = chatGpt.RunAsync(ct);
+
         var carrying = executor.RunAsync(CancellationToken.None);
         try
         {
@@ -110,6 +154,8 @@ public sealed class MacHost(
         {
             await Settle(watchingTranscripts, "transcript").ConfigureAwait(false);
             await Settle(watchingCodex, "codex").ConfigureAwait(false);
+            await Settle(watchingClaudeDesktop, "claude-desktop").ConfigureAwait(false);
+            await Settle(watchingChatGpt, "chatgpt").ConfigureAwait(false);
             // Stopping must not leave the music down: a closed app is the one state from which
             // nothing will ever bring it back.
             executor.Complete();

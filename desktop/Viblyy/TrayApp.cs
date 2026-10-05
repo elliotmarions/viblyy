@@ -121,6 +121,7 @@ public sealed class TrayApp : ApplicationContext
             mayDuck: () => _account.MayDuck);
 
         OfferAutostart(file);
+        RepairHooks(file);
 
         // The keys do what the button does, and only that: pressed while Viblyy is paused, the
         // music is already up and the pause stays.
@@ -154,6 +155,20 @@ public sealed class TrayApp : ApplicationContext
             file.Write(refused is null ? "[viblyy] first start: Start with Windows turned on" : $"[viblyy] first start: Start with Windows not turned on: {refused}");
         }
         catch (Exception e) { file.Write($"[viblyy] first start: could not turn on Start with Windows: {e.Message}"); }
+    }
+
+    /// <summary>
+    /// Claude Code's hooks pointed at this exe when the one they ran is gone
+    /// (<see cref="ClaudeCodeHooks.Repair"/>). Written down either way it ends: a hook that
+    /// calls nothing fails without a word anywhere else.
+    /// </summary>
+    private void RepairHooks(LogFile file)
+    {
+        var exe = Packaged.HookCommandPath(_exe);
+        if (ClaudeCodeHooks.Repair(HooksStatus.SettingsPath, exe, out var gone) is not { } outcome) return;
+        file.Write(outcome.Ok
+            ? $"[viblyy] Claude Code's hooks ran {gone}, which is gone: they run {exe} now"
+            : $"[viblyy] Claude Code's hooks run {gone}, which is gone, and could not be mended: {outcome.Message}");
     }
 
     private void Open(OpenRequest.Page page)
@@ -235,6 +250,7 @@ public sealed class TrayApp : ApplicationContext
         PasteCode: PasteCode,
         SignOut: () => _ = _account.SignOutAsync(),
         DeleteAccount: DeleteAccount,
+        PrepareUninstall: PrepareUninstall,
         Quit: Quit);
 
     private Ui.WindowState State()
@@ -415,6 +431,55 @@ public sealed class TrayApp : ApplicationContext
         foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] disconnect Claude Code in WSL ({distro}): {outcome.Message}");
         _window?.Refresh(State());
         Tell(WindowText.WslDisconnected(outcomes.Where(o => !o.Outcome.Ok).Select(o => (o.Distro, o.Outcome.Message)).ToList()));
+    }
+
+    /// <summary>
+    /// "Before you uninstall", on the packaged app: everything Viblyy wrote outside its package
+    /// comes out — Claude Code's hooks, those in WSL, and Chrome's key with its manifest — and
+    /// then it quits. A Store uninstall runs no code of the app's, and the package's own folder,
+    /// with the settings, the log and the sign-in, goes with it. Anything that could not be
+    /// taken out is said, and the app stays, so that it can be tried again. A start after this
+    /// registers with Chrome again; the hooks wait for Connect.
+    /// </summary>
+    private async void PrepareUninstall()
+    {
+        var sure = MessageBox.Show(WindowText.PrepareUninstallQuestion, "Viblyy", MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+        if (sure != DialogResult.Yes) return;
+        var failures = new List<string>();
+
+        if (HooksStatus.IsInstalled())
+        {
+            var outcome = ClaudeCodeHooks.Uninstall(HooksStatus.SettingsPath);
+            _log.Write($"[viblyy] before uninstall, disconnect Claude Code: {outcome.Message}");
+            if (!outcome.Ok) failures.Add($"Claude Code's hooks: {outcome.Message}");
+            _hooks = (HooksStatus.IsInstalled(), DateTimeOffset.Now);
+        }
+
+        var connected = Prefs.ReadWslHooks();
+        if (connected.Count > 0)
+        {
+            _wslBusy = true;
+            _window?.Refresh(State());
+            var outcomes = await Task.Run(() => connected.Select(d => (Distro: d, Outcome: DisconnectWslOne(d))).ToList());
+            _wslBusy = false;
+            var left = outcomes.Where(o => !o.Outcome.Ok && Wsl.Distros().Contains(o.Distro, StringComparer.OrdinalIgnoreCase)).ToList();
+            try { Prefs.WriteWslHooks(left.Select(o => o.Distro)); }
+            catch (Exception e) { _log.Write($"[viblyy] could not note the WSL hooks: {e.Message}"); }
+            foreach (var (distro, outcome) in outcomes) _log.Write($"[viblyy] before uninstall, disconnect Claude Code in WSL ({distro}): {outcome.Message}");
+            failures.AddRange(left.Select(o => $"Claude Code's hooks in {o.Distro}: {o.Outcome.Message}"));
+        }
+
+        if (!WindowsNativeHost.Unregister(line => _log.Write(line))) failures.Add("Chrome's registry entry: see the log");
+
+        _window?.Refresh(State());
+        if (failures.Count > 0)
+        {
+            MessageBox.Show(WindowText.PrepareUninstallFailed(failures), "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        MessageBox.Show(WindowText.PrepareUninstallDone, "Viblyy", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        Quit();
     }
 
     private static ClaudeCodeHooks.Outcome DisconnectWslOne(string distro)

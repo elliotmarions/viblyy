@@ -67,22 +67,56 @@ public static class WindowsNativeHost
     /// Not packaged but started from inside another app's package, the same happens to
     /// that app's hive. <see cref="Container"/> gets out before this runs.
     /// </summary>
-    public static void Register(string exePath, Action<string> log)
+    public static void Register(string exePath, Action<string> log, string keyPath = ChromeKey, string? folder = null)
     {
         try
         {
-            var folder = Packaged.DataFolder;
+            folder ??= Packaged.DataFolder;
             Directory.CreateDirectory(folder);
-            var manifest = Path.Combine(folder, NativeHost.Name + ".json");
+            var manifest = ManifestIn(folder);
             var text = NativeHost.HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath);
             if (!File.Exists(manifest) || File.ReadAllText(manifest) != text) File.WriteAllText(manifest, text);
-            using var key = Registry.CurrentUser.CreateSubKey(ChromeKey);
-            key.SetValue("", manifest, RegistryValueKind.String);
+            using var key = Registry.CurrentUser.CreateSubKey(keyPath);
+            if (key.GetValue("") as string != manifest) key.SetValue("", manifest, RegistryValueKind.String);
             log($"[viblyy/browser] registered with Chrome: {manifest}");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             log($"[viblyy/browser] could not register with Chrome: {e.Message}");
+        }
+    }
+
+    /// <summary>The host's manifest, beside the log.</summary>
+    public static string ManifestIn(string folder) => Path.Combine(folder, NativeHost.Name + ".json");
+
+    /// <summary>
+    /// Takes the key and the manifest out again: the part of "Before you uninstall" that an
+    /// uninstall cannot do, since a package runs no code on its way out and the key is outside
+    /// it. The key goes only while it still names this app's manifest, so a loose viblyy.exe
+    /// that registered itself since is left linked. The next start registers again.
+    /// </summary>
+    public static bool Unregister(Action<string> log, string keyPath = ChromeKey, string? folder = null)
+    {
+        try
+        {
+            var manifest = ManifestIn(folder ?? Packaged.DataFolder);
+            using (var key = Registry.CurrentUser.OpenSubKey(keyPath))
+            {
+                if (key?.GetValue("") is string named && !string.Equals(named, manifest, StringComparison.OrdinalIgnoreCase))
+                {
+                    log($"[viblyy/browser] Chrome's key names another manifest, left alone: {named}");
+                    return true;
+                }
+            }
+            Registry.CurrentUser.DeleteSubKeyTree(keyPath, throwOnMissingSubKey: false);
+            File.Delete(manifest);
+            log("[viblyy/browser] unregistered from Chrome");
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            log($"[viblyy/browser] could not unregister from Chrome: {e.Message}");
+            return false;
         }
     }
 }

@@ -524,12 +524,51 @@ chat's buttons and posts them as the session `claude-desktop/code` through a
 minimised, and the catch-up after a restore is quiet. It has no cache and no CPU rule, so a
 cloud turn that ends minimised leaves the music where it was.
 
+**A local session that ends minimised — measured 2026-10-02.** It was reported as the music
+staying up after an answer with Claude Desktop minimised. The hooks would have covered it
+and ran an exe that was gone (see `ClaudeCodeHooks.Repair`), which left the tab's button,
+standing still. Claude Desktop keeps a file per Code tab session,
+`claude-code-sessions\…\local_<id>.json` in its data folder, and `completedTurns` in it
+went up at the end of each of three turns: 1.2 s and 1.9 s after the button went with the
+window shown, and at 11:14:36 in a turn minimised from 11:14:25 to 11:14:50. `CodeSessionFiles`
+reads that count, and a turn open in a minimised Code tab ends on it
+(`StopButtonTurns.CountedDone`). With the window up the button stays the end.
+
+Not measured: a cloud session, which may have no such file and then stays as above; two
+sessions working at once, where the one sent to last is taken for the one in the window;
+and the Mac, where none of this is wired.
+
+**Where Claude Desktop keeps its files.** The same day showed that the Claude Desktop from
+the Microsoft Store keeps them inside its package
+(`%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude`) and that `%APPDATA%\Claude`
+did not exist on that machine. The chat's cache and the language were looked for there and
+never found. `ClaudeDesktopData.Folder` now takes whichever of the two was written to last.
+
 A local session in the Code tab is heard twice, through its hooks and through the tab. The
 tracker keeps the hooks: a tab turn-start within 5 s of a hook's `turn-start` is ignored with
 its end, and a hook `turn-start` within 5 s of the tab's removes the tab's session
 (`TurnTracker.HookTwin`). The gap is not measured in Claude Desktop. On claude.ai/code the
 button showed 0.26–3.6 s after the send. The price is that a cloud turn sent within 5 s of a
 local one is not followed.
+
+The tab's button also goes in the middle of a turn: "Stop" is "Send" while the next message
+is typed, and another session or view in the window takes the button with it. Seen on the
+Mac on 2026-10-05 (macos.md): after the first such going the button's return was a cloud
+turn to the tracker, and its next going put the music down under someone typing. So once the
+tab's turn is a hook's twin, the tab is not heard until that session's turn is over —
+answered, closed, or silent for an hour (`TurnTracker.TwinHeld`), which is for one killed
+mid-turn. The price grows with it: a cloud turn in the tab while that local session works
+is not followed. The ChatGPT app's button is not held this way, since nothing of the kind
+has been measured there.
+
+A session in the cloud has no hook to hold the tab for it, and the same day showed the same
+fault there: the button went 1.8 s after the send, as the first word was typed. So the Code
+tab's `StopButtonTurns` is made with `draftHidesStop`: a stop button that goes with the send
+button on in its place has not gone, and the turn stays open until the stop button is back,
+or until the draft has been gone for four seconds without it (`DraftThenStop`: a draft sent
+brings the stop button, 0.26–3.6 s after the send on claude.ai/code). An answer that ends
+behind a draft is then not heard at its end. The chat's reader is as it was; whether its
+stop button goes while one types has not been looked at.
 
 ### The ChatGPT app for Windows — measured 2026-09-28
 

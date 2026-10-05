@@ -69,9 +69,15 @@ find "$app/Contents/MacOS" -type f ! -name viblyy | while read -r f; do
 done
 "${sign[@]}" --entitlements "$project/Viblyy.entitlements" "$app"
 codesign --verify --deep --strict "$app"
-codesign --display --verbose "$app" 2>&1 | grep -q 'flags=.*runtime' \
+# Read into a variable first, never piped into `grep -q`: grep leaves at its first match,
+# codesign is then killed writing the lines after it, and under pipefail that is a failure.
+# On a Mac (2026-10-04, macOS 26.6) this said "not signed with the hardened runtime" of an
+# app whose signature read flags=0x10002(adhoc,runtime).
+signature="$(codesign --display --verbose "$app" 2>&1)"
+grep -q 'flags=.*runtime' <<< "$signature" \
   || { echo "the app is not signed with the hardened runtime" >&2; exit 1; }
-codesign --display --entitlements - --xml "$app" 2>/dev/null | grep -q 'automation.apple-events' \
+entitlements="$(codesign --display --entitlements - --xml "$app" 2>/dev/null)"
+grep -q 'automation.apple-events' <<< "$entitlements" \
   || { echo "the app is signed without its entitlements" >&2; exit 1; }
 
 zip="$out/Viblyy-$version-$arch.zip"

@@ -162,6 +162,17 @@
     .desktop-actions { display: flex; gap: 8px; }
     /* The row under the switch has something to say only while the link is missing. */
     .setting-more:has(> #desktop-steps[hidden]) { display: none; }
+    /* `.btn` is inline-flex, which the attribute alone does not win over. */
+    #desktop-store[hidden] { display: none; }
+
+    /*
+      Arrived from the popup's "Link with Viblyy Desktop" (options.html#desktop): the row is
+      scrolled to and ringed for a moment, so the eye lands on the switch among a page of
+      them. The ring fades rather than blinks; with reduced motion it simply goes.
+    */
+    #desktop-row { border-radius: var(--r-md); transition: box-shadow 600ms ease; }
+    #desktop-row.spotlight { box-shadow: 0 0 0 2px var(--brand-ink), 0 0 0 8px var(--brand-soft); }
+    @media (prefers-reduced-motion: reduce) { #desktop-row { transition: none; } }
 
     /* ---------------------------------------------------------- about */
 
@@ -307,6 +318,7 @@
         <ol class="desktop-steps" id="desktop-steps" hidden></ol>
         <div class="desktop-actions" id="desktop-actions" hidden>
           <button type="button" class="btn" id="desktop-check">Check again</button>
+          <a class="btn" id="desktop-store" href="https://apps.microsoft.com/detail/9MZ572TK9D35" target="_blank" rel="noopener" hidden>Microsoft Store</a>
           <a class="btn" href="https://viblyy.com/support#desktop-link" target="_blank" rel="noopener">Help</a>
         </div>
       </div>

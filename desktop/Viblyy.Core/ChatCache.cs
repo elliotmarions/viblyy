@@ -22,9 +22,14 @@ namespace Viblyy;
 /// </summary>
 public static class ChatCache
 {
-    public static string Folder => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Claude", "IndexedDB", "https_claude.ai_0.indexeddb.blob");
+    public static string Folder => Path.Combine(ClaudeDesktopData.Folder, "IndexedDB", "https_claude.ai_0.indexeddb.blob");
+
+    // On the Mac the same tree is under ~/Library/Application Support, spelled out rather than
+    // taken from SpecialFolder, whose macOS answers have moved between .NET versions.
+    internal static string AppData => OperatingSystem.IsMacOS()
+        ? Path.Combine(Environment.GetEnvironmentVariable("HOME") ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "Library", "Application Support")
+        : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
 
     /// <summary>The uuids of every finished answer in one cache file, or null if it is not one.</summary>
     public static IReadOnlySet<string>? FinishedAnswers(byte[] file)

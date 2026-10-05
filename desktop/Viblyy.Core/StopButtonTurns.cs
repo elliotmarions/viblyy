@@ -49,11 +49,43 @@ public sealed class StopButtonTurns
     /// How it looks behind another window, if that differs. The ChatGPT app's does: covered,
     /// its tree is still read, and serving the reads costs it a few percent.
     /// </param>
-    public StopButtonTurns(MinimisedAnswer.Shape? shape = null, MinimisedAnswer.Shape? covered = null)
+    /// <param name="draftHidesStop">
+    /// For a window whose stop button gives its place to the send button while the next
+    /// message is typed: Claude Desktop's Code tab and its chat (<see cref="DraftHidesStop"/>).
+    /// </param>
+    public StopButtonTurns(MinimisedAnswer.Shape? shape = null, MinimisedAnswer.Shape? covered = null, bool draftHidesStop = false)
     {
         _answer = new MinimisedAnswer(shape);
         _coveredAnswer = new MinimisedAnswer(covered ?? shape);
+        DraftHidesStop = draftHidesStop;
     }
+
+    /// <summary>
+    /// In the Code tab "Stop" is "Send" for as long as there is text in the box, turn or no
+    /// turn. Measured on a Mac, 2026-10-05, in a session in the cloud, where no hook says
+    /// otherwise: the stop button went 1.8 s after the send, as the first word was typed, and
+    /// the music went down under the hands typing it. So a stop button that goes with the
+    /// send button on in its place has not gone: the turn is behind a draft, and stays open
+    /// until the stop button is back or the draft is gone without it.
+    ///
+    /// The chat does the same: on a Mac, 2026-10-05, a long answer with a word typed in the
+    /// box mid-answer put the music down under the typing.
+    ///
+    /// The price: an answer that ends while a draft is in the box is not heard. Sent, the
+    /// draft is the next turn and the music was up for both; taken out, the end is said
+    /// <see cref="DraftThenStop"/> later. Whoever wrote the draft is at the keyboard.
+    /// </summary>
+    public bool DraftHidesStop { get; }
+
+    /// <summary>
+    /// How long a draft may be gone, with no stop button, before the turn behind it counts
+    /// as ended. A draft sent brings the stop button; on claude.ai/code that took 0.26–3.6 s
+    /// (providers.json), and an end said in that gap would put the music down at the send.
+    /// </summary>
+    public static readonly TimeSpan DraftThenStop = TimeSpan.FromSeconds(4);
+
+    private bool _behindDraft;
+    private DateTimeOffset? _draftGoneAt;
     private bool _sendReady;
     private DateTimeOffset? _sentAt;
     private DateTimeOffset? _lastShownLook;
@@ -151,8 +183,37 @@ public sealed class StopButtonTurns
         if (present || sendReady) _sentAt = null;
         _sendReady = sendReady;
 
+        if (DraftHidesStop)
+        {
+            if (_present && !present && sendReady) _behindDraft = true;
+            if (_behindDraft)
+            {
+                if (present)
+                {
+                    // The stop button is back: the same turn, or the draft sent as the next.
+                    _behindDraft = false;
+                    _draftGoneAt = null;
+                }
+                else if (sendReady)
+                {
+                    _draftGoneAt = null;
+                    return null;   // still typed at: the turn stands
+                }
+                else
+                {
+                    // Neither button. The draft was sent and the stop button is on its way,
+                    // or it was taken out after an answer that ended behind it.
+                    _draftGoneAt ??= now;
+                    if (now - _draftGoneAt < DraftThenStop) return null;
+                    _behindDraft = false;
+                    _draftGoneAt = null;
+                }
+            }
+        }
+
         if (present == _present) return null;
         _present = present;
+        if (!present) _goneAt = now;
         _answer.Reset();
         _coveredAnswer.Reset();
         _saved = false;
@@ -179,10 +240,39 @@ public sealed class StopButtonTurns
         return "turn-end";
     }
 
+    /// <summary>
+    /// How long after the button went a count of finished turns is still that turn's own.
+    /// Measured 2026-10-02: the Code tab's session file said so 1.2 s and 1.9 s after the
+    /// button went (<see cref="CodeSessionFiles"/>). Five is margin, not measurement.
+    /// </summary>
+    public static readonly TimeSpan CountedAfterGone = TimeSpan.FromSeconds(5);
+
+    private DateTimeOffset? _goneAt;
+
+    /// <summary>
+    /// The app counted a turn as finished somewhere the window's state does not reach: the
+    /// Code tab's session file. Minimised with a turn open, that is the end. With the window
+    /// up the button says it sooner, and nothing is remembered: a count is not tied to a
+    /// turn, and one kept for later could end the wrong one.
+    ///
+    /// A count that comes within <see cref="CountedAfterGone"/> of the button going is the
+    /// turn the button already ended, told late. Someone who sends again and minimises
+    /// inside that time is then left without an end, as before this existed.
+    /// </summary>
+    public string? CountedDone(DateTimeOffset now)
+    {
+        if (!_present || !_minimised) return null;
+        if (_goneAt is { } gone && now - gone < CountedAfterGone) return null;
+        End();
+        return "turn-end";
+    }
+
     // An end taken while minimised leaves the stale button in the tree; see the class summary.
     private void End()
     {
         _present = false;
+        _behindDraft = false;
+        _draftGoneAt = null;
         _saved = false;
         _answer.Reset();
         _coveredAnswer.Reset();
@@ -195,12 +285,15 @@ public sealed class StopButtonTurns
     public void Forget()
     {
         _present = false;
+        _behindDraft = false;
+        _draftGoneAt = null;
         _minimised = false;
         _restoredAt = null;
         _saved = false;
         _sendReady = false;
         _sentAt = null;
         _lastShownLook = null;
+        _goneAt = null;
         _covered = false;
         _endedCovered = false;
         _answer.Reset();

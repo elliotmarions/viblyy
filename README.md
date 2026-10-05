@@ -11,7 +11,7 @@ afterwards, when you are going to read and think, that the quiet is needed.
 | Part | Where | Status |
 |---|---|---|
 | Chrome extension (MV3) | `extension/` | in the Chrome Web Store (1.0.6 live; 1.0.7 is the next upload): the AI sites in the registry, web music players |
-| Windows app, Viblyy Desktop | `desktop/` | in the Microsoft Store (1.0.1.0 live, ID 9MZ572TK9D35): Claude Code through its hooks, the Claude desktop app, any program playing sound |
+| Windows app, Viblyy Desktop | `desktop/` | in the Microsoft Store (1.0.1.0 live, ID 9MZ572TK9D35): Claude Code through its hooks, the Claude desktop app, any program playing sound — music first, and films and series in apps such as Netflix too |
 | The provider registry | `extension/src/registry/providers.json` | works: remote updates from `https://viblyy.com/providers.json` |
 | The website | `site/` | viblyy.com, served by Cloudflare Workers from this repository (`worker/`, `wrangler.jsonc`) |
 
@@ -584,6 +584,11 @@ The Windows part is built and tested in GitHub Actions, and that is the build th
 — see `.github/workflows/desktop.yml`. Not every development machine has the .NET 10 SDK;
 where it is missing, run the workflow on the branch instead of building locally. The
 extension's checks are the `tools/verify-*.mjs` scripts, run with Node.
+
+Before every upload to either store, both products are also tested together by hand:
+[`docs/release-test.md`](docs/release-test.md). It covers what the automatic tests cannot:
+installing from the Store, the hooks, Claude Desktop, the link with Chrome, a crash, and
+an uninstall.
 
 ### The extension's identity
 

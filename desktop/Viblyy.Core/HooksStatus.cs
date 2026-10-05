@@ -51,6 +51,55 @@ public static class HooksStatus
         return false;
     }
 
+    /// <summary>
+    /// The program each of Viblyy's hook commands runs, as the file names it. Read by
+    /// <see cref="ClaudeCodeHooks.Repair"/>, to see whether it is still there.
+    ///
+    /// Not the ones written for WSL (<c>--wsl</c>): their path is the one Linux sees, and
+    /// asking Windows whether it exists says nothing.
+    /// </summary>
+    public static IReadOnlyList<string> Programs(string settingsJson, string source = ClaudeCodeHooks.Source)
+    {
+        JsonNode? root;
+        try { root = JsonNode.Parse(settingsJson, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }); }
+        catch (JsonException) { return []; }
+
+        var programs = new List<string>();
+        if (root?["hooks"] is not JsonObject hooks) return programs;
+        foreach (var (_, entries) in hooks)
+        {
+            if (entries is not JsonArray list) continue;
+            foreach (var entry in list)
+            {
+                if (entry?["hooks"] is not JsonArray commands) continue;
+                foreach (var command in commands)
+                {
+                    if (command?["command"]?.GetValueKind() != JsonValueKind.String) continue;
+                    var text = command["command"]!.GetValue<string>();
+                    if (!IsOurs(text, source) || text.Contains(" --wsl ", StringComparison.Ordinal)) continue;
+                    if (ProgramOf(text) is { } program && !programs.Contains(program)) programs.Add(program);
+                }
+            }
+        }
+        return programs;
+    }
+
+    /// <summary>
+    /// What a command runs: the quoted path <see cref="ClaudeCodeHooks.Command"/> writes, or
+    /// the first word of one pasted in by hand without the quotes.
+    /// </summary>
+    private static string? ProgramOf(string command)
+    {
+        var text = command.TrimStart();
+        if (text.StartsWith('"'))
+        {
+            var end = text.IndexOf('"', 1);
+            return end > 1 ? text[1..end] : null;
+        }
+        var space = text.IndexOf(' ');
+        return space > 0 ? text[..space] : null;
+    }
+
     /// <summary>One of Viblyy's hook commands for <paramref name="source"/>: Claude Code's by default, or Codex's.</summary>
     public static bool IsOurs(string command, string source = ClaudeCodeHooks.Source) =>
         command.Contains(" signal ", StringComparison.Ordinal) &&

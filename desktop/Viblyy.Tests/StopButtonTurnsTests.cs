@@ -146,4 +146,99 @@ public class StopButtonTurnsTests
         Assert.Null(turns.Observe(present: false, minimised: false, At(10)));
         Assert.Equal("turn-start", turns.Observe(present: true, minimised: false, At(11)));
     }
+
+    // The Code tab: "Stop" is "Send" while there is text in the box. A session in the cloud
+    // on a Mac, 2026-10-05: sent at 15:34:13.7, the button gone at 15:34:15.5 as the first
+    // word was typed, back at 15:34:30.9 when the text was taken out, gone at 15:34:54.3.
+    private static StopButtonTurns CodeTab() => new(draftHidesStop: true);
+
+    [Fact]
+    public void A_draft_typed_mid_turn_in_the_Code_tab_is_not_the_end()
+    {
+        var code = CodeTab();
+        Assert.Equal("turn-start", code.Observe(present: true, minimised: false, At(0)));
+        Assert.Null(code.Observe(present: false, minimised: false, At(1.8), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(10), sendReady: true));
+        Assert.True(code.InTurn);
+        Assert.Null(code.Observe(present: true, minimised: false, At(17.2)));
+        Assert.Equal("turn-end", code.Observe(present: false, minimised: false, At(40.6)));
+    }
+
+    [Fact]
+    public void In_the_chat_the_same_looks_are_an_end_as_before()
+    {
+        var chat = new StopButtonTurns();
+        chat.Observe(present: true, minimised: false, At(0));
+        Assert.Equal("turn-end", chat.Observe(present: false, minimised: false, At(1.8), sendReady: true));
+    }
+
+    [Fact]
+    public void A_draft_sent_after_the_answer_ended_behind_it_is_the_next_turn_with_no_end_between()
+    {
+        var code = CodeTab();
+        code.Observe(present: true, minimised: false, At(0));
+        Assert.Null(code.Observe(present: false, minimised: false, At(5), sendReady: true));
+        // Enter: the box is empty, and the stop button shows 0.5 s later.
+        Assert.Null(code.Observe(present: false, minimised: false, At(30)));
+        Assert.Null(code.Observe(present: true, minimised: false, At(30.5)));
+        Assert.True(code.InTurn);
+        Assert.Equal("turn-end", code.Observe(present: false, minimised: false, At(60)));
+    }
+
+    [Fact]
+    public void A_draft_taken_out_after_the_answer_ended_behind_it_is_the_end_four_seconds_on()
+    {
+        var code = CodeTab();
+        code.Observe(present: true, minimised: false, At(0));
+        Assert.Null(code.Observe(present: false, minimised: false, At(5), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(30)));
+        Assert.Null(code.Observe(present: false, minimised: false, At(32)));
+        Assert.Equal("turn-end", code.Observe(present: false, minimised: false, At(34.1)));
+        Assert.False(code.InTurn);
+    }
+
+    [Fact]
+    public void A_draft_typed_again_before_the_four_seconds_starts_them_over()
+    {
+        var code = CodeTab();
+        code.Observe(present: true, minimised: false, At(0));
+        Assert.Null(code.Observe(present: false, minimised: false, At(5), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(30)));
+        Assert.Null(code.Observe(present: false, minimised: false, At(33), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(36)));
+        Assert.Null(code.Observe(present: false, minimised: false, At(39.9)));
+        Assert.Equal("turn-end", code.Observe(present: false, minimised: false, At(40)));
+    }
+
+    [Fact]
+    public void A_draft_with_no_turn_is_nothing()
+    {
+        var code = CodeTab();
+        Assert.Null(code.Observe(present: false, minimised: false, At(0), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(5)));
+        Assert.Null(code.Observe(present: false, minimised: false, At(20)));
+        Assert.False(code.InTurn);
+    }
+
+    [Fact]
+    public void An_end_with_an_empty_box_is_the_end_at_once_in_the_Code_tab_too()
+    {
+        var code = CodeTab();
+        code.Observe(present: true, minimised: false, At(0));
+        Assert.Equal("turn-end", code.Observe(present: false, minimised: false, At(44.5)));
+    }
+
+    [Fact]
+    public void Minimised_behind_a_draft_the_turn_still_ends_on_the_count()
+    {
+        var code = CodeTab();
+        code.Observe(present: true, minimised: false, At(0));
+        Assert.Null(code.Observe(present: false, minimised: false, At(5), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: true, At(10)));
+        Assert.Equal("turn-end", code.CountedDone(At(20)));
+
+        // Back, with the draft still in the box: nothing more to say.
+        Assert.Null(code.Observe(present: false, minimised: false, At(30), sendReady: true));
+        Assert.Null(code.Observe(present: false, minimised: false, At(40)));
+    }
 }

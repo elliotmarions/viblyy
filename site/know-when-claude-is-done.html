@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="Stop checking back on Claude. A sound when Claude Code finishes, with a Stop hook, and a way to let your own music tell you when any answer is done.">
+<title>Know when Claude is done: a sound, a hook or your music</title>
+<!--
+  The address of this page, said once; tools/verify-site-seo.mjs holds it against where the
+  file is served. See works-with.html for why every page carries one.
+-->
+<link rel="canonical" href="https://viblyy.com/know-when-claude-is-done">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/know-when-claude-is-done">
+<meta property="og:title" content="Know when Claude is done: a sound, a hook or your music">
+<meta property="og:description" content="Stop checking back on Claude. A sound when Claude Code finishes, with a Stop hook, and a way to let your own music tell you when any answer is done.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .doc h2 {
+    margin: 52px 0 6px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+  }
+  .doc h3 {
+    margin: 26px 0 6px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .doc > p, .doc li { font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+  .doc > p { margin: 0 0 14px; }
+  .doc ul { margin: 0 0 14px; padding-left: 22px; }
+  .doc code {
+    font: 14px/1.5 var(--mono);
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 1px 5px;
+  }
+
+  /* A settings file to copy: scrolls sideways on a phone rather than wrapping, since a
+     wrapped line of JSON reads as two lines of JSON. */
+  .doc pre {
+    margin: 10px 0 16px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    font: 13.5px/1.6 var(--mono);
+    color: var(--text);
+  }
+  .doc pre code { font: inherit; background: none; border: 0; padding: 0; }
+
+  .note {
+    margin: 18px 0 0;
+    padding: 16px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    font-size: 15.5px;
+    line-height: 1.65;
+    color: var(--text-2);
+  }
+  .note b { color: var(--text); font-weight: 600; }
+  .note p { margin: 0 0 10px; }
+  .note p:last-child { margin-bottom: 0; }
+
+  .cta-row { margin: 22px 0 8px; }
+</style>
+</head>
+<body>
+<!--
+  The page for the search, not for the product: people type "claude code notification when
+  done" and "sound when claude finishes" and find blog posts with a hook script. So this
+  starts with the hook, written so it works when copied, and says plainly what it does not
+  do — which is where Viblyy comes in, and only there. Nothing here may promise a desktop
+  app that is not out: the Claude desktop app and Claude Code in a terminal are named as
+  what Viblyy Desktop is for, with links to the Windows and Mac pages, since the launch
+  (docs/launch.md).
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+  </nav>
+</header>
+
+<main class="doc">
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+    </svg>
+    <h1>Know when Claude is done</h1>
+    <p class="lede">You send, you look away, and you come back too early or ten minutes too
+    late. Two ways to be told instead: a sound from a hook, or your own music.</p>
+  </section>
+
+  <h2 id="claude-code-hook">Claude Code in a terminal: a Stop hook</h2>
+  <p>Claude Code runs a command of your choosing when something happens. The event for
+  &ldquo;finished answering&rdquo; is <code>Stop</code>; the one for &ldquo;waiting for you&rdquo;
+  &mdash; a permission to approve, or a question &mdash; is <code>Notification</code>. Put
+  both in <code>~/.claude/settings.json</code>, beside whatever is already there, and start a
+  new session.</p>
+
+  <h3 id="hook-macos">macOS</h3>
+<pre><code>{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "afplay /System/Library/Sounds/Glass.aiff" }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "afplay /System/Library/Sounds/Ping.aiff" }
+        ]
+      }
+    ]
+  }
+}</code></pre>
+
+  <h3 id="hook-windows">Windows</h3>
+<pre><code>{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "powershell -NoProfile -c \"(New-Object Media.SoundPlayer 'C:/Windows/Media/chimes.wav').PlaySync()\"" }
+        ]
+      }
+    ]
+  }
+}</code></pre>
+  <p><code>PlaySync</code> and not <code>Play</code>: the hook&rsquo;s PowerShell exits as soon as
+  it has nothing left to do, and a sound played in the background goes with it.</p>
+
+  <h3 id="hook-linux">Linux</h3>
+<pre><code>{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command",
+            "command": "paplay /usr/share/sounds/freedesktop/stereo/complete.oga" }
+        ]
+      }
+    ]
+  }
+}</code></pre>
+
+  <h3 id="hook-limits">What a hook does not do</h3>
+  <ul>
+    <li>It plays every time, also for the two-second answer you were watching.</li>
+    <li>It is one more sound on top of your music, and easy to miss under it.</li>
+    <li>It is Claude Code only. Claude in the browser, the Claude desktop app&rsquo;s chat and
+    ChatGPT have no hooks to put it in.</li>
+  </ul>
+
+  <h2 id="your-music">Or let your music tell you</h2>
+  <p>If music is playing while you work, it can be the signal. Viblyy turns it down when
+  the answer is done and brings it back up the moment you send the next message. Nothing
+  is added: no chime, no pop-up. You hear the room go quieter from across it, and when the
+  music is up again, Claude is working.</p>
+  <ul>
+    <li><b>When:</b> as soon as the answer starts arriving, or only once it is done.</li>
+    <li><b>How much:</b> down to anywhere from 1 to 60% of the volume, or paused instead.</li>
+    <li><b>Where:</b> Claude on claude.ai &mdash; the chat, Claude Code on the web and
+    Cowork &mdash; and other assistants such as ChatGPT, with Spotify or another music site
+    playing in a Chrome tab. <a href="works-with.html">Everything it works with</a> is on one
+    page.</li>
+  </ul>
+  <p>It is a free Chrome extension, with no account and no setup. It reads no conversation;
+  the <a href="privacy.html">privacy policy</a> says exactly what it looks at.</p>
+  <div class="cta-row">
+    <a class="cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+      <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
+    </a>
+  </div>
+
+  <h2 id="desktop">The Claude desktop app, and Claude Code in a terminal</h2>
+  <div class="note">
+    <p>A browser extension cannot see a program outside the browser, so the Claude desktop
+    app&rsquo;s chat and Claude Code in a terminal need Viblyy Desktop, for
+    <a href="windows.html">Windows</a> or <a href="mac.html">Mac</a>. It follows Claude Code
+    through the same hooks as above &mdash; set up for you &mdash; and the desktop app&rsquo;s
+    chat even while its window is minimised, and it turns down music playing in an app,
+    like the Spotify app.</p>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <nav aria-label="Footer">
+    <a href="start.html">Get started</a>
+    <a href="works-with.html">Works with</a>
+    <a href="privacy.html">Privacy</a>
+    <a href="support.html">Support</a>
+    <a href="windows.html">Windows app</a>
+    <a href="mac.html">Mac app</a>
+  </nav>
+</footer>
+</body>
+</html>
