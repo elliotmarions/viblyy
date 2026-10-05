@@ -22,7 +22,7 @@ public static class AccountConfig
     /// To try the sign-in end to end, put back Staging's id, <c>client_01M3ETRZ5M1PR4WAGBWYY4V70J</c>
     /// (2026-09-27); a release that requires the account ships Production's (docs/accounts.md, step 1).
     /// </summary>
-    public const string ClientId = "client_REPLACE_WITH_PRODUCTION";
+    public const string ClientId = "client_01M3ETRZ5M1PR4WAGBWYY4V70J";
 
     /// <summary>WorkOS's API, where AuthKit's authorize and authenticate endpoints are.</summary>
     public const string Api = "https://api.workos.com";
