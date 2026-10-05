@@ -33,10 +33,10 @@ back in draft PR #136. This is the order of that day, and what has to be true be
       ([`macos.md`](macos.md#publishing-a-release), on the `mac-site` branch until #136 is merged).
       Done by 2026-10-05: both secrets are there, and `download.viblyy.com` answers through
       Cloudflare, 404 until the first images are published.
-- [ ] **Microsoft Store**: the submission with the version to launch (1.0.2.0 or later) is
+- [x] **Microsoft Store**: the submission with the version to launch (1.0.2.0 or later) is
       published, not a draft, in Partner Center. The listing is
-      https://apps.microsoft.com/detail/9MZ572TK9D35.
-- [ ] **A friend has used it** for a few days, on Windows at least.
+      https://apps.microsoft.com/detail/9MZ572TK9D35. Published 2026-10-05.
+- [ ] **A friend has used it** for a few days, on Windows at least. Begun 2026-10-05.
 
 ## The day, in this order
 
