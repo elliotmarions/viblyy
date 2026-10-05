@@ -20,8 +20,9 @@ name: extension
 # first run, numbers 4 and 5 for the same commit. It earns its keep only for pull
 # requests from forks, which this repo does not have.
 #
-# Artifacts are kept for 90 days. Coming back to a cold machine after that, run the
-# workflow by hand from the Actions tab — that is what workflow_dispatch is for here.
+# Artifacts from main are kept for 90 days, those from other branches for 3. Coming
+# back to a cold machine after that, run the workflow by hand from the Actions tab —
+# that is what workflow_dispatch is for here.
 on:
   push:
   workflow_dispatch:
@@ -106,16 +107,22 @@ jobs:
       # download is the arrangement least likely to end with the wrong one uploaded:
       # the folder is named for loading, the zip is named for the Store, and neither
       # can be mistaken for the other.
-      # Ninety days, written out rather than left to the default, because the two probe
-      # workflows now say 7 and the asymmetry is the point: this is the artifact someone
-      # comes back to on a cold machine weeks later, and at about 130 KB it costs
-      # nothing to keep. Stating it also means a change to the repository default cannot
-      # quietly shorten the one retention that matters.
+      # Ninety days on main, written out rather than left to the default, because this
+      # is the artifact someone comes back to on a cold machine weeks later. Stating it
+      # also means a change to the repository default cannot quietly shorten the one
+      # retention that matters.
+      #
+      # Three days everywhere else, because "costs nothing to keep" stopped being true.
+      # With the store zip riding along it is 340 KB, and since this runs on every push
+      # to every branch it ran about 40 times a day at the end of September: 160 copies
+      # in four days, 54 MB, heading for 1.2 GB at ninety days against the shared
+      # 500 MB quota. A branch build is fetched the day it is made; main is the one
+      # anyone comes back to.
       - uses: actions/upload-artifact@v7
         with:
           name: vibly-extension
           path: dist
-          retention-days: 90
+          retention-days: ${{ github.ref == 'refs/heads/main' && 90 || 3 }}
           if-no-files-found: error
 
       # AFTER the upload, deliberately, and it is the only step here that reaches the

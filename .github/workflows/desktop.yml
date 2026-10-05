@@ -89,8 +89,8 @@ jobs:
       #
       # Nothing is lost that cannot be rebuilt in about seventy seconds — the measured
       # time of the last five runs here. This artifact is fetched the day it is built;
-      # vibly-extension is the one anyone comes back to weeks later, and it keeps the
-      # full ninety days precisely because it is 130 KB and costs nothing to keep.
+      # vibly-extension is the one anyone comes back to weeks later, and its builds
+      # from main keep the full ninety days (extension.yml says why branches do not).
       #
       # And only on a manual run. Seven days was not enough: on 2026-09-23 there were
       # 63 copies of this 35 MB file and 24 of the 147 MB MSIX below, 6.1 GB against the
