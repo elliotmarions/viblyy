@@ -493,14 +493,20 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   arriving. One turn with no tool steps is too little to end a turn on: a rise like it may
   come at each step of a longer one. Not followed, as before; measured again after the launch.
 
+- **The paste-a-code way in, and deleting the account**, the same evening, with build
+  37334391759 (`main` with Staging's client id, `test/mac-staging-signin-do-not-merge`):
+  signed out, Sign in, Google, and the browser's question to open Viblyy answered Cancel;
+  the page's code pasted in the card signed in, with the address under Settings → Account.
+  Delete account, then Delete for good: the sign-in card came back, and with Spotify
+  playing and an answer from Claude the music stayed up.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
    a Mac that has the chat cache.
 2. A session in the cloud in the Code tab, minimised, and the draft rule with a build
    that has it.
-3. The paste-a-code way in, and deleting the account.
-4. The ChatGPT app, and an Intel Mac.
+3. The ChatGPT app, and an Intel Mac.
 
 ## The ChatGPT app on the Mac
 
