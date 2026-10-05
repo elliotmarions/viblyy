@@ -343,10 +343,45 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   and the hook's turn-end came at 13:45:33.694: 1.55 s after the answer, inside what
   Windows measured (0.25–1.64 s). One turn, in the Code tab.
 
+- **The Code tab's window in five states**, the same day, macOS 26.6.2, Claude Desktop
+  2.19675.0, a local session with its hooks, Spotify at 53. Each turn ended in the state:
+
+  | The window | Viblyy's look | The hook's end | Spotify at 8 | The watcher's own end |
+  |---|---|---|---|---|
+  | On another Space | no window shown | 14:10:11.705 | 14:10:14.072 | the session's file, 3.3 s after the hook |
+  | Full screen | shown, 953 elements | 14:13:32.088 | 14:13:34.449 | the button, 0.3 s after |
+  | Closed, the red button | no window shown | 14:18:54.751 | 14:18:57.104 | the session's file, 3.4 s after |
+  | Hidden, Cmd+H | no window shown | 14:23:56.242 | 14:23:58.564 | the session's file, 3.5 s after |
+  | The screen locked | no window shown | 14:26:32.555 | 14:26:34.956 | the session's file, 3.3 s after |
+
+  So another Space is one more "no window shown", and full screen is a window like any
+  other (`AXFullScreen` true, 1710 × 1073 under a strip 34 high that is a window of its
+  own). The person at the Mac heard the music go down all five times, and the next send
+  brought it back to 53 in 1.5 s. Coming back to the window moved nothing: "stop button
+  gone" in the catch-up after "window shown", each time. The hook ended every one of
+  these; what the last column says is when a session with no hook would have ended.
+  Asked for Cmd+W, the window stayed up, without either button for seventeen seconds (the
+  next point), so closed was done with the red button. What Cmd+W does in the Code tab
+  was not looked at.
+- **The button goes mid-turn, and that was taken for an end.** In a turn that ran from
+  14:13:46 to 14:17:12 the Code tab's stop button went at 14:14:36 and showed at 14:14:53
+  (611 elements, neither button: the session was not the view), and went again at 14:14:58
+  and showed at 14:15:19, with "Send" in its place while the next message was typed. Spotify
+  went 53 → 8 both times and came back when the button did, under the hands of the person
+  typing. The first time the button goes in a local session's turn the tracker knows it for
+  the hook's twin; the next time it showed it was a cloud session's turn, and its going an
+  answer. Since that day the tab gives way for the whole of its twin's turn
+  (`TurnTracker.TwinHeld`). A session in the cloud has no hook to say otherwise, and is
+  not tried: typing mid-turn there most likely still ducks.
+- **The probe is not built on that Mac.** `swiftc` there is the command line tools' 6.3.3 and
+  the SDK beside it is built with 6.4, so nothing compiles; the day's looks are Viblyy's
+  own (`viblyy look`), System Events for the windows, and the log.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
-1. Another Space, full screen, closed with Cmd+W, and an answer that ends while hidden or
-   with the screen locked.
+1. The chat, as opposed to the Code tab, on another Space, in full screen, closed, and
+   with an answer that ends while hidden or with the screen locked. That Mac has no chat
+   cache, so with no window shown the chat's end is the CPU's.
 2. A session in the cloud in the Code tab, minimised.
 3. Claude Desktop in another language than English.
 4. A whole Claude Code turn in a terminal.

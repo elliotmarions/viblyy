@@ -527,10 +527,123 @@ public class TurnTrackerTests
     {
         Send(S("turn-start"), 0);
         Send(Tab("turn-start"), 300);
+        Send(S("turn-end"), 29_700);
         Send(Tab("turn-end"), 30_000);
 
         Send(Tab("turn-start"), 60_000);
         Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
+    }
+
+    // On the Mac, 2026-10-05, in a local session's turn that ran from 14:13:46 to 14:17:12:
+    // the button went at 14:14:36 as the session was left for another view and showed at
+    // 14:14:53; it went again at 14:14:58, "Send" in its place while the next message was
+    // typed, and showed at 14:15:19 when that was sent. The music went down both times.
+    [Fact]
+    public void The_tabs_button_going_and_showing_mid_turn_moves_nothing_while_the_hooks_turn_lasts()
+    {
+        Send(S("turn-start"), 0);
+        Assert.Empty(Send(Tab("turn-start"), 100));
+
+        Assert.Empty(Send(Tab("turn-end"), 50_000));
+        Assert.Empty(Send(Tab("turn-start"), 67_000));
+        Assert.Empty(Send(Tab("turn-end"), 72_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Tick(72_000 + TurnTracker.GraceMs));
+        Assert.Empty(Send(Tab("turn-start"), 93_000));
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == TabKey);
+        Assert.False(_tracker.Ducked);
+
+        // The turn's own end is the hook's, and the button going with it adds nothing.
+        Assert.Empty(Send(S("turn-end"), 206_000));
+        Assert.Empty(Send(Tab("turn-end"), 206_400));
+        IsOnly(CommandKind.Duck, Tick(206_000 + TurnTracker.GraceMs));
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_message_sent_mid_turn_keeps_the_tab_unheard()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        // Typed while Claude works: the button is "Send", and the send is a hook of its own.
+        Assert.Empty(Send(Tab("turn-end"), 40_000));
+        Assert.Empty(Send(S("turn-start"), 60_000));
+        Assert.Empty(Send(Tab("turn-start"), 60_100));
+        Assert.Empty(Send(Tab("turn-end"), 90_000));
+        Assert.Empty(Tick(90_000 + TurnTracker.GraceMs));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void A_local_session_waiting_for_approval_keeps_the_tab_unheard_too()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        Send(S("waiting"), 10_000);
+        IsOnly(CommandKind.Duck, Tick(10_000 + TurnTracker.WaitingGraceMs));
+
+        // The button going and showing under the prompt neither ducks again nor restores.
+        Assert.Empty(Send(Tab("turn-end"), 20_000));
+        Assert.Empty(Send(Tab("turn-start"), 21_000));
+        Assert.True(_tracker.Ducked);
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_cloud_turn_after_the_local_sessions_end_is_followed_though_the_button_went_first()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        // The button's end before the hook's: unheard, and the hook's still to come.
+        Assert.Empty(Send(Tab("turn-end"), 30_000));
+        Send(S("turn-end"), 30_300);
+        IsOnly(CommandKind.Duck, Tick(30_300 + TurnTracker.GraceMs));
+
+        IsOnly(CommandKind.Restore, Send(Tab("turn-start"), 60_000));
+        Assert.Empty(Send(Tab("turn-end"), 80_000));
+        IsOnly(CommandKind.Duck, Tick(80_000 + TurnTracker.GraceMs));
+        Assert.Equal(TabKey, _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_local_session_that_closes_mid_turn_gives_the_tab_back()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        Send(S("session-end"), 20_000);
+
+        Assert.Empty(Send(Tab("turn-end"), 20_200));
+        Send(Tab("turn-start"), 40_000);
+        Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
+    }
+
+    [Fact]
+    public void A_local_session_silent_for_over_an_hour_mid_turn_no_longer_holds_the_tab()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        // Killed with its turn open: no hook ever says it ended.
+        var later = TurnTracker.TwinHeld.TotalMilliseconds + 1000;
+        Assert.Empty(Send(Tab("turn-end"), later));
+
+        Send(Tab("turn-start"), later + 30_000);
+        Assert.Contains(_tracker.Sessions, s => s.Key == TabKey && s.Phase == SessionPhase.Working);
+        Assert.Empty(Send(Tab("turn-end"), later + 60_000));
+        IsOnly(CommandKind.Duck, Tick(later + 60_000 + TurnTracker.GraceMs));
+        Assert.Equal(TabKey, _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void A_tool_call_keeps_a_long_local_turn_holding_the_tab()
+    {
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 100);
+        var hour = TurnTracker.TwinHeld.TotalMilliseconds;
+        Send(S("resumed"), hour - 60_000);
+
+        Assert.Empty(Send(Tab("turn-end"), hour + 60_000));
+        Assert.Empty(Send(Tab("turn-start"), hour + 70_000));
+        Assert.DoesNotContain(_tracker.Sessions, s => s.Key == TabKey);
     }
     // The ChatGPT app: its Chat mode is heard only through its stop button, and its Work mode
     // through Codex's session files as well, which win.

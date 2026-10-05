@@ -551,6 +551,16 @@ its end, and a hook `turn-start` within 5 s of the tab's removes the tab's sessi
 button showed 0.26–3.6 s after the send. The price is that a cloud turn sent within 5 s of a
 local one is not followed.
 
+The tab's button also goes in the middle of a turn: "Stop" is "Send" while the next message
+is typed, and another session or view in the window takes the button with it. Seen on the
+Mac on 2026-10-05 (macos.md): after the first such going the button's return was a cloud
+turn to the tracker, and its next going put the music down under someone typing. So once the
+tab's turn is a hook's twin, the tab is not heard until that session's turn is over —
+answered, closed, or silent for an hour (`TurnTracker.TwinHeld`), which is for one killed
+mid-turn. The price grows with it: a cloud turn in the tab while that local session works
+is not followed. The ChatGPT app's button is not held this way, since nothing of the kind
+has been measured there.
+
 ### The ChatGPT app for Windows — measured 2026-09-28
 
 It decides whether Viblyy Desktop can follow the ChatGPT app the way it follows Claude

@@ -79,6 +79,22 @@ public sealed class TurnTracker
     /// </summary>
     public static readonly TimeSpan HookTwin = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// How long a local session may say nothing, mid-turn, and still keep the Code tab's
+    /// button unheard. The button goes while the turn runs: when someone types the next
+    /// message, "Stop" is "Send" until it is sent, and looking at another session takes the
+    /// button with it. Found on the Mac, 2026-10-05: each was taken for a cloud turn ending,
+    /// and the music went down under the hands of someone still at the keyboard. So the tab
+    /// gives way for the whole of its twin's turn, not for one start and one end.
+    ///
+    /// The limit is for a session that was killed mid-turn, whose hook never said it ended:
+    /// without one the tab's cloud sessions would go unheard for as long as it is remembered.
+    /// A tool call brings a hook, so an hour of silence is not a turn. Margin, not measurement.
+    ///
+    /// The price: a cloud turn in the tab while its twin's local session works is not followed.
+    /// </summary>
+    public static readonly TimeSpan TwinHeld = TimeSpan.FromHours(1);
+
     private static readonly string CodeTabKey = $"{Sources.ClaudeDesktop}/{Sources.ClaudeDesktopCode}";
     private static readonly string ChatGptKey = $"{CodexRollout.ChatGptSource}/{Sources.ChatGptWindow}";
 
@@ -87,17 +103,26 @@ public sealed class TurnTracker
     /// tab's button and Claude Code's hooks; the ChatGPT app's button and Codex's session
     /// files, which follow its Work mode in every window state (<see cref="CodexWatcher"/>).
     /// </summary>
-    private sealed class Twin(string buttonKey, Func<Signal, bool> isPartner)
+    private sealed class Twin(string buttonKey, Func<Signal, bool> isPartner, bool held = false)
     {
         public string ButtonKey { get; } = buttonKey;
         public Func<Signal, bool> IsPartner { get; } = isPartner;
+
+        /// <summary>Whether the button stays unheard for all of its partner's turn (<see cref="TwinHeld"/>).</summary>
+        public bool Held { get; } = held;
         public DateTimeOffset? PartnerStartAt { get; set; }
+
+        /// <summary>The session whose send <see cref="PartnerStartAt"/> is.</summary>
+        public string? PartnerKey { get; set; }
+
+        /// <summary>The session the button's turn was taken for, while <see cref="Dropping"/>.</summary>
+        public string? TwinOf { get; set; }
         public bool Dropping { get; set; }
     }
 
     private readonly Twin[] _twins =
     [
-        new(CodeTabKey, s => s.Source == ClaudeCodeHooks.Source),
+        new(CodeTabKey, s => s.Source == ClaudeCodeHooks.Source, held: true),
         new(ChatGptKey, s => s.Source == CodexRollout.ChatGptSource && s.Session != Sources.ChatGptWindow),
     ];
 
@@ -172,7 +197,7 @@ public sealed class TurnTracker
             if (key == twin.ButtonKey && IsTwin(twin, signal.Event, now)) return [];
         if (signal.Event == "turn-start")
             foreach (var twin in _twins)
-                if (twin.IsPartner(signal)) DropTwin(twin, now);
+                if (twin.IsPartner(signal)) DropTwin(twin, key, now);
         var reason = $"{key} {signal.Event}";
         _sessions.TryGetValue(key, out var known);
 
@@ -323,31 +348,44 @@ public sealed class TurnTracker
 
     /// <summary>
     /// A stop button's turn, when the better source said the same moments ago: ignored, and
-    /// its end with it. See <see cref="HookTwin"/>.
+    /// its end with it. See <see cref="HookTwin"/>. A held button is ignored for as long as
+    /// that turn lasts, however often it goes and shows (<see cref="TwinHeld"/>).
     /// </summary>
-    private static bool IsTwin(Twin twin, string ev, DateTimeOffset now)
+    private bool IsTwin(Twin twin, string ev, DateTimeOffset now)
     {
         switch (ev)
         {
             case "turn-start":
+                if (twin.Dropping && StillWorking(twin, now)) return true;
                 twin.Dropping = twin.PartnerStartAt is { } at && now - at <= HookTwin;
+                twin.TwinOf = twin.Dropping ? twin.PartnerKey : null;
                 return twin.Dropping;
             case "turn-end":
                 if (!twin.Dropping) return false;
-                twin.Dropping = false;
+                if (!StillWorking(twin, now)) twin.Dropping = false;
                 return true;
             default:
                 return false;
         }
     }
 
+    /// <summary>Whether the session a held button was taken for is still in its turn, and heard from lately.</summary>
+    private bool StillWorking(Twin twin, DateTimeOffset now) =>
+        twin.Held
+        && twin.TwinOf is { } key
+        && _sessions.TryGetValue(key, out var partner)
+        && partner.Phase != SessionPhase.Answered
+        && now - partner.LastSeen <= TwinHeld;
+
     /// <summary>The better source's send just after the button's: the button's turn was this one, heard first.</summary>
-    private void DropTwin(Twin twin, DateTimeOffset now)
+    private void DropTwin(Twin twin, string partnerKey, DateTimeOffset now)
     {
         twin.PartnerStartAt = now;
+        twin.PartnerKey = partnerKey;
         if (!_sessions.TryGetValue(twin.ButtonKey, out var button) || button.Phase != SessionPhase.Working || now - button.LastSeen > HookTwin) return;
         _sessions.Remove(twin.ButtonKey);
         twin.Dropping = true;
+        twin.TwinOf = partnerKey;
     }
 
     private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);
