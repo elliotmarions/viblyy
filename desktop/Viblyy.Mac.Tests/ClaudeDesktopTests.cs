@@ -348,9 +348,9 @@ public sealed class ClaudeDesktopTests
     [Fact]
     public void Settings_says_when_the_chatgpt_apps_buttons_are_not_found()
     {
-        Assert.StartsWith(WindowText.ChatGptLanguageTitle, SettingsWindow.ChatGptHint(allowed: true, unrecognised: true));
-        Assert.Contains("Accessibility", SettingsWindow.ChatGptHint(allowed: false, unrecognised: false));
-        Assert.Contains("Codex", SettingsWindow.ChatGptHint(allowed: true, unrecognised: false));
+        Assert.StartsWith(WindowText.ChatGptLanguageTitle, MacText.ChatGptHint(allowed: true, unrecognised: true));
+        Assert.Contains("Accessibility", MacText.ChatGptHint(allowed: false, unrecognised: false));
+        Assert.Contains("Codex", MacText.ChatGptHint(allowed: true, unrecognised: false));
     }
 
     [Theory]
@@ -375,9 +375,9 @@ public sealed class ClaudeDesktopTests
     [Fact]
     public void Settings_says_the_chat_is_never_read_allowed_or_not()
     {
-        Assert.Contains("never read", SettingsWindow.DesktopHint(allowed: true));
-        Assert.Contains("never read", SettingsWindow.DesktopHint(allowed: false));
-        Assert.Contains("Accessibility", SettingsWindow.DesktopHint(allowed: false));
+        Assert.Contains("never read", MacText.DesktopHint(allowed: true));
+        Assert.Contains("never read", MacText.DesktopHint(allowed: false));
+        Assert.Contains("Accessibility", MacText.DesktopHint(allowed: false));
     }
 
     // ------------------------------------------------------------ the language
@@ -385,11 +385,11 @@ public sealed class ClaudeDesktopTests
     [Fact]
     public void In_another_language_settings_says_so_before_anything_else()
     {
-        var german = SettingsWindow.DesktopHint(allowed: true, locale: "de-DE");
+        var german = MacText.DesktopHint(allowed: true, locale: "de-DE");
         Assert.StartsWith(WindowText.LanguageTitle, german);
         Assert.Contains("German", german);
-        Assert.Equal(SettingsWindow.DesktopHint(allowed: true), SettingsWindow.DesktopHint(allowed: true, locale: "en-US"));
-        Assert.Equal(SettingsWindow.DesktopHint(allowed: false), SettingsWindow.DesktopHint(allowed: false, locale: null));
+        Assert.Equal(MacText.DesktopHint(allowed: true), MacText.DesktopHint(allowed: true, locale: "en-US"));
+        Assert.Equal(MacText.DesktopHint(allowed: false), MacText.DesktopHint(allowed: false, locale: null));
     }
 
     [Fact]
@@ -428,5 +428,19 @@ public sealed class ClaudeDesktopTests
         Assert.False(Accessibility.Ask());
         Assert.Contains("macOS only", ClaudeDesktopWatcher.Describe());
         Assert.Contains("macOS only", ChatGptWatcher.Describe());
+    }
+
+    [Fact]
+    public void The_Macs_level_hint_does_not_promise_a_sound_while_dragging()
+    {
+        Assert.Equal("20 % of the music's volume", MacText.LevelHint(20));
+        Assert.Equal(WindowText.DuckLevelHint(Prefs.MinDuckLevel), MacText.LevelHint(Prefs.MinDuckLevel));
+    }
+
+    [Fact]
+    public void The_Macs_theme_hint_names_no_flyout()
+    {
+        Assert.Equal("Dark, the default", MacText.ThemeHint(AppTheme.Dark));
+        Assert.Equal("Light pages and cards", MacText.ThemeHint(AppTheme.Light));
     }
 }

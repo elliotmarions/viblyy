@@ -40,6 +40,33 @@ public sealed class PlayerHandsTests : IDisposable
     }
 
     [Fact]
+    public async Task A_duck_says_which_player_it_turned_down_for_the_window()
+    {
+        _players.Set(Spotify, playing: true, volume: 80);
+        var hands = Hands();
+        var told = new List<Player?>();
+        hands.Ducked += told.Add;
+
+        await hands.DuckAsync(default);
+        await hands.DuckAsync(default);      // already down: nothing new to say
+
+        Assert.Equal([Spotify], told);
+    }
+
+    [Fact]
+    public async Task A_duck_that_found_no_music_says_so()
+    {
+        _players.Set(Spotify, playing: false, volume: 80);
+        var hands = Hands();
+        var told = new List<Player?>();
+        hands.Ducked += told.Add;
+
+        await hands.DuckAsync(default);
+
+        Assert.Equal([null], told);
+    }
+
+    [Fact]
     public async Task A_player_that_is_not_playing_or_not_running_is_not_touched()
     {
         _players.Set(Spotify, playing: false, volume: 80);
