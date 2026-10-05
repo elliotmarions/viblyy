@@ -188,8 +188,16 @@ public sealed class Segmented : Border
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         for (var i = 0; i < choices.Length; i++)
         {
+            var index = i;
             var segment = new Segment(p, choices[i]) { IsChecked = i == selected };
-            segment.IsCheckedChanged += (_, _) => { if (segment.IsChecked == true && !_setting) Chosen?.Invoke(this, EventArgs.Empty); };
+            // The segment clicked is checked before the others are unchecked, so Selected would
+            // still find the old one: the others are unchecked first, as in TabBar.
+            segment.IsCheckedChanged += (_, _) =>
+            {
+                if (segment.IsChecked != true || _setting) return;
+                Selected = index;
+                Chosen?.Invoke(this, EventArgs.Empty);
+            };
             _segments.Add(segment);
             row.Children.Add(segment);
         }
