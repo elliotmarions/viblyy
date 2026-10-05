@@ -44,9 +44,23 @@ if [ "$identity" != "-" ]; then
 fi
 
 # What someone who opens it sees: the app, still signed as packed, and the link.
+# Letting go of the image afterwards must not decide the result: under `set -e` a detach
+# that fails in the EXIT trap becomes the script's exit code, after every check has passed
+# and the image is made (run 36989574934, 2026-10-02: "Resource busy" twice, and the job
+# failed on a good image). So it is tried a few times, and then left to the system.
 mount="$(mktemp -d)"
 hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount" >/dev/null
-trap 'hdiutil detach "$mount" -quiet || hdiutil detach "$mount" -force -quiet' EXIT
+let_go() {
+  local try
+  for try in 1 2 3; do
+    hdiutil detach "$mount" -quiet 2>/dev/null && return 0
+    sleep 2
+  done
+  hdiutil detach "$mount" -force -quiet 2>/dev/null \
+    || echo "the image is still mounted at $mount; it is made and checked all the same" >&2
+  return 0
+}
+trap let_go EXIT
 [ -f "$mount/.DS_Store" ] || { echo "the image has no .DS_Store, so Finder opens it without the layout" >&2; exit 1; }
 [ "$(readlink "$mount/Applications")" = /Applications ] || { echo "the image has no Applications link" >&2; exit 1; }
 codesign --verify --deep --strict "$mount/Viblyy.app"
