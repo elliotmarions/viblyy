@@ -348,9 +348,18 @@ public sealed class ClaudeDesktopTests
     [Fact]
     public void Settings_says_when_the_chatgpt_apps_buttons_are_not_found()
     {
-        Assert.StartsWith(WindowText.ChatGptLanguageTitle, MacText.ChatGptHint(allowed: true, unrecognised: true));
-        Assert.Contains("Accessibility", MacText.ChatGptHint(allowed: false, unrecognised: false));
-        Assert.Contains("Codex", MacText.ChatGptHint(allowed: true, unrecognised: false));
+        Assert.StartsWith(WindowText.ChatGptLanguageTitle, MacText.ChatGptHint(allowed: true, unrecognised: true, following: true));
+        Assert.Contains("Accessibility", MacText.ChatGptHint(allowed: false, unrecognised: false, following: true));
+        Assert.Contains("Codex", MacText.ChatGptHint(allowed: true, unrecognised: false, following: true));
+    }
+
+    [Fact]
+    public void While_the_chatgpt_apps_chat_is_not_followed_settings_says_so_and_never_blames_the_language()
+    {
+        var hint = MacText.ChatGptHint(allowed: true, unrecognised: true, following: false);
+        Assert.Contains("not followed on a Mac yet", hint);
+        Assert.Contains("Codex", hint);
+        Assert.DoesNotContain(WindowText.ChatGptLanguageTitle, hint);
     }
 
     [Theory]

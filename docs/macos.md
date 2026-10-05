@@ -41,8 +41,12 @@ before anything is read:
 - **Claude Desktop**, its chat and its Code tab, through the Accessibility API, once macOS
   allows it. Measured on a Mac on 2026-10-04, shown, behind another app and minimised: see
   [Claude Desktop on the Mac](#claude-desktop-on-the-mac).
-- **The ChatGPT app's Chat mode**, through the same permission — written, and **not yet
-  measured on a Mac**: see [The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac).
+- **The ChatGPT app's Chat mode is not followed on a Mac** at the launch. Its watcher is
+  written, and on the first Mac with the app (2026-10-05, in English) none of the Windows
+  app's button names was found: Settings said to use the app in English or Swedish. The
+  watcher is not started (`MacHost.FollowChatGptChat`) until the Mac app's names are
+  measured with `viblyy look buttons` ([The ChatGPT app on the Mac](#the-chatgpt-app-on-the-mac)).
+  Its Work mode is followed all the same, through Codex's files.
 - **Music in Chrome** follows through the extension, as it does without the app today, and
   with "Link with Viblyy Desktop" on, both ways, as on Windows: the extension's ducks move
   Spotify and Music, and the app's move the tabs. The relay is the same code as on Windows
@@ -557,6 +561,15 @@ in `settings.json` (`WindowTuning`):
 
 `tools/mac-session.sh record` runs the probe on the ChatGPT app too when it is up, into
 `probe-chatgpt.log`.
+
+**2026-10-05, the first Mac with the app**, in English: after a minute of the window shown,
+Settings said to use the app in English or Swedish: none of the Windows names was found.
+AppleScript's `entire contents` over the window gave no answer in minutes. So the watcher
+is off for the launch (`MacHost.FollowChatGptChat`), and `viblyy look buttons [app]`
+walks the tree as the watcher does and prints every button with its role, description,
+title, identifier and help, the roles counted — run from a terminal that is allowed under
+Accessibility, once with words in the box and once mid-answer. Its names go into
+`ChatGptShapes` for the Mac, and the watcher back on.
 
 ## Building it
 

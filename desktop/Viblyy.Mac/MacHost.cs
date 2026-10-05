@@ -27,7 +27,10 @@ public sealed class MacHost(
 
     public PlayerHands? Hands { get; private set; }
 
-    /// <summary>The ChatGPT app's window, for Settings to say when its buttons are not found.</summary>
+    /// <summary>Whether the ChatGPT app's chat is read from its window. Off until its Mac button names are known.</summary>
+    public const bool FollowChatGptChat = false;
+
+    /// <summary>The ChatGPT app's window, for Settings to say when its buttons are not found. Null while its chat is not followed.</summary>
     public ChatGptWatcher? ChatGpt { get; private set; }
 
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
@@ -140,10 +143,13 @@ public sealed class MacHost(
         var watchingClaudeDesktop = claudeDesktop.RunAsync(ct);
 
         // The ChatGPT app's Chat mode, which writes no session file: its stop button, under
-        // the same permission. A Work mode turn shows the same button; the tracker keeps the file's.
-        var chatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/chatgpt] {m}"));
-        ChatGpt = chatGpt;
-        var watchingChatGpt = chatGpt.RunAsync(ct);
+        // the same permission. Not started since 2026-10-05: on a Mac none of the Windows app's
+        // button names was found, and Settings told someone with the app in English to use it
+        // in English. It comes back once the Mac app's names are measured (`viblyy look
+        // buttons`, macos.md). Work mode is followed through Codex's files meanwhile.
+        var watchingChatGpt = FollowChatGptChat
+            ? (ChatGpt = new ChatGptWatcher(s => { onSignal?.Invoke(s); Take(s); }, m => log($"[viblyy/chatgpt] {m}"))).RunAsync(ct)
+            : Task.CompletedTask;
 
         var carrying = executor.RunAsync(CancellationToken.None);
         try
