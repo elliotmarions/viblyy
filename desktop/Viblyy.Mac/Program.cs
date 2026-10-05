@@ -31,6 +31,7 @@ return command switch
     "quit" => SocketSignalClient.TrySendControl(MacPlatform.SocketPath, MenuBarApp.Quit) ? 0 : 1,
     "run" => await RunAsync(),
     "signal" => SendSignal(rest),
+    "look" when rest.FirstOrDefault() == "buttons" => LookAtButtons(rest.Skip(1).FirstOrDefault() ?? ChatGptWatcher.ProcessName),
     "look" => LookAtClaude(),
     "hooks" when rest.FirstOrDefault() == "install" => InstallHooks(),
     "hooks" => PrintHooks(),
@@ -147,6 +148,14 @@ static int LookAtClaude()
     return 0;
 }
 
+// Every button in an app's windows with its names, for an app whose buttons the watcher does
+// not know (AxDump). Buttons only, as the watcher reads: no text of the conversation.
+static int LookAtButtons(string app)
+{
+    Console.WriteLine(AxDump.Buttons(app));
+    return 0;
+}
+
 static int Usage()
 {
     PrintError("""
@@ -159,6 +168,7 @@ static int Usage()
                                          Send one; <event> is turn-start, turn-end, waiting, resumed
                                          or session-end. A hook's JSON on stdin supplies session and cwd.
           viblyy look                    What Viblyy sees of Claude Desktop's and the ChatGPT app's windows right now
+          viblyy look buttons [app]      Every button in an app's windows with its names (ChatGPT by default)
           viblyy hooks                   Print the Claude Code hooks, with this app's path in them
           viblyy hooks install           Write them into ~/.claude/settings.json, keeping what is there
         """);

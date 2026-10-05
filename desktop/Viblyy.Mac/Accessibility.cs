@@ -229,6 +229,9 @@ internal static class Native
         public static readonly nint Hidden = String("AXHidden");
         public static readonly nint ManualAccessibility = String("AXManualAccessibility");
         public static readonly nint FocusedApplication = String("AXFocusedApplication");
+        public static readonly nint Identifier = String("AXIdentifier");
+        public static readonly nint Help = String("AXHelp");
+        public static readonly nint Subrole = String("AXSubrole");
     }
 
     private static readonly nint ScreenIsLocked = String("CGSSessionScreenIsLocked");

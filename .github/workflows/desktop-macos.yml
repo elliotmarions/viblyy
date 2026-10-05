@@ -225,7 +225,9 @@ jobs:
           grep -q 'ClaudeDesktop.StopLabels=\["Stop generating","Stop response"\]' tuned.log
           grep -q 'ChatGpt.Minimised="read"' tuned.log
           grep -q 'claude-desktop\] reading by from settings.json: StopLabels, LookMs' "$HOME/Library/Application Support/Viblyy/viblyy.log"
-          grep -q 'chatgpt\] reading by from settings.json: Minimised' "$HOME/Library/Application Support/Viblyy/viblyy.log"
+          # The ChatGPT app's watcher is not started on a Mac until its names are measured
+          # (MacHost.FollowChatGptChat), so its "reading by" line is not looked for; the tuned
+          # value is checked above, in tuned.log.
           tools/mac-session.sh untune
           tools/mac-session.sh check | grep -q '^tuning: none'
           tools/mac-session.sh record ci < /dev/null > record.log 2>&1 &

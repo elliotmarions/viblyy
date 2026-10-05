@@ -344,6 +344,14 @@ public sealed class ViblyyWindow : Window
             // From one step of the setup to the next it only grows, so Next stays where it was.
             var stepToStep = shows.StartsWith("setup", StringComparison.Ordinal) && _fittedTo?.StartsWith("setup", StringComparison.Ordinal) == true;
             if (!stepToStep || height > Height) Height = height;
+            // Grown downwards from where it opened, it may reach past the screen: moved up, as
+            // the Windows window keeps itself inside the working area.
+            if (screen is not null)
+            {
+                var bottom = Position.Y + (int)Math.Ceiling(Height * screen.Scaling);
+                var area = screen.WorkingArea;
+                if (bottom > area.Bottom) Position = new PixelPoint(Position.X, Math.Max(area.Y, area.Bottom - (int)Math.Ceiling(Height * screen.Scaling)));
+            }
             _fittedTo = shows;
         }, DispatcherPriority.Background);
     }

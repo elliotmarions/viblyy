@@ -39,8 +39,12 @@ public static class MacText
     /// same permission as Claude Desktop's, and its Work mode needs none. When its buttons
     /// have not been found, that is said in the Windows window's words.
     /// </summary>
-    public static string ChatGptHint(bool allowed, bool unrecognised) =>
-        unrecognised ? $"{WindowText.ChatGptLanguageTitle}{WindowText.ChatGptLanguageHint}"
+    public static string ChatGptHint(bool allowed, bool unrecognised) => ChatGptHint(allowed, unrecognised, MacHost.FollowChatGptChat);
+
+    /// <param name="following">Whether the chat is read at all (<see cref="MacHost.FollowChatGptChat"/>).</param>
+    public static string ChatGptHint(bool allowed, bool unrecognised, bool following) =>
+        !following ? "Its Work mode and Codex are followed through the files Codex writes. Its Chat mode is not followed on a Mac yet."
+        : unrecognised ? $"{WindowText.ChatGptLanguageTitle}{WindowText.ChatGptLanguageHint}"
         : allowed ? "Its chat is followed through its window, the same way as Claude Desktop. Its Work mode and Codex are followed through the files Codex writes."
         : "Its Work mode and Codex are followed through the files Codex writes. Its chat is followed once Viblyy is allowed under Accessibility, above.";
 
