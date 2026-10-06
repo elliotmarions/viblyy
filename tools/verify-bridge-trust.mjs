@@ -359,6 +359,34 @@ if (!(await codes()).includes('player-restored-volume:open.spotify.com')) {
   problems.push(`a real diagnostic did not reach the log as itself: ${JSON.stringify((await codes()).at(-1))}`);
 }
 
+// --- door 4: a diagnostic may not bring its own luggage
+
+/*
+  The worker kept the whole message in the session state, fifty of them, and the state is
+  one key in `storage.session`, which holds 10 MB. A page that sent fifty diagnostics of
+  200 KB each filled it, and every write after that was refused: Viblyy stopped following
+  anything until Chrome was started again. Found in the security review, 2026-10-06. The
+  numbers the tap really sends have to stay.
+*/
+await send({
+  channel: 'vibly/music-event',
+  type: 'diagnostic',
+  reason: 'player-restored-volume',
+  attempts: 3,
+  luggage: 'x'.repeat(200_000),
+  afterMs: 'y'.repeat(200_000),
+}, PAGE);
+await settle();
+
+const kept = (session.get('vibly/session')?.diagnostics ?? [])[0];
+if (!kept) {
+  problems.push('the diagnostic was not kept at all — the test measures nothing');
+} else {
+  const size = JSON.stringify(kept).length;
+  if (size > 500) problems.push(`a diagnostic took ${size} characters of the session state with it`);
+  if (kept.attempts !== 3) problems.push(`the tap's own number did not survive: attempts is ${JSON.stringify(kept.attempts)}`);
+}
+
 // ------------------------------------------------------------ outcome
 
 if (problems.length) {

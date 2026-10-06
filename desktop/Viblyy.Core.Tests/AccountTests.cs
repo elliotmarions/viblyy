@@ -93,6 +93,24 @@ public sealed class AccountTests : IDisposable
         Assert.True(account.MayDuck);
     }
 
+    // The gate is the client id alone. VIBLYY_ACCOUNT=off turned it off until 2026-10-06, in
+    // the build people install. With the placeholder id both sides are false; with a real
+    // one, this fails the day a switch like it comes back.
+    [Fact]
+    public void No_environment_variable_turns_the_account_off()
+    {
+        var before = Environment.GetEnvironmentVariable("VIBLYY_ACCOUNT");
+        Environment.SetEnvironmentVariable("VIBLYY_ACCOUNT", "off");
+        try
+        {
+            Assert.Equal(!AccountConfig.ClientId.Contains("REPLACE_", StringComparison.Ordinal), AccountConfig.IsConfigured);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("VIBLYY_ACCOUNT", before);
+        }
+    }
+
     [Fact]
     public void Signed_out_the_music_stays_where_it_is()
     {

@@ -38,10 +38,11 @@ public static class AccountConfig
     public const string DeleteEndpoint = "https://viblyy.com/api/account/delete";
 
     /// <summary>
-    /// Whether the account is required. Also off by <c>VIBLYY_ACCOUNT=off</c>, for the Store
-    /// screenshots and for trying a change without a network, like <c>VIBLYY_SETUP</c>.
+    /// Whether the account is required: the client id above, and nothing else. Until 2026-10-06
+    /// <c>VIBLYY_ACCOUNT=off</c> turned it off too, for the Store screenshots. Found in the
+    /// security review before the launch: every build is a release build, so the switch was in
+    /// the one people install, and one environment variable took the gate away. Nothing a
+    /// person can set on their own machine may answer this; a screenshot is taken signed in.
     /// </summary>
-    public static bool IsConfigured =>
-        !ClientId.Contains("REPLACE_", StringComparison.Ordinal)
-        && !string.Equals(Environment.GetEnvironmentVariable("VIBLYY_ACCOUNT"), "off", StringComparison.OrdinalIgnoreCase);
+    public static bool IsConfigured => !ClientId.Contains("REPLACE_", StringComparison.Ordinal);
 }

@@ -1717,7 +1717,18 @@ async function recordDiagnostic(raw, tabId, tabUrl) {
     which writes an unfamiliar code through: its callers are this file, and a caller's
     mistake is worth seeing. A page is not a caller.
   */
-  const entry = { ...raw, reason: EVENT_CODES.includes(raw?.reason) ? raw.reason : 'anomaly' };
+  /*
+    NOR IS THE REST OF IT. `...raw` used to be kept whole, fifty deep, and the session
+    state is one key in `storage.session`, which holds 10 MB: a page that sent fifty
+    diagnostics of 200 KB each filled it, every write after that was refused, and Viblyy
+    followed nothing until Chrome was started again. Found in the security review,
+    2026-10-06. What is kept is the code and the numbers the tap sends with it
+    (media-tap.js, `emit('diagnostic', …)`), and a number is a number or it is left out.
+  */
+  const entry = { reason: EVENT_CODES.includes(raw?.reason) ? raw.reason : 'anomaly' };
+  for (const key of ['attempts', 'afterMs', 'windowMs', 'count']) {
+    if (Number.isFinite(raw?.[key])) entry[key] = raw[key];
+  }
 
   // The list is built from what is already there, so the read has to be inside the
   // write. Measured: one of two diagnostics arriving during a duck was lost.
@@ -1743,7 +1754,8 @@ async function recordDiagnostic(raw, tabId, tabUrl) {
     worker's console, say — and a report that names no domain is worse than one that
     names an unverified one.
   */
-  const host = String(tabUrl ?? entry.origin ?? '').replace(/^[^:]*:\/\//, '').replace(/\/.*$/, '');
+  const origin = typeof raw?.origin === 'string' ? raw.origin.slice(0, 300) : '';
+  const host = String(tabUrl ?? origin).replace(/^[^:]*:\/\//, '').replace(/\/.*$/, '');
   note(entry.reason ?? 'anomaly', host);
 
   if (entry.reason === 'ducking-unsupported' && tabId != null) await fallbackToPause(tabId);

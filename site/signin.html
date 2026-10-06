@@ -151,7 +151,9 @@
   };
 
   const code = query.get('code');
-  const error = query.get('error_description') || query.get('error');
+  // Whether it failed, never what the address says about it: the words were shown as they
+  // came until 2026-10-06, so a link could put any sentence on this page under Viblyy's name.
+  const failed = query.has('error') || query.has('error_description');
 
   if (code && /^[A-Za-z0-9_-]{8,256}$/.test(code)) {
     // The code is worth nothing without the PKCE verifier that stayed in the app, so it is
@@ -182,9 +184,8 @@
         status.className = 'status';
       }
     });
-  } else if (error) {
+  } else if (failed) {
     history.replaceState(null, '', location.pathname);
-    document.getElementById('failed-why').textContent = error.replace(/\+/g, ' ');
     show('failed');
   } else {
     show('start');

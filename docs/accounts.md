@@ -97,8 +97,10 @@ viblyy://signin?code=…  ◄─────────────────
   id the caller sends (`tools/verify-account-delete.mjs`).
 
 Until the WorkOS client id is filled in, `AccountConfig.IsConfigured` is false and the app
-runs as before: no card, no gate, no account section in Settings. `VIBLYY_ACCOUNT=off` does
-the same on a configured build, for screenshots.
+runs as before: no card, no gate, no account section in Settings. Nothing else turns the
+gate off. `VIBLYY_ACCOUNT=off` did until 2026-10-06, for screenshots, and was taken out in
+the security review before the launch: it was in the build people install, so anyone could
+set it. A screenshot of a configured build is taken signed in.
 
 ## Where the pieces are
 

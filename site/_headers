@@ -1,0 +1,24 @@
+# What every page of viblyy.com is sent with. Cloudflare reads this file from the assets
+# folder and does not serve it. Until 2026-10-06 the site sent none of these; found in the
+# security review before the launch.
+#
+# Strict-Transport-Security: the browser asks for https from the first request on, for a
+#   year. Not includeSubDomains: download.viblyy.com is another service (R2), and its
+#   answer is its own.
+# X-Content-Type-Options: a file is what its type says, never what it looks like.
+# X-Frame-Options and frame-ancestors: no other site shows a page of this one inside its
+#   own, least of all /signin with a code on it.
+# Content-Security-Policy: the pages load their own files, the typeface from Google Fonts,
+#   and nothing else. 'unsafe-inline' is there because each page carries its script and
+#   its styles in itself; a hash per script would stop a page's script the day it was
+#   edited without the hash, and /signin is one of them. So this keeps another host's
+#   script out, not a line written into the page. A new outside source (an image host, a
+#   video, an analytics script) has to be added here or the browser refuses it, silently.
+# Permissions-Policy: no page asks for any of these.
+/*
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

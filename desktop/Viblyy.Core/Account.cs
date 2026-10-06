@@ -118,7 +118,8 @@ public sealed class Account
                 _store.DeleteVerifier();
                 Keep(result.Session!);
                 Waiting = false;
-                _log($"[viblyy/account] signed in as {result.Session!.Email}");
+                // Not the address: the log is what a person mails to support (2026-10-06).
+                _log("[viblyy/account] signed in");
                 break;
             case AccountReply.Refused:
                 // The code is spent or expired (they live minutes); a new one needs a new start.
