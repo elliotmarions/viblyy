@@ -3,11 +3,22 @@ name: desktop
 # Builds the Windows side. The artifact here is the one tested by hand. One development
 # machine has had the .NET SDK since 2026-09-19 (.NET 10 since 2026-09-29); CI is still the build that counts.
 
+# What a run costs decides what runs (measured 2026-10-06 over 2026-09-02 to 2026-10-06:
+# 7,900 billed minutes, 59 % of them macOS at ten times, a third of them this workflow). So:
+#   - A change to the Mac app alone does not start it. Nothing here builds Viblyy.Mac, and
+#     21 of 117 desktop commits were that.
+#   - The shared code's tests on a Mac are in desktop-macos.yml, which runs them whenever
+#     Viblyy.Core changes. The job that ran them here too ran on every Windows change, one
+#     minute at ten times each.
+#   - The WSL trip is made on main and on a manual run, not on every push to a pull request.
 on:
   push:
     branches: [main]
     paths:
       - 'desktop/**'
+      - '!desktop/Viblyy.Mac/**'
+      - '!desktop/Viblyy.Mac.Snap/**'
+      - '!desktop/Viblyy.Mac.Tests/**'
       - 'tools/measure-signal.ps1'
       - 'tools/pack-msix.ps1'
       - 'tools/verify-wsl-signal.ps1'
@@ -15,29 +26,22 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - '!desktop/Viblyy.Mac/**'
+      - '!desktop/Viblyy.Mac.Snap/**'
+      - '!desktop/Viblyy.Mac.Tests/**'
       - 'tools/measure-signal.ps1'
       - 'tools/pack-msix.ps1'
       - 'tools/verify-wsl-signal.ps1'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
+# A push to a pull request stops the run of the push before it. Main and manual runs are
+# each their own group, so none of them is ever the one cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  # The shared code (Viblyy.Core) ships in the macOS app as well, so its tests run on a Mac
-  # too: a path, a line ending or a file lock that only Windows forgives is found here rather
-  # than on someone's Mac.
-  core-macos:
-    runs-on: macos-latest
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Test the shared code
-        run: dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
-
   build:
     runs-on: windows-latest
 
@@ -73,6 +77,7 @@ jobs:
 
       # Self-contained: the user must be able to run the exe without installing .NET.
       - name: Publish
+        if: github.event_name == 'workflow_dispatch'
         run: >
           dotnet publish desktop/Vibly.Probe/Vibly.Probe.csproj
           -c Release -r win-x64 --self-contained true
@@ -168,7 +173,12 @@ jobs:
   # path, and the line must reach the app on the Windows side. That trip crosses WSL's
   # interop, which no unit test can, so it is made here on a real distribution. The runner
   # has WSL 1; a laptop mostly has WSL 2, where interop works the same way.
+  #
+  # Not on pull requests: a second Windows runner, a second publish and a distribution to
+  # install, two and a half minutes at twice the rate, for a trip that 41 of 117 desktop
+  # commits could have touched at all. A break shows on main, one merge late.
   wsl:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
 
     steps:

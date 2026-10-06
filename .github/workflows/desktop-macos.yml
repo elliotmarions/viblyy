@@ -4,20 +4,12 @@ name: desktop-macos
 # so this runner is where the app is packed, signed ad hoc and started for the first time;
 # the hardware test is a download of the artifact (docs/macos.md).
 
+# macOS minutes count ten times, and this workflow was half of everything billed
+# (3,850 of 7,900 minutes, 2026-09-02 to 2026-10-06). So it runs on pull requests and by
+# hand, and not again on main for the merge of what a pull request just showed: a release
+# is a manual run from main, which builds, starts and notarizes everything itself. Apple is
+# asked only on a manual run, for the same reason (see Notarize).
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'desktop/Viblyy.Core/**'
-      - 'desktop/Viblyy.Core.Tests/**'
-      - 'desktop/Viblyy.Mac/**'
-      - 'desktop/Viblyy.Mac.Tests/**'
-      - 'desktop/Directory.Build.props'
-      - 'tools/pack-macos.sh'
-      - 'tools/make-dmg.sh'
-      - 'tools/dmg-settings.py'
-      - 'tools/developer-id.sh'
-      - '.github/workflows/desktop-macos.yml'
   pull_request:
     paths:
       - 'desktop/Viblyy.Core/**'
@@ -36,6 +28,12 @@ on:
         description: 'Publish the notarized images to download.viblyy.com (main only)'
         type: boolean
         default: false
+
+# A push to a pull request stops the run of the push before it. A manual run is its own
+# group, so a release or a measurement is never the one cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -265,8 +263,13 @@ jobs:
       # Notarized after the start, so what Apple is sent is what was just seen to run. The
       # ticket is stapled to the .app, so a Mac without a network opens it too, and the zip is
       # made again around the stapled app.
+      #
+      # On a manual run only. Apple's answer is waited for four times a run (two apps, two
+      # images), and with the secrets in place a run went from 3.4 billed minutes to 4.7.
+      # A pull request still signs with the Developer ID and starts what it signed; only a
+      # run whose images someone will open, or publish, needs Apple's ticket.
       - name: Notarize
-        if: env.HAS_DEVELOPER_ID == 'true'
+        if: env.HAS_DEVELOPER_ID == 'true' && github.event_name == 'workflow_dispatch'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -301,7 +304,7 @@ jobs:
         run: |
           for arch in arm64 x64; do
             tools/make-dmg.sh $arch
-            if [ "$HAS_DEVELOPER_ID" = true ]; then
+            if [ "$HAS_DEVELOPER_ID" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
               dmg=$(ls dist/macos/Viblyy-*-$arch.dmg)
               xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
                 --password "$APPLE_APP_PASSWORD" --wait

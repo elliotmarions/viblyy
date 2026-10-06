@@ -116,7 +116,7 @@ In the order they are needed for the launch:
    `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (an app-specific password from
    account.apple.com). With them `desktop-macos.yml` signs the app with the Developer ID, the
    hardened runtime and [`Viblyy.entitlements`](../desktop/Viblyy.Mac/Viblyy.entitlements),
-   starts it, and notarizes it. That start is not the test of the entitlements it was meant
+   starts it, and on a manual run notarizes it. That start is not the test of the entitlements it was meant
    to be: GitHub's runners have system integrity protection off, and then the hardened
    runtime is enforced for no program, whoever signed it (a plain C program signed the same
    way took a library through `DYLD_INSERT_LIBRARIES`, 2026-10-02). Whether the JIT needs
