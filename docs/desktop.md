@@ -247,6 +247,12 @@ SmartScreen. The loose `viblyy.exe` from CI is for development: copied by hand, 
 .NET 10 runtime, unsigned, and meets SmartScreen. That is D7b in
 [the build order](#build-order).
 
+The button on viblyy.com/windows is not an exception. Since 2026-10-06 it downloads
+Microsoft's web installer for the listing,
+`https://get.microsoft.com/installer/download/9MZ572TK9D35`: `Viblyy Installer.exe`, 813 kB,
+served by Microsoft, which installs the same Store package without opening the Store page.
+The package, its signature and its updates are the Store's as before.
+
 **Two kinds of AI.** Claude Code, in any of its surfaces, is followed through its hooks.
 Claude Desktop's chat is followed like this:
 - **Window shown:** through its stop button (D6a). A send followed by a quick minimise is caught by its send button.

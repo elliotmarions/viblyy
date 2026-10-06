@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. Free in the Microsoft Store.">
+<meta name="description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. A free download for Windows 10 and 11.">
 <title>Viblyy for Windows — turn music down while Claude answers</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
@@ -18,7 +18,7 @@
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/windows">
 <meta property="og:title" content="Viblyy for Windows — turn music down while Claude answers">
-<meta property="og:description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. Free in the Microsoft Store.">
+<meta property="og:description" content="Viblyy for Windows turns your music down while Claude Code, the Claude app, the ChatGPT app or Codex answers. A free download for Windows 10 and 11.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -30,6 +30,8 @@
 <style>
   .cta-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 30px; }
   .which { margin: 16px auto 0; max-width: 52ch; font-size: 14px; line-height: 1.6; color: var(--text-3); }
+  .which a { color: var(--text-2); text-underline-offset: 2px; }
+  .which a:hover { color: var(--text); }
 
   /* ---------- the mixer ---------- */
   .stage { max-width: 620px; margin: 60px auto 0; padding: 0 24px; }
@@ -114,8 +116,12 @@
 </head>
 <body>
 <!--
-  The Windows app's page, since the launch: the Microsoft Store listing is where it is got,
-  and the Store signs and updates it (docs/desktop.md, D7b). Until the launch this page took
+  The Windows app's page, since the launch. The button downloads Microsoft's own web
+  installer for the Store listing (get.microsoft.com/installer/download/<Store ID>): a small
+  exe served by Microsoft, which installs the same package the Store page does, without sending
+  anyone to that page. The app is still the Store's: it signs and updates it
+  (docs/desktop.md, D7b), and the listing itself is the link under the button, for a machine
+  that does not let a downloaded exe run. Until the launch this page took
   addresses for one mail ("Tell me", POST /api/notify in worker/index.js). The list was empty
   at the launch, 2026-10-05, and the route answers 410 since.
 
@@ -147,12 +153,13 @@
     <h1>Viblyy for Windows.</h1>
     <p class="lede">Whatever plays on your PC goes down while Claude answers, and comes back when you write again. A film or series in the Netflix app goes down too.</p>
     <div class="cta-row">
-      <a class="cta" href="https://apps.microsoft.com/detail/9MZ572TK9D35">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
-        <span><small>Free in the</small><strong>Microsoft Store</strong></span>
+      <a class="cta" href="https://get.microsoft.com/installer/download/9MZ572TK9D35">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5v15m0 0-6-6m6 6 6-6M6 25h20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span><small>Download for</small><strong>Windows</strong></span>
       </a>
     </div>
-    <p class="which">For Windows 10 and 11.</p>
+    <p class="which">Free, for Windows 10 and 11. Or get it in the
+    <a href="https://apps.microsoft.com/detail/9MZ572TK9D35">Microsoft Store</a>.</p>
   </section>
 
   <section class="stage" aria-label="Sketch: an app's volume turned down while you read, and an app you paused left alone">
@@ -177,7 +184,7 @@
   <div class="doc">
     <h2>Get started</h2>
     <ol>
-      <li><strong>Get Viblyy</strong> from the Microsoft Store, and open it.</li>
+      <li><strong>Open the file you downloaded.</strong> It installs Viblyy and opens it.</li>
       <li><strong>Sign in.</strong> Your account is your email address, and nothing about your
       music or your conversations goes with it.</li>
       <li><strong>Tick where you use Claude.</strong> Viblyy sets up the rest, and Claude Code
