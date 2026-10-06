@@ -27,6 +27,13 @@ on:
   push:
   workflow_dispatch:
 
+# A push that replaces an earlier one on the same branch stops the earlier run: its folder
+# is of a commit nobody will load. Not on main, where every commit keeps its own run (the
+# group is the run itself there), so the ninety-day artifact is never the one cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   package:
     runs-on: ubuntu-latest
@@ -44,16 +51,26 @@ jobs:
       # that a zip someone downloads and loads is never built from red code. Everything
       # under tools/verify-* runs against the real files with stubbed chrome.*; the two
       # probe-* files need a real Chromium and stay out.
+      #
+      # Four at a time. One after another the suite took 160 s of a 175 s job (the mean of
+      # 222 runs to 2026-10-06), and nearly all of it is waiting: the timing files sit out
+      # real settle windows on real timers. They share nothing, so side by side the whole
+      # suite is as long as its slowest file: 166 s against 31 s on a development machine,
+      # three runs of three green. The results are printed afterwards, in the files' order.
       - name: Verify
         run: |
+          mkdir -p /tmp/verify
+          ls tools/verify-*.mjs | xargs -P 4 -I{} sh -c \
+            'node "$1" > "/tmp/verify/$(basename "$1").out" 2>&1; echo $? > "/tmp/verify/$(basename "$1").rc"' _ {}
           status=0
           for f in tools/verify-*.mjs; do
-            if node "$f" > /tmp/out 2>&1; then
-              echo "ok   $(basename "$f")"
+            name=$(basename "$f")
+            if [ "$(cat "/tmp/verify/$name.rc" 2>/dev/null)" = 0 ]; then
+              echo "ok   $name"
             else
               status=1
-              echo "FAIL $(basename "$f")"
-              cat /tmp/out
+              echo "FAIL $name"
+              cat "/tmp/verify/$name.out"
             fi
           done
           exit $status

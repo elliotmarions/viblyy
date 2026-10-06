@@ -701,7 +701,7 @@ in the registry, looked up in `/etc/passwd`. Reaching those files starts the dis
 so it happens only on Connect and Disconnect. Which distributions are connected is kept in
 `HKCU\Software\Viblyy\WslHooks` rather than read back every few seconds.
 
-CI proves the trip on a real distribution (`tools/verify-wsl-signal.ps1`, the `wsl` job):
+CI proves the trip on a real distribution (`tools/verify-wsl-signal.ps1`, the `wsl` job, on main and on manual runs):
 the path `wslpath` gives, every signal from a Linux shell arriving, and a hook whose exe has
 gone exiting 0. The runner has WSL 1, and a laptop mostly has WSL 2. What it costs per hook
 there is not measured.
