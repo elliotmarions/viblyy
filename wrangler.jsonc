@@ -6,9 +6,10 @@
 //
 // Two routes are not plain static files, and both are listed in run_worker_first:
 //
-//   /api/*                POST /api/account/delete, the app's "Delete account", in the
-//                         Worker in worker/. (POST /api/notify, the "Tell me" form, answers
-//                         410 since the launch.)
+//   /api/*                POST /api/account/delete, the app's "Delete account", and
+//                         POST /api/account/registration, WorkOS's question before it makes
+//                         an account, in the Worker in worker/. (POST /api/notify, the
+//                         "Tell me" form, answers 410 since the launch.)
 //   GET  /providers.json  the provider registry the extension fetches twice a day. It is a
 //                         static file, but it needs one header the assets do not send —
 //                         see the reason written out in worker/index.js.

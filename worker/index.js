@@ -26,9 +26,19 @@
  *   npx wrangler secret put WORKOS_API_KEY
  * Nothing is kept about the request. Until the client id and the secret exist, it answers 503.
  *
+ * POST /api/account/registration is asked by WorkOS, not by the app, before it makes an
+ * account (a "user registration action", docs/accounts.md). The Worker answers Deny for an
+ * address at a throwaway mail service (worker/disposable-domains.js) and Allow for every
+ * other. The question and the answer are both signed with a secret only WorkOS and this
+ * Worker hold, so nobody else can ask, and nobody can answer in its place:
+ *   npx wrangler secret put WORKOS_ACTIONS_SECRET
+ * The address is read to answer and is not kept. Until the secret exists, it answers 503.
+ *
  * Every other request goes straight to the assets without running any of this. worker/ sits
  * outside site/ so its source is never served as a file.
  */
+
+import { isDisposable } from "./disposable-domains.js";
 
 export default {
   async fetch(request, env) {
@@ -44,6 +54,8 @@ export default {
     }
 
     if (url.pathname === "/api/account/delete") return deleteAccount(request, env);
+
+    if (url.pathname === "/api/account/registration") return mayRegister(request, env);
 
     if (url.pathname === "/api/notify") return new Response("Gone", { status: 410 });
 
@@ -125,6 +137,70 @@ async function verifiedClaims(token, clientId) {
   const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
   const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, base64UrlBytes(parts[2]), signed);
   return good ? claims : null;
+}
+
+/** How old a question from WorkOS may be: a copy of one caught on the way is worth nothing after this. */
+const ACTION_TOLERANCE_MS = 30_000;
+
+/** What the person reads on AuthKit's page when the address is refused. */
+const THROWAWAY = "Viblyy needs an email address you keep. A temporary address can't be used.";
+
+/**
+ * WorkOS's question before it makes an account: may this address register? Deny for a
+ * throwaway mail service, Allow otherwise. It is asked for every way to sign up — a code by
+ * email, Google, Microsoft.
+ *
+ * Nothing is answered to a request WorkOS did not sign. The header is
+ * `WorkOS-Signature: t=<ms>,v1=<hex>`, the HMAC-SHA256 of `<t>.<the body as sent>` with the
+ * actions secret; the answer carries the same kind of signature over its own payload, and
+ * WorkOS refuses one without it.
+ */
+async function mayRegister(request, env) {
+  if (request.method !== "POST") {
+    return new Response("Method not allowed", { status: 405, headers: { Allow: "POST" } });
+  }
+  const secret = env.WORKOS_ACTIONS_SECRET;
+  if (!secret) return Response.json({ error: "accounts are not set up" }, { status: 503 });
+
+  const body = await request.text();
+  const sent = /^t=(\d{1,16}),\s*v1=([0-9a-f]{64})$/.exec(request.headers.get("WorkOS-Signature") || "");
+  if (!sent || Math.abs(Date.now() - Number(sent[1])) > ACTION_TOLERANCE_MS
+      || !sameText(sent[2], await hmacHex(secret, `${sent[1]}.${body}`))) {
+    return Response.json({ error: "the request is not signed by the account service" }, { status: 401 });
+  }
+
+  let email;
+  try {
+    const action = JSON.parse(body);
+    if (action.object === "user_registration_action_context") email = action.user_data?.email;
+  } catch {
+    // Falls through: a body that is not the question has no address.
+  }
+  if (typeof email !== "string") return Response.json({ error: "not a registration" }, { status: 400 });
+
+  const payload = isDisposable(email)
+    ? { timestamp: Date.now(), verdict: "Deny", error_message: THROWAWAY }
+    : { timestamp: Date.now(), verdict: "Allow" };
+  return Response.json({
+    object: "user_registration_action_response",
+    payload,
+    signature: await hmacHex(secret, `${payload.timestamp}.${JSON.stringify(payload)}`),
+  });
+}
+
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(mac), b => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Compares all of both, so how long it took says nothing about where they differ. */
+function sameText(a, b) {
+  if (a.length !== b.length) return false;
+  let differ = 0;
+  for (let i = 0; i < a.length; i++) differ |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return differ === 0;
 }
 
 function base64UrlBytes(text) {

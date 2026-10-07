@@ -95,6 +95,20 @@ viblyy://signin?code=…  ◄─────────────────
   Worker (`POST /api/account/delete`), which checks the access token's signature against
   WorkOS's keys for this client and deletes the user it names with the API key — never an
   id the caller sends (`tools/verify-account-delete.mjs`).
+- **No throwaway addresses** (2026-10-07). An account cannot be made on a ten-minute mail
+  address: it belongs to nobody, and it is how one person would get a new free allowance
+  every day in phase 2. AuthKit's page makes the account, so the check is WorkOS's to ask:
+  before it does, it sends a *user registration action* to the Worker
+  (`POST /api/account/registration`), which answers Deny for a domain in
+  `worker/disposable-domains.js` and Allow for every other. Question and answer are signed
+  with the actions secret. It is asked for a code by email, Google and Microsoft alike.
+  WorkOS refuses the sign-up when the Worker does not answer — the setting is per endpoint,
+  and it stays that way: a way in that opens when the check is down is not a check. Radar's
+  "Domain protections" does the same from WorkOS's side and is not used: WorkOS's price
+  list bills Radar per check after the first thousand (read 2026-10-07).
+- **No password, and so no password rules.** There is nothing to make strong: a code by
+  email, Google and Microsoft are the only ways in (step 2). If Password is ever turned on,
+  its rules are set in the same dashboard page.
 
 Until the WorkOS client id is filled in, `AccountConfig.IsConfigured` is false and the app
 runs as before: no card, no gate, no account section in Settings. Nothing else turns the
@@ -117,6 +131,8 @@ set it. A screenshot of a configured build is taken signed in.
 | Tests | `desktop/Viblyy.Tests/AccountTests.cs` |
 | The way back from AuthKit | `site/signin.html` |
 | Deleting an account | `worker/index.js`, `tools/verify-account-delete.mjs` |
+| Refusing a throwaway address | `worker/index.js`, `worker/disposable-domains.js`, `tools/verify-account-registration.mjs` |
+| Keeping that list current | `tools/update-disposable-domains.mjs` |
 
 ## Setting it up
 
@@ -170,6 +186,25 @@ The secret goes in through Cloudflare, never into a file or a chat: **Workers & 
 vibly → Settings → Variables and Secrets → Add → Secret**, name `WORKOS_API_KEY`; or
 `npx wrangler secret put WORKOS_API_KEY`.
 
+### 5b. The registration action
+
+On the dashboard's **Actions** page, add a *user registration* action with the endpoint
+`https://viblyy.com/api/account/registration`. Leave what happens on an error at **Deny**.
+The dashboard gives the actions secret:
+
+| Value | Goes into | Secret? |
+|---|---|---|
+| Actions secret | the Worker's secret `WORKOS_ACTIONS_SECRET` only | **yes** |
+
+In through Cloudflare like the API key, or `npx wrangler secret put WORKOS_ACTIONS_SECRET`.
+Each environment has its own; the Worker holds one, so it answers the environment whose
+secret it was given. **The Worker and its secret come first, the endpoint in WorkOS second**:
+with the endpoint on and no answer behind it, nobody can make an account.
+
+The list is refreshed by hand, now and then and before a release:
+`node tools/update-disposable-domains.mjs`, then `node tools/verify-account-registration.mjs`,
+then read the diff.
+
 ### 6. Google (Production)
 
 1. [console.cloud.google.com](https://console.cloud.google.com) → a new project `Viblyy`.
@@ -203,6 +238,8 @@ branding check, not a security review.
    and once more with "Paste code".
 3. Settings → Account shows the address. Sign out: the card comes back, the music does not
    move. Sign in, then Delete account: the user is gone from WorkOS's **Users**.
+4. Sign up with an address at `mailinator.com`: AuthKit's page refuses it with Viblyy's
+   words, and no user appears in **Users**.
 
 ### 9. The stores
 
