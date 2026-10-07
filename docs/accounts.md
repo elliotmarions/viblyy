@@ -45,7 +45,7 @@ is all there is to know, and a signing key to look after would be cost without u
 ## How signing in works
 
 The sign-in is WorkOS AuthKit's (chosen 2026-09-27: free up to a million monthly users, and
-its own page for Google, Microsoft and a code by email). The app is a *public client*: it
+its own page for Google, Microsoft, a code by email and a password). The app is a *public client*: it
 carries the client id and never a secret — the same calls WorkOS's own browser client,
 authkit-js, makes.
 
@@ -103,14 +103,20 @@ viblyy://signin?code=…  ◄─────────────────
   before it does, it sends a *user registration action* to the Worker
   (`POST /api/account/registration`), which answers Deny for a domain in
   `worker/disposable-domains.js` and Allow for every other. Question and answer are signed
-  with the actions secret. It is asked for a code by email, Google and Microsoft alike.
+  with the actions secret. It is asked for every way to sign up alike. Tried in Staging on
+  2026-10-07: an address at `mailinator.com` is refused on AuthKit's page with Viblyy's
+  words, and a real one goes through.
   WorkOS refuses the sign-up when the Worker does not answer — the setting is per endpoint,
   and it stays that way: a way in that opens when the check is down is not a check. Radar's
   "Domain protections" does the same from WorkOS's side and is not used: WorkOS's price
   list bills Radar per check after the first thousand (read 2026-10-07).
-- **No password, and so no password rules.** There is nothing to make strong: a code by
-  email, Google and Microsoft are the only ways in (step 2). If Password is ever turned on,
-  its rules are set in the same dashboard page.
+- **A password is one of the ways in** (decided 2026-10-07). This document said to turn
+  Password off, and for a day it said there was none. Neither was true of Staging: the
+  sign-up page asks for one in its second step, after the address. It stays, with WorkOS's
+  own rules for what a password has to be — by its documentation a minimum length, a
+  strength check and a refusal of passwords found in breaches. They are set under
+  Authentication → Password, and that is the place to ask for a capital letter or a symbol
+  outright. Viblyy never sees the password; WorkOS keeps it.
 
 Until the WorkOS client id is filled in, `AccountConfig.IsConfigured` is false and the app
 runs as before: no card, no gate, no account section in Settings. Nothing else turns the
@@ -150,9 +156,9 @@ Production before a release, and ship Production's client id.
 
 ### 2. The ways to sign in
 
-**Authentication**: turn on **Magic Auth** (a code by email), **Google OAuth** and
-**Microsoft OAuth**. Turn off **Password**: one less thing to forget, and the three above
-are what the app and the privacy policy promise.
+**Authentication**: turn on **Magic Auth** (a code by email), **Google OAuth**,
+**Microsoft OAuth** and **Password**. The four are what the privacy policy names. Read the
+password rules on the same page before Production, and set them the same as in Staging.
 
 In Staging, Google and Microsoft work with WorkOS's own demo credentials. In Production they
 need Viblyy's own — steps 6 and 7.

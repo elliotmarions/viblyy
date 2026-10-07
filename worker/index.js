@@ -188,7 +188,7 @@ const THROWAWAY = "Viblyy needs an email address you keep. A temporary address c
 /**
  * WorkOS's question before it makes an account: may this address register? Deny for a
  * throwaway mail service, Allow otherwise. It is asked for every way to sign up — a code by
- * email, Google, Microsoft.
+ * email, a password, Google, Microsoft.
  *
  * Nothing is answered to a request WorkOS did not sign. The header is
  * `WorkOS-Signature: t=<ms>,v1=<hex>`, the HMAC-SHA256 of `<t>.<the body as sent>` with the
