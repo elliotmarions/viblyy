@@ -149,6 +149,45 @@ public sealed class PlayerHandsTests : IDisposable
         Assert.Equal(80, _players.Volume(Spotify));
     }
 
+    /*
+      A PLAYER THAT QUIT WHILE DOWN KEPT EVERY OTHER PLAYER UP, until 2026-10-07. A restore
+      keeps such a player's record for its next start, which is right, and a duck began with
+      "anything held? then the music is already down", which then was not: Spotify turned
+      down and quit, Music playing at the next answer, and nothing moved, at every answer
+      until Spotify was started again or Viblyy was. Found reading the code. What a second
+      answer must not take lower is the player that is held, not everything else.
+    */
+    [Fact]
+    public async Task A_player_that_quit_while_down_does_not_keep_the_others_up()
+    {
+        _players.Set(Spotify, playing: true, volume: 80);
+        var hands = Hands();
+        await hands.DuckAsync(default);          // 80 -> 12
+        _players.Quit(Spotify);
+        await hands.RestoreAsync(default);       // the next send: kept for its next start
+        Assert.Equal(["Spotify"], hands.Holding);
+
+        _players.Set(Music, playing: true, volume: 60);
+        var told = new List<Player?>();
+        hands.Ducked += told.Add;
+        await hands.DuckAsync(default);          // the next answer
+        Assert.Equal(9, _players.Volume(Music));     // 15 % of 60
+        Assert.Equal([Music], told);                 // the player this answer took, not the one that quit
+
+        // Spotify comes back at the level it was left: still down, so not taken lower,
+        // and the next send brings both back to where they were.
+        _players.Set(Spotify, playing: true, volume: 12);
+        await hands.DuckAsync(default);
+        Assert.Equal(12, _players.Volume(Spotify));
+        Assert.Equal([Music], told);                 // nothing new to say
+
+        await hands.RestoreAsync(default);
+        Assert.Equal(80, _players.Volume(Spotify));
+        Assert.Equal(60, _players.Volume(Music));
+        Assert.Empty(hands.Holding);
+        Assert.Empty(Journal().Load());
+    }
+
     [Fact]
     public async Task Under_pause_only_what_Viblyy_paused_is_played_again()
     {
