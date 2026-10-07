@@ -51,17 +51,27 @@ public sealed class PlayerHands(
 
     public async Task DuckAsync(CancellationToken ct)
     {
-        var ran = false;
+        var say = false;
+        Player? first = null;
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (_held.Count > 0) return;   // already down: a second answer does not go lower
-            ran = true;
+            /*
+              A player that is held is already down, and a second answer does not take it
+              lower. Asked of each player, not of the list as a whole: until 2026-10-07 this
+              was "anything held? then return", and a player that quit while down stays held
+              for its next start (RestoreAsync), so it kept every other player up, at every
+              answer, until it was started again or Viblyy was.
+            */
+            List<Held> already;
+            lock (_held) already = [.. _held];
             var share = Math.Clamp(level(), Prefs.MinDuckLevel, Prefs.MaxDuckLevel);
             var pause = mode() == MusicMode.Pause;
 
+            var took = 0;
             foreach (var player in Player.All.Where(scripts.IsRunning))
             {
+                if (already.Any(h => h.Player == player)) continue;
                 if (await scripts.ReadAsync(player, ct).ConfigureAwait(false) is not { Playing: true } state) continue;
 
                 if (pause)
@@ -70,6 +80,7 @@ public sealed class PlayerHands(
                     {
                         Hold(new Held(player, state.Volume, state.Volume, Paused: true));
                         log($"paused {player.Name}");
+                        if (took++ == 0) first = player;
                     }
                     continue;
                 }
@@ -78,22 +89,21 @@ public sealed class PlayerHands(
                 if (target >= state.Volume) continue;
                 // Written down first: a crash in the middle of the ramp still leaves a record.
                 Hold(new Held(player, state.Volume, target, Paused: false));
+                if (took++ == 0) first = player;
                 if (await scripts.RampAsync(player, state.Volume, target, DuckFadeMs, CancellationToken.None).ConfigureAwait(false))
                     log($"turned {player.Name} down {state.Volume} -> {target}");
                 else
                     log($"could not turn {player.Name} down");
             }
+            // The player this duck took, or nothing found with nothing held. A duck that
+            // only met players already down has nothing new to say.
+            say = took > 0 || already.Count == 0;
         }
         finally
         {
             _gate.Release();
         }
-        if (ran)
-        {
-            Player? first;
-            lock (_held) first = _held.Count > 0 ? _held[0].Player : null;
-            Ducked?.Invoke(first);
-        }
+        if (say) Ducked?.Invoke(first);
     }
 
     public async Task RestoreAsync(CancellationToken ct)
