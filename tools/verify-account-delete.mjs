@@ -8,6 +8,10 @@
  * a WorkOS it answers for, with a key pair made here, and checks that the delete goes to the
  * signed token's user with the API key, and that every other way in deletes nothing.
  *
+ * It also holds the Worker to fetching WorkOS's keys once and keeping them (found in the
+ * security review of 2026-10-06: every request fetched them, so a stream of made-up tokens
+ * was a stream of requests to WorkOS in Viblyy's name), and to asking who issued the token.
+ *
  *   node tools/verify-account-delete.mjs
  */
 
@@ -31,17 +35,26 @@ async function token(claims, { key = workos.privateKey, kid = jwk.kid } = {}) {
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64(sig)}`;
 }
+const ISS = 'https://api.workos.com/';
 const inAnHour = Math.floor(Date.now() / 1000) + 3600;
-const good = await token({ sub: 'user_01', sid: 'session_01', exp: inAnHour });
+const good = await token({ iss: ISS, sub: 'user_01', sid: 'session_01', exp: inAnHour });
+
+// ---- a clock that can be moved, for what the Worker keeps and for how long
+const now = Date.now;
+let ahead = 0;
+Date.now = () => now() + ahead;
+const MINUTE = 60_000;
+/** A valid token at the clock's present time. */
+const fresh = (claims = {}, how) => token({ iss: ISS, sub: 'user_01', exp: Math.floor(Date.now() / 1000) + 3600, ...claims }, how);
 
 /** WorkOS, as far as the route needs it: the client's keys and the user delete. Every call is recorded. */
-function serve({ down = false } = {}) {
+function serve({ down = false, keys = [jwk] } = {}) {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     const headers = new Headers(init.headers);
     calls.push({ url: String(url), method: init.method || 'GET', auth: headers.get('Authorization') });
     if (down) throw new TypeError('fetch failed');
-    if (String(url) === `${API}/sso/jwks/${CLIENT}`) return Response.json({ keys: [jwk] });
+    if (String(url) === `${API}/sso/jwks/${CLIENT}`) return Response.json({ keys });
     if (String(url).startsWith(`${API}/user_management/users/`)) return new Response(null, { status: 202 });
     return new Response('not found', { status: 404 });
   };
@@ -70,10 +83,13 @@ const expect = (ok, what) => { if (!ok) problems.push(what); };
 for (const [what, init, want] of [
   ['no token', {}, 401],
   ['not a token', bearer('forged'), 401],
-  ['a token signed by another key', bearer(await token({ sub: 'user_01', exp: inAnHour }, { key: stranger.privateKey })), 401],
-  ['a token whose key is not WorkOS\'s', bearer(await token({ sub: 'user_01', exp: inAnHour }, { kid: 'someone_else' })), 401],
-  ['an expired token', bearer(await token({ sub: 'user_01', exp: Math.floor(Date.now() / 1000) - 60 })), 401],
-  ['a token with its claims changed', bearer(good.replace(/^([^.]+)\.[^.]+/, (_, h) => `${h}.${b64(JSON.stringify({ sub: 'user_02', exp: inAnHour }))}`)), 401],
+  ['a token signed by another key', bearer(await token({ iss: ISS, sub: 'user_01', exp: inAnHour }, { key: stranger.privateKey })), 401],
+  ['a token whose key is not WorkOS\'s', bearer(await token({ iss: ISS, sub: 'user_01', exp: inAnHour }, { kid: 'someone_else' })), 401],
+  ['an expired token', bearer(await token({ iss: ISS, sub: 'user_01', exp: Math.floor(Date.now() / 1000) - 60 })), 401],
+  ['a token with its claims changed', bearer(good.replace(/^([^.]+)\.[^.]+/, (_, h) => `${h}.${b64(JSON.stringify({ iss: ISS, sub: 'user_02', exp: inAnHour }))}`)), 401],
+  ['a token that names no issuer', bearer(await token({ sub: 'user_01', exp: inAnHour })), 401],
+  ['a token from another issuer', bearer(await token({ iss: 'https://auth.example.com/', sub: 'user_01', exp: inAnHour })), 401],
+  ['a token from an issuer that only begins like WorkOS', bearer(await token({ iss: 'https://api.workos.com.example.com/', sub: 'user_01', exp: inAnHour })), 401],
   ['a GET', { method: 'GET', ...bearer(good) }, 405],
 ]) {
   const calls = serve();
@@ -101,6 +117,62 @@ for (const [what, init, want] of [
   expect(res.status === 502, `with WorkOS down it answered ${res.status}, not 502`);
 }
 
+// ---- a custom authentication domain: its tokens pass once the Worker is told, and WorkOS's own no longer do
+{
+  const custom = { ...env, WORKOS_ISSUER: 'https://auth.viblyy.com' };
+  let calls = serve();
+  let res = await call(bearer(await fresh({ iss: 'https://auth.viblyy.com/' })), custom);
+  expect(res.status === 200 && calls.some(c => c.method === 'DELETE'), `the custom domain's token answered ${res.status}, not 200`);
+  calls = serve();
+  res = await call(bearer(await fresh({ iss: 'https://auth.viblyy.com.example.com/' })), custom);
+  expect(res.status === 401 && !calls.some(c => c.method === 'DELETE'), 'a token from a domain that only begins like the custom one got through');
+  calls = serve();
+  res = await call(bearer(good), custom);
+  expect(res.status === 401 && !calls.some(c => c.method === 'DELETE'), 'with a custom domain set, a token from api.workos.com still got through');
+}
+
+// ---- WorkOS's keys are fetched once and kept: made-up tokens are answered here, not passed on
+{
+  const jwks = calls => calls.filter(c => c.url.includes('/sso/jwks/')).length;
+
+  // Over an hour on, whatever was kept is old: the first request fetches, the ones after it do not.
+  ahead += 61 * MINUTE;
+  let calls = serve();
+  for (let i = 0; i < 5; i++) expect((await call(bearer(await fresh()))).status === 200, 'a valid token was refused with the keys kept');
+  expect(jwks(calls) === 1, `five requests fetched the keys ${jwks(calls)} times, not once`);
+
+  // A hundred tokens naming keys that do not exist: no fetch at all.
+  calls = serve();
+  for (let i = 0; i < 100; i++) {
+    const res = await call(bearer(await fresh({}, { kid: `made_up_${i}`, key: stranger.privateKey })));
+    expect(res.status === 401, `a made-up token answered ${res.status}`);
+  }
+  expect(calls.length === 0, `a hundred made-up tokens made ${calls.length} requests to WorkOS`);
+
+  // WorkOS makes a new key. Within the minute its tokens wait; after it, the keys are fetched again.
+  const next = await crypto.subtle.generateKey(algorithm, true, ['sign', 'verify']);
+  const nextJwk = { ...(await crypto.subtle.exportKey('jwk', next.publicKey)), kid: 'sso_oidc_key_pair_02' };
+  const signedByNext = () => fresh({}, { key: next.privateKey, kid: nextJwk.kid });
+  calls = serve({ keys: [jwk, nextJwk] });
+  expect((await call(bearer(await signedByNext()))).status === 401, 'a new key was fetched within the minute');
+  ahead += 2 * MINUTE;
+  expect((await call(bearer(await signedByNext()))).status === 200, 'a new key was not picked up after the minute');
+  expect(jwks(calls) === 1, `picking up a new key fetched ${jwks(calls)} times`);
+
+  // An hour on the keys are fetched again, and a key WorkOS has taken away is gone here too.
+  ahead += 61 * MINUTE;
+  calls = serve({ keys: [nextJwk] });
+  const res = await call(bearer(await fresh()));
+  expect(res.status === 401 && !calls.some(c => c.method === 'DELETE'), 'a key WorkOS took away still deletes after an hour');
+  expect(jwks(calls) === 1, 'the keys were not fetched again after an hour');
+
+  // And when they cannot be fetched, that is WorkOS's trouble and is said so.
+  ahead += 61 * MINUTE;
+  calls = serve({ down: true });
+  expect((await call(bearer(await signedByNext()))).status === 502, 'with the keys unreachable it did not answer 502');
+  expect(!calls.some(c => c.method === 'DELETE'), 'with the keys unreachable something was deleted');
+}
+
 // ---- the rest of the site is untouched
 {
   serve();
@@ -112,4 +184,4 @@ if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
-console.log('OK — /api/account/delete deletes the signed token\'s own user with the API key, and nothing for any other token');
+console.log('OK — /api/account/delete deletes the signed token\'s own user with the API key, nothing for any other token, and keeps WorkOS\'s keys');

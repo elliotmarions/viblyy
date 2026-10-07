@@ -56,6 +56,30 @@ const REFRESH_MINUTES = 12 * 60;
  */
 const REGISTRY_URL = 'https://viblyy.com/providers.json';
 
+/**
+ * How far ahead of the bundled file a fetched registry's version may be.
+ *
+ * The highest version wins and a lower one is refused, so the number is also a lock: a
+ * file served once with an enormous version — by a mistake at the source, or by whoever
+ * held viblyy.com for an hour — would be the active registry for good, and every real
+ * one after it "older". Found in the security review of 2026-10-06.
+ *
+ * Measured from the BUNDLED version and not from the active one, because the bundled file
+ * is the one thing a release can move. A wrong registry can now sit at most this far
+ * ahead, and a release whose bundled version is past it takes its place (`getRegistry`
+ * prefers the bundle unless the cache is strictly newer) and has the same room ahead of
+ * it again. An absolute ceiling would not give that: the release that reached it would be
+ * the last registry anyone could publish.
+ *
+ * A thousand is years: the version moves by one per publication and was at 35 two months
+ * after the first.
+ */
+const VERSIONS_AHEAD = 1000;
+
+/** A fetched or cached version that may stand in for the bundled one: a whole number, newer, and within reach. */
+const withinReach = (version, bundled) =>
+  Number.isSafeInteger(version) && version > bundled && version <= bundled + VERSIONS_AHEAD;
+
 let memo = null;
 
 // ------------------------------------------------------------ validation
@@ -68,6 +92,9 @@ let memo = null;
 function validate(data) {
   if (!data || typeof data !== 'object') return 'not an object';
   if (typeof data.version !== 'number') return 'version is missing or not a number';
+  // Versions are counted, one per publication. A fraction or a number too large to count
+  // with is not one of them, and `1e400` in a JSON file parses to Infinity.
+  if (!Number.isSafeInteger(data.version) || data.version < 1) return 'version is not a whole number from 1 up';
   if (!Array.isArray(data.ai) || !Array.isArray(data.music)) return 'ai or music is not a list';
   if (!data.ai.length) return 'no AI providers';
 
@@ -176,6 +203,10 @@ async function loadBundled() {
 /**
  * Bundled or cached — whichever has the higher version.
  *
+ * The cache is asked the same question as a fetched file (`withinReach`), and here as
+ * well as there: this is the wall behind `checkForUpdate`, and it is what lets a release
+ * take the place of a cached registry that should never have been kept.
+ *
  * `source` is a machine code, not prose: the settings page compares against it.
  * It used to be Swedish text, which invites the next person to reword it and
  * breaks the comparison silently.
@@ -186,7 +217,7 @@ export async function getRegistry() {
   const bundled = await loadBundled();
   const stored = (await chrome.storage.local.get(CACHE_KEY))[CACHE_KEY];
 
-  if (stored?.data && stored.data.version > bundled.version) {
+  if (stored?.data && withinReach(stored.data.version, bundled.version)) {
     memo = { ...stored.data, source: 'remote', fetchedAt: stored.fetchedAt };
   } else {
     memo = { ...bundled, source: 'bundled', fetchedAt: null };
@@ -308,6 +339,13 @@ async function checkForUpdate() {
   if (data.version === current.version) return { ok: true, changed: false, version: current.version };
   if (data.version < current.version) {
     return failed(`version ${data.version} is older than the active ${current.version}`);
+  }
+
+  // Newer, but by more than a registry may be (VERSIONS_AHEAD): kept out, so it cannot
+  // become the version every later file is older than.
+  const bundled = await loadBundled();
+  if (!withinReach(data.version, bundled.version)) {
+    return failed(`version ${data.version} is too far ahead of the bundled ${bundled.version}`);
   }
 
   const outside = await outsideGrantedScope(data);
