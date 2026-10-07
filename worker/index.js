@@ -25,6 +25,8 @@
  * key is a Worker secret, never in this repository:
  *   npx wrangler secret put WORKOS_API_KEY
  * Nothing is kept about the request. Until the client id and the secret exist, it answers 503.
+ * WorkOS's public keys are kept between requests, so a stream of made-up tokens is answered
+ * here and not passed on to WorkOS as a stream of fetches.
  *
  * POST /api/account/registration is asked by WorkOS, not by the app, before it makes an
  * account (a "user registration action", docs/accounts.md). The Worker answers Deny for an
@@ -85,7 +87,7 @@ async function deleteAccount(request, env) {
 
   let claims;
   try {
-    claims = await verifiedClaims(token, clientId);
+    claims = await verifiedClaims(token, clientId, env.WORKOS_ISSUER);
   } catch {
     return Response.json({ error: "could not reach the account service" }, { status: 502 });
   }
@@ -109,11 +111,19 @@ async function deleteAccount(request, env) {
 }
 
 /**
- * The token's claims if WorkOS signed it for this client and it has not expired; null if
- * not. Throws only when the keys cannot be fetched, which is WorkOS's trouble, not the
- * caller's. RS256 against the client's JWKS — the same check WorkOS's own SDKs make.
+ * Who issues the access tokens, as their `iss` begins. WorkOS's documentation: its API's
+ * address, or the custom authentication domain once one is set up — and on that day the
+ * domain goes into the Worker's variable WORKOS_ISSUER, or "Delete account" answers 401 to
+ * everyone (docs/accounts.md, step 4).
  */
-async function verifiedClaims(token, clientId) {
+const WORKOS_ISSUER = "https://api.workos.com/";
+
+/**
+ * The token's claims if WorkOS issued and signed it for this client and it has not expired;
+ * null if not. Throws only when the keys cannot be fetched, which is WorkOS's trouble, not
+ * the caller's. RS256 against the client's JWKS — the same check WorkOS's own SDKs make.
+ */
+async function verifiedClaims(token, clientId, issuer) {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   let header, claims;
@@ -125,10 +135,10 @@ async function verifiedClaims(token, clientId) {
   }
   if (header.alg !== "RS256" || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
 
-  const res = await fetch(`${WORKOS}/sso/jwks/${encodeURIComponent(clientId)}`);
-  if (!res.ok) throw new Error(`jwks ${res.status}`);
-  const { keys = [] } = await res.json();
-  const jwk = keys.find(k => k.kid === header.kid && k.kty === "RSA");
+  const from = issuer ? (issuer.endsWith("/") ? issuer : `${issuer}/`) : WORKOS_ISSUER;
+  if (typeof claims.iss !== "string" || !claims.iss.startsWith(from)) return null;
+
+  const jwk = await signingKey(header.kid, clientId);
   if (!jwk) return null;
 
   const publicKey = await crypto.subtle.importKey(
@@ -137,6 +147,36 @@ async function verifiedClaims(token, clientId) {
   const signed = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
   const good = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, base64UrlBytes(parts[2]), signed);
   return good ? claims : null;
+}
+
+/** How long WorkOS's keys are used before they are fetched again. They change rarely. */
+const KEYS_KEPT_MS = 60 * 60_000;
+
+/**
+ * How soon the keys may be fetched again for a key id they do not hold. A new key is the one
+ * honest reason for an unknown id, and a made-up token is the other: without this, each one
+ * would be a fetch from WorkOS. The cost is that a token signed with a key WorkOS made
+ * within the last minute is refused until the minute is over.
+ */
+const KEYS_AGAIN_MS = 60_000;
+
+/** The keys as last fetched. It lives as long as this instance of the Worker does, and no longer. */
+let keyring = { clientId: "", keys: [], fetched: 0 };
+
+/** WorkOS's RSA key with this id for the client, or null when it has none. Throws when the keys cannot be fetched. */
+async function signingKey(kid, clientId) {
+  const mine = k => k.kid === kid && k.kty === "RSA";
+  if (keyring.clientId === clientId) {
+    const age = Date.now() - keyring.fetched;
+    const held = keyring.keys.find(mine);
+    if (held && age < KEYS_KEPT_MS) return held;
+    if (!held && age < KEYS_AGAIN_MS) return null;
+  }
+  const res = await fetch(`${WORKOS}/sso/jwks/${encodeURIComponent(clientId)}`);
+  if (!res.ok) throw new Error(`jwks ${res.status}`);
+  const { keys = [] } = await res.json();
+  keyring = { clientId, keys, fetched: Date.now() };
+  return keys.find(mine) || null;
 }
 
 /** How old a question from WorkOS may be: a copy of one caught on the way is worth nothing after this. */

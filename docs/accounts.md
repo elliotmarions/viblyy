@@ -94,7 +94,9 @@ viblyy://signin?code=…  ◄─────────────────
   the `sid` from the access token), when it can be reached. **Delete account** goes to the
   Worker (`POST /api/account/delete`), which checks the access token's signature against
   WorkOS's keys for this client and deletes the user it names with the API key — never an
-  id the caller sends (`tools/verify-account-delete.mjs`).
+  id the caller sends (`tools/verify-account-delete.mjs`). The token has to name WorkOS as
+  its issuer, and the keys are fetched once and kept for an hour, so a stream of made-up
+  tokens is answered by the Worker and not passed on to WorkOS.
 - **No throwaway addresses** (2026-10-07). An account cannot be made on a ten-minute mail
   address: it belongs to nobody, and it is how one person would get a new free allowance
   every day in phase 2. AuthKit's page makes the account, so the check is WorkOS's to ask:
@@ -172,6 +174,12 @@ the name in a version for a dark page and one for a light page, all made from
 `tools/vibly.svg`), the dark background `#0b0f17` and the navy `#2e2a5d`, so the page the
 app opens looks like the app. A custom
 domain for it (`auth.viblyy.com`) is optional and can come later.
+
+**On the day a custom authentication domain is set up, it also goes into the Worker**, as
+the variable `WORKOS_ISSUER` in `wrangler.jsonc` (`https://auth.viblyy.com`). The access
+tokens then name that domain as their issuer, and the Worker deletes an account only for a
+token from the issuer it expects: without the variable, "Delete account" answers 401 to
+everyone. Try step 8.3 again right after.
 
 ### 5. The client id and the API key
 
