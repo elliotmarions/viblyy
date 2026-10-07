@@ -120,9 +120,10 @@ viblyy://signin?code=…  ◄─────────────────
   Authentication → Password, and that is the place to ask for a capital letter or a symbol
   outright. Viblyy never sees the password; WorkOS keeps it.
 
-Until the WorkOS client id is filled in, `AccountConfig.IsConfigured` is false and the app
-runs as before: no card, no gate, no account section in Settings. Nothing else turns the
-gate off. `VIBLYY_ACCOUNT=off` did until 2026-10-06, for screenshots, and was taken out in
+With a placeholder for the WorkOS client id, `AccountConfig.IsConfigured` is false and the
+app runs as before: no card, no gate, no account section in Settings. That is how 1.0.1 and
+1.0.2 shipped. The id is Production's since 2026-10-08, so every build from `main` asks for
+an account. Nothing else turns the gate off. `VIBLYY_ACCOUNT=off` did until 2026-10-06, for screenshots, and was taken out in
 the security review before the launch: it was in the build people install, so anyone could
 set it. A screenshot of a configured build is taken signed in.
 
@@ -172,6 +173,7 @@ Production was begun 2026-10-07. Its client id is `client_01M3ETRZS60VN8GG1BEEK8
 | 7 | Microsoft OAuth with Viblyy's own client | done — enabled in WorkOS; the publisher is unverified |
 | 5b | The registration action, errors at Deny | done — on |
 | – | The Worker moves over | done — tried, below |
+| – | `AccountConfig.ClientId` in the app | done in the code — **no build with it has been run or uploaded** |
 
 Tried against Production 2026-10-08, by hand and with `tools/probe-account-delete.mjs`:
 
@@ -217,9 +219,13 @@ behind it:
 4. Try it: a sign-up at `mailinator.com`, a real one, and
    `node tools/probe-account-delete.mjs start` for "Delete account".
 
-`AccountConfig.ClientId` is not part of this. It turns the requirement on in the app, so it
-goes into the release that is meant to require an account, together with the app's own
-line about the ways to sign in (`WindowText.AccountWays`, which does not name the password).
+`AccountConfig.ClientId` is not part of this move, and it has to agree with it: the app
+signs in with its own id, and the Worker deletes an account only for a token issued to the
+Worker's. It became Production's on 2026-10-08, together with the app's own line about the
+ways to sign in (`WindowText.AccountWays`, which names the password since then). Windows
+1.0.3 and the Mac's 0.1.0 are the first versions that require the account. Before 1.0.3 is
+uploaded, step 9; and a build is tried by hand first, step 8, which nobody has done with
+Production's id.
 
 ### 1. WorkOS
 
