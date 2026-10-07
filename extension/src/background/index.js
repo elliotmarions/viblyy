@@ -623,10 +623,7 @@ async function duck(source = null, mode = null) {
 
     // The only trail back to the tabs — see withPausedTabs. Only those that actually had
     // something to pause: a tab that was already stopped is not ours to start.
-    await setState({
-      pausedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
-      duckedBy: source,
-    });
+    await recordHeld('pausedTabs', results, source);
 
     // Pause mode counts as a duck in the report. The user asked for the music to get out
     // of the way and it did; which of the two mechanisms did it is a setting, and the
@@ -646,10 +643,7 @@ async function duck(source = null, mode = null) {
   // undetected: a tab we ducked can fall below Chrome's threshold for `audible`, and
   // then `restore` won't find it again. The risk grows with how deeply the user ducks —
   // at duckVolume 0 it is certain. The tabs are therefore recorded when we duck them.
-  await setState({
-    duckedTabs: results.filter(r => r.affected > 0).map(r => r.tabId),
-    duckedBy: source,
-  });
+  await recordHeld('duckedTabs', results, source);
 
   // Neither call is awaited, here or anywhere else the log is written: a duck that
   // waited for storage would be a duck that arrives late, and the log exists to explain
@@ -658,6 +652,30 @@ async function duck(source = null, mode = null) {
   noteFor('duck', source);
   musicToDesktop(results);
   return results;
+}
+
+/**
+ * Adds the tabs a duck took to the record of what Viblyy holds, and names its cause.
+ *
+ * ADDED, NOT WRITTEN OVER. Until 2026-10-07 each duck wrote the list as the tabs IT had
+ * affected, and a duck that arrives while the music is already down affects none: the tap
+ * skips an element it holds, and a paused element is not playing. So a second duck wrote
+ * an empty list over the first one's. In pause mode that list is the only way back to the
+ * tab — a paused tab is not `audible` — so the next send resumed nothing and the music
+ * stayed paused until someone pressed play. One way there: Pause, "As it arrives", and the
+ * stop button pressed while the answer is being written, which `onIdle` carries out as a
+ * duck. Turn-down mode lost its list the same way and was saved only by a tab at 15 %
+ * still being audible. Measured in tools/verify-second-duck-keeps-the-pause.mjs.
+ *
+ * The read is inside the write, as everywhere a list is built from what is already there
+ * (`updateState`). `restore` and `releaseAll` are what take ids out again.
+ */
+function recordHeld(list, results, source) {
+  const taken = results.filter(r => r.affected > 0).map(r => r.tabId);
+  return updateState(state => {
+    state[list] = [...new Set([...(state[list] ?? []), ...taken])];
+    state.duckedBy = source;
+  });
 }
 
 /**
