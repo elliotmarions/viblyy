@@ -35,7 +35,8 @@ async function token(claims, { key = workos.privateKey, kid = jwk.kid } = {}) {
   const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64(sig)}`;
 }
-const ISS = 'https://api.workos.com/';
+// As a real token names it (read 2026-10-07 with tools/probe-account-delete.mjs).
+const ISS = `https://api.workos.com/user_management/${CLIENT}`;
 const inAnHour = Math.floor(Date.now() / 1000) + 3600;
 const good = await token({ iss: ISS, sub: 'user_01', sid: 'session_01', exp: inAnHour });
 
@@ -88,8 +89,11 @@ for (const [what, init, want] of [
   ['an expired token', bearer(await token({ iss: ISS, sub: 'user_01', exp: Math.floor(Date.now() / 1000) - 60 })), 401],
   ['a token with its claims changed', bearer(good.replace(/^([^.]+)\.[^.]+/, (_, h) => `${h}.${b64(JSON.stringify({ iss: ISS, sub: 'user_02', exp: inAnHour }))}`)), 401],
   ['a token that names no issuer', bearer(await token({ sub: 'user_01', exp: inAnHour })), 401],
-  ['a token from another issuer', bearer(await token({ iss: 'https://auth.example.com/', sub: 'user_01', exp: inAnHour })), 401],
-  ['a token from an issuer that only begins like WorkOS', bearer(await token({ iss: 'https://api.workos.com.example.com/', sub: 'user_01', exp: inAnHour })), 401],
+  ['a token from another issuer', bearer(await token({ iss: `https://auth.example.com/user_management/${CLIENT}`, sub: 'user_01', exp: inAnHour })), 401],
+  ['a token from an issuer that only begins like WorkOS', bearer(await token({ iss: `https://api.workos.com.example.com/user_management/${CLIENT}`, sub: 'user_01', exp: inAnHour })), 401],
+  ['a token WorkOS issued for another client', bearer(await token({ iss: 'https://api.workos.com/user_management/client_01OTHER', sub: 'user_01', exp: inAnHour })), 401],
+  ['a token whose issuer is WorkOS and names no client', bearer(await token({ iss: 'https://api.workos.com/', sub: 'user_01', exp: inAnHour })), 401],
+  ['a token whose issuer goes on after the client', bearer(await token({ iss: `https://api.workos.com/user_management/${CLIENT}/x`, sub: 'user_01', exp: inAnHour })), 401],
   ['a GET', { method: 'GET', ...bearer(good) }, 405],
 ]) {
   const calls = serve();
@@ -121,10 +125,10 @@ for (const [what, init, want] of [
 {
   const custom = { ...env, WORKOS_ISSUER: 'https://auth.viblyy.com' };
   let calls = serve();
-  let res = await call(bearer(await fresh({ iss: 'https://auth.viblyy.com/' })), custom);
+  let res = await call(bearer(await fresh({ iss: `https://auth.viblyy.com/user_management/${CLIENT}` })), custom);
   expect(res.status === 200 && calls.some(c => c.method === 'DELETE'), `the custom domain's token answered ${res.status}, not 200`);
   calls = serve();
-  res = await call(bearer(await fresh({ iss: 'https://auth.viblyy.com.example.com/' })), custom);
+  res = await call(bearer(await fresh({ iss: `https://auth.viblyy.com.example.com/user_management/${CLIENT}` })), custom);
   expect(res.status === 401 && !calls.some(c => c.method === 'DELETE'), 'a token from a domain that only begins like the custom one got through');
   calls = serve();
   res = await call(bearer(good), custom);
