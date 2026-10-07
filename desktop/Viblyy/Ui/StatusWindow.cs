@@ -145,6 +145,7 @@ internal sealed class StatusWindow : Form
     private int? _pendingLevel;
     private readonly FluentButton _connectHooks;
     private readonly FluentButton _connectWsl;
+    private readonly FluentButton _signOut;
 
     // Set from the state, never read back, like _hasAccount.
     private bool _hasWsl;
@@ -305,10 +306,10 @@ internal sealed class StatusWindow : Form
         // Who is signed in, the way out, and the way to be forgotten. Hidden on a build with no
         // account project (AccountConfig.IsConfigured), where there is nothing to show.
         _accountHeader = new SectionHeader(_look, "Account", () => "");
-        var signOut = new FluentButton(_look, "Sign out");
-        signOut.Click += (_, _) => _do.SignOut();
+        _signOut = new FluentButton(_look, "Sign out");
+        _signOut.Click += (_, _) => _do.SignOut();
         _accountRow = new SettingRow(_look, Glyph.Contact, "Account",
-            () => (WindowText.AccountHint(_last?.Account.Status ?? AccountStatus.NotRequired, _last?.Account.Email), false), signOut);
+            () => (WindowText.AccountHint(_last?.Account.Status ?? AccountStatus.NotRequired, _last?.Account.Email), false), _signOut);
         var delete = new FluentButton(_look, "Delete account");
         delete.Click += (_, _) => _do.DeleteAccount();
         _deleteRow = new SettingRow(_look, Glyph.Close, "Delete account", () => (WindowText.DeleteAccountHint, false), delete);
@@ -469,6 +470,10 @@ internal sealed class StatusWindow : Form
         _hasAccount = state.Account.Status != AccountStatus.NotRequired;
         _accountHeader.Visible = _accountRow.Visible = _hasAccount;
         _deleteRow.Visible = _hasAccount && state.Account.Email is not null;
+        // The way out is there only for someone who is in. Signed out the row read "Not signed
+        // in" beside a "Sign out" that had nothing to do (seen 2026-10-08, with the first build
+        // that requires the account); the Mac's window has hidden it from the start.
+        _signOut.Visible = state.Account.Status == AccountStatus.SignedIn;
 
         // "Connect again" went: pointing moved hooks at a moved exe is what Disconnect and
         // Connect do in turn, and the packaged app's hooks call its alias, which never moves.
