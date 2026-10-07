@@ -152,10 +152,11 @@ Production. Nothing in the repository changes except the client id in two places
 
 ### Where Production stands (2026-10-08)
 
-Staging is whole and tried: sign-in, the registration action (`mailinator.com` refused, a
-real address let through) and "Delete account" with a real token. The Worker answers
-Staging: its client id is the one in `wrangler.jsonc`, and the two secrets in Cloudflare are
-Staging's.
+**The Worker answers Production since 2026-10-08.** Its client id is the one in
+`wrangler.jsonc`, and the two secrets in Cloudflare are Production's. Staging was whole and
+tried before that (sign-in, the registration action, "Delete account" with a real token),
+and nothing answers it now: to try something there, the id and both secrets go back
+together.
 
 Production was begun 2026-10-07. Its client id is `client_01M3ETRZS60VN8GG1BEEK8FWK1`.
 
@@ -169,11 +170,25 @@ Production was begun 2026-10-07. Its client id is `client_01M3ETRZS60VN8GG1BEEK8
 | 4 | Branding, the same as Staging | done — copied with **Edit branding → ⋯ → Copy from environment → Staging**, twelve fields, read back |
 | 6 | Google OAuth with Viblyy's own client | done — enabled in WorkOS, the app published and its branding verified |
 | 7 | Microsoft OAuth with Viblyy's own client | done — enabled in WorkOS; the publisher is unverified |
-| – | **The Worker moves over** | **next** |
+| 5b | The registration action, errors at Deny | done — on |
+| – | The Worker moves over | done — tried, below |
 
-AuthKit's page in Production shows the three buttons: email, Google, Microsoft. Nobody has
-signed in through it yet, with any of them: the Worker and the app still answer Staging. A
-work or school account at Microsoft is the one to try first, see step 7.
+Tried against Production 2026-10-08, by hand and with `tools/probe-account-delete.mjs`:
+
+| What | Outcome |
+|---|---|
+| A sign-up at `mailinator.com` | refused, and no user in **Users** |
+| Sign-in with Google | through; the user appeared in **Users** |
+| Sign-in with Microsoft, a personal account | through; the same address, so the same user |
+| A real token's issuer | `https://api.workos.com/user_management/client_01M3ETRZS60VN8GG1BEEK8FWK1`, the one the Worker expects |
+| "Delete account" with that token | 200, `{"deleted":true}`, and **Users** was empty afterwards |
+
+The refusal and the sign-up that went through are together what say `WORKOS_ACTIONS_SECRET`
+is right: the action denies on an error, so a wrong secret refuses everybody. The deletion is what
+says `WORKOS_API_KEY` is right; nothing else uses it.
+
+**Not tried in Production:** a code by email, a password, and a work or school account at
+Microsoft (see step 7).
 
 What was made, and where:
 
@@ -185,15 +200,20 @@ What was made, and where:
 The directory came with an Azure account, and the account with a subscription, "Azure
 subscription 1" (Azure plan, a card on it). There is nothing in it and nothing has been
 charged. The app registration does not need it: the directory and the app stay if the
-subscription is cancelled.
+subscription is cancelled. Its cancellation was begun 2026-10-08, and the list still said
+"Active" some minutes later — **look again**.
 
-Then the Worker moves over, in this order, because it answers one environment at a time
-and WorkOS refuses every sign-up while the action is on with no answer behind it:
+The order the Worker moves in, for the day it moves again. It answers one environment at a
+time, and WorkOS refuses every sign-up while the action is on, at Deny, with no answer
+behind it:
 
-1. `WORKOS_API_KEY` and `WORKOS_ACTIONS_SECRET` in Cloudflare become Production's (as
-   **Secret**, not Text: a Text variable is in plain sight and is removed by the next deploy).
-2. `WORKOS_CLIENT_ID` in `wrangler.jsonc` becomes Production's, and is merged.
-3. The user registration action is switched on in Production (step 5b), errors at Deny.
+1. `WORKOS_API_KEY` and `WORKOS_ACTIONS_SECRET` in Cloudflare become the other
+   environment's (as **Secret**, not Text: a Text variable is in plain sight and is removed
+   by the next deploy).
+2. `WORKOS_CLIENT_ID` in `wrangler.jsonc` becomes that environment's, and is merged. A
+   value typed into Cloudflare's dashboard holds only until the next push to `main`, which
+   deploys the file's.
+3. The user registration action is switched on there (step 5b), errors at Deny.
 4. Try it: a sign-up at `mailinator.com`, a real one, and
    `node tools/probe-account-delete.mjs start` for "Delete account".
 
