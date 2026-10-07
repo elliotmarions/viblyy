@@ -150,6 +150,40 @@ set it. A screenshot of a configured build is taken signed in.
 Done once, by hand, in the WorkOS dashboard and Cloudflare; Google and Microsoft only for
 Production. Nothing in the repository changes except the client id in two places (step 5).
 
+### Where Production stands (2026-10-07)
+
+Staging is whole and tried: sign-in, the registration action (`mailinator.com` refused, a
+real address let through) and "Delete account" with a real token. The Worker answers
+Staging: its client id is the one in `wrangler.jsonc`, and the two secrets in Cloudflare are
+Staging's.
+
+Production was begun the same day. Its client id is `client_01M3ETRZS60VN8GG1BEEK8FWK1`.
+
+| | Step | State |
+|---|---|---|
+| 1 | The environment, with a payment card (WorkOS asks for one; the plan is pay as you go) | done |
+| – | Radar off, no custom domain, nothing on the bill | looked at, as it should be |
+| 2 | Magic Auth and Password on, the password rules set | done — the rules chosen are not written down here yet |
+| 2 | Single Sign-On | not used, and not to be: it is billed per connection |
+| 3 | Redirects (`/signin`, sign-out, homepage) | done |
+| 4 | Branding, from `store/workos/`, the same as Staging | **next** |
+| 6 | Google OAuth with Viblyy's own client | not begun |
+| 7 | Microsoft OAuth with Viblyy's own client | not begun |
+
+Then the Worker moves over, in this order, because it answers one environment at a time
+and WorkOS refuses every sign-up while the action is on with no answer behind it:
+
+1. `WORKOS_API_KEY` and `WORKOS_ACTIONS_SECRET` in Cloudflare become Production's (as
+   **Secret**, not Text: a Text variable is in plain sight and is removed by the next deploy).
+2. `WORKOS_CLIENT_ID` in `wrangler.jsonc` becomes Production's, and is merged.
+3. The user registration action is switched on in Production (step 5b), errors at Deny.
+4. Try it: a sign-up at `mailinator.com`, a real one, and
+   `node tools/probe-account-delete.mjs start` for "Delete account".
+
+`AccountConfig.ClientId` is not part of this. It turns the requirement on in the app, so it
+goes into the release that is meant to require an account, together with the app's own
+line about the ways to sign in (`WindowText.AccountWays`, which does not name the password).
+
 ### 1. WorkOS
 
 [workos.com](https://workos.com) → sign up. The dashboard has two environments:
