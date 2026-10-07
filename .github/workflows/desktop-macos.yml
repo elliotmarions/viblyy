@@ -4,11 +4,16 @@ name: desktop-macos
 # so this runner is where the app is packed, signed ad hoc and started for the first time;
 # the hardware test is a download of the artifact (docs/macos.md).
 
-# macOS minutes count ten times, and this workflow was half of everything billed
-# (3,850 of 7,900 minutes, 2026-09-02 to 2026-10-06). So it runs on pull requests and by
-# hand, and not again on main for the merge of what a pull request just showed: a release
-# is a manual run from main, which builds, starts and notarizes everything itself. Apple is
-# asked only on a manual run, for the same reason (see Notarize).
+# What a run costs decides what runs. A minute on a Mac is $0.062, ten times a Linux one,
+# and the Mac job was 74 % of what Actions cost (measured 2026-10-07 over the 200 runs of
+# 2026-10-01 to 2026-10-06: $17.80 of $24.06 in five days, 64 runs at about $0.28 each, 28
+# of them started by a push to a pull request). So nothing starts the Mac any more but a
+# person:
+#   - A pull request gets the compile and both test projects on Linux, at about $0.02.
+#     Neither test project needs a Mac (Viblyy.Mac.Tests.csproj says what it covers).
+#   - The Mac itself is a manual run: Actions → desktop-macos → Run workflow, on the branch
+#     once before a pull request that changes the Mac app is merged, and on main for a
+#     release. It packs, signs, starts and notarizes everything itself.
 on:
   pull_request:
     paths:
@@ -17,10 +22,6 @@ on:
       - 'desktop/Viblyy.Mac/**'
       - 'desktop/Viblyy.Mac.Tests/**'
       - 'desktop/Directory.Build.props'
-      - 'tools/pack-macos.sh'
-      - 'tools/make-dmg.sh'
-      - 'tools/dmg-settings.py'
-      - 'tools/developer-id.sh'
       - '.github/workflows/desktop-macos.yml'
   workflow_dispatch:
     inputs:
@@ -29,14 +30,37 @@ on:
         type: boolean
         default: false
 
-# A push to a pull request stops the run of the push before it. A manual run is its own
+# A push to a pull request stops the test of the push before it. A manual run is its own
 # group, so a release or a measurement is never the one cancelled.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  # What a pull request can be shown without a Mac: the app compiles, and its tests and the
+  # shared code's pass on a Unix. Whether it packs, signs and starts is the Mac's to say.
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build desktop/Viblyy.Mac/Viblyy.Mac.csproj -c Release
+
+      - name: Test
+        run: |
+          dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj -c Release
+          dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj -c Release
+
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     # A green run takes five minutes. Without a limit a job waits on Apple for GitHub's
     # six hours: `notarytool --wait` did, for a disk image, on the first notarized run
@@ -191,8 +215,8 @@ jobs:
           fi
 
       # Claude Desktop's window, read through the Accessibility API (ClaudeDesktopWatcher).
-      # `viblyy look` on every run shows that the calls load and answer on both chips. On a
-      # manual run Claude Desktop itself is installed and started, signed out, and looked at:
+      # `viblyy look` shows that the calls load and answer on both chips. Then Claude
+      # Desktop itself is installed and started, signed out, and looked at:
       # no chat, so no stop button, but its real tree through the real calls, with the walk's
       # size and time, beside the probe's own dump of the same window. Whether the runner may
       # read other apps' windows is the runner's to say; "not allowed" is printed, not failed.
@@ -243,33 +267,29 @@ jobs:
           tools/mac-session.sh pack
           "$exe" quit || true
 
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-            brew install --cask claude
-            xattr -dr com.apple.quarantine /Applications/Claude.app || true
-            open /Applications/Claude.app &
-            sleep 25
-            pgrep -lf 'Claude.app/Contents/MacOS/Claude' || echo "::warning::Claude Desktop did not start"
-            "$exe" look > look-claude.log 2>&1 &
-            look=$!
-            for i in $(seq 1 30); do kill -0 $look 2>/dev/null || break; sleep 1; done
-            kill $look 2>/dev/null && echo "::error::viblyy look did not come back in 30 s"
-            cat look-claude.log
-            swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
-            "$RUNNER_TEMP/viblyy-ax-probe" dump | grep -v 'AXMenu' | head -150 || true
-            screencapture -x claude-window.png || true
-            grep -q '^Claude Desktop: pid ' look-claude.log
-          fi
+          brew install --cask claude
+          xattr -dr com.apple.quarantine /Applications/Claude.app || true
+          open /Applications/Claude.app &
+          sleep 25
+          pgrep -lf 'Claude.app/Contents/MacOS/Claude' || echo "::warning::Claude Desktop did not start"
+          "$exe" look > look-claude.log 2>&1 &
+          look=$!
+          for i in $(seq 1 30); do kill -0 $look 2>/dev/null || break; sleep 1; done
+          kill $look 2>/dev/null && echo "::error::viblyy look did not come back in 30 s"
+          cat look-claude.log
+          swiftc -O tools/macos-probe/ax.swift -o "$RUNNER_TEMP/viblyy-ax-probe"
+          "$RUNNER_TEMP/viblyy-ax-probe" dump | grep -v 'AXMenu' | head -150 || true
+          screencapture -x claude-window.png || true
+          grep -q '^Claude Desktop: pid ' look-claude.log
 
       # Notarized after the start, so what Apple is sent is what was just seen to run. The
       # ticket is stapled to the .app, so a Mac without a network opens it too, and the zip is
       # made again around the stapled app.
       #
-      # On a manual run only. Apple's answer is waited for four times a run (two apps, two
-      # images), and with the secrets in place a run went from 3.4 billed minutes to 4.7.
-      # A pull request still signs with the Developer ID and starts what it signed; only a
-      # run whose images someone will open, or publish, needs Apple's ticket.
+      # Apple's answer is waited for four times a run (two apps, two images), and with the
+      # secrets in place a run went from 3.4 billed minutes to 4.7.
       - name: Notarize
-        if: env.HAS_DEVELOPER_ID == 'true' && github.event_name == 'workflow_dispatch'
+        if: env.HAS_DEVELOPER_ID == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -304,7 +324,7 @@ jobs:
         run: |
           for arch in arm64 x64; do
             tools/make-dmg.sh $arch
-            if [ "$HAS_DEVELOPER_ID" = true ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ "$HAS_DEVELOPER_ID" = true ]; then
               dmg=$(ls dist/macos/Viblyy-*-$arch.dmg)
               xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
                 --password "$APPLE_APP_PASSWORD" --wait
@@ -313,11 +333,10 @@ jobs:
             fi
           done
 
-      # On a manual run only, for two days: the disk images are what gets tried on a Mac
-      # (Actions → desktop-macos → Run workflow, on main or on a branch). Not on pull
-      # requests or pushes: two images of ~43 MB on every run filled the account's included
-      # storage on 2026-09-29, as the MSIX did before (desktop.yml). Every run still packs
-      # the images and checks them; only the upload is left out. Download "viblyy-macos".
+      # For two days: the disk images are what gets tried on a Mac (Actions → desktop-macos →
+      # Run workflow, on main or on a branch). Two images of ~43 MB kept from every pull
+      # request and push filled the account's included storage on 2026-09-29, as the MSIX
+      # did before (desktop.yml); a run is now always someone asking. Download "viblyy-macos".
       # The window as someone who opens the image sees it, since no check above can look at
       # a layout: Finder opens the image on the runner's screen and the screen is kept. Small
       # enough to keep on every run; allowed to fail, since it proves nothing the checks need.
@@ -340,7 +359,6 @@ jobs:
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch'
         with:
           name: viblyy-macos
           path: dist/macos/*.dmg
@@ -352,7 +370,7 @@ jobs:
       # meet every Mac with "cannot be opened". site/mac/latest.json is raised by hand after
       # this, never before, so no copy is told about an image that is not there yet.
       - name: Publish to download.viblyy.com
-        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        if: inputs.publish
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

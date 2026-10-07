@@ -7,9 +7,9 @@ name: desktop
 # 7,900 billed minutes, 59 % of them macOS at ten times, a third of them this workflow). So:
 #   - A change to the Mac app alone does not start it. Nothing here builds Viblyy.Mac, and
 #     21 of 117 desktop commits were that.
-#   - The shared code's tests on a Mac are in desktop-macos.yml, which runs them whenever
-#     Viblyy.Core changes. The job that ran them here too ran on every Windows change, one
-#     minute at ten times each.
+#   - The shared code's tests on a Unix are in desktop-macos.yml: on Linux whenever
+#     Viblyy.Core changes, on a Mac on a manual run. The job that ran them on a Mac here
+#     too ran on every Windows change, one minute at ten times each.
 #   - The WSL trip is made on main and on a manual run, not on every push to a pull request.
 on:
   push:

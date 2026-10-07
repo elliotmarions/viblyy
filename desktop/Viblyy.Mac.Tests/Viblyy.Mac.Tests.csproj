@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- The macOS app's own parts that need no Mac to test: the hands against a fake player,
-       the scripts they send, the login item. Run on the macOS runner (desktop-macos.yml),
-       and they run on Windows too. -->
+       the scripts they send, the login item. Run on Linux for every pull request and on
+       the macOS runner on a manual run (desktop-macos.yml), and they run on Windows too. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <SupportedOSPlatformVersion></SupportedOSPlatformVersion>
