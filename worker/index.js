@@ -111,10 +111,11 @@ async function deleteAccount(request, env) {
 }
 
 /**
- * Who issues the access tokens, as their `iss` begins. WorkOS's documentation: its API's
- * address, or the custom authentication domain once one is set up — and on that day the
- * domain goes into the Worker's variable WORKOS_ISSUER, or "Delete account" answers 401 to
- * everyone (docs/accounts.md, step 4).
+ * Who issues the access tokens. Their `iss` is this address, then `user_management/`, then
+ * the client id — read from a real token on 2026-10-07 (tools/probe-account-delete.mjs);
+ * WorkOS's documentation gives only the address. With a custom authentication domain the
+ * address is that domain, and on that day it goes into the Worker's variable WORKOS_ISSUER,
+ * or "Delete account" answers 401 to everyone (docs/accounts.md, step 4).
  */
 const WORKOS_ISSUER = "https://api.workos.com/";
 
@@ -136,7 +137,7 @@ async function verifiedClaims(token, clientId, issuer) {
   if (header.alg !== "RS256" || typeof claims.exp !== "number" || claims.exp * 1000 <= Date.now()) return null;
 
   const from = issuer ? (issuer.endsWith("/") ? issuer : `${issuer}/`) : WORKOS_ISSUER;
-  if (typeof claims.iss !== "string" || !claims.iss.startsWith(from)) return null;
+  if (claims.iss !== `${from}user_management/${clientId}`) return null;
 
   const jwk = await signingKey(header.kid, clientId);
   if (!jwk) return null;
