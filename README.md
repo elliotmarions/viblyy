@@ -211,6 +211,11 @@ goes on working on the registry it has.
    entries is the whole event buffer, and a line every twelve hours would push out what
    it exists to keep. A *lower* version is recorded: that is either a mistake at the
    source or an attempt to walk an installation back onto older patterns.
+   **And at most a thousand ahead of the bundled one**, a whole number. The highest version
+   wins, so the number is also a lock: a file served once with an enormous version would
+   stay the active registry, and every real one after it would be "older". A registry that
+   is wrong can sit at most a thousand ahead, and a release whose bundled version is past
+   it takes its place. The cache is held to the same limit when it is read.
 3. **Every domain in it is already granted.** A registry may never widen Viblyy's reach.
    Without this, whoever serves the file decides which sites the extension gets access
    to, and the answer the user gave once per service on the settings page would be worth

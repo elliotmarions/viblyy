@@ -13,7 +13,9 @@
  *      the dangerous one — it applies, and then a pattern that isn't there turns off
  *      detection for a service that worked yesterday.
  *   2. Its version is higher than the active one. Never a downgrade: an installation
- *      must not be walkable back onto an older set of patterns.
+ *      must not be walkable back onto an older set of patterns. And never more than a
+ *      thousand ahead of the bundled one: the highest version wins, so a version nothing
+ *      can follow would be a registry nothing can replace.
  *   3. EVERY DOMAIN IN IT IS ALREADY GRANTED. A registry may never widen Viblyy's reach.
  *      Without this, whoever serves the file chooses which sites the extension gets
  *      access to, and the user's answer — given once per service on the settings page —
@@ -219,6 +221,12 @@ const malformed = [
   ['not an object at all', 'nonsense'],
   ['no version', { ai: BUNDLED.ai, music: BUNDLED.music }],
   ['a version that is a string', { ...good(99), version: '99' }],
+  ['a version with a fraction', good(BUNDLED.version + 0.5)],
+  ['a version of zero', good(0)],
+  ['a version below zero', good(-1)],
+  // What `1e400` in the file becomes once JSON has parsed it.
+  ['a version that is Infinity', good(JSON.parse('1e400'))],
+  ['a version too large to count with', good(Number.MAX_SAFE_INTEGER + 1)],
   ['ai missing', { version: 99, music: [] }],
   ['a provider without an id', { ...good(99), ai: [{ match: ['*://claude.ai/*'] }] }],
   ['a provider without patterns', { ...good(99), ai: [{ id: 'claude', match: [] }] }],
@@ -302,6 +310,33 @@ if ((await applied()).length !== beforeReal + 1) {
   }
 }
 
+// ------------------------------------------------- 3b: never a version nothing can follow
+
+/*
+  THE HIGHEST VERSION WINS, SO THE NUMBER IS A LOCK. A file served once with an enormous
+  version would be the active registry for good: every real one after it is "older" and
+  refused by rule 2, twice a day, correctly. Found in the security review of 2026-10-06.
+
+  So a fetched version may be at most a thousand ahead of the BUNDLED one. Valid in every
+  other way, newer, and reaching nowhere new — these are refused for the number alone.
+*/
+{
+  const before = await activeVersion();
+  for (const version of [BUNDLED.version + 1001, 10 ** 9, Number.MAX_SAFE_INTEGER]) {
+    await check(good(version));
+    if (await activeVersion() !== before) problems.push(`a registry at version ${version} was applied — nothing published after it could replace it`);
+    // By its own number and not by a count of failures: the buffer holds twenty entries
+    // and is full by now, so a new line pushes an old one out and the count stands still.
+    const detail = (await lastFailure())?.detail ?? '';
+    if (!/too far ahead/i.test(detail) || !detail.includes(String(version))) {
+      problems.push(`version ${version} was not recorded as too far ahead: ${JSON.stringify(await lastFailure())}`);
+    }
+  }
+  // And the installation is not locked by the attempt: the next real version still applies.
+  await check(good(before + 1));
+  if (await activeVersion() !== before + 1) problems.push('after a refused far-ahead version, the next real one was not applied');
+}
+
 // ------------------------------------------------- 4: it may not widen the reach
 
 /*
@@ -337,6 +372,41 @@ pathy.ai = [{ ...pathy.ai[0], match: ['*://claude.ai/code', '*://claude.ai/code?
 await check(pathy);
 if (await activeVersion() !== active + 2) {
   problems.push(`a pattern with a path was refused although the host is granted: ${JSON.stringify(await lastFailure())}`);
+}
+
+// ------------------------------------------------- 4b: the cache is held to the same reach
+
+/*
+  The wall behind 3b, and the way out for an installation that already holds a version it
+  should not: what is in storage.local is asked the same question when it is READ. A
+  module loaded afresh is a service worker starting, which is when the cache is read.
+*/
+{
+  const CACHE_KEY = 'vibly/registry-cache';
+  const kept = stores.local.get(CACHE_KEY);
+  const started = async (version, tag) => {
+    stores.local.set(CACHE_KEY, { data: good(version), fetchedAt: Date.now() });
+    const { registryInfo } = await import(`../extension/src/background/registry.js?start=${tag}`);
+    return registryInfo();
+  };
+
+  for (const [version, tag] of [[Number.MAX_SAFE_INTEGER, 'max'], [BUNDLED.version + 1001, 'past'], [JSON.parse('1e400'), 'inf'], [BUNDLED.version + 0.5, 'half']]) {
+    const info = await started(version, tag);
+    if (info.active !== BUNDLED.version || info.source !== 'bundled') {
+      problems.push(`a cached registry at version ${version} is in use (${info.active}, ${info.source}) — no release could take its place`);
+    }
+  }
+  // The furthest a registry may be is still one that applies, from the cache and from the network.
+  const edge = await started(BUNDLED.version + 1000, 'edge');
+  if (edge.active !== BUNDLED.version + 1000 || edge.source !== 'remote') {
+    problems.push(`a cached registry exactly a thousand ahead was not used (${edge.active}, ${edge.source})`);
+  }
+  stores.local.set(CACHE_KEY, kept);
+
+  await check(good(BUNDLED.version + 1000));
+  if (await activeVersion() !== BUNDLED.version + 1000) {
+    problems.push(`a registry exactly a thousand ahead was refused: ${JSON.stringify(await lastFailure())}`);
+  }
 }
 
 // ------------------------------------------------- 5: nothing ever throws at the caller
