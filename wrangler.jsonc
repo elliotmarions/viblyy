@@ -50,7 +50,11 @@
   // The account's WorkOS client (docs/accounts.md). Public, like the same id in the app. The
   // API key is a secret, set with `npx wrangler secret put WORKOS_API_KEY`, and never
   // written here.
+  //
+  // This is Production's. The two secrets in Cloudflare have to be the same environment's
+  // as this id, and they are changed there BEFORE this line reaches main: the Worker
+  // answers one environment at a time.
   "vars": {
-    "WORKOS_CLIENT_ID": "client_01M3ETRZ5M1PR4WAGBWYY4V70J"
+    "WORKOS_CLIENT_ID": "client_01M3ETRZS60VN8GG1BEEK8FWK1"
   }
 }
