@@ -871,6 +871,15 @@ exactly the kind of silent failure that is hardest to understand.
 `controllingTab()` answers with an id that can never match: Viblyy never touches the music
 again, silently, with nothing in the interface to explain why.
 
+**So does the locked tab leaving the AI service**, since 2026-10-07. A tab that stays open
+and goes somewhere else kept the lock: a page load is the one url change the worker does
+not act on, so nothing forgot the tab, every send in the AI tab that was left was "locked —
+the music is left alone", and the popup named that tab as the one being followed. The lock
+is now asked about where it is about to decide something — a send, a turn starting, the
+popup's list (`releaseStaleLock` in ai-detector.js) — and released when its tab is no
+longer an AI tab or cannot be read. `tools/verify-lock-leaves-with-the-tab.mjs` holds it,
+with the control that a tab still on the service keeps its lock.
+
 `tools/verify-tab-control.mjs` runs the real worker with two AI tabs and a music tab, and
 keeps the four cases apart: a background tab touches nothing, the one you sit in gives
 `restore` + `duck`, the lock beats both focus and sends, and a closed locked tab leaves

@@ -154,6 +154,42 @@ async function adoptFocusedAiTab(state) {
 }
 
 /**
+ * A lock on a tab that is no longer an AI tab is released.
+ *
+ * `forgetTab` releases the lock when its tab CLOSES. A tab that stays open and goes
+ * somewhere else kept it: a page load is the one url change the worker does not act on
+ * (index.js, `tabs.onUpdated`), and for a site Viblyy has no permission on Chrome would
+ * not have said where it went anyway. So `controllingTab` answered with a tab that could
+ * never have a turn again, every send in the AI tab that was left was "locked — the music
+ * is left alone", and the popup, whose list holds AI tabs only, named the tab that was
+ * left as the one being followed. Found 2026-10-07; tools/verify-lock-leaves-with-the-tab.mjs.
+ *
+ * ASKED WHERE THE LOCK IS ABOUT TO DECIDE SOMETHING — a send, a turn starting, the popup's
+ * list — rather than watched for. The question is what the tab is now, and `tabs.get`
+ * answers exactly that; an event would have to be the right one of several, and the worker
+ * sleeps through events. A tab that cannot be read at all is gone, which covers the close
+ * the worker never heard. One `tabs.get` per turn, and only while a lock stands.
+ *
+ * Takes the state it is to change, like `claimControl`, so it is safe inside `update`.
+ */
+async function releaseStaleLock(state) {
+  const pinned = state.pinnedAiTabId ?? null;
+  if (pinned === null) return;
+
+  let stillAi = false;
+  try {
+    const tab = await chrome.tabs.get(pinned);
+    const registry = await getRegistry();
+    stillAi = !!tab?.url && (registry.ai ?? []).some(p => matches(tab.url, p.match));
+  } catch { /* the tab is gone */ }
+  if (stillAi) return;
+
+  state.pinnedAiTabId = null;
+  if (state.activeAiTabId === pinned) state.activeAiTabId = null;
+  log(`the locked tab ${pinned} is no longer an AI tab — control follows focus again`);
+}
+
+/**
  * Let a tab take over control, if it may.
  *
  * If the user has locked a tab, nobody takes over, full stop. Otherwise the tab must
@@ -166,6 +202,7 @@ async function adoptFocusedAiTab(state) {
  * sets control.
  */
 async function claimControl(state, tabId) {
+  await releaseStaleLock(state);
   if ((state.pinnedAiTabId ?? null) !== null) return;
   if (await isTabActive(tabId)) state.activeAiTabId = tabId;
   else if (state.activeAiTabId == null) await adoptFocusedAiTab(state);
@@ -227,6 +264,9 @@ async function lockOnceThereIsAChoice(state) {
  * the only thing on screen that says anything about intent.
  */
 export async function aiTabsForPicker() {
+  // Before the list is read, so what the popup shows as followed is what is followed.
+  await update(releaseStaleLock);
+
   const info = await listAiTabs();
   if (info.tabs.length < 2) return info;
 
@@ -281,11 +321,30 @@ export async function noteAborted(tabId, source, knownId = null) {
     // the ANSWER, and nothing has answered yet. That is where 'unknown' used to escape.
     const id = knownId ?? state.tabs[key]?.providerId ?? 'unknown';
 
-    // Empty the set of in-flight requests. The aborted stream's onErrorOccurred arrives
-    // shortly after and then finds nothing to remove, so we don't duck twice.
-    if (!state.tabs[key]?.pending?.length && source === 'network') {
-      return { providerId: id, allowed: false };
-    }
+    /*
+      ONLY A TURN THAT IS RUNNING CAN BE STOPPED, whoever says so.
+
+      The network's abort has always been held to that: the aborted stream's
+      onErrorOccurred arrives shortly after the click, finds the set already emptied, and
+      must not duck a second time. The click was taken at its word, and the sensor reports
+      one for any button whose label holds stop, avbryt or cancel — which is the stop
+      button and every "Cancel" in every dialog on the site. A Cancel hours after the last
+      answer was carried out as a stop: the music went down, with no grace period, until
+      the next send. Found 2026-10-07; tools/verify-stop-click-needs-a-turn.mjs.
+
+      Running means a request or the stop button in the tab's books, or — for the click
+      alone — a send that nothing has confirmed yet: the stop pressed in the first second,
+      before the request has left. A send that old is not a turn any more, by the same
+      window `noteDomGenerating` uses.
+    */
+    const running = (state.tabs[key]?.pending?.length ?? 0) > 0;
+    const sentAt = state.pendingSend?.[key];
+    const justSent = source !== 'network'
+      && typeof sentAt === 'number' && Date.now() - sentAt < SEND_CONFIRM_WINDOW_MS;
+    if (!running && !justSent) return { providerId: id, allowed: false };
+
+    // Empty the set of in-flight requests, so neither the stream closing nor a second
+    // click finds a turn to end.
     state.tabs[key] = { providerId: id, pending: [] };
     delete state.pendingSend?.[key];
 
@@ -548,11 +607,13 @@ function initFocusTracking() {
 export async function noteUserSent(tabId, confirmWithinMs = 10000, knownId = null) {
   const key = String(tabId);
 
-  const providerId = await update(state => {
+  const providerId = await update(async state => {
     // A send is the strongest expression of intent there is — the user typed in this
     // tab, just now — and therefore takes over control without the tab needing to be
     // `active`. Except when another tab is locked: then the choice is already made, and
-    // it must not be possible to route around it by typing somewhere else.
+    // it must not be possible to route around it by typing somewhere else. A lock on a
+    // tab that has left the service is no choice any more, and goes first.
+    await releaseStaleLock(state);
     const pinned = state.pinnedAiTabId ?? null;
     if (pinned !== null && pinned !== tabId) {
       log(`send in tab ${tabId}, but tab ${pinned} is locked — the music is left alone`);
