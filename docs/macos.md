@@ -581,8 +581,16 @@ dotnet test desktop/Viblyy.Mac.Tests/Viblyy.Mac.Tests.csproj
 dotnet test desktop/Viblyy.Core.Tests/Viblyy.Core.Tests.csproj
 ```
 
-The app itself is packed on a Mac, which in practice is the macOS runner:
-[`desktop-macos.yml`](../.github/workflows/desktop-macos.yml) runs both test projects, packs
+A pull request that changes the Mac app or `Viblyy.Core` gets the same three commands on
+Linux, from [`desktop-macos.yml`](../.github/workflows/desktop-macos.yml). That is all a pull
+request starts: a minute on a Mac costs ten times a Linux one, and the Mac job was 74 % of
+what Actions cost (2026-10-01 to 2026-10-06, $17.80 of $24.06), 28 of its 64 runs started by
+a push to a pull request.
+
+The app itself is packed on a Mac, which in practice is the macOS runner, and only when
+someone asks: Actions → desktop-macos → Run workflow, on the branch. **Do that once before
+merging a pull request that changes the Mac app, its packing or its signing**, when the
+pushes are done, not after each one; a run is about $0.28. It runs both test projects, packs
 an `.app` for Apple silicon and for Intel with [`tools/pack-macos.sh`](../tools/pack-macos.sh)
 (self-contained and a single file, since `Contents/MacOS` may hold only code; icon from
 `tools/build-icons.mjs`; signed inside out with the hardened runtime, ad hoc until there is
@@ -592,8 +600,7 @@ down. [`tools/make-dmg.sh`](../tools/make-dmg.sh) then puts each app on a disk i
 link to Applications, and checks the mounted image: the app still verifies, and nothing
 else is on it.
 
-The disk images are uploaded as `viblyy-macos` only on a manual run (Actions → desktop-macos → Run
-workflow, on main or a branch), for two days; pull requests pack and check them without uploading.
+The run uploads the disk images as `viblyy-macos`, for two days.
 
 ## Publishing a release
 
