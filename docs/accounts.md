@@ -150,14 +150,14 @@ set it. A screenshot of a configured build is taken signed in.
 Done once, by hand, in the WorkOS dashboard and Cloudflare; Google and Microsoft only for
 Production. Nothing in the repository changes except the client id in two places (step 5).
 
-### Where Production stands (2026-10-07)
+### Where Production stands (2026-10-08)
 
 Staging is whole and tried: sign-in, the registration action (`mailinator.com` refused, a
 real address let through) and "Delete account" with a real token. The Worker answers
 Staging: its client id is the one in `wrangler.jsonc`, and the two secrets in Cloudflare are
 Staging's.
 
-Production was begun the same day. Its client id is `client_01M3ETRZS60VN8GG1BEEK8FWK1`.
+Production was begun 2026-10-07. Its client id is `client_01M3ETRZS60VN8GG1BEEK8FWK1`.
 
 | | Step | State |
 |---|---|---|
@@ -166,9 +166,26 @@ Production was begun the same day. Its client id is `client_01M3ETRZS60VN8GG1BEE
 | 2 | Magic Auth and Password on, the password rules set | done — the rules chosen are not written down here yet |
 | 2 | Single Sign-On | not used, and not to be: it is billed per connection |
 | 3 | Redirects (`/signin`, sign-out, homepage) | done |
-| 4 | Branding, from `store/workos/`, the same as Staging | **next** |
-| 6 | Google OAuth with Viblyy's own client | not begun |
-| 7 | Microsoft OAuth with Viblyy's own client | not begun |
+| 4 | Branding, the same as Staging | done — copied with **Edit branding → ⋯ → Copy from environment → Staging**, twelve fields, read back |
+| 6 | Google OAuth with Viblyy's own client | done — enabled in WorkOS, the app published and its branding verified |
+| 7 | Microsoft OAuth with Viblyy's own client | done — enabled in WorkOS; the publisher is unverified |
+| – | **The Worker moves over** | **next** |
+
+AuthKit's page in Production shows the three buttons: email, Google, Microsoft. Nobody has
+signed in through it yet, with any of them: the Worker and the app still answer Staging. A
+work or school account at Microsoft is the one to try first, see step 7.
+
+What was made, and where:
+
+| | Where | What |
+|---|---|---|
+| Google | project `viblyy`, under `elliotmarions@gmail.com` | client "Viblyy sign-in (WorkOS Production)", `887424626311-mu3v0b8rptlqp3qpm664nnarlhgbqdrv.apps.googleusercontent.com` |
+| Microsoft | directory `Viblyy.onmicrosoft.com`, signed in as `Elliot@Viblyy.onmicrosoft.com` | app "Viblyy", `6092105d-6e4e-42d9-88e4-55a0daefd0eb`, one secret made 2026-10-08 |
+
+The directory came with an Azure account, and the account with a subscription, "Azure
+subscription 1" (Azure plan, a card on it). There is nothing in it and nothing has been
+charged. The app registration does not need it: the directory and the app stay if the
+subscription is cancelled.
 
 Then the Worker moves over, in this order, because it answers one environment at a time
 and WorkOS refuses every sign-up while the action is on with no answer behind it:
@@ -268,9 +285,23 @@ then read the diff.
 4. Client ID and secret into that same WorkOS page.
 
 Only the basic scopes are asked for (email, profile), so Google's verification is a
-branding check, not a security review.
+branding check, not a security review. In Production it was passed without being asked for:
+the Verification Center said "verified and is being shown to users" as soon as the app was
+published, logo and all. The terms of service link was left empty; there is no such page.
 
 ### 7. Microsoft (Production)
+
+**It needs a directory, and a personal Microsoft account has none.** Signed in as
+`elliotmarions@gmail.com` the portal answers "New registration" with a notice that apps can
+no longer be made outside a directory. Partner Center has **Account settings → Tenants →
+Create Microsoft Entra ID**, and on this account the button is disabled. What worked is an
+Azure account, which asks for a card and makes the directory `Viblyy.onmicrosoft.com`; the
+steps below are done signed in to that directory, not with the personal account and not
+with an employer's.
+
+The personal account already lists an app, `Viblyy.46c4758e3f3b`, made 2026-09-21 for
+personal accounts only. Nothing in this repository names it; by its name it is the Store
+package's. It is not the sign-in's app and was left as it is.
 
 1. [portal.azure.com](https://portal.azure.com) → **Microsoft Entra ID → App registrations
    → New registration**. Name Viblyy; supported account types **Accounts in any
@@ -282,6 +313,11 @@ branding check, not a security review.
 4. **Branding & properties**: the logo, `https://viblyy.com` as the home page, the privacy
    policy's address. Without a verified publisher Microsoft shows "unverified" on its consent
    screen; verifying needs a Microsoft Partner Network id and can come later.
+
+The portal also warns that end users cannot consent to a newly registered multitenant app
+without a verified publisher. WorkOS asks for `email` and `profile` only, which is the kind
+of request that warning is said not to cover — **not tried**. A work or school account is
+what would show it; a personal one is not affected either way.
 
 ### 8. Try it
 
