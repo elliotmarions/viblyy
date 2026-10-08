@@ -87,9 +87,34 @@ into four or five steps on the Now page (`Setup`, `SetupCard`):
 3. **What should happen to the music?** *Turn down* or *Pause*.
 4. **Connect what you use**: *Connect* for Claude Code, the extension's link for Chrome,
    nothing for Claude Desktop, and *Start with Windows*.
-5. **Try it**: two lines that tick themselves as Claude answers and the music goes down
-   (`Setup.Tried`: a dip that began during the step). Then "It works", and where the icon
+5. **Try it**: what to do on the left, as a numbered list — *Play music*, *Send Claude a
+   message* — and what Viblyy has seen of it on the right, in a panel: one line that names
+   what is still missing, over the welcome's curve, lit as far as things have come. A number
+   becomes a tick when Viblyy knows it was done: the music as soon as it plays, by the
+   player's name, and the message when Claude is seen. The music going down
+   (`Setup.Tried`: a dip that began during the step) ends it: "It works", and where the icon
    hides by the clock. After 45 s without a dip it says what usually stands in the way.
+
+**Every step is as tall as the tallest** (2026-10-08). The window is fitted to the page once,
+when the setup opens (`FitToNow`), and that was on the welcome, the shortest: 440 px, where
+the steps after it need 466 to 605, so eleven of the fifteen step-and-answer combinations
+had to be scrolled. `SetupCard.HeightFor` is now the tallest any step can be, whatever was
+answered — every row of *Connect*, the longest sentence a step can open with, the last
+step's hint — so the window opens at 840 × 605 and no step scrolls, at 720 wide and 1200
+too. *Back*, *Next* and *Skip setup* stay in one place from step to step; the tiles of the
+first three steps take the room they are given, drawn a size up with their names on one
+line across the row; the welcome stands in the middle.
+
+**The last step was two rings that ticked themselves, and they read as boxes to tick**
+(Elliot, 2026-10-08). Hence the two halves above: numbers for what the person does, a
+panel for what Viblyy shows, and a sentence that says there is nothing to click. Tried the
+same day, the first row stayed a number until the answer, which read as if nothing had
+heard the music. What is playing is known before any answer from the watchdog's list
+(`AudioSessionController.Warmed`, through `AppHost.Playing`): the loudest of what could be
+turned down, never a call, and a browser only while the extension is linked. It costs
+nothing to read, and is as old as one watchdog cycle, 1.3 s measured on the development
+machine. The tick is the moment's: music stopped before the answer is a number again,
+since there is then nothing to turn down. The Mac's setup has neither change yet.
 
 Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
 on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy

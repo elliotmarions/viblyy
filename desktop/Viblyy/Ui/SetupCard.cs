@@ -56,20 +56,40 @@ internal sealed class ChoiceTile : Surface
 
     public override Color? Border => _checked ? null : L.P.Line;
 
-    private int PictureHeight => _picture is null ? L.S(32) : L.S(56);
+    /// <summary>The least the glyph or the picture needs.</summary>
+    private int LeastPicture => _picture is null ? L.S(32) : L.S(56);
 
-    public int HeightFor(int width)
-    {
-        var textW = width - L.S(16) * 2;
-        var detail = Rich.Measure([new Run(_detail(), L.T.Caption, L.P.Text2)], textW).Height;
-        return L.S(16) + PictureHeight + L.S(12) + L.T.BodyStrong.Height + L.S(2) + detail + L.S(16);
-    }
+    private int TextHeight(int width, bool roomy) => roomy
+        ? L.T.Subtitle.Height + L.S(4) + Rich.Measure([new Run(_detail(), L.T.Body, L.P.Text2)], width - L.S(20) * 2).Height
+        : L.T.BodyStrong.Height + L.S(2) + Rich.Measure([new Run(_detail(), L.T.Caption, L.P.Text2)], width - L.S(16) * 2).Height;
+
+    /// <summary>The least height at this width. The setup makes its tiles as tall as the step has room for.</summary>
+    public int HeightFor(int width) => L.S(16) + LeastPicture + L.S(12) + TextHeight(width, roomy: false) + L.S(16);
+
+    /// <summary>
+    /// Given a good deal more than its least height, a tile is drawn a size up: the name in
+    /// the subtitle's type, a larger glyph, and the picture as large as its shape allows.
+    /// At its least height everything in it would be lost in the room.
+    /// </summary>
+    private bool Roomy => Height >= HeightFor(Width) + L.S(64);
+
+    /// <summary>How tall the name and its line are in the tile as it stands now.</summary>
+    public int TextHeight() => TextHeight(Width, Roomy);
+
+    /// <summary>
+    /// The room kept for the text, when the tile beside it has a line more: set to the tallest
+    /// of the row, so the names stand on one line across it. Zero is the tile's own.
+    /// </summary>
+    public int TextRoom { get; set; }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var p = L.P;
         var g = e.Graphics;
-        var pad = L.S(16);
+        var roomy = Roomy;
+        var pad = L.S(roomy ? 20 : 16);
+        var name = roomy ? L.T.Subtitle : L.T.BodyStrong;
+        var detail = roomy ? L.T.Body : L.T.Caption;
 
         if (_checked)
         {
@@ -81,22 +101,35 @@ internal sealed class ChoiceTile : Surface
             g.SmoothingMode = SmoothingMode.None;
         }
 
+        // The name and its line stand at the bottom, and what is above them is the picture's.
+        var textW = Width - pad * 2;
+        var pictureH = Math.Max(LeastPicture, Height - pad * 2 - L.S(12) - Math.Max(TextRoom, TextHeight(Width, roomy)));
         var mark = new Rectangle(Width - pad - L.S(20), pad, L.S(20), L.S(20));
         if (_picture is not null)
-            _picture(g, new Rectangle(pad, pad, mark.X - L.S(12) - pad, PictureHeight), _checked);
+        {
+            // No taller than its width bears: stretched to the room, a curve is a cliff.
+            var w = mark.X - L.S(12) - pad;
+            var h = Math.Min(pictureH, w * 9 / 20);
+            _picture(g, new Rectangle(pad, pad + (pictureH - h) / 2, w, h), _checked);
+        }
         else if (_glyph is not null)
         {
-            var tile = new Rectangle(pad, pad, L.S(32), L.S(32));
-            Shapes.Fill(g, tile, L.S(4), p.ClaudeSoft);
-            Shapes.Glyph(g, _glyph, L.T.Icons, p.Claude, tile);
+            var side = L.S(roomy ? 56 : 32);
+            var tile = new Rectangle(pad, pad, side, side);
+            Shapes.Fill(g, tile, L.S(roomy ? 8 : 4), p.ClaudeSoft);
+            if (roomy)
+            {
+                using var big = new Font(L.T.Icons.FontFamily, L.S(28), GraphicsUnit.Pixel);
+                Shapes.Glyph(g, _glyph, big, p.Claude, tile);
+            }
+            else Shapes.Glyph(g, _glyph, L.T.Icons, p.Claude, tile);
         }
         DrawMark(g, mark);
 
-        var y = pad + PictureHeight + L.S(12);
-        var textW = Width - pad * 2;
-        TextRenderer.DrawText(g, _title, L.T.BodyStrong, new Rectangle(pad, y, textW, L.T.BodyStrong.Height), p.Text,
+        var y = pad + pictureH + L.S(12);
+        TextRenderer.DrawText(g, _title, name, new Rectangle(pad, y, textW, name.Height), p.Text,
             TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
-        Rich.Draw(g, [new Run(_detail(), L.T.Caption, p.Text2)], textW, new Point(pad, y + L.T.BodyStrong.Height + L.S(2)));
+        Rich.Draw(g, [new Run(_detail(), detail, p.Text2)], textW, new Point(pad, y + name.Height + L.S(roomy ? 4 : 2)));
 
         if (Focused && ShowFocusCues)
         {
@@ -191,7 +224,7 @@ internal sealed class SetupCard : Surface
     private readonly SettingRow _codeRow, _desktopRow, _browserRow, _autostartRow;
 
     // Where OnLayout put the texts, for OnPaint to draw them.
-    private int _textTop, _contentTop, _textWidth;
+    private int _textTop, _contentTop, _textWidth, _sideWidth;
     private Rectangle _picture;
 
     /// <summary>How long the last step waits before it says what usually stands in the way.</summary>
@@ -387,7 +420,7 @@ internal sealed class SetupCard : Surface
         SetupStep.When => WindowText.WhenBody(_uses),
         SetupStep.What => WindowText.WhatBody,
         SetupStep.Connect => WindowText.ConnectBody,
-        _ => _tried ? WindowText.DoneBody : WindowText.TryBody(CurrentDuckAt, Prefs.ReadMode()),
+        _ => _tried ? WindowText.DoneBody : WindowText.TryLead(CurrentDuckAt, Prefs.ReadMode()),
     };
 
     /// <summary>The rows of the Connect step: what was picked, and Start with Windows for everyone.</summary>
@@ -401,106 +434,194 @@ internal sealed class SetupCard : Surface
 
     private bool ShowSlowHint => _step == SetupStep.Try && !_tried && _last is not null && _last.Now - _tryFrom > Slow;
 
-    public int HeightFor(int width) => Arrange(width, apply: false);
+    /// <summary>
+    /// The height of the tallest step, whichever is shown. The window is fitted to the page
+    /// once, when the setup opens (StatusWindow.FitToNow), and that was on the welcome, the
+    /// shortest: every step after it had to be scrolled (seen 2026-10-08). With one height the
+    /// window fits them all, and Back and Next stay where they were from step to step.
+    /// </summary>
+    public int HeightFor(int width) => Enum.GetValues<SetupStep>().Max(step => Tallest(step, width));
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        Arrange(Width, apply: true);
+        Place(Width, Height);
         Tint();
     }
 
+    private int HeadHeight(int bodyHeight) => L.T.Caption.Height + L.S(4) + L.T.Title.Height + L.S(4) + bodyHeight;
+
+    private int BodyHeight(string body, int width) => Rich.Measure([new Run(body, L.T.Body, L.P.Text2)], width).Height;
+
+    /// <summary>The welcome's text beside its picture: how wide, and how tall with the heading's two lines.</summary>
+    private (int Width, int Height) WelcomeText(int inner)
+    {
+        var width = inner - Math.Min(L.S(340), inner / 2) - L.S(48);
+        return (width, L.T.Title.Height * 2 + L.S(8) + BodyHeight(WindowText.WelcomeBody, width));
+    }
+
     /// <summary>
-    /// Places the step's controls and texts and says how tall the card is. The same code
-    /// measures and lays out, so the height the page reserves is the height the card uses.
+    /// What a step needs at its tallest, whatever was answered before it: every row of the
+    /// Connect step, the longest sentence a step can open with, and the last step's hint.
+    /// Measured from the same parts <see cref="Place"/> lays out.
     /// </summary>
-    private int Arrange(int width, bool apply)
+    private int Tallest(SetupStep step, int width)
     {
         var S = L.S;
         var pad = S(32);
         var inner = width - pad * 2;
-        var y = pad;
+        if (step == SetupStep.Welcome) return pad + WelcomeText(inner).Height + S(24) + S(32) + pad;
+
+        var content = step switch
+        {
+            SetupStep.Where => TilesHeight(inner, _code, _desktop, _browser),
+            SetupStep.When => TilesHeight(inner, _whenDone, _asArrives),
+            SetupStep.What => TilesHeight(inner, _turnDown, _pause),
+            SetupStep.Connect => (S(64) + S(4)) * 4 - S(4),
+            _ => Math.Max(ToDoHeight(inner - PanelWidth(inner) - S(48), SetupUses.Everything), S(160)) + S(16) + new[] { true, false }.Max(code =>
+                Rich.Measure([new Run(WindowText.TrySlow(new SetupUses(code, true, true), false), L.T.Caption, L.P.Text2)], inner).Height),
+        };
+        var body = Bodies(step).Max(b => BodyHeight(b, inner));
+        return pad + HeadHeight(body) + S(24) + content + S(32) + S(32) + pad;
+    }
+
+    /// <summary>Every sentence a step can have under its title.</summary>
+    private static IEnumerable<string> Bodies(SetupStep step) => step switch
+    {
+        SetupStep.Where => [WindowText.WhereBody],
+        SetupStep.When =>
+            from code in new[] { true, false }
+            from desktop in new[] { true, false }
+            from browser in new[] { true, false }
+            select WindowText.WhenBody(new SetupUses(code, desktop, browser)),
+        SetupStep.What => [WindowText.WhatBody],
+        SetupStep.Connect => [WindowText.ConnectBody],
+        _ =>
+        [
+            WindowText.DoneBody,
+            .. from at in Enum.GetValues<DuckAt>() from mode in Enum.GetValues<MusicMode>() select WindowText.TryLead(at, mode),
+        ],
+    };
+
+    /// <summary>
+    /// Places the step's controls and texts in the card's height. The title is at the top and
+    /// the buttons at the bottom in every step; what is between them is the step's own.
+    /// </summary>
+    private void Place(int width, int height)
+    {
+        var S = L.S;
+        var pad = S(32);
+        var inner = width - pad * 2;
 
         if (_step == SetupStep.Welcome)
         {
-            // The heading and its sentence on the left, the curve on the right, as the welcome always was.
+            // The heading and its sentence on the left, the curve on the right, as the welcome
+            // always was; in the middle of the card's height, which is a later step's.
+            var (textW, textH) = WelcomeText(inner);
+            var block = textH + S(24) + S(32);
+            var top = Math.Max(pad, (height - block) / 2);
             var pictureW = Math.Min(S(340), inner / 2);
-            var textW = inner - pictureW - S(48);
-            var body = Rich.Measure([new Run(Body(), L.T.Body, L.P.Text2)], textW).Height;
-            var textH = L.T.Title.Height * 2 + S(8) + body;
-            var buttonsY = y + textH + S(24);
-            if (apply)
-            {
-                _textTop = y;
-                _textWidth = textW;
-                _picture = new Rectangle(pad + inner - pictureW, y + (textH + S(24) + S(32) - S(108)) / 2, pictureW, S(108));
-                PlaceButtons(pad, inner, buttonsY, left: true);
-            }
-            return buttonsY + S(32) + pad;
+            var pictureH = Math.Min(S(140), block);
+            _textTop = top;
+            _textWidth = textW;
+            _picture = new Rectangle(pad + inner - pictureW, top + (block - pictureH) / 2, pictureW, pictureH);
+            PlaceButtons(pad, inner, top + textH + S(24), left: true);
+            return;
         }
 
         // "Step 2 of 4", the question, and a sentence under it.
-        var bodyH = Rich.Measure([new Run(Body(), L.T.Body, L.P.Text2)], inner).Height;
-        if (apply)
-        {
-            _textTop = y;
-            _textWidth = inner;
-        }
-        y += L.T.Caption.Height + S(4) + L.T.Title.Height + S(4) + bodyH + S(24);
-        if (apply) _contentTop = y;
+        _textTop = pad;
+        _textWidth = inner;
+        // The last step's sentence becomes a longer one when the music goes down: its room is
+        // kept from the start, so the list and the panel stay where they are at that moment.
+        var body = _step == SetupStep.Try ? Bodies(_step).Max(b => BodyHeight(b, inner)) : BodyHeight(Body(), inner);
+        var y = pad + HeadHeight(body) + S(24);
+        _contentTop = y;
+        var buttons = height - pad - S(32);
+        var room = buttons - S(32) - y;
 
         switch (_step)
         {
             case SetupStep.Where:
-                y = Tiles(y, pad, inner, apply, _code, _desktop, _browser);
+                PlaceTiles(y, pad, inner, room, _code, _desktop, _browser);
                 break;
             case SetupStep.When:
-                y = Tiles(y, pad, inner, apply, _whenDone, _asArrives);
+                PlaceTiles(y, pad, inner, room, _whenDone, _asArrives);
                 break;
             case SetupStep.What:
-                y = Tiles(y, pad, inner, apply, _turnDown, _pause);
+                PlaceTiles(y, pad, inner, room, _turnDown, _pause);
                 break;
             case SetupStep.Connect:
                 foreach (var row in ConnectRows())
                 {
-                    if (apply) row.Bounds = new Rectangle(pad, y, inner, S(64));
+                    row.Bounds = new Rectangle(pad, y, inner, S(64));
                     y += S(64) + S(4);
                 }
-                y -= S(4);
                 break;
             case SetupStep.Try:
-                y += (S(32) + S(4)) * 2 - S(4);
-                if (ShowSlowHint) y += S(16) + Rich.Measure([new Run(WindowText.TrySlow(_uses, _last?.HooksInstalled == true), L.T.Caption, L.P.Text2)], inner).Height;
+                // What to do on the left, what Viblyy has seen of it on the right, as tall as
+                // the step has room for; the hint, once it is due, in a line under both.
+                var hint = ShowSlowHint ? S(16) + Rich.Measure([new Run(SlowHint(), L.T.Caption, L.P.Text2)], inner).Height : 0;
+                var panelW = PanelWidth(inner);
+                _picture = new Rectangle(pad + inner - panelW, y, panelW, room - hint);
+                _sideWidth = inner - panelW - S(48);
                 break;
         }
-
-        y += S(32);
-        if (apply) PlaceButtons(pad, inner, y, left: false);
-        return y + S(32) + pad;
+        PlaceButtons(pad, inner, buttons, left: false);
     }
 
+    /// <summary>The last step's panel, as wide as the welcome's curve: the two are the same picture.</summary>
+    private int PanelWidth(int inner) => Math.Min(L.S(340), inner / 2);
+
+    private string SlowHint() => WindowText.TrySlow(_uses, _last?.HooksInstalled == true);
+
+    /// <summary>The two things to do in the last step, and where the second is done.</summary>
+    private static (string Name, string Detail)[] ToDo(SetupUses uses, string? playing) =>
+    [
+        (WindowText.TryPlay, WindowText.TryPlayDetail(playing)),
+        (WindowText.TrySend, WindowText.TrySendDetail(uses)),
+    ];
+
+    // A size up from a row of Settings, like the tiles of the steps before: this list is the
+    // one thing to read here.
+    private int ToDoRow(string detail, int width) => Math.Max(L.S(32),
+        L.T.Subtitle.Height + L.S(2) + Rich.Measure([new Run(detail, L.T.Body, L.P.Text2)], width - L.S(32) - L.S(16)).Height);
+
+    private int ToDoHeight(int width, SetupUses uses) =>
+        ToDo(uses, null).Sum(item => ToDoRow(item.Detail, width) + L.S(24)) - L.S(24);
+
     /// <summary>Side by side while each is at least 200 px wide, one under the other below that.</summary>
-    private int Tiles(int y, int x, int width, bool apply, params ChoiceTile[] tiles)
+    private bool Across(int width, int count) => (width - L.S(12) * (count - 1)) / count >= L.S(200);
+
+    private int TilesHeight(int width, params ChoiceTile[] tiles)
     {
-        var S = L.S;
-        var gap = S(12);
-        var across = (width - gap * (tiles.Length - 1)) / tiles.Length >= S(200);
-        if (across)
+        var gap = L.S(12);
+        return Across(width, tiles.Length)
+            ? tiles.Max(t => t.HeightFor((width - gap * (tiles.Length - 1)) / tiles.Length))
+            : tiles.Sum(t => t.HeightFor(width) + gap) - gap;
+    }
+
+    /// <summary>Side by side the tiles take all the room the step has; stacked, each its own height.</summary>
+    private void PlaceTiles(int y, int x, int width, int room, params ChoiceTile[] tiles)
+    {
+        var gap = L.S(12);
+        if (Across(width, tiles.Length))
         {
             var w = (width - gap * (tiles.Length - 1)) / tiles.Length;
-            var h = tiles.Max(t => t.HeightFor(w));
-            if (apply)
-                for (var i = 0; i < tiles.Length; i++)
-                    tiles[i].Bounds = new Rectangle(x + i * (w + gap), y, w, h);
-            return y + h;
+            var h = Math.Max(room, tiles.Max(t => t.HeightFor(w)));
+            for (var i = 0; i < tiles.Length; i++)
+                tiles[i].Bounds = new Rectangle(x + i * (w + gap), y, w, h);
+            var text = tiles.Max(t => t.TextHeight());
+            foreach (var t in tiles) t.TextRoom = text;
+            return;
         }
         foreach (var t in tiles)
         {
             var h = t.HeightFor(width);
-            if (apply) t.Bounds = new Rectangle(x, y, width, h);
+            t.Bounds = new Rectangle(x, y, width, h);
+            t.TextRoom = 0;
             y += h + gap;
         }
-        return y - gap;
     }
 
     // Skip on the left and Back and Next on the right, as in Windows' own setup; on the
@@ -548,48 +669,90 @@ internal sealed class SetupCard : Surface
         y += L.T.Title.Height + S(4);
         Rich.Draw(g, [new Run(Body(), L.T.Body, p.Text2)], _textWidth, new Point(x, y));
 
-        if (_step == SetupStep.Try) DrawChecklist(g, x, _contentTop);
+        if (_step == SetupStep.Try) DrawTry(g, x, _contentTop);
     }
 
-    // Two lines that tick themselves: Claude answering, then the music going down. Each is a
-    // ring until it happens and a tick after, so the last step shows its own progress.
-    private void DrawChecklist(Graphics g, int x, int y)
+    // The last step, in two halves that cannot be taken for each other. On the left what the
+    // person does, as a numbered list: 1 and 2, not rings, which read as boxes to tick
+    // (2026-10-08). On the right what Viblyy has seen of it: one line of status over the
+    // welcome's curve, lit as far as things have come. A number becomes a tick once Viblyy
+    // knows it was done: the music as soon as it plays, by its name, and before any message
+    // (2026-10-08: it stayed a number until the answer, and read as if nothing had heard the
+    // music); the message when Claude is seen. The music's tick is the moment's, and goes
+    // again if the music stops before the answer: then there is nothing to turn down.
+    private void DrawTry(Graphics g, int x, int y)
     {
         var p = L.P;
         var S = L.S;
-        var mode = Prefs.ReadMode();
-        var items = new[]
+        var playing = _last?.Playing;
+        var done = new[] { _tried || playing is not null, _claudeSeen || _tried };
+        var items = ToDo(_uses, _tried ? null : playing);
+        var textX = x + S(32) + S(16);
+        var textW = _sideWidth - S(32) - S(16);
+        for (var i = 0; i < items.Length; i++)
         {
-            (_claudeSeen, _claudeSeen ? WindowText.TryClaudeSeen : WindowText.TryClaudeWaiting),
-            (_tried, _tried ? WindowText.TryMusicDone(mode) : WindowText.TryMusicWaiting(mode)),
-        };
-        foreach (var (done, text) in items)
-        {
-            var mark = new Rectangle(x, y + S(6), S(20), S(20));
+            var (name, detail) = items[i];
+            var disc = new Rectangle(x, y, S(32), S(32));
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            if (done)
-            {
-                using var fill = new SolidBrush(p.Ok);
-                g.FillEllipse(fill, mark);
-                g.SmoothingMode = SmoothingMode.None;
-                Shapes.Glyph(g, Glyph.Check, L.T.SmallIcons, p.IsDark ? p.Page : Color.White, mark);
-            }
+            using (var fill = new SolidBrush(done[i] ? p.Ok : Shapes.Mix(p.Card, p.BrandInk, p.IsDark ? 0.22f : 0.12f)))
+                g.FillEllipse(fill, disc);
+            g.SmoothingMode = SmoothingMode.None;
+            if (done[i]) Shapes.Glyph(g, Glyph.Check, L.T.SmallIcons, p.IsDark ? p.Page : Color.White, disc);
             else
-            {
-                using var ring = new Pen(p.Text3, S(1)) { DashPattern = [2f, 2f] };
-                g.DrawEllipse(ring, mark.X, mark.Y, mark.Width - 1, mark.Height - 1);
-                g.SmoothingMode = SmoothingMode.None;
-            }
-            TextRenderer.DrawText(g, text, done ? L.T.BodyStrong : L.T.Body, new Point(mark.Right + S(12), y + (S(32) - L.T.Body.Height) / 2),
-                done ? p.Text : p.Text2, TextFormatFlags.NoPadding);
-            y += S(32) + S(4);
+                TextRenderer.DrawText(g, (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), L.T.BodyStrong, disc, p.IsDark ? p.Text : p.BrandInk,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, name, L.T.Subtitle, new Point(textX, y + (S(32) - L.T.Subtitle.Height) / 2), p.Text, TextFormatFlags.NoPadding);
+            Rich.Draw(g, [new Run(detail, L.T.Body, p.Text2)], textW, new Point(textX, y + (S(32) - L.T.Subtitle.Height) / 2 + L.T.Subtitle.Height + S(2)));
+            y += ToDoRow(detail, _sideWidth) + S(24);
         }
+
+        // The panel: a darker inset, so it reads as something shown, not something to press.
+        var panel = _picture;
+        Shapes.Fill(g, panel, S(8), p.Page, p.Line);
+        var pad = S(16);
+        var mode = Prefs.ReadMode();
+        // The line names what is still missing: the music first, then the message.
+        var (text, ink) = _tried ? (WindowText.TryMusicDone(mode), p.Text)
+            : _claudeSeen ? (WindowText.TryClaudeSeen, p.Text)
+            : playing is null ? (WindowText.TryMusicMissing, p.Text2)
+            : (WindowText.TryClaudeWaiting, p.Text2);
+        var mark = new Rectangle(panel.X + pad, panel.Y + pad, S(20), S(20));
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (_tried)
+        {
+            using var fill = new SolidBrush(p.Ok);
+            g.FillEllipse(fill, mark);
+            g.SmoothingMode = SmoothingMode.None;
+            Shapes.Glyph(g, Glyph.Check, L.T.SmallIcons, p.IsDark ? p.Page : Color.White, mark);
+        }
+        else
+        {
+            // A dot that beats once a second, with the app's own tick: Viblyy is listening.
+            var beat = _last is { } state && state.Now.Second % 2 == 0;
+            var d = S(beat ? 10 : 8);
+            using var dot = new SolidBrush(_claudeSeen ? p.BrandInk : beat ? p.Text2 : p.Text3);
+            g.FillEllipse(dot, mark.X + (mark.Width - d) / 2f, mark.Y + (mark.Height - d) / 2f, d, d);
+            g.SmoothingMode = SmoothingMode.None;
+        }
+        TextRenderer.DrawText(g, text, _tried || _claudeSeen ? L.T.BodyStrong : L.T.Body,
+            new Rectangle(mark.Right + S(8), mark.Y, panel.Right - pad - mark.Right - S(8), mark.Height), ink,
+            TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
+
+        var top = mark.Bottom + S(12);
+        var curve = new Rectangle(panel.X + pad, top, panel.Width - pad * 2, panel.Bottom - pad - top);
+        var shape = Math.Min(curve.Height, curve.Width * 9 / 20);
+        DrawIntroCurve(g, new Rectangle(curve.X, curve.Y + (curve.Height - shape) / 2, curve.Width, shape),
+            lit: _tried ? 4 : playing is not null ? 2 : 0, answered: _claudeSeen || _tried, sent: false);
+
         if (ShowSlowHint)
-            Rich.Draw(g, [new Run(WindowText.TrySlow(_uses, _last?.HooksInstalled == true), L.T.Caption, p.Text2)], _textWidth, new Point(x, y - S(4) + S(16)));
+            Rich.Draw(g, [new Run(SlowHint(), L.T.Caption, p.Text2)], _textWidth, new Point(x, panel.Bottom + S(16)));
     }
 
     // Up, down when Claude answers, up again when you send: the whole product in one line.
-    private void DrawIntroCurve(Graphics g, Rectangle r)
+    // In the last step it is lit only as far as things have come: of its six points, the
+    // two before the drop while music plays and the four through the quiet once it went down
+    // (lit), and the dot where Claude answers once Claude does. The welcome draws it whole.
+    private void DrawIntroCurve(Graphics g, Rectangle r, int lit = 6, bool answered = true, bool sent = true)
     {
         var p = L.P;
         float X(float f) => r.X + f * r.Width;
@@ -609,13 +772,20 @@ internal sealed class SetupCard : Surface
             g.FillPath(brush, fill);
         }
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(p.BrandInk, L.S(2)) { LineJoin = LineJoin.Round })
+        using (var pen = new Pen(lit == points.Length ? p.BrandInk : p.Line2, L.S(2)) { LineJoin = LineJoin.Round })
             g.DrawLines(pen, points);
+        if (lit is > 1 and < 6)
+        {
+            // A pixel thicker than the unlit: at two it was hard to tell from it.
+            using var bright = new Pen(p.BrandInk, L.S(3)) { LineJoin = LineJoin.Round };
+            g.DrawLines(bright, points[..lit]);
+        }
         using (var dot = new SolidBrush(p.Text))
+        using (var unlit = new SolidBrush(p.Text3))
         {
             var d = L.S(8);
-            g.FillEllipse(dot, X(0.3225f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
-            g.FillEllipse(dot, X(0.6625f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
+            g.FillEllipse(answered ? dot : unlit, X(0.3225f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
+            g.FillEllipse(sent ? dot : unlit, X(0.6625f) - d / 2f, (top + low) / 2 - d / 2f, d, d);
         }
         g.SmoothingMode = SmoothingMode.None;
 
@@ -667,9 +837,11 @@ internal sealed class SetupCard : Surface
         {
             g.DrawLines(pen, [new PointF(X(0), top), new PointF(X(0.4f), top), new PointF(X(0.4f) + L.S(6), floor), new PointF(X(0.55f), floor)]);
             g.SmoothingMode = SmoothingMode.None;
-            // The pause sign where the music would have gone on, larger than the icon font's 16 px.
-            using var big = new Font(L.T.Icons.FontFamily, L.S(24), GraphicsUnit.Pixel);
-            var sign = L.S(32);
+            // The pause sign where the music would have gone on, larger than the icon font's 16 px
+            // and growing with the picture.
+            var size = Math.Max(L.S(24), r.Height * 3 / 10);
+            using var big = new Font(L.T.Icons.FontFamily, size, GraphicsUnit.Pixel);
+            var sign = size * 4 / 3;
             Shapes.Glyph(g, Glyph.Pause, big, ink, new Rectangle((int)X(0.62f), (int)((top + floor) / 2 - sign / 2f), sign, sign));
             return;
         }

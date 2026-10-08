@@ -58,6 +58,15 @@ public sealed record AudioSource
     public bool IsDuckable => IsPlaying && !IsBrowser && !IsVoice;
 
     /// <summary>
+    /// The loudest of what is playing and Viblyy could turn down: the music, to the window
+    /// that says so before any answer has moved it. A browser counts only while the
+    /// extension is linked (<paramref name="tabs"/>), since only then are its tabs ours to
+    /// turn down; a call never does. Null for nothing playing and for a list not known yet.
+    /// </summary>
+    public static AudioSource? Loudest(IReadOnlyList<AudioSource>? sources, bool tabs) =>
+        sources?.Where(s => s.IsDuckable || (tabs && s.IsPlaying && s.IsBrowser && !s.IsVoice)).MaxBy(s => s.Peak);
+
+    /// <summary>
     /// The package family name, for apps installed from the Microsoft Store - otherwise null.
     ///
     /// It is the only link to SMTC for a Store app. The process name will not do: measured
