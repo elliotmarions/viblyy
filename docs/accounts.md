@@ -119,6 +119,15 @@ viblyy://signin?code=…  ◄─────────────────
   strength check and a refusal of passwords found in breaches. They are set under
   Authentication → Password, and that is the place to ask for a capital letter or a symbol
   outright. Viblyy never sees the password; WorkOS keeps it.
+- **No key where anyone can read it** (2026-10-08). The site, the extension and the app are
+  all public by construction, so nothing in them is a secret: the client id is public, and a
+  sign-in is protected by the PKCE verifier that never leaves the app. The two secrets — the
+  API key and the actions secret — exist only in the Worker (`wrangler secret put`), never
+  under `vars` and never in a file. `tools/verify-no-secrets.mjs` holds that on every build:
+  no file git would commit is, or carries, a key; `vars` has public names only; and the
+  Worker, run with canaries for secrets, puts neither in an answer and sends the API key to
+  WorkOS alone. On that day the tree, every commit and the live site were checked, and
+  nothing was found.
 
 With a placeholder for the WorkOS client id, `AccountConfig.IsConfigured` is false and the
 app runs as before: no card, no gate, no account section in Settings. That is how 1.0.1 and
@@ -145,6 +154,7 @@ set it. A screenshot of a configured build is taken signed in.
 | Trying that against the real WorkOS | `tools/probe-account-delete.mjs` |
 | Refusing a throwaway address | `worker/index.js`, `worker/disposable-domains.js`, `tools/verify-account-registration.mjs` |
 | Keeping that list current | `tools/update-disposable-domains.mjs` |
+| No key in a file or an answer | `tools/verify-no-secrets.mjs`, `.gitignore` |
 
 ## Setting it up
 
