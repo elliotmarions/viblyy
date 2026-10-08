@@ -17,6 +17,7 @@ public sealed class AppHost(
 {
     private TurnLoop? _loop;
     private DuckOrchestrator? _orchestrator;
+    private AudioSessionController? _audio;
     private Outbox? _outbox;
 
     /// <summary>
@@ -24,6 +25,13 @@ public sealed class AppHost(
     /// the outbox for as long as its switch is on. What the window shows as "Linked".
     /// </summary>
     public int BrowserListeners => _outbox?.Readers ?? 0;
+
+    /// <summary>
+    /// What is playing right now, before anything was turned down: the loudest in the
+    /// watchdog's list (<see cref="AudioSessionController.Warmed"/>), which costs nothing to
+    /// read and is a second or a few old. A tab's music counts while the extension is linked.
+    /// </summary>
+    public AudioSource? Playing => AudioSource.Loudest(_audio?.Warmed, tabs: BrowserListeners > 0);
 
     /// <summary>The ChatGPT app is open in a language the watcher's labels do not know (<see cref="ChatGptWatcher.Unrecognised"/>).</summary>
     public bool ChatGptUnrecognised => _chatGpt?.Unrecognised ?? false;
@@ -111,6 +119,7 @@ public sealed class AppHost(
         // puts back (AudioSessionController, "The duck survives the process").
         using var audio = new AudioSessionController(new DuckJournal(
             Path.Combine(Packaged.DataFolder, DuckJournalFile), message => log($"[viblyy/journal] {message}")));
+        _audio = audio;
         using var orchestrator = new DuckOrchestrator(audio, new MediaControls());
         _orchestrator = orchestrator;
         var hands = new OrchestratorHands(orchestrator, onDucked, Prefs.ReadDuckLevel, Prefs.ReadMode);

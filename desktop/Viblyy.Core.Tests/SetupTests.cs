@@ -101,6 +101,25 @@ public class SetupTests
     {
         Assert.Contains("As the answer starts, the music goes down", WindowText.TryBody(DuckAt.AsItArrives, MusicMode.TurnDown));
         Assert.Contains("When the answer is ready, the music pauses", WindowText.TryBody(DuckAt.WhenDone, MusicMode.Pause));
+        Assert.Contains("as the answer starts the music goes down", WindowText.TryLead(DuckAt.AsItArrives, MusicMode.TurnDown));
+        Assert.Contains("when the answer is ready the music pauses", WindowText.TryLead(DuckAt.WhenDone, MusicMode.Pause));
+    }
+
+    [Fact]
+    public void The_last_step_sends_the_message_where_Claude_was_said_to_be_used()
+    {
+        Assert.Equal("In Claude Code", WindowText.TrySendDetail(CodeOnly));
+        Assert.Equal("In Claude Code or Claude Desktop", WindowText.TrySendDetail(new SetupUses(true, true, false)));
+        Assert.Equal("In Claude Code, Claude Desktop or Claude in Chrome", WindowText.TrySendDetail(SetupUses.Everything));
+        // Nothing ticked is not reached through Next, and still has to read as a sentence.
+        Assert.Equal("Wherever you use it", WindowText.TrySendDetail(SetupUses.None));
+    }
+
+    [Fact]
+    public void The_last_step_names_what_is_playing_before_any_message()
+    {
+        Assert.Equal("In any app on this PC", WindowText.TryPlayDetail(null));
+        Assert.Equal("Spotify is playing", WindowText.TryPlayDetail("Spotify"));
     }
 
     [Fact]

@@ -27,6 +27,7 @@ public sealed class TrayApp : ApplicationContext
     private readonly LevelHistory _history = new();
     private readonly DailyTotals _totals = DailyTotals.Load(Packaged.DataFolder);
     private Ui.PlayerInfo? _player;
+    private (uint ProcessId, string Name)? _playing;
     private DateTimeOffset? _lastHook;
     private (bool Installed, DateTimeOffset ReadAt) _hooks;
     private (IReadOnlyList<string> Distros, DateTimeOffset ReadAt) _wslDistros = (Array.Empty<string>(), DateTimeOffset.MinValue);
@@ -203,6 +204,18 @@ public sealed class TrayApp : ApplicationContext
         old?.Dispose();
     }
 
+    /// <summary>
+    /// The name of what is playing right now, for the setup's last step: unlike
+    /// <see cref="_player"/> it is known before any answer has turned the music down. The name
+    /// is read from the exe once for each process, not once a second.
+    /// </summary>
+    private string? PlayingNow()
+    {
+        if (_host.Playing is not { } source) return null;
+        if (_playing is not { } known || known.ProcessId != source.ProcessId) _playing = known = (source.ProcessId, Ui.Players.NameOf(source));
+        return known.Name;
+    }
+
     /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
     private void ShowPlayer(Ui.PlayerInfo? player, NowPlaying.Side told)
     {
@@ -271,6 +284,7 @@ public sealed class TrayApp : ApplicationContext
             TodayDips: _history.StartedToday(now, TimeZoneInfo.Local),
             Started: _history.Started,
             Player: _player,
+            Playing: PlayingNow(),
             HooksInstalled: _hooks.Installed,
             LastHookSignal: _lastHook,
             Wsl: new Ui.WslView(_wslDistros.Distros, Prefs.ReadWslHooks(), _wslBusy),

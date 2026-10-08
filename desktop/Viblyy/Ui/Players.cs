@@ -29,6 +29,18 @@ internal static class Players
         return new PlayerInfo(WindowText.PlayerName(description, source.DisplayName, source.ProcessName), icon);
     }
 
+    /// <summary>The name alone, of something playing that nothing has turned down yet.</summary>
+    public static string NameOf(AudioSource source)
+    {
+        string? description = null;
+        if (PathOf(source.ProcessId) is { } path)
+        {
+            try { description = FileVersionInfo.GetVersionInfo(path).FileDescription; }
+            catch (FileNotFoundException) { }
+        }
+        return WindowText.PlayerName(description, source.DisplayName, source.ProcessName);
+    }
+
     /// <summary>
     /// A tab's favicon, as the extension sends it (<see cref="Signal.Icon"/>). Null when it is
     /// missing or not an image GDI+ can read; the card then shows the music note.

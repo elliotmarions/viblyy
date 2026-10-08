@@ -375,6 +375,34 @@ public static class WindowText
     public static string TryBody(DuckAt at, MusicMode mode) =>
         $"Play music in any app, then send Claude a message. {(at == DuckAt.AsItArrives ? "As the answer starts" : "When the answer is ready")}, the music {GoesDown(mode)}.";
 
+    /// <summary>
+    /// The Windows window's sentence instead: there the two things to do are a numbered list
+    /// under it, and the lines that ticked themselves were taken for boxes to tick (2026-10-08).
+    /// </summary>
+    public static string TryLead(DuckAt at, MusicMode mode) =>
+        $"Nothing to click here. Do these two things, and {(at == DuckAt.AsItArrives ? "as the answer starts" : "when the answer is ready")} the music {GoesDown(mode)} by itself.";
+
+    public const string TryPlay = "Play music";
+
+    /// <summary>Where to play it, until something is playing; then what is, by its name.</summary>
+    public static string TryPlayDetail(string? playing) => playing is null ? "In any app on this PC" : $"{playing} is playing";
+
+    /// <summary>The panel's line while nothing plays: the music is what is missing first.</summary>
+    public const string TryMusicMissing = "Waiting for music to play";
+    public const string TrySend = "Send Claude a message";
+
+    /// <summary>Where to send it: the places ticked in the first step, or anywhere when none was.</summary>
+    public static string TrySendDetail(SetupUses uses)
+    {
+        var places = new[] { uses.Code ? ClaudeCode : null, uses.Desktop ? ClaudeDesktop : null, uses.Browser ? ClaudeInChrome : null }.OfType<string>().ToList();
+        return places.Count switch
+        {
+            0 => "Wherever you use it",
+            1 => $"In {places[0]}",
+            _ => $"In {string.Join(", ", places.Take(places.Count - 1))} or {places[^1]}",
+        };
+    }
+
     public const string TryClaudeWaiting = "Waiting for a message to Claude";
     public const string TryClaudeSeen = "Claude is answering";
     public static string TryMusicWaiting(MusicMode mode) => $"Waiting for the music to {(mode == MusicMode.Pause ? "pause" : "go down")}";

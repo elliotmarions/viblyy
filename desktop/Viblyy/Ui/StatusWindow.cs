@@ -12,6 +12,7 @@ internal sealed record WindowState(
     IReadOnlyList<Dip> TodayDips,
     DateTimeOffset Started,
     PlayerInfo? Player,
+    string? Playing,
     bool HooksInstalled,
     DateTimeOffset? LastHookSignal,
     WslView Wsl,
