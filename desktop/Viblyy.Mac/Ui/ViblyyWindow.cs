@@ -19,6 +19,7 @@ public sealed record WindowView(
     string? ClaudeLocale,
     bool ChatGptUnrecognised,
     bool BrowserLinked,
+    string? Playing,
     bool OpenAtLogin,
     AccountStatus Account,
     string? Email,
@@ -73,12 +74,13 @@ public sealed record WindowActions(
     Func<Task<bool>> DeleteAccount,
     Action OpenLog,
     Action OpenPrivacy,
-    Action Quit)
+    Action Quit,
+    Action LookForMusic)
 {
     /// <summary>For a window that is only looked at: the screenshots.</summary>
     public static readonly WindowActions None = new(
         () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
-        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { });
+        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { });
 }
 
 /// <summary>
@@ -323,10 +325,12 @@ public sealed class ViblyyWindow : Window
     private bool _sizedByHand;
 
     /// <summary>
-    /// The window's height to what Now holds, as the Windows window's FitToNow: a short setup
-    /// card does not stand in a tall empty window, and a long page is not cut at 640. Done
-    /// again when what covers the page changes — the sign-in, a step of the setup, nothing —
-    /// and never once the window was sized by hand.
+    /// The window's height to what Now holds, as the Windows window's FitToNow: a short
+    /// sign-in card does not stand in a tall empty window, and a long page is not cut at 640.
+    /// Done again when what covers the page changes — the sign-in, a step of the setup,
+    /// nothing — and never once the window was sized by hand. The setup's card is one height
+    /// for every step (SetupCard.Tallest), so from step to step there is nothing to fit; the
+    /// growing below is for a step that turns out taller than it was measured.
     /// </summary>
     private void FitToNow(string shows)
     {
@@ -370,6 +374,13 @@ public sealed class ViblyyWindow : Window
         _setupOpen = true;
         Refresh();
         _setup?.Show(step, uses);
+        Refresh();
+    }
+
+    /// <summary>For the screenshots: the setup's last step as far as it has come.</summary>
+    public void ShowTried(bool claudeSeen, bool tried, bool slow)
+    {
+        _setup?.ShowTried(claudeSeen, tried, slow);
         Refresh();
     }
 

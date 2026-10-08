@@ -40,9 +40,9 @@ var data = new NowData(dips, new DayTotal(7, TimeSpan.FromMinutes(8)), 2, 7,
 var quiet = data with { Dips = dips[..3], TodayDips = [.. dips[..3].Reverse()], Player = spotify };
 var up = new TrackerView(false, null, null, sessions.Skip(1).ToList());
 
-WindowView View(TrackerView view, NowData? now_ = null, AccountStatus account = AccountStatus.NotRequired, bool allowed = true) => new(
+WindowView View(TrackerView view, NowData? now_ = null, AccountStatus account = AccountStatus.NotRequired, bool allowed = true, string? playing = null, bool linked = true) => new(
     View: view, Now: now, Data: now_ ?? NowData.Empty, HooksInstalled: true, LastHook: now.AddSeconds(-8), DesktopAllowed: allowed, ClaudeLocale: "en-US",
-    ChatGptUnrecognised: false, BrowserLinked: true, OpenAtLogin: true, Account: account,
+    ChatGptUnrecognised: false, BrowserLinked: linked, Playing: playing, OpenAtLogin: true, Account: account,
     Email: account == AccountStatus.SignedIn ? "elliot@example.com" : null, AccountBusy: false, AccountWaiting: false,
     AccountProblem: null, NewVersion: null, MoveBody: null, Version: "0.1.0");
 
@@ -58,16 +58,27 @@ foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
     // The setup's steps, as someone who uses Claude Code and Claude Desktop sees them.
     var uses = new SetupUses(Code: true, Desktop: true, Browser: false);
     foreach (var step in Enum.GetValues<SetupStep>())
-        Shot($"setup-{(int)step}-{step.ToString().ToLowerInvariant()}-{name}", View(TrackerView.Empty, allowed: false), settings: false, setup: (step, uses));
+        Shot($"setup-{(int)step}-{step.ToString().ToLowerInvariant()}-{name}", View(TrackerView.Empty, allowed: false, linked: false), settings: false, setup: (step, uses));
+    // The last step as it goes: the music heard before any message, Claude answering, the
+    // music down, and the hint after 45 s with nothing.
+    var last = (SetupStep.Try, uses);
+    Shot($"setup-5-try-playing-{name}", View(TrackerView.Empty, allowed: false, playing: "Spotify", linked: false), settings: false, setup: last);
+    Shot($"setup-5-try-seen-{name}", View(TrackerView.Empty, allowed: false, playing: "Spotify", linked: false), settings: false, setup: last, tried: (true, false, false));
+    Shot($"setup-5-try-done-{name}", View(TrackerView.Empty, allowed: false, playing: "Spotify", linked: false), settings: false, setup: last, tried: (true, true, false));
+    Shot($"setup-5-try-slow-{name}", View(TrackerView.Empty, allowed: false, linked: false), settings: false, setup: last, tried: (false, false, true));
+    // And with everything ticked, which is what the card's one height is measured from.
+    Shot($"setup-4-connect-all-{name}", View(TrackerView.Empty, allowed: false, linked: false), settings: false, setup: (SetupStep.Connect, SetupUses.Everything));
 }
 Console.WriteLine($"drawn into {Path.GetFullPath(folder)}");
 return 0;
 
-void Shot(string name, WindowView view, bool settings, int height = 640, (SetupStep Step, SetupUses Uses)? setup = null)
+void Shot(string name, WindowView view, bool settings, int height = 640, (SetupStep Step, SetupUses Uses)? setup = null,
+    (bool ClaudeSeen, bool Tried, bool Slow)? tried = null)
 {
     var window = new ViblyyWindow(() => view, WindowActions.None) { Height = height };
     if (settings) window.ShowSettings();
     if (setup is { } at) window.ShowSetup(at.Step, at.Uses);
+    if (tried is { } far) window.ShowTried(far.ClaudeSeen, far.Tried, far.Slow);
     window.Show();
     Dispatcher.UIThread.RunJobs();
     AvaloniaHeadlessPlatform.ForceRenderTimerTick();

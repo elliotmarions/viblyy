@@ -88,7 +88,23 @@ before anything is read:
   Mac's words (`MacText`): the Claude app for Mac, Accessibility on the Connect step, Open at
   login (turned on at the very first start, as Start with Windows is), Spotify, Apple Music
   and macOS's question in the last step. `VIBLYY_SETUP=show` opens it again on a Mac that has
-  done it. **Settings** has every row the Windows one has that
+  done it. Since 2026-10-08 it has the Windows setup's three changes of that day
+  ([`desktop.md`](desktop.md), "Every step is as tall as the tallest"). The card is one
+  height for every step: `SetupCard.Tallest` makes each step as it would stand with
+  everything ticked, measures it at the card's width, and the card is never lower, so the
+  window is fitted once (840 × 649 in the pictures) where it used to grow from 395 to 581
+  from step to step and take *Back* and *Next* with it. The last step is the two halves, a
+  numbered list and a panel, instead of two rings that read as boxes to tick. And *Play
+  music* ticks before any message: while that step is open and the music has not gone
+  down, the window asks every other second (`MacHost.LookForMusic`,
+  `PlayerHands.PlayingAsync`) whether Spotify or Apple Music is playing, one `osascript`
+  for each that is running, and at no other time. That first script is also what makes
+  macOS ask whether Viblyy may control the player, so the question now comes when the step
+  opens with a player running and not at the first answer. A tab's music is not known
+  before an answer, so with the extension linked the panel does not call the music missing.
+  **None of the three has run on a Mac**: the pictures are `Viblyy.Mac.Snap`'s, drawn on
+  Windows, and the look at the players is tried only against players in memory
+  (`PlayerHandsTests`). **Settings** has every row the Windows one has that
   means something on a Mac — Claude Code's hooks, Claude Desktop (whether macOS allows
   it, and the button that asks), the ChatGPT app, Music in Chrome, what to do, when, how
   far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —
