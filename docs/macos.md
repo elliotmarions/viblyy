@@ -76,6 +76,31 @@ before anything is read:
   day" in Settings turns it off. **At each release, raise the version in that file after the
   new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
   version newer than `Viblyy.Mac.csproj` builds.
+- **Since 2026-10-09 the window is laid out across, as the Windows one is**
+  ([`desktop.md`](desktop.md), "Across the window, never down it"): 1120 × 630 under the
+  title bar, no narrower than 960 × 540, and never fitted to its page (`FitToNow` is gone).
+  **Now** is the music's card on the left (`HeroCard`: the player or its track, the level,
+  the state, the curve as tall as the card has room for, today's three numbers as its
+  foot) and two cards on the right, the sessions (as many as the menu lists, then "and 2
+  more") and today's answers (as many as fit, then "and 12 earlier"). The level, the
+  curve's dot and their colour take a fade's 0.8 s; one clock in the window steps them
+  (`ViblyyWindow.Move`) and stops when nothing moves. **Settings** is three pages named
+  down the left, each with a line that says how it stands, and the open page's tiles:
+  Music (a picture of one answer over the four choices, `HowView`), Connections, General.
+  What differs from Windows, on purpose:
+  - **The title and the artist, not the cover.** A Mac's players answer a script with both
+    (`OsascriptPlayers.TrackAsync`, one `osascript` every three seconds while the window
+    is open, to the player Viblyy last turned down, which macOS has therefore already been
+    asked about). The cover would be a download from the player's own server, and the app
+    fetches nothing about the music. The box holds the player's icon, and bars that move
+    while the player says it is playing.
+  - **No picture is drawn with a gradient**, and nothing checks whether macOS has motion
+    reduced: both are left until the window has been seen on a Mac.
+  - **Not built and not run**: written on a machine with no .NET SDK. `Viblyy.Mac.Snap`'s
+    pictures are of the window before this until it is run again; its three tall shots are
+    now the window's own 658.
+  What follows describes the window as it was built from 2026-10-05, and still holds for
+  its colours, its words and the setup.
 - The window, since 2026-10-05, is the Windows window (`desktop.md`, "The window") under a
   Mac's title bar: the same palette, light and dark, the same type sizes, cards and words,
   and the extension's icons drawn as lines, since a Mac has no Segoe Fluent Icons

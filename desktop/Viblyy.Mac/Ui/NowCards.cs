@@ -12,213 +12,17 @@ namespace Viblyy.Mac.Ui;
 /// there is one; otherwise the music note. <see cref="Side"/> says who named it (<see cref="NowPlaying"/>).
 /// The Windows PlayerInfo.
 /// </summary>
-public sealed record PlayerInfo(string Name, Bitmap? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs);
-
-/// <summary>The program that plays and how loud it is now, with the program's own icon. The Windows PlayerCard.</summary>
-public sealed class PlayerCard : Border
+public sealed record PlayerInfo(string Name, Bitmap? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs)
 {
-    private readonly Palette _p;
-    private readonly Border _icon;
-    private readonly TextBlock _name;
-    private readonly TextBlock _level;
-    private readonly TextBlock _suffix;
-    private Bitmap? _shownIcon;
+    /// <summary>The player behind it, for asking again what it plays. Null for the tabs: they are the extension's to name.</summary>
+    public Player? Source { get; init; }
 
-    public PlayerCard(Palette p)
-    {
-        _p = p;
-        Background = new SolidColorBrush(p.Card);
-        BorderBrush = new SolidColorBrush(p.Line);
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(8);
-        Height = 64;
-        Padding = new Thickness(12, 0, 16, 0);
-        VerticalAlignment = VerticalAlignment.Center;
-        _icon = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0), ClipToBounds = true };
-        _name = Ramp.Text("", Ramp.Caption, p.Text3);
-        _level = Ramp.Text("", Ramp.Subtitle, p.Text, strong: true);
-        _suffix = Ramp.Text("", Ramp.Caption, p.Text3);
-        _suffix.VerticalAlignment = VerticalAlignment.Bottom;
-        _suffix.Margin = new Thickness(4, 0, 0, 4);
-        Child = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Children =
-            {
-                _icon,
-                new StackPanel
-                {
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Children = { _name, new StackPanel { Orientation = Orientation.Horizontal, Children = { _level, _suffix } } },
-                },
-            },
-        };
-    }
+    /// <summary>What the player says it is playing (<see cref="OsascriptPlayers.TrackAsync"/>), when it says.</summary>
+    public string? Title { get; init; }
+    public string? Artist { get; init; }
 
-    public void Show(PlayerInfo player, bool ducked)
-    {
-        _name.Text = player.Name;
-        _level.Text = WindowText.Level(ducked);
-        _suffix.Text = WindowText.LevelSuffix(ducked);
-        _suffix.IsVisible = _suffix.Text.Length > 0;
-        Avalonia.Automation.AutomationProperties.SetName(this, _suffix.IsVisible ? $"{player.Name}, {_level.Text} {_suffix.Text}" : $"{player.Name}, {_level.Text}");
-        if (_shownIcon == player.Icon && _icon.Child is not null) return;
-        _shownIcon = player.Icon;
-        if (player.Icon is { } image)
-        {
-            _icon.Background = null;
-            _icon.Child = new Image { Source = image, Width = 32, Height = 32, Stretch = Stretch.Uniform };
-        }
-        else
-        {
-            _icon.Background = new SolidColorBrush(_p.CardHover);
-            _icon.Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(Icons.Music, _p.Text2) };
-        }
-    }
-}
-
-/// <summary>
-/// One number on the Now page, large, with its unit small beside it and what it counts under
-/// it: Wispr Flow's "26.4K total words", for answers, quiet and days in a row. The Windows StatTile.
-/// </summary>
-public sealed class StatTile : Border
-{
-    private readonly TextBlock _value;
-    private readonly TextBlock _unit;
-    private readonly TextBlock _label;
-
-    public StatTile(Palette p)
-    {
-        Background = new SolidColorBrush(p.Card);
-        BorderBrush = new SolidColorBrush(p.Line);
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(8);
-        Padding = new Thickness(20, 14, 12, 16);
-        _value = Ramp.Text("", Ramp.Title, p.Text, strong: true);
-        _unit = Ramp.Text("", Ramp.Body, p.Text2);
-        // On the number's baseline, as the header sets "for 38 s" beside its title.
-        _unit.VerticalAlignment = VerticalAlignment.Bottom;
-        _unit.Margin = new Thickness(4, 0, 0, 6);
-        _label = Ramp.Text("", Ramp.Caption, p.Text2);
-        _label.Margin = new Thickness(0, 2, 0, 0);
-        Child = new StackPanel
-        {
-            Children = { new StackPanel { Orientation = Orientation.Horizontal, Children = { _value, _unit } }, _label },
-        };
-    }
-
-    public void Show(WindowText.Stat stat)
-    {
-        _value.Text = stat.Value;
-        _unit.Text = stat.Unit;
-        _unit.IsVisible = stat.Unit.Length > 0;
-        _label.Text = stat.Label;
-        Avalonia.Automation.AutomationProperties.SetName(this, $"{stat.Value} {stat.Unit} {stat.Label}".Replace("  ", " "));
-    }
-}
-
-/// <summary>
-/// The level of the music over the last fifteen minutes. Each dip is an answer, named after
-/// the session that gave it; the dot is now. The Windows CurveView, drawn the same way.
-/// </summary>
-public sealed class CurveView : Control
-{
-    private const double Plot = 150;
-    private readonly Palette _p;
-
-    public CurveView(Palette p)
-    {
-        _p = p;
-        Height = 16 + Plot + 8 + Ramp.Line(Ramp.Caption) + 12;
-        Avalonia.Automation.AutomationProperties.SetName(this, "The music's level over the last 15 minutes");
-    }
-
-    public IReadOnlyList<Dip> Dips { get; set; } = [];
-    public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
-    public bool Ducked { get; set; }
-
-    private static FormattedText Words(string text, Color ink, bool strong = false) => new(
-        text, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-        new Typeface(FontFamily.Default, FontStyle.Normal, strong ? FontWeight.SemiBold : FontWeight.Normal),
-        Ramp.Caption, new SolidColorBrush(ink));
-
-    public override void Render(DrawingContext g)
-    {
-        var p = _p;
-        var width = Bounds.Width;
-        g.DrawRectangle(new SolidColorBrush(p.Card), new Pen(new SolidColorBrush(p.Line)), new Rect(0.5, 0.5, width - 1, Bounds.Height - 1), 8, 8);
-
-        const double axisW = 40;
-        var plot = new Rect(16 + axisW, 16, Math.Max(0, width - 32 - axisW), Plot);
-        double yFull = plot.Y + 20, yLow = plot.Y + 118, yBottom = plot.Bottom;
-
-        var grid = new Pen(new SolidColorBrush(p.Grid), 1, new DashStyle([2, 4], 0));
-        g.DrawLine(grid, new Point(plot.X, yFull), new Point(width - 16, yFull));
-        g.DrawLine(grid, new Point(plot.X, yLow), new Point(width - 16, yLow));
-        var full = Words("100 %", p.Text3);
-        g.DrawText(full, new Point(16, yFull - full.Height / 2));
-        var low = Words(WindowText.Level(true), p.Text3);
-        g.DrawText(low, new Point(16, yLow - low.Height / 2));
-
-        var from = Now - LevelHistory.Window;
-        var span = LevelHistory.Window.TotalSeconds;
-        const double ramp = 6;
-        double X(DateTimeOffset t) => plot.X + Math.Clamp((t - from).TotalSeconds / span, 0, 1) * (plot.Width - 8);
-
-        var points = new List<Point> { new(plot.X, yFull) };
-        foreach (var d in Dips)
-        {
-            var x0 = X(d.Start);
-            var x1 = d.End is { } end ? X(end) : X(Now);
-            // A dip narrower than its two ramps would draw a line that crosses itself.
-            var r = Math.Min(ramp, Math.Max(0, (x1 - x0) / 2));
-            if (d.Start > from) { points.Add(new Point(x0, yFull)); points.Add(new Point(x0 + r, yLow)); }
-            else points[^1] = new Point(plot.X, yLow);
-            if (d.End is not null) { points.Add(new Point(x1 - r, yLow)); points.Add(new Point(x1, yFull)); }
-            else points.Add(new Point(x1, yLow));
-        }
-        var nowX = X(Now);
-        if (points[^1].X < nowX) points.Add(new Point(nowX, points[^1].Y));
-
-        var fill = new StreamGeometry();
-        using (var c = fill.Open())
-        {
-            c.BeginFigure(points[0], true);
-            foreach (var pt in points.Skip(1)) c.LineTo(pt);
-            c.LineTo(new Point(points[^1].X, yBottom));
-            c.LineTo(new Point(plot.X, yBottom));
-            c.EndFigure(true);
-        }
-        g.DrawGeometry(new SolidColorBrush(p.CurveFill), null, fill);
-        var line = new StreamGeometry();
-        using (var c = line.Open())
-        {
-            c.BeginFigure(points[0], false);
-            foreach (var pt in points.Skip(1)) c.LineTo(pt);
-            c.EndFigure(false);
-        }
-        g.DrawGeometry(null, new Pen(new SolidColorBrush(Dips.Count == 0 ? p.Ok : p.BrandInk), 2, lineJoin: PenLineJoin.Round), line);
-        g.DrawEllipse(new SolidColorBrush(p.Text), null, new Point(nowX, points[^1].Y), 4, 4);
-
-        // Each dip is named after who answered, centred under it. A name may be wider than its
-        // dip; it is left out only where it would run into the name before it or off the plot.
-        var free = plot.X;
-        foreach (var d in Dips)
-        {
-            var x0 = Math.Max(X(d.Start), plot.X);
-            var x1 = d.End is { } end ? X(end) : X(Now);
-            var name = Words(d.Who, p.Text2, strong: true);
-            var left = Math.Min((x0 + x1) / 2 - name.Width / 2, width - 16 - name.Width);
-            if (left < free) continue;
-            g.DrawText(name, new Point(left, yLow + 8));
-            free = left + name.Width + 12;
-        }
-
-        var axisY = plot.Bottom + 8;
-        g.DrawText(Words("15 min ago", p.Text3), new Point(plot.X, axisY));
-        var now = Words("now", p.Text3);
-        g.DrawText(now, new Point(width - 16 - now.Width, axisY));
-    }
+    /// <summary>The player said "playing" when it was last asked: the bars on its box move.</summary>
+    public bool Playing { get; init; }
 }
 
 /// <summary>
@@ -271,17 +75,21 @@ public sealed class TipCard : Border
     }
 }
 
-/// <summary>One answer on today's list: when, who, and how long the music stayed down. The Windows DipRow.</summary>
+/// <summary>
+/// One answer on today's list: when, who, and how long the music stayed down. A row in the
+/// Today card, with a line over every row but the first. The Windows TodayCard's rows.
+/// </summary>
 public sealed class DipRow : Border
 {
-    public DipRow(Palette p, string at, string who, string length, bool now)
+    /// <summary>A row's height, which the window counts with when it says how many fit.</summary>
+    public const double Tall = 40;
+
+    public DipRow(Palette p, string at, string who, string length, bool now, bool ruled)
     {
-        Background = new SolidColorBrush(p.Card);
         BorderBrush = new SolidColorBrush(p.Line);
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(6);
-        Height = 44;
-        Padding = new Thickness(16, 0);
+        BorderThickness = new Thickness(0, ruled ? 1 : 0, 0, 0);
+        Height = Tall;
+        Margin = new Thickness(16, 0);
         Avalonia.Automation.AutomationProperties.SetName(this, $"{at}, {who}, {length}");
         var time = Ramp.Text(at, Ramp.Body, p.Text3);
         time.MinWidth = 40;

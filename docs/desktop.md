@@ -110,7 +110,8 @@ is no longer fitted to the page: the page is fitted to the window.
 and no CI run was spent on it; the first build is the first proof. The flyout keeps its
 shape (it shows the track and the cover, and the short sentence); an acrylic backdrop for
 it was left out, because WinForms' opaque painting fights it and it cannot be judged blind.
-The Mac's window is untouched.
+The Mac's window has the same layout since the same day, written the same way; what
+differs there is in [`macos.md`](macos.md).
 
 **The first start is a setup that ends with the music going down** (2026-09-26, from a
 review of Wispr Flow's first run, whose team found that people who only tried it inside the

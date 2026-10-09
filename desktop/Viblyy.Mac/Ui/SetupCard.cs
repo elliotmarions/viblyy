@@ -284,9 +284,9 @@ public sealed class SetupCard : Border
     private (double Width, bool Allowed, string? Locale, bool Linked, bool Hooks)? _tallestFor;
 
     /// <summary>
-    /// As tall as the tallest step at this width, whichever is shown. The window is fitted to
-    /// the card (ViblyyWindow.FitToNow), so one height for every step is one size of window
-    /// for the whole setup.
+    /// As tall as the tallest step at this width, whichever is shown. The window is no longer
+    /// fitted to the card (it is 1120 x 630 whatever it shows), and with one height for every
+    /// step Back and Next stay where they were through the whole setup.
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {

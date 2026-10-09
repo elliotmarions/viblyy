@@ -500,22 +500,28 @@ public sealed class InfoBar : Border
 }
 
 /// <summary>
-/// A session on Now: its tile, its name, where it runs, and what it is doing. Pointing at it
-/// shows the button that makes it the only session that moves the music. The Windows SessionRow.
+/// A session in the Following card: its tile, its name, where it runs, and what it is doing.
+/// Pointing at it shows the button that makes it the only session that moves the music, in
+/// the place of what it is doing: the card is half the window wide, with room for one of the
+/// two. The Windows SessionRow.
 /// </summary>
 public sealed class SessionRow : Border
 {
+    /// <summary>A row's height, which the window counts with when it says how many answers fit under the sessions.</summary>
+    public const double Tall = 56;
+
     private readonly Palette _p;
     private readonly PushButton _only;
+    private readonly StackPanel _status;
 
-    public SessionRow(Palette p, SessionInfo session, string detail, bool locked, Action follow)
+    /// <param name="ruled">A line over the row: every row but the first, which stands under the card's own.</param>
+    public SessionRow(Palette p, SessionInfo session, string detail, bool locked, Action follow, bool ruled)
     {
         _p = p;
         Background = new SolidColorBrush(p.Card);
         BorderBrush = new SolidColorBrush(p.Line);
-        BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(8);
-        Height = 60;
+        BorderThickness = new Thickness(0, ruled ? 1 : 0, 0, 0);
+        Height = Tall;
         var phase = WindowText.Phase(session.Phase);
         Avalonia.Automation.AutomationProperties.SetName(this, $"{TrayText.Name(session)}, {detail}, {phase}");
 
@@ -536,7 +542,7 @@ public sealed class SessionRow : Border
         };
         // Seen only while pointed at, as on Windows, but there for the keyboard all along:
         // a button that is not there cannot be tabbed to.
-        _only = new PushButton(p, locked ? "Follow every session" : "Follow only this") { Opacity = 0, Margin = new Thickness(12, 0, 0, 0) };
+        _only = new PushButton(p, locked ? "Follow every session" : "Follow only this") { Opacity = 0, Margin = new Thickness(12, 0, 16, 0), HorizontalAlignment = HorizontalAlignment.Right };
         _only.Click += (_, _) => follow();
         _only.GotFocus += (_, _) => Track();
         _only.LostFocus += (_, _) => Track();
@@ -546,11 +552,12 @@ public sealed class SessionRow : Border
             SessionPhase.Waiting => (p.Warn, p.Warn),
             _ => (p.BrandInk, p.Text2),
         };
-        var status = new StackPanel
+        _status = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 8,
             Margin = new Thickness(16, 0, 16, 0),
+            HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
@@ -558,14 +565,15 @@ public sealed class SessionRow : Border
                 Ramp.Text(phase, Ramp.Body, ink),
             },
         };
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,Auto") };
+        // The status and the button share a place: one is seen, the other is not.
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         grid.Children.Add(tile);
         Grid.SetColumn(words, 1);
         grid.Children.Add(words);
+        Grid.SetColumn(_status, 2);
+        grid.Children.Add(_status);
         Grid.SetColumn(_only, 2);
         grid.Children.Add(_only);
-        Grid.SetColumn(status, 3);
-        grid.Children.Add(status);
         Child = grid;
     }
 
@@ -579,6 +587,7 @@ public sealed class SessionRow : Border
     {
         var shown = IsPointerOver || _only.IsFocused;
         _only.Opacity = shown ? 1 : 0;
+        _status.Opacity = shown ? 0 : 1;
         Background = new SolidColorBrush(shown ? _p.CardHover : _p.Card);
     }
 }

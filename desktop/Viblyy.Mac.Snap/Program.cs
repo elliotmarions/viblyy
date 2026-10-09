@@ -50,10 +50,10 @@ foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
 {
     Prefs.WriteTheme(theme);
     var name = theme.ToString().ToLowerInvariant();
-    Shot($"now-{name}", View(down, data), settings: false, height: 1300);
-    Shot($"now-up-{name}", View(up, quiet), settings: false, height: 1150);
+    Shot($"now-{name}", View(down, data), settings: false);
+    Shot($"now-up-{name}", View(up, quiet), settings: false);
     Shot($"now-first-{name}", View(TrackerView.Empty), settings: false);
-    Shot($"settings-{name}", View(down, data, AccountStatus.SignedIn), settings: true, height: 1500);
+    Shot($"settings-{name}", View(down, data, AccountStatus.SignedIn), settings: true);
     Shot($"signin-{name}", View(TrackerView.Empty, account: AccountStatus.SignedOut), settings: false);
     // The setup's steps, as someone who uses Claude Code and Claude Desktop sees them.
     var uses = new SetupUses(Code: true, Desktop: true, Browser: false);
@@ -72,7 +72,7 @@ foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
 Console.WriteLine($"drawn into {Path.GetFullPath(folder)}");
 return 0;
 
-void Shot(string name, WindowView view, bool settings, int height = 640, (SetupStep Step, SetupUses Uses)? setup = null,
+void Shot(string name, WindowView view, bool settings, int height = 658, (SetupStep Step, SetupUses Uses)? setup = null,
     (bool ClaudeSeen, bool Tried, bool Slow)? tried = null)
 {
     var window = new ViblyyWindow(() => view, WindowActions.None) { Height = height };

@@ -17,6 +17,20 @@ public class ScriptTests
     public void Anything_else_is_no_answer(string output) => Assert.Null(OsascriptPlayers.Parse(output));
 
     [Fact]
+    public void What_a_player_plays_is_read_a_line_each()
+    {
+        Assert.Equal(new PlayerTrack(true, "Night Drive", "Low Tide"), OsascriptPlayers.ParseTrack("playing\nNight Drive\nLow Tide\n"));
+        // No track at all: the state alone is still an answer.
+        Assert.Equal(new PlayerTrack(false, null, null), OsascriptPlayers.ParseTrack("paused\n"));
+        Assert.Null(OsascriptPlayers.ParseTrack(""));
+
+        var script = OsascriptPlayers.TrackScript(Player.All[0]);
+        Assert.StartsWith("tell application \"Spotify\"", script);
+        Assert.Contains("name of current track", script);
+        Assert.EndsWith("end tell", script);
+    }
+
+    [Fact]
     public void A_ramp_is_one_script_that_ends_on_the_target()
     {
         var script = OsascriptPlayers.RampScript(Player.All[0], 80, 12, 900);
