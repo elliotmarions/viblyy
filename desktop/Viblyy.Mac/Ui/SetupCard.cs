@@ -14,6 +14,11 @@ namespace Viblyy.Mac.Ui;
 /// name, a line under it, and a tick in the corner once chosen. Several can be on (a check
 /// box to VoiceOver) or one of them (a radio button). A ToggleButton underneath, so the
 /// keyboard and the focus ring are the system's.
+///
+/// As tall as the step has room for, and drawn a size up from a row of Settings, as the
+/// Windows tile is once it is given the room: the setup's card is every step's height
+/// (<see cref="SetupCard"/>), and at its least height a tile would be lost in it. The name
+/// and its line stand at the bottom; what is above them is the picture's.
 /// </summary>
 public sealed class ChoiceTile : ToggleButton
 {
@@ -59,26 +64,33 @@ public sealed class ChoiceTile : ToggleButton
 
     private Control Build()
     {
-        _pictureHost = new ContentControl { Height = _picture is null ? 32 : 56, HorizontalAlignment = HorizontalAlignment.Stretch };
+        _pictureHost = new ContentControl
+        {
+            MinHeight = 56,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = _picture is null ? VerticalAlignment.Top : VerticalAlignment.Stretch,
+        };
         _mark = new Border { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
         var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
         top.Children.Add(_pictureHost);
         Grid.SetColumn(_mark, 1);
         top.Children.Add(_mark);
-        _face = new Border
-        {
-            CornerRadius = new CornerRadius(8),
-            Padding = new Thickness(16),
-            Child = new StackPanel
-            {
-                Children =
-                {
-                    top,
-                    new TextBlock { Text = _title, FontSize = Ramp.Body, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(_p.Text), Margin = new Thickness(0, 12, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis },
-                    Ramp.Text(_detail, Ramp.Caption, _p.Text2, wrap: true),
-                },
-            },
-        };
+
+        var name = new TextBlock { Text = _title, FontSize = Ramp.Subtitle, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(_p.Text), Margin = new Thickness(0, 12, 0, 4), TextTrimming = TextTrimming.CharacterEllipsis };
+        // Room for two lines whether or not the line is that long, so the names stand on one
+        // line across the row when the tile beside it has a line more.
+        var detail = Ramp.Text(_detail, Ramp.Body, _p.Text2, wrap: true);
+        detail.MinHeight = Ramp.Line(Ramp.Body) * 2;
+        var rows = new Grid { RowDefinitions = new RowDefinitions("*,Auto,Auto") };
+        rows.Children.Add(top);
+        Grid.SetRow(name, 1);
+        rows.Children.Add(name);
+        Grid.SetRow(detail, 2);
+        rows.Children.Add(detail);
+
+        _face = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(20), Child = rows };
         Paint();
         return _face;
     }
@@ -96,16 +108,17 @@ public sealed class ChoiceTile : ToggleButton
         _face.Background = new SolidColorBrush(On ? Palette.Mix(p.Card, p.BrandInk, p.IsDark ? 0.10 : 0.05) : IsPointerOver ? p.CardHover : p.Card);
         _face.BorderBrush = new SolidColorBrush(On ? p.BrandInk : p.Line);
         _face.BorderThickness = new Thickness(On ? 2 : 1);
-        _face.Padding = new Thickness(On ? 15 : 16);
+        _face.Padding = new Thickness(On ? 19 : 20);
         _pictureHost.Content = _picture is not null ? _picture(On)
             : _icon is not null ? new Border
             {
-                Width = 32,
-                Height = 32,
-                CornerRadius = new CornerRadius(6),
+                Width = 56,
+                Height = 56,
+                CornerRadius = new CornerRadius(8),
                 Background = new SolidColorBrush(p.ClaudeSoft),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(_icon, p.Claude) },
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(_icon, p.Claude, 28) },
             }
             : null;
         // A tick in a filled square or circle once chosen, an empty ring before: the one sign of
@@ -126,6 +139,11 @@ public sealed class ChoiceTile : ToggleButton
 ///
 /// Every choice is saved the moment it is made, so a setup left halfway still counts, and the
 /// last step is proved by the music itself rather than by a tour of Settings.
+///
+/// The card is as tall as its tallest step, whichever is shown (<see cref="Tallest"/>), as on
+/// Windows since 2026-10-08: there every step after the welcome had to be scrolled, and here
+/// the window grew from one step to the next and took Back and Next with it. With one height
+/// the window is fitted once, and the buttons stay where they were.
 /// </summary>
 public sealed class SetupCard : Border
 {
@@ -173,6 +191,15 @@ public sealed class SetupCard : Border
         else Go(step);
     }
 
+    /// <summary>For the screenshots: the last step as far as it has come, without a Claude or a player.</summary>
+    public void ShowTried(bool claudeSeen, bool tried, bool slow)
+    {
+        _claudeSeen = claudeSeen;
+        _tried = tried;
+        if (slow) _tryFrom = _last.Now - Slow - TimeSpan.FromSeconds(1);
+        ShowStep();
+    }
+
     /// <summary>The app's latest state, once a second while the window is open.</summary>
     public void Refresh(WindowView state)
     {
@@ -182,7 +209,10 @@ public sealed class SetupCard : Border
             // Once seen, each stays ticked: the music coming back up at the next send is not a failure.
             var tried = _tried || Setup.Tried(state.Data.Dips, _tryFrom);
             var claude = _claudeSeen || tried || state.View.Sessions.Any(s => s.LastSeen >= _tryFrom);
-            if (claude != _claudeSeen || tried != _tried || (ShowSlowHint && !_slowShown))
+            // Every other second while the music has not gone down, the players are asked
+            // whether one is playing (MacHost.LookForMusic): the answer is in a later state.
+            if (!tried && state.Now.Second % 2 == 0) _do.LookForMusic();
+            if (claude != _claudeSeen || tried != _tried || (ShowSlowHint && !_slowShown) || state.Playing != _playingShown)
             {
                 _claudeSeen = claude;
                 _tried = tried;
@@ -194,6 +224,7 @@ public sealed class SetupCard : Border
     }
 
     private bool _slowShown;
+    private string? _playingShown;
 
     private bool ShowSlowHint => _step == SetupStep.Try && !_tried && _last.Now - _tryFrom > Slow;
 
@@ -218,24 +249,24 @@ public sealed class SetupCard : Border
 
     private DuckAt CurrentDuckAt => _last.View.DuckAt;
 
-    private string Title() => _step switch
+    private static string Title(SetupStep step, bool tried) => step switch
     {
         SetupStep.Welcome => $"{WindowText.WelcomeHeading1} {WindowText.WelcomeHeading2}",
         SetupStep.Where => WindowText.WhereTitle,
         SetupStep.When => WindowText.WhenTitle,
         SetupStep.What => WindowText.WhatTitle,
         SetupStep.Connect => WindowText.ConnectTitle,
-        _ => _tried ? WindowText.DoneTitle : WindowText.TryTitle,
+        _ => tried ? WindowText.DoneTitle : WindowText.TryTitle,
     };
 
-    private string Body() => _step switch
+    private string Body(SetupStep step, SetupUses uses, bool tried) => step switch
     {
         SetupStep.Welcome => WindowText.WelcomeBody,
         SetupStep.Where => WindowText.WhereBody,
-        SetupStep.When => WindowText.WhenBody(_uses),
+        SetupStep.When => WindowText.WhenBody(uses),
         SetupStep.What => WindowText.WhatBody,
         SetupStep.Connect => MacText.ConnectBody,
-        _ => _tried ? MacText.DoneBody : MacText.TryBody(CurrentDuckAt, Prefs.ReadMode()),
+        _ => tried ? MacText.DoneBody : MacText.TryLead(CurrentDuckAt, Prefs.ReadMode()),
     };
 
     /// <summary>The step, made again: a step is changed seldom, and made whole it is simpler than one that hides pieces.</summary>
@@ -243,18 +274,76 @@ public sealed class SetupCard : Border
     {
         _refresh.Clear();
         _slowShown = ShowSlowHint;
+        _playingShown = _last.Playing;
         Dispatcher.UIThread.Post(() => StepShown?.Invoke());
-        Avalonia.Automation.AutomationProperties.SetName(this, Title());
-        var s = _step;
+        Avalonia.Automation.AutomationProperties.SetName(this, Title(_step, _tried));
+        Child = Compose(_step, _uses, _claudeSeen, _tried, _slowShown, _last.Playing, _refresh);
+    }
 
+    private double _tallest;
+    private (double Width, bool Allowed, string? Locale, bool Linked, bool Hooks)? _tallestFor;
+
+    /// <summary>
+    /// As tall as the tallest step at this width, whichever is shown. The window is fitted to
+    /// the card (ViblyyWindow.FitToNow), so one height for every step is one size of window
+    /// for the whole setup.
+    /// </summary>
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var size = base.MeasureOverride(availableSize);
+        if (double.IsInfinity(availableSize.Width)) return size;
+        return new Size(size.Width, Math.Max(size.Height, Tallest(availableSize.Width)));
+    }
+
+    /// <summary>
+    /// What the card needs for its tallest step, whatever was answered before it: each step
+    /// is made as it would stand with everything ticked — every row of the Connect step, the
+    /// longest sentence "When" opens with — and the last one both with its hint and as it
+    /// ends, and each is measured at the card's width. Made again only when the width or what
+    /// the Connect step's rows say has changed.
+    /// </summary>
+    private double Tallest(double width)
+    {
+        var key = (width, _last.DesktopAllowed, _last.ClaudeLocale, _last.BrowserLinked, _last.HooksInstalled);
+        if (_tallestFor == key) return _tallest;
+
+        var inner = Math.Max(0, width - Padding.Left - Padding.Right - BorderThickness.Left - BorderThickness.Right);
+        var all = SetupUses.Everything;
+        Control[] steps =
+        [
+            Compose(SetupStep.Welcome, all, false, false, false, null, []),
+            Compose(SetupStep.Where, all, false, false, false, null, []),
+            Compose(SetupStep.When, all, false, false, false, null, []),
+            Compose(SetupStep.What, all, false, false, false, null, []),
+            Compose(SetupStep.Connect, all, false, false, false, null, []),
+            Compose(SetupStep.Try, all, false, false, slow: true, null, []),
+            Compose(SetupStep.Try, all, true, tried: true, false, null, []),
+        ];
+        var tallest = 0.0;
+        foreach (var step in steps)
+        {
+            step.Measure(new Size(inner, double.PositiveInfinity));
+            tallest = Math.Max(tallest, step.DesiredSize.Height);
+        }
+        _tallestFor = key;
+        return _tallest = tallest + Padding.Top + Padding.Bottom + BorderThickness.Top + BorderThickness.Bottom;
+    }
+
+    /// <summary>
+    /// A step's controls: the title at the top and the buttons at the bottom in every step,
+    /// and between them the step's own, given all the room there is. What has to follow the
+    /// app's state once a second is added to <paramref name="refresh"/>.
+    /// </summary>
+    private Control Compose(SetupStep s, SetupUses uses, bool claudeSeen, bool tried, bool slow, string? playing, List<Action> refresh)
+    {
         var next = new PushButton(_p, s switch
         {
             SetupStep.Welcome => "Set up Viblyy",
-            SetupStep.Try => _tried ? "Done" : "Finish",
+            SetupStep.Try => tried ? "Done" : "Finish",
             _ => "Next",
-        }, s == SetupStep.Try && !_tried ? ButtonKind.Standard : ButtonKind.Primary)
+        }, s == SetupStep.Try && !tried ? ButtonKind.Standard : ButtonKind.Primary)
         {
-            IsEnabled = s != SetupStep.Where || _uses.Any,
+            IsEnabled = s != SetupStep.Where || uses.Any,
         };
         next.Click += (_, _) => Forward();
         var skip = new PushButton(_p, s == SetupStep.Welcome ? "Skip" : "Skip setup", ButtonKind.Subtle) { IsVisible = s != SetupStep.Try };
@@ -262,7 +351,8 @@ public sealed class SetupCard : Border
 
         if (s == SetupStep.Welcome)
         {
-            // The heading and its sentence on the left, the curve on the right, as on Windows.
+            // The heading and its sentence on the left, the curve on the right, as on Windows;
+            // in the middle of the card's height, which is a later step's.
             var words = new StackPanel
             {
                 VerticalAlignment = VerticalAlignment.Center,
@@ -274,38 +364,43 @@ public sealed class SetupCard : Border
                     new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { next, skip } },
                 },
             };
-            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,32,240") };
+            var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,32,240"), VerticalAlignment = VerticalAlignment.Center };
             grid.Children.Add(words);
             var curve = new IntroCurve(_p) { Height = 108, VerticalAlignment = VerticalAlignment.Center };
             Grid.SetColumn(curve, 2);
             grid.Children.Add(curve);
-            Child = grid;
-            return;
+            return grid;
         }
 
-        var stack = new StackPanel
+        var body = Ramp.Text(Body(s, uses, tried), Ramp.Body, _p.Text2, wrap: true);
+        body.Margin = new Thickness(0, 0, 0, 24);
+        // The last step's sentence becomes a shorter one when the music goes down: its two
+        // lines are kept, so the list and the panel stay where they are at that moment.
+        if (s == SetupStep.Try) body.MinHeight = Ramp.Line(Ramp.Body) * 2;
+        var head = new StackPanel
         {
             Children =
             {
-                Ramp.Text(WindowText.StepOf(Setup.Position(s, _uses)), Ramp.Caption, _p.BrandInk, strong: true),
-                With(Ramp.Text(Title(), Ramp.Title, _p.Text, strong: true), new Thickness(0, 4, 0, 4)),
-                With(Ramp.Text(Body(), Ramp.Body, _p.Text2, wrap: true), new Thickness(0, 0, 0, 24)),
+                Ramp.Text(WindowText.StepOf(Setup.Position(s, uses)), Ramp.Caption, _p.BrandInk, strong: true),
+                With(Ramp.Text(Title(s, tried), Ramp.Title, _p.Text, strong: true), new Thickness(0, 4, 0, 4)),
+                body,
             },
         };
 
+        Control content;
         switch (s)
         {
             case SetupStep.Where:
-                var code = new ChoiceTile(_p, WindowText.ClaudeCode, WindowText.WhereCode, Icons.Terminal, multi: true) { On = _uses.Code };
-                var desktop = new ChoiceTile(_p, WindowText.ClaudeDesktop, MacText.WhereDesktop, Icons.Chat, multi: true) { On = _uses.Desktop };
-                var browser = new ChoiceTile(_p, WindowText.ClaudeInChrome, WindowText.WhereBrowser, Icons.Globe, multi: true) { On = _uses.Browser };
+                var code = new ChoiceTile(_p, WindowText.ClaudeCode, WindowText.WhereCode, Icons.Terminal, multi: true) { On = uses.Code };
+                var desktop = new ChoiceTile(_p, WindowText.ClaudeDesktop, MacText.WhereDesktop, Icons.Chat, multi: true) { On = uses.Desktop };
+                var browser = new ChoiceTile(_p, WindowText.ClaudeInChrome, WindowText.WhereBrowser, Icons.Globe, multi: true) { On = uses.Browser };
                 foreach (var tile in new[] { code, desktop, browser })
                     tile.Chosen += (_, _) =>
                     {
                         _uses = new SetupUses(code.On, desktop.On, browser.On);
                         next.IsEnabled = _uses.Any;
                     };
-                stack.Children.Add(Tiles(code, desktop, browser));
+                content = Tiles(code, desktop, browser);
                 break;
 
             case SetupStep.When:
@@ -314,7 +409,7 @@ public sealed class SetupCard : Border
                 var asArrives = new ChoiceTile(_p, WindowText.WhenArrives, WindowText.WhenArrivesDetail, picture: on => new WhenPicture(_p, on, early: true)) { On = at == DuckAt.AsItArrives };
                 whenDone.Chosen += (_, _) => { asArrives.On = false; _do.SetDuckAt(DuckAt.WhenDone); };
                 asArrives.Chosen += (_, _) => { whenDone.On = false; _do.SetDuckAt(DuckAt.AsItArrives); };
-                stack.Children.Add(Tiles(whenDone, asArrives));
+                content = Tiles(whenDone, asArrives);
                 break;
 
             case SetupStep.What:
@@ -323,15 +418,15 @@ public sealed class SetupCard : Border
                 var pause = new ChoiceTile(_p, WindowText.WhatPause, WindowText.WhatPauseDetail, picture: on => new WhatPicture(_p, on, pause: true)) { On = mode == MusicMode.Pause };
                 down.Chosen += (_, _) => { pause.On = false; _do.SetMode(MusicMode.TurnDown); };
                 pause.Chosen += (_, _) => { down.On = false; _do.SetMode(MusicMode.Pause); };
-                stack.Children.Add(Tiles(down, pause));
+                content = Tiles(down, pause);
                 break;
 
             case SetupStep.Connect:
-                stack.Children.Add(ConnectRows());
+                content = ConnectRows(uses, refresh);
                 break;
 
-            case SetupStep.Try:
-                stack.Children.Add(Checklist());
+            default:
+                content = TryHalves(uses, claudeSeen, tried, slow, playing, refresh);
                 break;
         }
 
@@ -346,8 +441,14 @@ public sealed class SetupCard : Border
         buttons.Children.Add(back);
         Grid.SetColumn(next, 3);
         buttons.Children.Add(next);
-        stack.Children.Add(buttons);
-        Child = stack;
+
+        var page = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
+        page.Children.Add(head);
+        Grid.SetRow(content, 1);
+        page.Children.Add(content);
+        Grid.SetRow(buttons, 2);
+        page.Children.Add(buttons);
+        return page;
     }
 
     private static T With<T>(T control, Thickness margin) where T : Control
@@ -356,7 +457,7 @@ public sealed class SetupCard : Border
         return control;
     }
 
-    /// <summary>Side by side, the page's width shared out, as the Windows tiles are while they fit.</summary>
+    /// <summary>Side by side, the page's width shared out, and as tall as the step has room for.</summary>
     private static Grid Tiles(params ChoiceTile[] tiles)
     {
         var grid = new Grid();
@@ -373,38 +474,38 @@ public sealed class SetupCard : Border
     }
 
     /// <summary>The rows of the Connect step: what was picked, and Open at login for everyone.</summary>
-    private Control ConnectRows()
+    private Control ConnectRows(SetupUses uses, List<Action> refresh)
     {
-        var rows = new StackPanel { Spacing = 4 };
+        var rows = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Top };
         void Row(SettingRow row)
         {
             rows.Children.Add(row);
-            _refresh.Add(row.Refresh);
+            refresh.Add(row.Refresh);
         }
-        if (_uses.Code)
+        if (uses.Code)
         {
             var connect = new PushButton(_p, "Connect", ButtonKind.Primary);
             connect.Click += (_, _) => { if (!_last.HooksInstalled) _do.ConnectHooks(); };
             Row(new SettingRow(_p, Icons.Terminal, WindowText.ClaudeCode,
                 () => _last.HooksInstalled ? ("Connected", true) : (WindowText.ConnectHint, false), connect));
-            _refresh.Add(() =>
+            refresh.Add(() =>
             {
                 connect.Text = _last.HooksInstalled ? "Connected" : "Connect";
                 connect.IsEnabled = !_last.HooksInstalled;
             });
         }
-        if (_uses.Desktop)
+        if (uses.Desktop)
         {
             var allow = new PushButton(_p, "Allow…", ButtonKind.Primary);
             allow.Click += (_, _) => _do.AllowDesktop();
             Row(new SettingRow(_p, Icons.Chat, WindowText.ClaudeDesktop, () => MacText.DesktopSetup(_last.DesktopAllowed, _last.ClaudeLocale), allow));
-            _refresh.Add(() => allow.IsVisible = !_last.DesktopAllowed);
+            refresh.Add(() => allow.IsVisible = !_last.DesktopAllowed);
         }
-        if (_uses.Browser)
+        if (uses.Browser)
         {
             var linked = Ramp.Text("", Ramp.Body, _p.Text2);
             Row(new SettingRow(_p, Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked), _last.BrowserLinked), linked));
-            _refresh.Add(() =>
+            refresh.Add(() =>
             {
                 linked.Text = WindowText.BrowserStatus(_last.BrowserLinked);
                 linked.Foreground = new SolidColorBrush(_last.BrowserLinked ? _p.Ok : _p.Text2);
@@ -413,58 +514,185 @@ public sealed class SetupCard : Border
         var login = new Toggle(_p, "Open at login", _last.OpenAtLogin);
         login.IsCheckedChanged += (_, _) => _do.SetOpenAtLogin(login.On);
         Row(new SettingRow(_p, Icons.Power, "Open at login", () => (MacText.LoginHint, false), login));
-        foreach (var piece in _refresh) piece();
+        foreach (var piece in refresh) piece();
         return rows;
     }
 
-    // Two lines that tick themselves: Claude answering, then the music going down. Each is a
-    // ring until it happens and a tick after, so the last step shows its own progress.
-    private Control Checklist()
+    // The last step, in two halves that cannot be taken for each other, as on Windows since
+    // 2026-10-08. Until then it was two rings that ticked themselves, and they read as boxes
+    // to tick. On the left what the person does, as a numbered list. On the right what Viblyy
+    // has seen of it: one line that names what is still missing, over the welcome's curve,
+    // lit as far as things have come. A number becomes a tick once Viblyy knows it was done:
+    // the music as soon as Spotify or Apple Music says it is playing, by its name and before
+    // any message; the message when Claude is seen. The music's tick is the moment's, and
+    // goes again if the music stops before the answer: then there is nothing to turn down.
+    private Control TryHalves(SetupUses uses, bool claudeSeen, bool tried, bool slow, string? playing, List<Action> refresh)
     {
+        var p = _p;
+        var done = new[] { tried || playing is not null, claudeSeen || tried };
+        (string Name, string Detail)[] items =
+        [
+            (WindowText.TryPlay, MacText.TryPlayDetail(tried ? null : playing)),
+            (WindowText.TrySend, WindowText.TrySendDetail(uses)),
+        ];
+        var list = new StackPanel { Spacing = 24 };
+        for (var i = 0; i < items.Length; i++)
+        {
+            var disc = new Border
+            {
+                Width = 32,
+                Height = 32,
+                CornerRadius = new CornerRadius(16),
+                VerticalAlignment = VerticalAlignment.Top,
+                Background = new SolidColorBrush(done[i] ? p.Ok : Palette.Mix(p.Card, p.BrandInk, p.IsDark ? 0.22 : 0.12)),
+                Child = done[i]
+                    ? new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(Icons.Check, p.IsDark ? p.Page : Colors.White, 14) }
+                    : new TextBlock
+                    {
+                        Text = (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        FontSize = Ramp.Body,
+                        FontWeight = FontWeight.SemiBold,
+                        Foreground = new SolidColorBrush(p.IsDark ? p.Text : p.BrandInk),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    },
+            };
+            var words = new StackPanel
+            {
+                Margin = new Thickness(16, 2, 0, 0),
+                Children =
+                {
+                    Ramp.Text(items[i].Name, Ramp.Subtitle, p.Text, strong: true),
+                    With(Ramp.Text(items[i].Detail, Ramp.Body, p.Text2, wrap: true), new Thickness(0, 2, 0, 0)),
+                },
+            };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+            row.Children.Add(disc);
+            Grid.SetColumn(words, 1);
+            row.Children.Add(words);
+            list.Children.Add(row);
+        }
+
+        // The line names what is still missing: the music first, then the message. With the
+        // extension linked the music may be a tab's, which nothing says before an answer, so
+        // the music is then not called missing.
         var mode = Prefs.ReadMode();
-        var list = new StackPanel { Spacing = 4 };
-        foreach (var (done, text) in new[]
-        {
-            (_claudeSeen, _claudeSeen ? WindowText.TryClaudeSeen : WindowText.TryClaudeWaiting),
-            (_tried, _tried ? WindowText.TryMusicDone(mode) : WindowText.TryMusicWaiting(mode)),
-        })
-        {
-            var mark = new Border
+        var (text, reached) = tried ? (WindowText.TryMusicDone(mode), true)
+            : claudeSeen ? (WindowText.TryClaudeSeen, true)
+            : playing is null && !_last.BrowserLinked ? (WindowText.TryMusicMissing, false)
+            : (WindowText.TryClaudeWaiting, false);
+        Control sign;
+        if (tried)
+            sign = new Border
             {
                 Width = 20,
                 Height = 20,
                 CornerRadius = new CornerRadius(10),
-                Background = done ? new SolidColorBrush(_p.Ok) : Brushes.Transparent,
-                Child = done
-                    ? new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(Icons.Check, _p.IsDark ? _p.Page : Colors.White, 14) }
-                    : new Ellipse { Stroke = new SolidColorBrush(_p.Text3), StrokeThickness = 1, StrokeDashArray = [2, 2] },
+                Background = new SolidColorBrush(p.Ok),
+                Child = new Border { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = Icons.Draw(Icons.Check, p.IsDark ? p.Page : Colors.White, 14) },
             };
-            var words = Ramp.Text(text, Ramp.Body, done ? _p.Text : _p.Text2, strong: done);
-            words.VerticalAlignment = VerticalAlignment.Center;
-            words.Margin = new Thickness(12, 0, 0, 0);
-            list.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Height = 32, Children = { mark, words } });
+        else
+        {
+            // A dot that beats once a second, with the app's own tick: Viblyy is listening.
+            var dot = new Ellipse { Width = 8, Height = 8, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            void Beat()
+            {
+                var beat = _last.Now.Second % 2 == 0;
+                dot.Width = dot.Height = beat ? 10 : 8;
+                dot.Fill = new SolidColorBrush(claudeSeen ? p.BrandInk : beat ? p.Text2 : p.Text3);
+            }
+            Beat();
+            refresh.Add(Beat);
+            sign = new Panel { Width = 20, Height = 20, Children = { dot } };
         }
-        if (ShowSlowHint)
-            list.Children.Add(With(Ramp.Text(MacText.TrySlow(_uses, _last.HooksInstalled), Ramp.Caption, _p.Text2, wrap: true), new Thickness(0, 12, 0, 0)));
-        return list;
+        var words2 = Ramp.Text(text, Ramp.Body, reached ? p.Text : p.Text2, strong: reached);
+        words2.VerticalAlignment = VerticalAlignment.Center;
+        words2.Margin = new Thickness(8, 0, 0, 0);
+        var status = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        status.Children.Add(sign);
+        Grid.SetColumn(words2, 1);
+        status.Children.Add(words2);
+
+        var curve = new IntroCurve(_p)
+        {
+            Lit = tried ? 4 : playing is not null ? 2 : 0,
+            Answered = claudeSeen || tried,
+            Sent = false,
+            Shaped = true,
+            MinHeight = 96,
+            Margin = new Thickness(0, 12, 0, 0),
+        };
+        var shown = new Grid { RowDefinitions = new RowDefinitions("Auto,*") };
+        shown.Children.Add(status);
+        Grid.SetRow(curve, 1);
+        shown.Children.Add(curve);
+        // The panel: a darker inset, so it reads as something shown, not something to press.
+        var panel = new Border
+        {
+            Background = new SolidColorBrush(p.Page),
+            BorderBrush = new SolidColorBrush(p.Line),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(16),
+            MinHeight = 200,
+            Child = shown,
+        };
+
+        var halves = new Grid();
+        halves.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        halves.ColumnDefinitions.Add(new ColumnDefinition(48, GridUnitType.Pixel));
+        halves.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star) { MaxWidth = 340 });
+        halves.Children.Add(list);
+        Grid.SetColumn(panel, 2);
+        halves.Children.Add(panel);
+        if (!slow) return halves;
+
+        // The hint, once it is due, in a line under both halves.
+        var hint = With(Ramp.Text(MacText.TrySlow(uses, _last.HooksInstalled), Ramp.Caption, p.Text2, wrap: true), new Thickness(0, 16, 0, 0));
+        var both = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        both.Children.Add(halves);
+        Grid.SetRow(hint, 1);
+        both.Children.Add(hint);
+        return both;
     }
 }
 
-/// <summary>Up, down when Claude answers, up again when you send: the whole product in one line. The Windows DrawIntroCurve.</summary>
+/// <summary>
+/// Up, down when Claude answers, up again when you send: the whole product in one line. The
+/// Windows DrawIntroCurve. The welcome draws it whole; the setup's last step lights it only as
+/// far as things have come.
+/// </summary>
 public sealed class IntroCurve(Palette p) : Control
 {
+    /// <summary>How many of its six points are lit: two is the stretch before the drop, four through the quiet after it.</summary>
+    public int Lit { get; init; } = 6;
+
+    /// <summary>The dot where Claude answers, and the one where the person sends.</summary>
+    public bool Answered { get; init; } = true;
+
+    public bool Sent { get; init; } = true;
+
+    /// <summary>No taller than its width bears, in the middle of the room it is given: stretched to a tall room, a curve is a cliff.</summary>
+    public bool Shaped { get; init; }
+
     public override void Render(DrawingContext g)
     {
-        var r = new Rect(Bounds.Size);
+        var height = Shaped ? Math.Min(Bounds.Height, Bounds.Width * 9 / 20) : Bounds.Height;
+        using var moved = g.PushTransform(Matrix.CreateTranslation(0, (Bounds.Height - height) / 2));
+        var r = new Rect(0, 0, Bounds.Width, height);
         double X(double f) => r.X + f * r.Width;
         var caption = Words("Claude answers", p.Text2, strong: true);
         double top = r.Height * 0.2, low = r.Height * 0.73, bottom = r.Bottom - caption.Height - 4;
         Point[] points = [new(X(0), top), new(X(0.315), top), new(X(0.33), low), new(X(0.655), low), new(X(0.67), top), new(X(1), top)];
         g.DrawGeometry(new SolidColorBrush(p.CurveFill), null, Shape(points.Append(new Point(X(1), bottom)).Append(new Point(X(0), bottom)), close: true));
-        g.DrawGeometry(null, new Pen(new SolidColorBrush(p.BrandInk), 2, lineJoin: PenLineJoin.Round), Shape(points, close: false));
+        g.DrawGeometry(null, new Pen(new SolidColorBrush(Lit == points.Length ? p.BrandInk : p.Line2), 2, lineJoin: PenLineJoin.Round), Shape(points, close: false));
+        // A pixel thicker than the unlit: at two it was hard to tell from it.
+        if (Lit is > 1 and < 6)
+            g.DrawGeometry(null, new Pen(new SolidColorBrush(p.BrandInk), 3, lineJoin: PenLineJoin.Round), Shape(points[..Lit], close: false));
         var dot = new SolidColorBrush(p.Text);
-        g.DrawEllipse(dot, null, new Point(X(0.3225), (top + low) / 2), 4, 4);
-        g.DrawEllipse(dot, null, new Point(X(0.6625), (top + low) / 2), 4, 4);
+        var unlit = new SolidColorBrush(p.Text3);
+        g.DrawEllipse(Answered ? dot : unlit, null, new Point(X(0.3225), (top + low) / 2), 4, 4);
+        g.DrawEllipse(Sent ? dot : unlit, null, new Point(X(0.6625), (top + low) / 2), 4, 4);
         g.DrawText(caption, new Point(Math.Max(0, X(0.31) - caption.Width), r.Bottom - caption.Height));
         g.DrawText(Words("You send", p.Text2, strong: true), new Point(X(0.69), r.Bottom - caption.Height));
         var read = Words("you read", p.Text3);
@@ -490,6 +718,16 @@ public sealed class IntroCurve(Palette p) : Control
         c.EndFigure(close);
         return geometry;
     }
+
+    /// <summary>
+    /// The room a tile's picture is drawn in: no taller than its width bears, in the middle of
+    /// what the tile gives it. The tiles are as tall as their step has room for.
+    /// </summary>
+    internal static (double Offset, double Height) Room(Size bounds)
+    {
+        var height = Math.Min(bounds.Height, bounds.Width * 9 / 20);
+        return ((bounds.Height - height) / 2, height);
+    }
 }
 
 /// <summary>The answer being written is the shaded stretch; the music drops at its start or its end.</summary>
@@ -497,7 +735,9 @@ public sealed class WhenPicture(Palette p, bool on, bool early) : Control
 {
     public override void Render(DrawingContext g)
     {
-        var r = new Rect(Bounds.Size);
+        var (offset, height) = IntroCurve.Room(Bounds.Size);
+        using var moved = g.PushTransform(Matrix.CreateTranslation(0, offset));
+        var r = new Rect(0, 0, Bounds.Width, height);
         double X(double f) => r.X + f * r.Width;
         double top = 8, low = r.Height - 20;
         const double from = 0.22, to = 0.72;
@@ -515,7 +755,9 @@ public sealed class WhatPicture(Palette p, bool on, bool pause) : Control
 {
     public override void Render(DrawingContext g)
     {
-        var r = new Rect(Bounds.Size);
+        var (offset, height) = IntroCurve.Room(Bounds.Size);
+        using var moved = g.PushTransform(Matrix.CreateTranslation(0, offset));
+        var r = new Rect(0, 0, Bounds.Width, height);
         double X(double f) => r.X + f * r.Width;
         double top = 8, low = r.Height * 0.62, floor = r.Height - 4;
         var ink = new SolidColorBrush(on ? p.BrandInk : p.Text3);
@@ -523,10 +765,12 @@ public sealed class WhatPicture(Palette p, bool on, bool pause) : Control
         if (pause)
         {
             g.DrawGeometry(null, pen, IntroCurve.Shape([new(X(0), top), new(X(0.4), top), new(X(0.4) + 6, floor), new(X(0.55), floor)], close: false));
-            // The pause sign where the music would have gone on.
+            // The pause sign where the music would have gone on, growing with the picture.
             var mid = (top + floor) / 2;
-            g.FillRectangle(ink, new Rect(X(0.62) + 8, mid - 10, 5, 20), 1.5f);
-            g.FillRectangle(ink, new Rect(X(0.62) + 19, mid - 10, 5, 20), 1.5f);
+            var bar = Math.Max(20, r.Height * 0.3);
+            var wide = bar / 4;
+            g.FillRectangle(ink, new Rect(X(0.62) + 8, mid - bar / 2, wide, bar), 1.5f);
+            g.FillRectangle(ink, new Rect(X(0.62) + 8 + wide * 2.2, mid - bar / 2, wide, bar), 1.5f);
             return;
         }
         g.DrawGeometry(null, pen, IntroCurve.Shape([new(X(0), top), new(X(0.4), top), new(X(0.4) + 6, low), new(X(1), low)], close: false));

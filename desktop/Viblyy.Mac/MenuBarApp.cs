@@ -323,6 +323,7 @@ public sealed class MenuBarApp : Application
             ClaudeLocale: ClaudeLanguage.Read(),
             ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
             BrowserLinked: _host?.Outbox?.Readers > 0,
+            Playing: _host?.Playing,
             OpenAtLogin: LoginItem.IsOn(),
             Account: Account.Status,
             Email: Account.Session?.Email,
@@ -392,7 +393,8 @@ public sealed class MenuBarApp : Application
         DeleteAccount: () => Account.DeleteAsync(),
         OpenLog: () => OpenUrl(Path.GetDirectoryName(LogPath)!),
         OpenPrivacy: () => OpenUrl("https://viblyy.com/privacy"),
-        Quit: () => _ = QuitAsync());
+        Quit: () => _ = QuitAsync(),
+        LookForMusic: () => _host?.LookForMusic());
 
     public async Task QuitAsync()
     {

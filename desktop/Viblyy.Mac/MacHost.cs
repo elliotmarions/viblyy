@@ -27,6 +27,48 @@ public sealed class MacHost(
 
     public PlayerHands? Hands { get; private set; }
 
+    private sealed record Heard(string? Name, DateTimeOffset At);
+
+    private Heard? _heard;
+    private int _looking;
+
+    /// <summary>How long a look at the players stands: a little over the two seconds between looks.</summary>
+    private static readonly TimeSpan HeardFor = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// The player that was playing at the last look (<see cref="LookForMusic"/>), by the name
+    /// the window uses, or null: nothing was, or nobody has looked for a while.
+    /// </summary>
+    public string? Playing => _heard is { Name: { } name } heard && DateTimeOffset.Now - heard.At < HeardFor ? name : null;
+
+    /// <summary>
+    /// Asks the players whether one is playing, for the setup's last step, which calls this
+    /// while it is open and at no other time: a script to each running player is a process
+    /// each, and nothing else needs to know before an answer. One look at a time; the first to
+    /// a player is also what makes macOS ask whether Viblyy may control it, and that question
+    /// can stand for as long as the person leaves it.
+    /// </summary>
+    public void LookForMusic()
+    {
+        if (Hands is not { } hands || Interlocked.Exchange(ref _looking, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var player = await hands.PlayingAsync(CancellationToken.None).ConfigureAwait(false);
+                _heard = new Heard(player is null ? null : MacText.PlayerName(player.Name), DateTimeOffset.Now);
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                log($"[viblyy/players] could not ask what is playing: {e.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _looking, 0);
+            }
+        });
+    }
+
     /// <summary>Whether the ChatGPT app's chat is read from its window. Off until its Mac button names are known.</summary>
     public const bool FollowChatGptChat = false;
 

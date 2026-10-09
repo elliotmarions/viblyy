@@ -154,7 +154,8 @@ heard the music. What is playing is known before any answer from the watchdog's 
 turned down, never a call, and a browser only while the extension is linked. It costs
 nothing to read, and is as old as one watchdog cycle, 1.3 s measured on the development
 machine. The tick is the moment's: music stopped before the answer is a number again,
-since there is then nothing to turn down. The Mac's setup has neither change yet.
+since there is then nothing to turn down. The Mac's setup has all three since the same day,
+in its own way ([`macos.md`](macos.md)): there the players are asked, not the audio.
 
 Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
 on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy
