@@ -75,12 +75,131 @@ internal static class Shapes
         g.SmoothingMode = SmoothingMode.None;
     }
 
-    public static void Glyph(Graphics g, string glyph, Font font, Color color, Rectangle box) =>
-        TextRenderer.DrawText(g, glyph, font, box, color,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+    /// <summary>
+    /// One of the window's glyphs in the middle of a box, its square of 16 drawn with a side of
+    /// <paramref name="size"/>: the line, and after a bar in the data what is filled.
+    /// </summary>
+    public static void Glyph(Graphics g, string glyph, int size, Color color, Rectangle box)
+    {
+        var parts = glyph.Split('|');
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        // The paths are written from the square's corner, not from the middle of its first pixel.
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.TranslateTransform(box.X + (box.Width - size) / 2, box.Y + (box.Height - size) / 2);
+        g.ScaleTransform(size / 16f, size / 16f);
+        using (var line = PathData.Parse(parts[0]))
+        using (var pen = new Pen(color, 1.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+            g.DrawPath(pen, line);
+        if (parts.Length > 1)
+        {
+            using var fill = PathData.Parse(parts[1]);
+            using var brush = new SolidBrush(color);
+            g.FillPath(brush, fill);
+        }
+        g.Restore(state);
+    }
 
     public static Color Mix(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+}
+
+/// <summary>
+/// Reads a glyph's path. SVG's path data, as much of it as the glyphs are written in: M L H V
+/// C A Z in either case, arcs of circles only, and every segment naming its command. GDI+
+/// reads none of it. tools/verify-glyphs.mjs holds every glyph to these limits and does the
+/// same sum for an arc, on a machine that cannot build this.
+/// </summary>
+internal static partial class PathData
+{
+    public static GraphicsPath Parse(string data)
+    {
+        var path = new GraphicsPath();
+        var tokens = Token().Matches(data);
+        var i = 0;
+        float x = 0, y = 0, startX = 0, startY = 0;
+        float Num() => float.Parse(tokens[i++].Value, System.Globalization.CultureInfo.InvariantCulture);
+        while (i < tokens.Count)
+        {
+            var cmd = tokens[i++].Value[0];
+            var rel = char.IsLower(cmd);
+            float ox = rel ? x : 0, oy = rel ? y : 0;
+            switch (char.ToUpperInvariant(cmd))
+            {
+                case 'M':
+                    path.StartFigure();
+                    x = startX = ox + Num();
+                    y = startY = oy + Num();
+                    break;
+                case 'L':
+                {
+                    float ex = ox + Num(), ey = oy + Num();
+                    path.AddLine(x, y, ex, ey);
+                    (x, y) = (ex, ey);
+                    break;
+                }
+                case 'H':
+                {
+                    var ex = ox + Num();
+                    path.AddLine(x, y, ex, y);
+                    x = ex;
+                    break;
+                }
+                case 'V':
+                {
+                    var ey = oy + Num();
+                    path.AddLine(x, y, x, ey);
+                    y = ey;
+                    break;
+                }
+                case 'C':
+                {
+                    float x1 = ox + Num(), y1 = oy + Num(), x2 = ox + Num(), y2 = oy + Num(), ex = ox + Num(), ey = oy + Num();
+                    path.AddBezier(x, y, x1, y1, x2, y2, ex, ey);
+                    (x, y) = (ex, ey);
+                    break;
+                }
+                case 'A':
+                {
+                    var r = Num();
+                    // The second radius and the turn of the ellipse are read past: the arcs are of circles.
+                    i += 2;
+                    bool large = Num() != 0, sweep = Num() != 0;
+                    float ex = ox + Num(), ey = oy + Num();
+                    Arc(path, x, y, r, large, sweep, ex, ey);
+                    (x, y) = (ex, ey);
+                    break;
+                }
+                case 'Z':
+                    path.CloseFigure();
+                    (x, y) = (startX, startY);
+                    break;
+                default:
+                    throw new FormatException($"'{cmd}' in a glyph's path: {data}");
+            }
+        }
+        return path;
+    }
+
+    // The centre of a circle's arc and how far round it goes, from its two ends and SVG's two
+    // flags. GDI+ wants the circle's box and two angles, clockwise in degrees, as SVG turns.
+    private static void Arc(GraphicsPath path, float x0, float y0, float r, bool large, bool sweep, float x1, float y1)
+    {
+        double dx = x1 - x0, dy = y1 - y0, chord = Math.Sqrt(dx * dx + dy * dy);
+        if (chord == 0) return;
+        var radius = Math.Max(r, chord / 2);
+        var off = Math.Sqrt(Math.Max(0, radius * radius - chord * chord / 4)) * (large != sweep ? 1 : -1);
+        double cx = (x0 + x1) / 2 - dy / chord * off, cy = (y0 + y1) / 2 + dx / chord * off;
+        var start = Math.Atan2(y0 - cy, x0 - cx);
+        var turn = Math.Atan2(y1 - cy, x1 - cx) - start;
+        if (sweep && turn < 0) turn += 2 * Math.PI;
+        if (!sweep && turn > 0) turn -= 2 * Math.PI;
+        path.AddArc((float)(cx - radius), (float)(cy - radius), (float)(radius * 2), (float)(radius * 2),
+            (float)(start * 180 / Math.PI), (float)(turn * 180 / Math.PI));
+    }
+
+    [GeneratedRegex(@"[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)")]
+    private static partial Regex Token();
 }
 
 /// <summary>A control that draws itself. Its background is whatever it sits on, set by the layout.</summary>

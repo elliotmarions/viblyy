@@ -103,8 +103,8 @@ before anything is read:
   its colours, its words and the setup.
 - The window, since 2026-10-05, is the Windows window (`desktop.md`, "The window") under a
   Mac's title bar: the same palette, light and dark, the same type sizes, cards and words,
-  and the extension's icons drawn as lines, since a Mac has no Segoe Fluent Icons
-  (`Viblyy.Mac/Ui`). **Now** has what the Windows page has: the headline, "Music back up
+  and Viblyy's own glyphs, the ones the Windows window and the extension draw
+  (`Viblyy.Mac/Ui`; `desktop.md`, "The glyphs are Viblyy's own"). **Now** has what the Windows page has: the headline, "Music back up
   now", the player card with the app's own icon (its `.icns`, made a PNG by `sips` once,
   under `icons` beside the log) or a tab's favicon, the one next step (`Tips`, less the
   taskbar's), today's three numbers (`DailyTotals`, kept in `stats.json`), the curve of the

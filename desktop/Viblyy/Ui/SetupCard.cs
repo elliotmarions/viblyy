@@ -117,12 +117,7 @@ internal sealed class ChoiceTile : Surface
             var side = L.S(roomy ? 56 : 32);
             var tile = new Rectangle(pad, pad, side, side);
             Shapes.Fill(g, tile, L.S(roomy ? 8 : 4), p.ClaudeSoft);
-            if (roomy)
-            {
-                using var big = new Font(L.T.Icons.FontFamily, L.S(28), GraphicsUnit.Pixel);
-                Shapes.Glyph(g, _glyph, big, p.Claude, tile);
-            }
-            else Shapes.Glyph(g, _glyph, L.T.Icons, p.Claude, tile);
+            Shapes.Glyph(g, _glyph, roomy ? L.S(32) : L.T.Icons, p.Claude, tile);
         }
         DrawMark(g, mark);
 
@@ -838,12 +833,10 @@ internal sealed class SetupCard : Surface
         {
             g.DrawLines(pen, [new PointF(X(0), top), new PointF(X(0.4f), top), new PointF(X(0.4f) + L.S(6), floor), new PointF(X(0.55f), floor)]);
             g.SmoothingMode = SmoothingMode.None;
-            // The pause sign where the music would have gone on, larger than the icon font's 16 px
+            // The pause sign where the music would have gone on, larger than a glyph on a row
             // and growing with the picture.
-            var size = Math.Max(L.S(24), r.Height * 3 / 10);
-            using var big = new Font(L.T.Icons.FontFamily, size, GraphicsUnit.Pixel);
-            var sign = size * 4 / 3;
-            Shapes.Glyph(g, Glyph.Pause, big, ink, new Rectangle((int)X(0.62f), (int)((top + floor) / 2 - sign / 2f), sign, sign));
+            var sign = Math.Max(L.S(24), r.Height * 3 / 10) * 4 / 3;
+            Shapes.Glyph(g, Glyph.Pause, sign, ink, new Rectangle((int)X(0.62f), (int)((top + floor) / 2 - sign / 2f), sign, sign));
             return;
         }
         g.DrawLines(pen, [new PointF(X(0), top), new PointF(X(0.4f), top), new PointF(X(0.4f) + L.S(6), low), new PointF(X(1), low)]);

@@ -208,6 +208,20 @@ extension's tokens, so the two products look like one. Every word is in `WindowT
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
 tracker's views and kept in memory only.
 
+**The glyphs are Viblyy's own** (2026-10-09, Elliot's choice, approved in a preview before
+any of it was built). Until then the window typed them from Segoe Fluent Icons, Windows'
+icon font. Now each is path data on a square of 16 — a line of 1.4 with round ends, like
+the curve in the mark, and after a bar what is filled — in `Glyph` (`Ui/Theme.cs`), read by
+`PathData` and drawn by `Shapes.Glyph` (`Ui/Controls.cs`). No icon font and no library.
+A glyph on a row or a tile is 20 px and one in a button or a tick's disc 14, where the
+font's were 16 and 12: the font's glyphs filled their square with a thin line, and these
+keep air round a thicker one. *Settings* is two sliders and not a cog, and *Theme* a disc
+half filled. The Mac window (`Viblyy.Mac/Ui/Icons.cs`) and the extension's two pages hold
+the same paths, and `tools/verify-glyphs.mjs` holds the three together, holds every path to
+what `PathData` can read, and fails if the Windows app names an icon font again.
+**Not built and not run**: written on a machine with no .NET SDK, so the Windows drawing
+has been seen only as the same paths in a browser.
+
 **Today's numbers are kept on disk** (2026-09-26, from the review of Wispr Flow's home,
 whose total words, words a minute and day streak lead its first page). `DailyTotals` counts
 an answer when the music comes back up, on the day it went down, with the seconds it stayed

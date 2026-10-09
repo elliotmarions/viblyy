@@ -515,8 +515,8 @@ public sealed class ViblyyWindow : Window
             _refresh.Add(item.Refresh);
         }
         Item(0, Icons.Music, WindowText.SettingsMusic, () => (WindowText.MusicSummary(Prefs.ReadMode(), Prefs.ReadDuckLevel(), _last.View.DuckAt), false));
-        Item(1, Icons.Globe, WindowText.SettingsConnections, ConnectionsSummary);
-        Item(2, Icons.Power, WindowText.SettingsGeneral, () => (WindowText.GeneralSummary(_p.IsDark ? AppTheme.Dark : AppTheme.Light), false));
+        Item(1, Icons.Link, WindowText.SettingsConnections, ConnectionsSummary);
+        Item(2, Icons.Settings, WindowText.SettingsGeneral, () => (WindowText.GeneralSummary(_p.IsDark ? AppTheme.Dark : AppTheme.Light), false));
 
         var quit = new PushButton(_p, "Quit Viblyy") { HorizontalAlignment = HorizontalAlignment.Left };
         quit.Click += (_, _) => _do.Quit();

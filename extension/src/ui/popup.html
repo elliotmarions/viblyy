@@ -243,25 +243,29 @@
 <body>
   <!--
     The icons live in a sprite rather than in JS strings: the markup stays together
-    with the rest of the page, and `<use>` can be created without innerHTML. Strokes of
-    one weight, drawn after the glyphs the app takes from Segoe Fluent Icons — which a
-    browser on a Mac does not have, so they are drawn rather than borrowed.
+    with the rest of the page, and `<use>` can be created without innerHTML. They are
+    Viblyy's own glyphs: a line of one weight on a square of 16, each one path, and the
+    same paths as the Windows app and the Mac app draw. tools/verify-glyphs.mjs holds
+    the copies together.
   -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <symbol id="i-arrow" viewBox="0 0 16 16">
-      <path d="M6 3.5 10.5 8 6 12.5"/>
+      <path d="M6 3.5l4.5 4.5l-4.5 4.5"/>
     </symbol>
     <symbol id="g-music" viewBox="0 0 16 16">
-      <path d="M6 12V3.5l7-1.5V10.5"/><circle cx="4.25" cy="12" r="1.75"/><circle cx="11.25" cy="10.5" r="1.75"/>
+      <path d="M6 11.5v-7.5l6.5 -1.5v7.5 M6 11.5a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0 M12.5 10a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0"/>
     </symbol>
     <symbol id="g-volume-low" viewBox="0 0 16 16">
-      <path d="M2.5 6h2.5l3.5-3v10l-3.5-3h-2.5z"/><path d="M11 6.2a2.6 2.6 0 0 1 0 3.6"/>
+      <path d="M3.5 6.25h2.25l3.25 -2.75v9l-3.25 -2.75h-2.25z M11.25 6.1a2.7 2.7 0 0 1 0 3.8"/>
     </symbol>
     <symbol id="g-tab" viewBox="0 0 16 16">
-      <rect x="1.75" y="3" width="12.5" height="10" rx="1.5"/><path d="M1.75 6h12.5M4 4.5h1"/>
+      <path d="M4 3h8a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M2 6.25h12 M4.4 4.65h1.2"/>
     </symbol>
     <symbol id="g-desktop" viewBox="0 0 16 16">
-      <rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/>
+      <path d="M3.75 2.75h8.5a1.75 1.75 0 0 1 1.75 1.75v5a1.75 1.75 0 0 1 -1.75 1.75h-8.5a1.75 1.75 0 0 1 -1.75 -1.75v-5a1.75 1.75 0 0 1 1.75 -1.75z M5.75 13.5h4.5 M8 11.25v2.25"/>
+    </symbol>
+    <symbol id="g-close" viewBox="0 0 16 16">
+      <path d="M4 4l8 8 M12 4l-8 8"/>
     </symbol>
   </svg>
 
@@ -404,7 +408,7 @@
   -->
   <section class="invite" id="desktop-invite" hidden>
     <button type="button" class="invite-go" id="linkDesktop">
-      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="#g-desktop"/></svg>
       <span class="invite-text">
         <span class="invite-title">Link with Viblyy Desktop</span>
         <span class="invite-sub">For Spotify and Claude Code.</span>
@@ -412,7 +416,7 @@
       <svg class="icon chev" aria-hidden="true"><use href="#i-arrow"/></svg>
     </button>
     <button type="button" class="invite-hide" id="hideInvite" aria-label="Hide this suggestion" title="Hide">
-      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <svg class="icon" aria-hidden="true"><use href="#g-close"/></svg>
     </button>
   </section>
 
