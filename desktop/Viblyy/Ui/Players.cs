@@ -26,7 +26,34 @@ internal static class Players
             try { icon = Icon.ExtractAssociatedIcon(path)?.ToBitmap(); }
             catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException) { }
         }
-        return new PlayerInfo(WindowText.PlayerName(description, source.DisplayName, source.ProcessName), icon);
+        return new PlayerInfo(WindowText.PlayerName(description, source.DisplayName, source.ProcessName), icon) { Source = source };
+    }
+
+    /// <summary>Whether a player already shows this track, so nothing is decoded or redrawn for the same song.</summary>
+    public static bool Shows(PlayerInfo player, PlayingTrack? track) => track is null
+        ? player.Title is null
+        : player.Title == track.Title && player.Artist == track.Artist && (player.Cover is not null || track.Cover is null);
+
+    /// <summary>The player with what it plays now, or with nothing when it no longer says.</summary>
+    public static PlayerInfo With(PlayerInfo player, PlayingTrack? track) => track is null
+        ? player with { Title = null, Artist = null, Cover = null }
+        : player with { Title = track.Title, Artist = track.Artist, Cover = FromBytes(track.Cover) };
+
+    /// <summary>A cover as the player sent it. Null when it sent none, or not an image GDI+ can read.</summary>
+    public static Image? FromBytes(byte[]? bytes)
+    {
+        if (bytes is null || bytes.Length == 0) return null;
+        try
+        {
+            using var stream = new MemoryStream(bytes);
+            using var loaded = Image.FromStream(stream);
+            // A copy: an image read from a stream needs the stream for as long as it lives.
+            return new Bitmap(loaded);
+        }
+        catch (Exception e) when (e is ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The name alone, of something playing that nothing has turned down yet.</summary>

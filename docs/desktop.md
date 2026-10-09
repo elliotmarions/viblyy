@@ -63,15 +63,54 @@ A double click on the icon, *Open Viblyy* at the top of the menu, *Open Viblyy* 
 flyout, or starting the app again from the Start menu opens the window (D8). A start by hand opens it; a start with Windows
 does not — the icon, nothing more. It has two pages:
 
-- **Now** — whether the music is down, for how long and who answered; *Music back up now*;
-  the program that was turned down, with its own icon; one suggested next step; three
-  numbers — answers today, minutes of quiet reading today, days in a row; the music's level
-  over the last fifteen minutes, one dip per answer, named after the session; the sessions
-  it follows, each with *Follow only this* on hover; and today's answers as a list, the
-  latest first. Until the setup is done or skipped it is the setup instead (below).
-- **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
-  *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
-  Windows*, *Theme*, the log, the privacy policy, quit.
+- **Now** — on the left, one card: what is playing, with its cover; how loud it is;
+  whether the music is down, for how long and who answered; *Music back up now*; the
+  music's level over the last fifteen minutes, one dip per answer, named after the session;
+  and three numbers as its foot — answers today, minutes of quiet reading today, days in a
+  row. On the right, two cards: the sessions it follows, each with *Follow only this* on
+  hover, and today's answers as a list, the latest first. One suggested next step stands
+  over both. Until the setup is done or skipped it is the setup instead (below).
+- **Settings** — three pages named down the left, each with a line that says how it
+  stands: **Music** (*What to do*, when the music goes down, *Turn down to*, which sessions
+  move the music), **Connections** (the hooks, WSL, Claude Desktop, music in Chrome, and
+  *Before you uninstall*) and **General** (*Start with Windows*, *Theme*, the account, the
+  log, the privacy policy). Quit is at the foot of that column.
+
+**Across the window, never down it** (2026-10-09, Elliot's choice, worked out in a preview
+before any of it was built). The window was 840 wide and as tall as Now needed, close to a
+square, and Settings was one column of fourteen rows to scroll. It opens at **1120 × 630**
+now, the proportion of a screen, and goes no narrower than **960 × 540**, the least at which
+both pages still stand side by side; on a screen smaller than that the page scrolls instead
+of stacking (`StatusWindow.Least`, `LayoutNow`, `LayoutSettings`). A size nobody dragged to
+is no longer fitted to the page: the page is fitted to the window.
+
+- **Now is two columns with one top and one bottom.** The music's card on the left is as
+  tall as the page; the sessions' card takes up to four rows (then "and 2 more") and
+  today's list takes what is left, with as many rows as fit before "and 12 earlier".
+- **The card moves with the music** (`HeroCard`). A duck and a restore are fades, so the
+  level, the dot at the end of the curve and the card's colour take the same 0.8 s: green
+  while the music plays, lavender while it is down. The bars on the cover move only while
+  something is heard playing. With Windows' animations off nothing moves.
+- **The track and its cover** come from Windows' media controls
+  (`MediaControls.TrackAsync`, through the same WASAPI/SMTC bridge as Pause), asked every
+  three seconds while the window or the flyout is open. They are drawn and forgotten: not
+  in the log, not in a file. A player that gives no cover gets a box in the brand's colours
+  with its own icon; so do the tabs, whose music is the extension's to name.
+- **The sentence under the title says who, and nothing else** (`WindowText.WhyShort`).
+  "The music comes back when you send your next message" stood there at every answer and
+  said the same thing each time. It is still whole while no session has been seen.
+- **Settings' tiles share the page**, the way the setup's do: three to a row, four as two
+  rows of two, and a row that is not full is shared out. Music has a picture over its
+  tiles — one answer, from the send to the next send, and the music's level through it —
+  which moves when a choice under it changes (`HowView`). The names are new: *Behaviour*
+  became Music, *Where Viblyy listens* Connections, and *Appearance*, *Account* and
+  *About* are General. *Start with Windows* moved there from Behaviour.
+
+**Not built or run when this was written.** The machine it was written on has no .NET SDK,
+and no CI run was spent on it; the first build is the first proof. The flyout keeps its
+shape (it shows the track and the cover, and the short sentence); an acrylic backdrop for
+it was left out, because WinForms' opaque painting fights it and it cannot be judged blind.
+The Mac's window is untouched.
 
 **The first start is a setup that ends with the music going down** (2026-09-26, from a
 review of Wispr Flow's first run, whose team found that people who only tried it inside the
@@ -100,8 +139,9 @@ when the setup opens (`FitToNow`), and that was on the welcome, the shortest: 44
 the steps after it need 466 to 605, so eleven of the fifteen step-and-answer combinations
 had to be scrolled. `SetupCard.HeightFor` is now the tallest any step can be, whatever was
 answered — every row of *Connect*, the longest sentence a step can open with, the last
-step's hint — so the window opens at 840 × 605 and no step scrolls, at 720 wide and 1200
-too. *Back*, *Next* and *Skip setup* stay in one place from step to step; the tiles of the
+step's hint — so the window opened at 840 × 605 and no step scrolled, at 720 wide and 1200
+too. (Since 2026-10-09 the window is 1120 × 630 and the setup stands in its middle, at
+most 776 wide, the width it was drawn for.) *Back*, *Next* and *Skip setup* stay in one place from step to step; the tiles of the
 first three steps take the room they are given, drawn a size up with their names on one
 line across the row; the welcome stands in the middle.
 

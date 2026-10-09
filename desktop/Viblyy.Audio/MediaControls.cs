@@ -1,7 +1,14 @@
 using System.Collections.Concurrent;
 using Windows.Media.Control;
+using Windows.Storage.Streams;
 
 namespace Viblyy.Audio;
+
+/// <summary>
+/// What a player says it is playing, for the window: the title, the artist, and the cover as
+/// the bytes of an image when the player gives one. Shown and forgotten; nothing writes it down.
+/// </summary>
+public sealed record PlayingTrack(string Title, string Artist, byte[]? Cover);
 
 /// <summary>
 /// One SMTC session - what Windows shows in the media popup by the volume key.
@@ -307,6 +314,63 @@ public sealed class MediaControls
         // already started, must not linger as a debt we try to pay forever.
         _pausedByUs.Clear();
         return resumed;
+    }
+
+    /// <summary>A cover larger than this is not a cover; nothing that size is read into memory.</summary>
+    private const ulong LargestCover = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// What the player behind an audio source says it is playing. Null when SMTC knows no
+    /// such session, or the session names no title. A browser's session is left alone here
+    /// as everywhere else: its tabs are the extension's to name.
+    /// </summary>
+    public static async Task<PlayingTrack?> TrackAsync(AudioSource source, CancellationToken ct = default)
+    {
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return null;
+
+        foreach (var session in Sessions(manager))
+        {
+            try
+            {
+                var appId = session.SourceAppUserModelId ?? "";
+                if (MediaSession.IsBrowserHostedId(appId)) continue;
+                if (!MediaSession.MatchesSource(appId, source.ProcessName, source.PackageFamily)) continue;
+
+                var props = await session.TryGetMediaPropertiesAsync().AsTask(ct).ConfigureAwait(false);
+                var title = props?.Title ?? "";
+                if (props is null || title.Trim().Length == 0) return null;
+                var cover = await CoverAsync(props.Thumbnail, ct).ConfigureAwait(false);
+                return new PlayingTrack(title, props.Artist ?? "", cover);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log($"could not read what is playing: {ex.Message}");
+            }
+        }
+        return null;
+    }
+
+    private static async Task<byte[]?> CoverAsync(IRandomAccessStreamReference? thumbnail, CancellationToken ct)
+    {
+        if (thumbnail is null) return null;
+        try
+        {
+            using var stream = await thumbnail.OpenReadAsync().AsTask(ct).ConfigureAwait(false);
+            if (stream.Size == 0 || stream.Size > LargestCover) return null;
+            var size = (uint)stream.Size;
+            using var reader = new DataReader(stream);
+            await reader.LoadAsync(size).AsTask(ct).ConfigureAwait(false);
+            var bytes = new byte[size];
+            reader.ReadBytes(bytes);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A title without its picture is still a title.
+            Log($"could not read the cover: {ex.Message}");
+            return null;
+        }
     }
 
     private static async Task<GlobalSystemMediaTransportControlsSessionManager?> ManagerAsync(CancellationToken ct)

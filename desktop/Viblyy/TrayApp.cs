@@ -42,6 +42,9 @@ public sealed class TrayApp : ApplicationContext
     private Ui.Flyout? _flyout;
     private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
+    // What the player says it is playing, asked again every few seconds while a window shows it.
+    private readonly System.Windows.Forms.Timer _trackClock = new() { Interval = 3_000 };
+    private bool _trackBusy;
     private readonly IDisposable _opens;
     private readonly Hotkey _hotkey;
     private readonly Account _account;
@@ -72,6 +75,8 @@ public sealed class TrayApp : ApplicationContext
         // So does the account's offline allowance, and its twice-daily check.
         _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); CheckChatGptLanguage(); };
         _pauseClock.Start();
+        _trackClock.Tick += (_, _) => _ = RefreshTrackAsync();
+        _trackClock.Start();
 
         var file = _log;
         file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
@@ -117,7 +122,11 @@ public sealed class TrayApp : ApplicationContext
             onDucked: outcome =>
             {
                 var player = Ui.Players.Of(outcome);
-                OnUi(() => ShowPlayer(player, NowPlaying.Side.Programs));
+                OnUi(() =>
+                {
+                    ShowPlayer(player, NowPlaying.Side.Programs);
+                    _ = RefreshTrackAsync();
+                });
             },
             mayDuck: () => _account.MayDuck);
 
@@ -187,7 +196,46 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private Ui.StatusWindow Window() => _window ??= new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+    private Ui.StatusWindow Window()
+    {
+        if (_window is null)
+        {
+            _window = new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+            // Opened: the track is asked for at once, not at the clock's next turn.
+            _window.VisibleChanged += (_, _) => _ = RefreshTrackAsync();
+        }
+        return _window;
+    }
+
+    /// <summary>
+    /// The title, the artist and the cover of what the shown player plays, read from Windows'
+    /// media controls (<see cref="Audio.MediaControls.TrackAsync"/>) while the window or the
+    /// flyout is open. Kept in memory for the window to draw, and nowhere else: not in the log,
+    /// not in a file. The tabs' music is the extension's to name, so it is never asked about.
+    /// </summary>
+    private async Task RefreshTrackAsync()
+    {
+        if (_trackBusy || _player is not { Source: { } source } player) return;
+        if (_window?.Visible != true && _flyout?.Visible != true) return;
+        _trackBusy = true;
+        try
+        {
+            var track = await Task.Run(() => global::Viblyy.Audio.MediaControls.TrackAsync(source));
+            // The player may have been replaced, or cleared, while Windows was asked.
+            if (!ReferenceEquals(_player, player) || Ui.Players.Shows(player, track)) return;
+            _player = Ui.Players.With(player, track);
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        catch (Exception e)
+        {
+            _log.Write($"[viblyy] could not read what is playing: {e.Message}");
+        }
+        finally
+        {
+            _trackBusy = false;
+        }
+    }
 
     private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
 
@@ -219,7 +267,12 @@ public sealed class TrayApp : ApplicationContext
     /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
     private void ShowPlayer(Ui.PlayerInfo? player, NowPlaying.Side told)
     {
-        if (player is not null) _player = player;
+        // The same program turned down again keeps the track it was showing, until Windows is
+        // asked anew: a title that blinked away at every answer would read as a new song.
+        if (player is not null)
+            _player = _player is { Title: not null, Source: { } was } before && player.Source is { } source && was.ProcessId == source.ProcessId
+                ? player with { Title = before.Title, Artist = before.Artist, Cover = before.Cover }
+                : player;
         else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host.BrowserListeners > 0)) _player = null;
         else return;
         _window?.Refresh(State());
@@ -734,6 +787,7 @@ public sealed class TrayApp : ApplicationContext
             _opens.Dispose();
             _hotkey.Dispose();
             _pauseClock.Dispose();
+            _trackClock.Dispose();
             _flyout?.Dispose();
             _window?.Dispose();
             _icon.Dispose();

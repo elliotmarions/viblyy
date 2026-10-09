@@ -57,6 +57,42 @@ public class WindowTests
     }
 
     [Fact]
+    public void The_short_sentence_says_who_and_leaves_out_what_brings_the_music_back()
+    {
+        var a = Code("a", @"C:\w\vibly", SessionPhase.Answered);
+        var why = WindowText.WhyShort(Down(a, T0));
+        Assert.Equal("vibly", why.Bold);
+        Assert.Equal(" answered in Claude Code.", why.Rest);
+
+        var working = Code("b", @"C:\w\other", SessionPhase.Working);
+        Assert.Equal(" is working in Claude Code.", WindowText.WhyShort(Up(working)).Rest);
+
+        // Music playing and nobody working: nothing to say.
+        Assert.Equal("", WindowText.WhyShort(Up(a)).Rest);
+        Assert.Null(WindowText.WhyShort(Up(a)).Bold);
+
+        // No session seen yet: the one sentence that says what Viblyy does stays whole.
+        Assert.Equal(WindowText.Why(TrackerView.Empty), WindowText.WhyShort(TrackerView.Empty));
+    }
+
+    [Fact]
+    public void Settings_say_how_each_page_stands()
+    {
+        Assert.Equal("20 % · When it's done", WindowText.MusicSummary(MusicMode.TurnDown, 20, DuckAt.WhenDone));
+        Assert.Equal("Pause · As it arrives", WindowText.MusicSummary(MusicMode.Pause, 20, DuckAt.AsItArrives));
+        Assert.Equal("All connected", WindowText.ConnectionsSummary(0));
+        Assert.Equal("1 not connected", WindowText.ConnectionsSummary(1));
+        Assert.Equal("2 not connected", WindowText.ConnectionsSummary(2));
+        Assert.Equal("Dark theme", WindowText.GeneralSummary(AppTheme.Dark));
+        Assert.Equal("Light theme", WindowText.GeneralSummary(AppTheme.Light));
+        Assert.Equal("Last signal 12 s ago", WindowText.HooksSignal(true, T0.AddSeconds(-12), T0));
+        Assert.Equal("No signal yet since Viblyy started", WindowText.HooksSignal(true, null, T0));
+        Assert.Equal(WindowText.ConnectHint, WindowText.HooksSignal(false, null, T0));
+        Assert.Equal("and 1 more", WindowText.More(1));
+        Assert.Equal("and 3 more", WindowText.More(3));
+    }
+
+    [Fact]
     public void The_title_follows_the_music()
     {
         var a = Code("a", @"C:\w\vibly", SessionPhase.Answered);

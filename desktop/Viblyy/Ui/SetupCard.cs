@@ -435,10 +435,11 @@ internal sealed class SetupCard : Surface
     private bool ShowSlowHint => _step == SetupStep.Try && !_tried && _last is not null && _last.Now - _tryFrom > Slow;
 
     /// <summary>
-    /// The height of the tallest step, whichever is shown. The window is fitted to the page
-    /// once, when the setup opens (StatusWindow.FitToNow), and that was on the welcome, the
-    /// shortest: every step after it had to be scrolled (seen 2026-10-08). With one height the
-    /// window fits them all, and Back and Next stay where they were from step to step.
+    /// The height of the tallest step, whichever is shown. The window was once fitted to the
+    /// page when the setup opened, and that was on the welcome, the shortest: every step after
+    /// it had to be scrolled (seen 2026-10-08). With one height Back and Next stay where they
+    /// were from step to step, and the card fits the window's 630 at the width it is drawn
+    /// for (StatusWindow.LayoutNow).
     /// </summary>
     public int HeightFor(int width) => Enum.GetValues<SetupStep>().Max(step => Tallest(step, width));
 

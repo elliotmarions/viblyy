@@ -140,6 +140,21 @@ public static class WindowText
     }
 
     /// <summary>
+    /// The sentence under the window's title, cut to who: what brings the music back is the
+    /// same every time, and the page shows it happen (Elliot, 2026-10-09). Nothing at all
+    /// while the music plays and no session is working. The whole sentence while no session
+    /// has been seen: it is then the only thing on the page that says what Viblyy does.
+    /// </summary>
+    public static Sentence WhyShort(TrackerView view, DateTimeOffset? now = null, TimeZoneInfo? zone = null)
+    {
+        var why = Why(view, now, zone);
+        var paused = now is { } n && view.IsPaused(n);
+        if (why.Bold is null && !paused && !view.Ducked) return view.Sessions.Count == 0 ? why : new(null, "");
+        var end = why.Rest.IndexOf(". ", StringComparison.Ordinal);
+        return end < 0 ? why : why with { Rest = why.Rest[..(end + 1)] };
+    }
+
+    /// <summary>
     /// The mode only reaches Claude Code, whose answer is seen being written to its transcript.
     /// Claude Desktop's chat, the ChatGPT app and Codex go on ducking when the answer is done.
     /// </summary>
@@ -459,6 +474,54 @@ public static class WindowText
             : "";
 
     public static string Earlier(int n) => n == 1 ? "and 1 earlier" : $"and {n} earlier";
+
+    /// <summary>Under the sessions the Now page has room for, how many it has not.</summary>
+    public static string More(int n) => n == 1 ? "and 1 more" : $"and {n} more";
+
+    /// <summary>Where the player's name would stand, when nothing has been heard playing. The extension's popup says the same.</summary>
+    public const string NoMusic = "No music playing";
+
+    /// <summary>Today's list before its first answer.</summary>
+    public const string NoAnswersYet = "No answers yet today";
+
+    // Settings: three pages, named in a column on the left, each with a line that says how
+    // it stands without opening it (2026-10-09).
+
+    public const string SettingsMusic = "Music";
+    public const string SettingsConnections = "Connections";
+    public const string SettingsGeneral = "General";
+
+    /// <summary>"20 % · When it's done", "Pause · As it arrives".</summary>
+    public static string MusicSummary(MusicMode mode, int percent, DuckAt at) =>
+        $"{(mode == MusicMode.Pause ? WhatPause : Percent(percent))} · {(at == DuckAt.AsItArrives ? WhenArrives : WhenDone)}";
+
+    /// <summary>How many of the places someone uses Claude in are not connected.</summary>
+    public static string ConnectionsSummary(int missing) => missing switch
+    {
+        0 => "All connected",
+        1 => "1 not connected",
+        _ => $"{missing} not connected",
+    };
+
+    public static string GeneralSummary(AppTheme theme) => theme == AppTheme.Dark ? "Dark theme" : "Light theme";
+
+    /// <summary>The word in the corner of a connection's tile.</summary>
+    public static string Connected(bool connected) => connected ? "Connected" : "Not connected";
+
+    /// <summary>Claude Desktop needs no connecting, so its tile says what Viblyy does with it.</summary>
+    public const string DesktopFollowed = "Following";
+
+    /// <summary>Under "Claude Code hooks": when the last signal came, or what connecting does.</summary>
+    public static string HooksSignal(bool installed, DateTimeOffset? lastSignal, DateTimeOffset now) =>
+        !installed ? ConnectHint
+        : lastSignal is { } at ? $"Last signal {Duration(now - at, seconds: true)} ago"
+        : "No signal yet since Viblyy started";
+
+    // The picture over the Music settings: one answer, from the send to the next send.
+
+    public const string HowSend = "You send";
+    public const string HowWrites = "Claude writes";
+    public const string HowRead = "You read";
 
     public static string TipTitle(Tip t) => t switch
     {

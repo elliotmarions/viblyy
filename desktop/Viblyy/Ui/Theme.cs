@@ -75,6 +75,7 @@ internal sealed class TypeRamp : IDisposable
         CaptionStrong = Make(Variable ? "Segoe UI Variable Small Semibol" : "Segoe UI Semibold", 12);
         Subtitle = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 20);
         Title = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 28);
+        TitleLarge = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 40);
         Icons = Make(Installed.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 16);
         SmallIcons = Make(Installed.Contains("Segoe Fluent Icons") ? "Segoe Fluent Icons" : "Segoe MDL2 Assets", 12);
     }
@@ -86,6 +87,9 @@ internal sealed class TypeRamp : IDisposable
     public Font BodyStrong { get; }
     public Font Subtitle { get; }
     public Font Title { get; }
+
+    /// <summary>Title large on the Windows ramp: the music's level on the Now page, and nothing else.</summary>
+    public Font TitleLarge { get; }
     public Font Icons { get; }
     public Font SmallIcons { get; }
 
@@ -93,7 +97,7 @@ internal sealed class TypeRamp : IDisposable
 
     public void Dispose()
     {
-        foreach (var f in new[] { Caption, CaptionStrong, Body, BodyStrong, Subtitle, Title, Icons, SmallIcons }) f.Dispose();
+        foreach (var f in new[] { Caption, CaptionStrong, Body, BodyStrong, Subtitle, Title, TitleLarge, Icons, SmallIcons }) f.Dispose();
     }
 }
 
@@ -118,6 +122,7 @@ internal static class Glyph
     public const string Theme = "\uE790";
     public const string Contact = "\uE77B";
     public const string Delete = "\uE74D";
+    public const string Link = "\uE71B";
 
     /// <summary>A session's tile: the chat, a tab in the browser, or a terminal.</summary>
     public static string For(SessionInfo s) => s.Source switch
