@@ -135,7 +135,7 @@ let lastDips = [];
 function paintCurve(dips = [], now = Date.now()) {
   lastDips = dips;
   const svg = document.getElementById('level-curve');
-  const W = 300, UP = 4, DOWN = 26, RAMP = 4;
+  const W = 300, UP = 6, DOWN = 38, RAMP = 4;
   const from = now - CURVE_WINDOW_MS;
   const x = t => Math.min(1, Math.max(0, (t - from) / CURVE_WINDOW_MS)) * (W - 4);
 
@@ -154,9 +154,10 @@ function paintCurve(dips = [], now = Date.now()) {
   if (last[0] < nowX) points.push([nowX, last[1]]);
 
   // The points are kept on the element as well as drawn, so what the curve says can be
-  // read back (verify-level-card.mjs) without parsing a polyline.
+  // read back (verify-level-card.mjs) without parsing a polyline. Its colour is the
+  // card's (`--state` in popup.html): green while the music is up, the brand's ink while
+  // it is down.
   svg.dataset.dips = String(dips.length);
-  svg.classList?.toggle('moved', dips.length > 0);
   svg.querySelector?.('polyline')?.setAttribute('points', points.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
   const dot = svg.querySelector?.('circle');
   dot?.setAttribute('cx', nowX.toFixed(1));
@@ -218,12 +219,15 @@ async function renderStatus() {
       || ((s.session?.pausedTabs ?? []).length > 0 && (s.session?.duckedTabs ?? []).length === 0);
     showStatus({
       // Paused is a state of its own in the picture even though it shares the card's
-      // tint: the strip stands flat and still rather than low and moving.
+      // tint: the bars on the cover stand still rather than move.
       state: paused ? 'ducking paused' : 'ducking',
       // The one number the card exists to show — and no number under pause, where there
       // is no level, only silence.
       meter: paused ? 'Paused' : `${level} %`,
-      line: paused ? 'Music is paused' : `Turned down to ${level} %`,
+      // The app's words since 2026-10-10 (WindowText, "Music down"). The line said the
+      // level too, "Turned down to 15 %", while the number was small; it is the card's
+      // largest thing now, and saying it twice was once too many.
+      line: paused ? 'Music paused' : 'Music down',
       // Null on the manual routes, which have no turn behind them. The main line is
       // true on its own there, and a guess would be worse than silence.
       //
@@ -295,9 +299,10 @@ async function renderStatus() {
 
   if (!driving) {
     showStatus({
-      state: fromDesktop ? 'live' : '',
+      // Up is up, with or without an AI to follow: the card is green while music plays.
+      state: 'live',
       meter: '100 %',
-      line: 'Music is playing',
+      line: 'Music playing',
       sub: fromDesktop ?? 'No AI tab is open yet.',
     });
     return;
@@ -324,7 +329,7 @@ async function renderStatus() {
   showStatus({
     state: 'live',
     meter: '100 %',
-    line: 'Music is playing',
+    line: 'Music playing',
     /*
       THREE PHASES, THREE WORDS, AND NO MECHANISM.
 
@@ -549,28 +554,21 @@ function paintVolume() {
   const slider = document.getElementById('duckVolume');
   const value = Number(slider.value);
 
-  // The value on the slider's left, as the app writes it: "15 %".
+  // The value beside the slider, as the app writes it: "15 %".
   document.getElementById('duckVolumeOut').textContent = `${value} %`;
 
-  slider.setAttribute('aria-valuetext', `${value} percent of the volume`);
   slider.style.setProperty('--pct', `${(value / Number(slider.max)) * 100}%`);
 
-  // The line under the row's name: that a drag is heard, and at the floor why it stops
-  // there — someone dragging all the way down to get silence ends up at 1 % and wonders
-  // why, and the answer belongs where the hand is. It does not repeat the number, since
-  // 2026-09-26: the value beside the slider already says it, and saying it twice in a
-  // row this short was one line too many.
+  // At the floor, why it stops there: someone dragging all the way down to get silence
+  // ends up at 1 % and wonders why, and the answer belongs where the hand is. The rows
+  // have no line under their names since 2026-10-10, so it is the slider's own tip and
+  // what a screen reader is told; the settings page says it in a sentence.
   const atFloor = value <= Number(slider.min);
-  document.getElementById('volumeHelp').textContent = atFloor
-    ? 'The lowest level is 1%. For silence, choose Pause above.'
-    : 'Drag to hear it';
+  slider.title = atFloor ? 'The lowest level is 1%. For silence, choose Pause above.' : '';
+  slider.setAttribute('aria-valuetext', atFloor
+    ? '1 percent, the lowest level. For silence, choose Pause.'
+    : `${value} percent of the volume`);
 }
-
-/** The line under "What to do", in the app's words for the choice that is on. */
-const MODE_DETAIL = {
-  duck: 'Keeps the music playing, quietly',
-  pause: 'Pauses the music, and plays it again when you send',
-};
 
 /*
   WHILE VIBLYY DESKTOP IS LINKED, THE WORK HAPPENS IN THE APP. Since 2026-09-25.
@@ -601,7 +599,6 @@ function handoffLine(s) {
 function paint() {
   document.getElementById('enabled').checked = !!settings.enabled;
   paintSegment('mode', settings.mode);
-  document.getElementById('mode-detail').textContent = MODE_DETAIL[settings.mode] ?? '';
 
   const pct = Math.round(settings.duckVolume * 100);
   document.getElementById('duckVolume').value = String(pct);
