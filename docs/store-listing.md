@@ -354,7 +354,7 @@ chatgpt.com fits in the remaining characters.
 
 | Asset | Requirement | Status |
 |---|---|---|
-| Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **Done** — five at 1280×800 in `store/screenshots/`, numbered in upload order |
+| Screenshots | 1280×800 (or 640×400), minimum 1, maximum 5 | **Done** — five at 1280×800 in `store/screenshots/`, numbered in upload order. 01, 04 and 05 retaken 2026-10-10 and **not uploaded yet** |
 | Small promotional tile | 440×280, no alpha channel | **Done** — `store/promo-tile-440x280.png` |
 | Store listing icon | 128×128, artwork 96×96 with 16px transparent padding | **Done** — `store/listing-icon-128.png` |
 | Marquee tile | 1400×560, no alpha channel | **Done** — `store/marquee-tile-1400x560.png` |
@@ -362,6 +362,20 @@ chatgpt.com fits in the remaining characters.
 `tools/build-icons.mjs` rasterises everything but the screenshots from
 `tools/vibly.svg` — one vector, four crops, and no artwork that exists only as a PNG
 somebody has to remember to redraw.
+
+**The screenshots that show the product are taken, not drawn**, since 2026-10-10:
+`node tools/store-screenshots.mjs` writes 01 and 04 (the popup, music up and music down)
+and 05 (Settings, on Music). Each is the listing's headline over the extension's real page
+— its own markup, `theme.css` and script, run with a stubbed `chrome` that answers as the
+worker does — pictured at 1280×800 by a headless Edge or Chrome. Until then all five were
+drawn once, by hand, and the three with an interface in them had stayed behind two
+redesigns: chips naming Spotify and Claude, which the card dropped on 2026-09-16, and a row
+called "Quiet the music". They are not captures of Chrome with the extension loaded, and
+the tool's header says what that means. 02 and 03 are illustrations with no interface, and
+are the files of 2026-09-05.
+
+One headline to look at again before uploading: 01 says "Knows what you're listening to",
+over a card that now says "Music" and names no service.
 
 The vector sits beside the tool rather than in `extension/icons/`, for the same reason the
 tiles sit in `store/`: the packager copies that directory whole, so a file nothing in the
