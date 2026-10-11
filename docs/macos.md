@@ -135,20 +135,21 @@ before anything is read:
   (`PlayerHandsTests`).
 
   **Since 2026-10-11 the sign-in and the setup are laid out across the window**, as Now and
-  Settings have been since 2026-10-09, and no longer a card 776 wide in its middle. **The
-  Mac is ahead of Windows here**: the Windows window still has the card, and is to follow.
+  Settings have been since 2026-10-09, and no longer a card 776 wide in its middle. The
+  Windows window has the same since the same day, written the same way, and the reasons
+  are in [`desktop.md`](desktop.md), "The setup is laid out across".
   - *The sign-in and the welcome* are Now's two columns (`SetupCard.Cover`). On the left
     the mark and the name (`Mark`, drawn from the icon's own stroke), the words and the
     buttons, over the brand's colour fading out of one corner. On the right viblyy.com's
     demo, running (`DemoStage`): a window with Claude in it over a player; a question is
     typed and sent and the music comes up, the answer is written a word at a time, it is
-    done and the music steps back. The two questions and answers are the site's, word for
-    word and at its pace (`WindowText.DemoTurns`; `site/index.html`, `TURNS`). Three
-    things differ from the site, on purpose: the player stands under the chat, the card
-    being tall where the site is wide; it says "Spotify" where the site says another tab,
-    since the app turns a player down; and what is shown is a matter of the time alone,
-    with the site's lots drawn the same every time, so `Viblyy.Mac.Snap` can draw a moment
-    of it (`DemoStage.Still`, and `--film` for ten pictures a second of its first turn).
+    done and the music steps back. What it shows at a moment is `DemoLoop`'s (Viblyy.Core),
+    which the Windows window draws from too: the site's two questions and answers word for
+    word and at its pace, held to the site by `tools/verify-demo-turns.mjs`. The player
+    stands under the chat, the card being tall where the site is wide, and it says
+    "Spotify" where the site says another tab, since the app turns a player down.
+    `Viblyy.Mac.Snap` draws a moment of it (`DemoStage.Still`, and `--film` for ten
+    pictures a second of its first turn).
     It does not yet stand still for someone who has asked macOS to reduce motion, as the
     site does for `prefers-reduced-motion`.
   - *Every step after the welcome* is Settings: the steps named down the left
@@ -160,10 +161,10 @@ before anything is read:
     chosen; "Connect" is the tiles of Settings' Connections page, each with its state in
     the corner; the last step is the curve over the two things to do.
   - *Music in Chrome has a button, Get the extension*, in the setup's Connect step and on
-    Settings' Connections page, while no browser is linked: it opens the extension's page
-    in the Chrome Web Store (`WindowText.ExtensionUrl`). The app cannot tell an extension
-    that is not installed from one whose link is off, so the link is what the button
-    follows.
+    Settings' Connections page, while no browser is linked, and the Now page's tip about
+    Chrome has it for its button: it opens the extension's page in the Chrome Web Store
+    (`WindowText.ExtensionUrl`). The app cannot tell an extension that is not installed
+    from one whose link is off, so the link is what the button follows.
 
   **None of this has run on a Mac either**: the pictures are `Viblyy.Mac.Snap`'s, and the
   demo has been seen as pictures of its moments, never moving in a window.

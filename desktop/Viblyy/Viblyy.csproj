@@ -28,6 +28,11 @@
     <EmbeddedResource Include="viblyy.ico" LogicalName="viblyy.ico" />
   </ItemGroup>
 
+  <!-- desktop/Viblyy.Snap draws the window to PNG files, and the window is internal. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Viblyy.Snap" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Viblyy.Audio\Viblyy.Audio.csproj" />
     <ProjectReference Include="..\Viblyy.Core\Viblyy.Core.csproj" />

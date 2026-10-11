@@ -10,29 +10,38 @@ internal sealed record AccountView(AccountStatus Status, string? Email, bool Wai
 }
 
 /// <summary>
-/// Sign in, as Wispr Flow asks for it: a card that says what the account is, and one button
-/// that opens the browser. The browser hands the code back through <c>viblyy://</c>; "Paste
-/// code" is the way back when that link cannot open the app (docs/accounts.md, "The way back").
+/// Sign in, as Wispr Flow asks for it: what the account is, and one button that opens the
+/// browser. The browser hands the code back through <c>viblyy://</c>; "Paste code" is the
+/// way back when that link cannot open the app (docs/accounts.md, "The way back").
 ///
-/// Drawn like the setup's cards: 32 px inside, the title in the Title style, a sentence under
-/// it, the buttons, and one line that says where the sign-in stands.
+/// Since 2026-10-11 it is laid out as the setup's welcome, which comes after it
+/// (<see cref="Cover"/>): the mark, the title, a sentence under it, the buttons and one line
+/// that says where the sign-in stands, in the card on the left; and on the right what is
+/// being signed in to, happening (<see cref="DemoStage"/>). It is a page and not a card:
+/// its fill is the page's, and it has no line.
 /// </summary>
 internal sealed class AccountCard : Surface
 {
     private readonly FluentButton _signIn, _paste;
+    private readonly DemoStage _demo;
     private AccountView _view = AccountView.NotRequired;
-    private int _textWidth;
+    private Rectangle _card;
+    private int _textTop, _textWidth;
 
     public AccountCard(Look look, Action signIn, Action paste) : base(look)
     {
-        Radius = 8;
         AccessibleRole = AccessibleRole.Grouping;
         _signIn = new FluentButton(look, "", ButtonKind.Primary);
         _signIn.Click += (_, _) => signIn();
         _paste = new FluentButton(look, WindowText.AccountPaste);
         _paste.Click += (_, _) => paste();
-        Controls.AddRange([_signIn, _paste]);
+        _demo = new DemoStage(look);
+        Controls.AddRange([_signIn, _paste, _demo]);
     }
+
+    public override Color Fill => L.P.Page;
+
+    public override Color? Border => null;
 
     public void Show(AccountView view)
     {
@@ -48,37 +57,37 @@ internal sealed class AccountCard : Surface
 
     private string Progress => WindowText.AccountProgress(_view.Waiting, _view.Busy, _view.Problem);
 
-    // 60 characters of body text at most, as Windows' typography asks of prose.
-    private int TextWidth(int width) => Math.Min(width - L.S(32) * 2, L.S(560));
-
-    public int HeightFor(int width) => Arrange(width, apply: false);
+    private int Tall(string text, Font font) => Rich.Measure([new Run(text, font, L.P.Text2)], _textWidth).Height;
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
-        Arrange(Width, apply: true);
+        var S = L.S;
+        var (left, right) = Cover.Columns(L, Width, Height);
+        _card = left;
+        _demo.Bounds = right;
+        var pad = S(Cover.Pad);
+        // 60 characters of body text at most, as Windows' typography asks of prose.
+        _textWidth = Math.Min(left.Width - pad * 2, S(560));
+
+        // The title, the two sentences and the buttons, in the middle of what is under the mark.
+        var words = L.T.Title.Height + S(8) + Tall(WindowText.AccountBody(_view.Status), L.T.Body) + S(8) + Tall(WindowText.AccountWays, L.T.Caption);
+        var block = words + S(24) + S(32) + (Progress.Length > 0 ? S(16) + Tall(Progress, L.T.Caption) : 0);
+        _textTop = Math.Max(pad + S(36) + S(24), (Height - block) / 2);
+        var y = _textTop + words + S(24);
+        var sign = _signIn.Natural;
+        _signIn.Bounds = new Rectangle(pad, y, sign.Width, sign.Height);
+        var paste = _paste.Natural;
+        _paste.Bounds = new Rectangle(_signIn.Right + S(8), y, paste.Width, paste.Height);
         Tint();
     }
 
-    private int Arrange(int width, bool apply)
+    /// <summary>The buttons stand on the card, whose colour fades, and take the colour it has where they are.</summary>
+    public override void Tint()
     {
-        var S = L.S;
-        var pad = S(32);
-        var textW = TextWidth(width);
-        var y = pad + L.T.Title.Height + S(8);
-        y += Rich.Measure([new Run(WindowText.AccountBody(_view.Status), L.T.Body, L.P.Text2)], textW).Height + S(8);
-        y += Rich.Measure([new Run(WindowText.AccountWays, L.T.Caption, L.P.Text3)], textW).Height + S(24);
-        if (apply)
-        {
-            _textWidth = textW;
-            var sign = _signIn.Natural;
-            _signIn.Bounds = new Rectangle(pad, y, sign.Width, sign.Height);
-            var paste = _paste.Natural;
-            _paste.Bounds = new Rectangle(_signIn.Right + S(8), y, paste.Width, paste.Height);
-        }
-        y += S(32);
-        if (Progress.Length > 0) y += S(16) + Rich.Measure([new Run(Progress, L.T.Caption, L.P.Text2)], textW).Height;
-        return y + pad;
+        base.Tint();
+        foreach (var button in new[] { _signIn, _paste })
+            button.BackColor = Cover.ColorAt(L.P, _card, new Point(button.Left + button.Width / 2, button.Top + button.Height / 2));
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -86,8 +95,9 @@ internal sealed class AccountCard : Surface
         var p = L.P;
         var g = e.Graphics;
         var S = L.S;
-        var x = S(32);
-        var y = S(32);
+        Cover.Paint(g, L, _card);
+        var x = S(Cover.Pad);
+        var y = _textTop;
         TextRenderer.DrawText(g, WindowText.AccountTitle(_view.Status), L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
         y += L.T.Title.Height + S(8);
         y += Draw(g, WindowText.AccountBody(_view.Status), L.T.Body, p.Text2, x, y) + S(8);

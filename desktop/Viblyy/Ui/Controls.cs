@@ -14,13 +14,16 @@ internal static partial class Rich
 {
     private const TextFormatFlags Flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
 
-    public static Size Measure(IReadOnlyList<Run> runs, int width) => Lay(runs, width, null, Point.Empty);
+    public static Size Measure(IReadOnlyList<Run> runs, int width) => Lay(runs, width, null, Point.Empty, out _);
 
-    public static void Draw(Graphics g, IReadOnlyList<Run> runs, int width, Point at) => Lay(runs, width, g, at);
+    /// <summary>Also where the last word ends, from the text's own corner: where a caret after it stands.</summary>
+    public static Size Measure(IReadOnlyList<Run> runs, int width, out Point end) => Lay(runs, width, null, Point.Empty, out end);
 
-    private static Size Lay(IReadOnlyList<Run> runs, int width, Graphics? g, Point at)
+    public static void Draw(Graphics g, IReadOnlyList<Run> runs, int width, Point at) => Lay(runs, width, g, at, out _);
+
+    private static Size Lay(IReadOnlyList<Run> runs, int width, Graphics? g, Point at, out Point end)
     {
-        int x = 0, y = 0, line = 0, widest = 0;
+        int x = 0, y = 0, line = 0, widest = 0, space = 0;
         foreach (var run in runs)
         {
             line = Math.Max(line, run.Font.Height);
@@ -36,9 +39,11 @@ internal static partial class Rich
                 }
                 g?.Let(gr => TextRenderer.DrawText(gr, word, run.Font, new Point(at.X + x, at.Y + y), run.Color, Flags));
                 x += size.Width;
+                space = TrailingSpace(word, run.Font);
             }
         }
         widest = Math.Max(widest, x);
+        end = new Point(x - space, y);
         return new Size(widest, y + line);
     }
 
@@ -686,7 +691,7 @@ internal class Surface : Panel
     }
 
     /// <summary>Gives every child the card's colour, so nothing draws a square patch on it.</summary>
-    public void Tint()
+    public virtual void Tint()
     {
         BackColor = Fill;
         foreach (Control c in Controls) c.BackColor = Fill;

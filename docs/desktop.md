@@ -158,6 +158,52 @@ machine. The tick is the moment's: music stopped before the answer is a number a
 since there is then nothing to turn down. The Mac's setup has all three since the same day,
 in its own way ([`macos.md`](macos.md)): there the players are asked, not the audio.
 
+**The setup is laid out across** (2026-10-11), and so is the sign-in before it. Both were
+still a card 776 wide in the middle of a window whose pages had been laid out across it
+for two days, and the sign-in and the welcome were words on a plain card: nothing on
+either happened. What the steps ask and in what order is unchanged, and everything said of
+them above still holds, except where they stand.
+
+- *The sign-in and the welcome* are Now's two columns (`Cover`). On the left the mark and
+  the name (`Mark`, drawn from the icon's own stroke), the words and the buttons, over the
+  brand's colour fading out of one corner. On the right viblyy.com's demo, running
+  (`DemoStage`): a window with Claude in it over a player; a question is typed and sent
+  and the music comes up, the answer is written a word at a time, it is done and the music
+  steps back. A first try drew the answer as bars and the level as a curve, and was asked
+  what it was (Elliot, 2026-10-11); the site's demo needs no asking. What it shows at a
+  moment is a matter of the time alone (`DemoLoop` in Viblyy.Core, which both apps draw
+  from): the site's two questions and answers word for word, at the site's pace, with its
+  lots drawn the same every time. `tools/verify-demo-turns.mjs` holds the apps to the
+  site, so a word or a pause changed there fails here. Three things differ from the site,
+  on purpose: the player stands under the chat, the card being tall where the site is
+  wide; it says "Spotify" where the site says another tab, since the app turns a program
+  down; and the window keeps to its one face where the site sets two readouts in a second.
+  With Windows' animations turned off it stands still at one moment, as the site does for
+  `prefers-reduced-motion`.
+- *Every step after the welcome* is Settings: the steps named down the left (`StepItem`),
+  each with what was answered under it once it has been open and a tick that goes back to
+  it, *Skip setup* at that column's foot where Settings has Quit, and the open step on the
+  right with *Back* and *Next* at the bottom. The page is as tall as the window whatever it
+  shows, so `SetupCard.HeightFor` is gone, and "Step 2 of 5" with it: the column says it.
+  "When" and "What" are drawn by the picture over Settings' Music page (`HowView`), which
+  moves as a tile is chosen, in the place of a small picture in each tile; "Connect" is
+  the tiles of Settings' Connections page, each with its state in the corner; the last
+  step is the curve over the two things to do, as tiles and no longer a list beside it.
+- *The way to the extension.* Music in Chrome has a button, *Get the extension*, in the
+  setup's Connect step and on Settings' Connections page, while no browser is linked; and
+  the Now page's tip about Chrome has it for its button, where it said "Got it". It opens
+  the extension's page in the Chrome Web Store (`WindowText.ExtensionUrl`, the address the
+  site links to). The app cannot tell an extension that is not installed from one whose
+  link is off, so the link is what the button follows. The tip is not closed by it: it
+  goes by itself once a browser is linked.
+
+`desktop/Viblyy.Snap` draws the window to PNG files — the sign-in, every step, Now and
+Settings' Connections, in both themes — without bringing it up on the screen:
+`dotnet run --project desktop/Viblyy.Snap -- <folder>`, and `--film` for ten pictures a
+second of the demo's first turn. It is what the Mac's `Viblyy.Mac.Snap` is, and how this
+change was looked at: **as pictures at 100 %, never in the running app**, so the demo has
+been seen moment by moment and not moving, and nothing in the new setup has been clicked.
+
 Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
 on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy
 before — the old welcome closed (`WelcomeClosed`), Claude Code's hooks in, or any setting

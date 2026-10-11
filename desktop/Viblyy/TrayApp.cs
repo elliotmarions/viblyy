@@ -317,7 +317,8 @@ public sealed class TrayApp : ApplicationContext
         SignOut: () => _ = _account.SignOutAsync(),
         DeleteAccount: DeleteAccount,
         PrepareUninstall: PrepareUninstall,
-        Quit: Quit);
+        Quit: Quit,
+        OpenExtension: () => Open(WindowText.ExtensionUrl));
 
     private Ui.WindowState State()
     {

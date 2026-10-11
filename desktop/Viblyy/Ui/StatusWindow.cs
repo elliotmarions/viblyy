@@ -66,7 +66,15 @@ internal sealed record WindowActions(
     Action SignOut,
     Action DeleteAccount,
     Action PrepareUninstall,
-    Action Quit);
+    Action Quit,
+    Action OpenExtension)
+{
+    /// <summary>For a window that is only looked at: the screenshots (desktop/Viblyy.Snap).</summary>
+    public static readonly WindowActions None = new(
+        () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+        _ => Task.CompletedTask, () => Task.CompletedTask, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { },
+        _ => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+}
 
 /// <summary>
 /// Viblyy's window: Now, with the music and the sessions it follows, and Settings.
@@ -139,6 +147,7 @@ internal sealed class StatusWindow : Form
     private int? _pendingLevel;
     private readonly FluentButton _connectHooks;
     private readonly FluentButton _connectWsl;
+    private readonly FluentButton _getExtension;
     private readonly FluentButton _signOut;
     private readonly ToggleSwitch _autostartSwitch;
     private readonly TextBlock _footer;
@@ -172,7 +181,7 @@ internal sealed class StatusWindow : Form
         _hero = new HeroCard(_look, _bringBack);
         _following = new FollowingCard(_look, () => _last is null ? "" : WindowText.FollowHint(_last.View));
         _today = new TodayCard(_look);
-        _setup = new SetupCard(_look, actions, LayoutPages, FinishSetup);
+        _setup = new SetupCard(_look, actions, FinishSetup);
         // Signed out, this stands in for the whole page, the setup included: nothing on it
         // moves the music until someone is signed in (Account.MayDuck).
         _account = new AccountCard(_look, _do.SignIn, _do.PasteCode) { Visible = false };
@@ -209,6 +218,8 @@ internal sealed class StatusWindow : Form
         // for the music, the icon onto the taskbar. Its button does it; its cross closes it.
         _tip = new TipCard(_look, tip =>
         {
+            // The way to the extension is not the end of the tip: it stays until a browser is linked.
+            if (tip == Tip.LinkChrome) { _do.OpenExtension(); return; }
             if (tip == Tip.ConnectCode) _do.ConnectHooks();
             else if (tip == Tip.AsItArrives) _do.SetDuckAt(DuckAt.AsItArrives);
             _do.CloseTip(tip);
@@ -258,8 +269,12 @@ internal sealed class StatusWindow : Form
             _connectHooks, HooksState, claude: true);
         _desktopTile = new SettingTile(_look, Glyph.Chat, WindowText.ClaudeDesktop,
             () => ("Followed automatically, whether its window is open or minimised", false), null, DesktopState, claude: true);
+        // Not linked may be an extension not installed, which the app cannot tell from one
+        // whose link is off: while nothing is linked, the button is the way to the extension.
+        _getExtension = new FluentButton(_look, WindowText.GetExtension);
+        _getExtension.Click += (_, _) => _do.OpenExtension();
         _browserTile = new SettingTile(_look, Glyph.Globe, WindowText.BrowserMusic,
-            () => (WindowText.BrowserHint(_last?.BrowserLinked == true), false), null, BrowserState, claude: true);
+            () => (WindowText.BrowserHint(_last?.BrowserLinked == true), false), _getExtension, BrowserState, claude: true);
         _connectWsl = new FluentButton(_look, "Connect");
         _connectWsl.Click += (_, _) =>
         {
@@ -344,6 +359,27 @@ internal sealed class StatusWindow : Form
 
     /// <summary>Set when the app is quitting, so closing really closes.</summary>
     public bool Quitting { get; set; }
+
+    /// <summary>For the screenshots: shown without taking the keyboard from whoever is typing.</summary>
+    public bool Quiet { get; init; }
+
+    protected override bool ShowWithoutActivation => Quiet;
+
+    /// <summary>For the screenshots: the setup open at a step, with these answers.</summary>
+    public void ShowSetup(SetupStep step, SetupUses uses, bool claudeSeen = false, bool tried = false)
+    {
+        _setupOpen = true;
+        _setup.Show(step, uses, claudeSeen, tried);
+        if (_last is not null) Refresh(_last);
+    }
+
+    /// <summary>For the screenshots: a page of Settings, without bringing the window to the front.</summary>
+    public void ShowSettingsPane(int pane)
+    {
+        _tabs.Selected = 1;
+        ShowPane(pane);
+        if (_last is not null) Refresh(_last);
+    }
 
     public static string Version =>
         typeof(StatusWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
@@ -507,6 +543,7 @@ internal sealed class StatusWindow : Form
         _hasWsl = state.Wsl.Shown;
         _connectWsl.Text = state.Wsl.AllConnected ? "Disconnect" : "Connect";
         _connectWsl.Enabled = !state.Wsl.Busy;
+        _getExtension.Visible = !state.BrowserLinked;
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
         _pause = Prefs.ReadMode() == MusicMode.Pause;
@@ -664,8 +701,7 @@ internal sealed class StatusWindow : Form
     /// <summary>
     /// Now, across the window: what has to be said first in bars over the whole width, then
     /// the music on the left and the sessions and today on the right, with one top and one
-    /// bottom. The sign-in card and the setup stand in the middle instead, at the width they
-    /// were drawn for.
+    /// bottom. The sign-in and the setup stand there instead, as wide and as tall.
     /// </summary>
     private void LayoutNow()
     {
@@ -685,23 +721,15 @@ internal sealed class StatusWindow : Form
 
         if (_cover)
         {
-            var w = Math.Min(width, S(776));
-            var x = margin + (width - w) / 2;
-            if (_account.Visible)
+            // What is left of the window's height, as the page they stand in for has it.
+            var tall = Math.Max(_now.ClientSize.Height - y - bottom, S(420));
+            foreach (var cover in new Surface[] { _account, _setup })
             {
-                var h = _account.HeightFor(w);
-                _account.Bounds = new Rectangle(x, y + scroll, w, h);
-                _account.Tint();
-                y += h;
+                if (!cover.Visible) continue;
+                cover.Bounds = new Rectangle(margin, y + scroll, width, tall);
+                cover.PerformLayout();
             }
-            if (_setup.Visible)
-            {
-                var h = _setup.HeightFor(w);
-                _setup.Bounds = new Rectangle(x, y + scroll, w, h);
-                _setup.Tint();
-                y += h;
-            }
-            _now.AutoScrollMinSize = new Size(0, y + bottom);
+            _now.AutoScrollMinSize = new Size(0, y + tall + bottom);
             return;
         }
 

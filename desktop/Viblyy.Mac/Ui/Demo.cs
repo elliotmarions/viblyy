@@ -56,19 +56,12 @@ public sealed class Mark : Control
 /// first word, the field with its button, and the player's cover, nine bars and readout.
 ///
 /// Drawn, with a clock of its own that runs only while it is on the screen. What is shown
-/// is a matter of the time alone (<see cref="At"/>), so a moment of it can be drawn still.
+/// is a matter of the time alone (<see cref="DemoLoop"/>, which the Windows window draws
+/// from too), so a moment of it can be drawn still.
 /// </summary>
 public sealed class DemoStage : Control
 {
-    // The site's pace, in milliseconds: the first look, a letter of the question, the pause
-    // before it is sent, the dots before the first word, a word of the answer (the site
-    // draws 62 to 102 by lot; this is the middle), the pause before the music steps back,
-    // and the reading.
-    private const double Hold = 2600, PerLetter = 34, BeforeSend = 450, Thinking = 1100, PerWord = 82, BeforeDown = 350, Reading = 3800;
-    // The music's way up or down, and how often a bar takes a new height.
-    private const double FadeMs = 1100, BarMs = 210;
     private const double Low = Prefs.DefaultDuckLevel / 100.0;
-    private const int Bars = 9;
 
     private static readonly (string Question, string Answer)[] Turns = WindowText.DemoTurns;
     private static readonly FontFamily Mono = new("Cascadia Mono, SF Mono, Menlo, Consolas, monospace");
@@ -104,63 +97,6 @@ public sealed class DemoStage : Control
         };
     }
 
-    /// <summary>What the window shows at a moment: the question sent, the answer as far as it is written, what is typed, and the music.</summary>
-    /// <param name="Up">0 while the music is down and 1 while it is up, between them on its way.</param>
-    /// <param name="Ducked">What the readout says, which changes at once, as the site's does.</param>
-    private readonly record struct Scene(string Question, string Answer, bool Thinking, bool Caret, string Typed, double Up, bool Ducked);
-
-    private static double Length(int turn) =>
-        Turns[turn].Question.Length * PerLetter + BeforeSend + Thinking + Turns[turn].Answer.Split(' ').Length * PerWord + BeforeDown + Reading;
-
-    /// <summary>
-    /// The site's loop as a matter of the time alone. It opens as the site does, on the
-    /// first answer read and the music down; then the turns follow each other for good.
-    /// </summary>
-    private static Scene At(double ms)
-    {
-        if (ms < Hold) return new(Turns[0].Question, Turns[0].Answer, false, false, "", 0, true);
-        var v = (ms - Hold) % Enumerable.Range(0, Turns.Length).Sum(Length);
-        var turn = 1 % Turns.Length;
-        while (v >= Length(turn))
-        {
-            v -= Length(turn);
-            turn = (turn + 1) % Turns.Length;
-        }
-        var before = Turns[(turn + Turns.Length - 1) % Turns.Length];
-        var (question, answer) = Turns[turn];
-
-        // Typed while the answer before it is still up and the music still down.
-        var sendAt = question.Length * PerLetter + BeforeSend;
-        if (v < sendAt)
-            return new(before.Question, before.Answer, false, false, question[..Math.Min(question.Length, (int)(v / PerLetter) + 1)], 0, true);
-
-        var words = answer.Split(' ');
-        double writeAt = sendAt + Thinking, doneAt = writeAt + words.Length * PerWord, downAt = doneAt + BeforeDown;
-        var up = v < downAt ? Ease((v - sendAt) / FadeMs) : 1 - Ease((v - downAt) / FadeMs);
-        if (v < writeAt) return new(question, "", true, false, "", up, false);
-        if (v < doneAt)
-            return new(question, string.Join(' ', words, 0, Math.Min(words.Length, (int)((v - writeAt) / PerWord) + 1)), false, true, "", up, false);
-        return new(question, answer, false, false, "", up, v >= downAt);
-    }
-
-    /// <summary>Slow, fast, slow: the site's curve for the bars on their way up or down.</summary>
-    private static double Ease(double t)
-    {
-        t = Math.Clamp(t, 0, 1);
-        return t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
-    }
-
-    /// <summary>A number from 0 to 1 that is the same every time for the same bar and beat: the site draws by lot, a picture has to be drawn twice alike.</summary>
-    private static double Lot(int bar, int beat)
-    {
-        unchecked
-        {
-            var h = (uint)(bar * 374761393 + beat * 668265263);
-            h = (h ^ (h >> 13)) * 1274126177;
-            return ((h ^ (h >> 16)) & 0xFFFFFF) / (double)0x1000000;
-        }
-    }
-
     private static TextLayout Lay(string text, double size, Color ink, double width = double.PositiveInfinity, double line = double.NaN, bool strong = false, bool mono = false) => new(
         text, new Typeface(mono ? Mono : FontFamily.Default, FontStyle.Normal, strong ? FontWeight.SemiBold : FontWeight.Normal),
         size, new SolidColorBrush(ink), TextAlignment.Left, TextWrapping.Wrap, maxWidth: width, lineHeight: line);
@@ -171,7 +107,7 @@ public sealed class DemoStage : Control
         double width = Bounds.Width, height = Bounds.Height;
         if (width < 260 || height < 300) return;
         var ms = Still ?? _run.Elapsed.TotalMilliseconds;
-        var s = At(ms);
+        var s = DemoLoop.At(ms);
 
         // The site's tokens in the window's palette: its page, its two surfaces, its lines.
         // "Hush", the bars' colour while the music is down, is the brand's ink towards the page.
@@ -234,16 +170,14 @@ public sealed class DemoStage : Control
             {
                 for (var i = 0; i < 3; i++)
                 {
-                    var beat = (ms / 1000 - i * 0.15) % 1;
-                    var lit = 0.4 + 0.6 * (1 - Math.Abs(2 * (beat < 0 ? beat + 1 : beat) - 1));
-                    using (g.PushOpacity(lit)) g.DrawEllipse(new SolidColorBrush(p.Text3), null, new Point(x + 3.5 + i * 12, y + 11), 3.5, 3.5);
+                    using (g.PushOpacity(DemoLoop.Dot(i, ms))) g.DrawEllipse(new SolidColorBrush(p.Text3), null, new Point(x + 3.5 + i * 12, y + 11), 3.5, 3.5);
                 }
             }
             else
             {
                 var written = Lay(s.Answer, size, p.Text, answerWidth, line);
                 written.Draw(g, new Point(x, y));
-                if (s.Caret && ms % 900 < 450)
+                if (s.Caret && DemoLoop.CaretLit(ms))
                 {
                     var end = written.HitTestTextPosition(s.Answer.Length);
                     g.DrawRectangle(new SolidColorBrush(p.Claude), null, new Rect(x + end.X + 3, y + end.Y + (end.Height - 14) / 2, 7, 14), 2, 2);
@@ -287,15 +221,11 @@ public sealed class DemoStage : Control
         // low and nearly still while it is down.
         var room = readout - 12 - top;
         if (room < 16) return;
-        var beatNow = (int)(ms / BarMs);
-        var toNext = 1 - Math.Pow(1 - (ms - beatNow * BarMs) / BarMs, 3);
-        var level = Low + (1 - Low) * s.Up;
-        double each = (width - 2 * side - (Bars - 1) * 6) / Bars;
-        for (var i = 0; i < Bars; i++)
+        const int bars = DemoLoop.Bars;
+        var each = (width - 2 * side - (bars - 1) * 6) / bars;
+        for (var i = 0; i < bars; i++)
         {
-            double was = 0.35 + Lot(i, beatNow - 1) * 0.65, now = 0.35 + Lot(i, beatNow) * 0.65;
-            var wobble = was + (now - was) * toNext;
-            var tall = Math.Max(0.04, level * (0.55 + wobble * 0.45 + (wobble - 0.55 - wobble * 0.45) * s.Up)) * room;
+            var tall = DemoLoop.Bar(i, ms, s.Up, Low) * room;
             g.DrawRectangle(music, null, new Rect(side + i * (each + 6), top + room - tall, each, tall), Math.Min(6, tall / 2), Math.Min(6, tall / 2));
         }
     }

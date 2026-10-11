@@ -592,10 +592,15 @@ public static class WindowText
         _ => "Drag its icon from the ^ by the clock onto the taskbar, so you see when Claude is answering.",
     };
 
-    /// <summary>The tip's button. The two that need nothing from Viblyy only close.</summary>
+    /// <summary>
+    /// The tip's button. The one about Chrome opens the extension's page and leaves the tip,
+    /// which goes by itself once a browser is linked; the one that needs nothing from
+    /// Viblyy only closes.
+    /// </summary>
     public static string TipAction(Tip t) => t switch
     {
         Tip.ConnectCode => "Connect Claude Code",
+        Tip.LinkChrome => GetExtension,
         Tip.AsItArrives => "Try As it arrives",
         _ => "Got it",
     };

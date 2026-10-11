@@ -243,6 +243,8 @@ public sealed class ViblyyWindow : Window
         // for the music. Its button does it; its cross closes it.
         var tip = new TipCard(_p, t =>
         {
+            // The way to the extension is not the end of the tip: it stays until a browser is linked.
+            if (t == Tip.LinkChrome) { _do.OpenExtension(); return; }
             if (t == Tip.ConnectCode) _do.ConnectHooks();
             else if (t == Tip.AsItArrives) _do.SetDuckAt(DuckAt.AsItArrives);
             _do.CloseTip(t);
