@@ -52,4 +52,35 @@ public class ScriptTests
         Assert.Contains("<string>--autostart</string>", plist);
         Assert.Contains($"<string>{LoginItem.Label}</string>", plist);
     }
+
+    [Fact]
+    public void The_login_item_names_the_app_it_belongs_to()
+    {
+        var plist = LoginItem.Plist("/Applications/Viblyy.app/Contents/MacOS/viblyy");
+        var bundleId = System.Text.RegularExpressions.Regex.Match(
+            File.ReadAllText(Path.Combine(RepoRoot(), "desktop", "Viblyy.Mac", "Info.plist")),
+            @"<key>CFBundleIdentifier</key>\s*<string>([^<]+)</string>").Groups[1].Value;
+
+        Assert.NotEmpty(bundleId);
+        Assert.Matches(
+            @"<key>AssociatedBundleIdentifiers</key>\s*<array>\s*<string>" + System.Text.RegularExpressions.Regex.Escape(bundleId) + @"</string>\s*</array>",
+            plist);
+    }
+
+    [Fact]
+    public void A_login_item_written_before_it_named_the_app_is_written_again()
+    {
+        const string exe = "/Applications/Viblyy.app/Contents/MacOS/viblyy";
+        var before = LoginItem.Plist(exe).Replace("AssociatedBundleIdentifiers", "Unknown");
+
+        Assert.True(LoginItem.IsStale(before, exe));
+        Assert.False(LoginItem.IsStale(LoginItem.Plist(exe), exe));
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, ".git")) && !File.Exists(Path.Combine(dir.FullName, ".git"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("no repository above the tests");
+    }
 }

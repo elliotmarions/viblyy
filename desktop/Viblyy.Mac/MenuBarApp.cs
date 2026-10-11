@@ -170,11 +170,18 @@ public sealed class MenuBarApp : Application
     /// (Setup.TakeAutostartOffer): an app in the menu bar that is gone after a restart looks
     /// broken. The setup shows the switch, so it is never on without the person seeing where
     /// to turn it off. Not from a disk image, whose path is gone at the next start (RunsFrom).
+    /// An agent an earlier build wrote is written again, so that it names the app (LoginItem).
     /// </summary>
     private void OfferLogin()
     {
         var exe = Environment.ProcessPath ?? "viblyy";
-        if (RunsFrom.Here != Place.Stays || !Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), exe) || LoginItem.IsOn()) return;
+        if (RunsFrom.Here != Place.Stays) return;
+        try
+        {
+            if (LoginItem.Refresh(exe)) Log("[viblyy] Open at login: the agent was written again");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"[viblyy] Open at login: could not write the agent again: {e.Message}"); }
+        if (!Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), exe) || LoginItem.IsOn()) return;
         try
         {
             LoginItem.Set(true, exe);

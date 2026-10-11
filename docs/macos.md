@@ -68,6 +68,13 @@ before anything is read:
   `/Volumes/Viblyy/Viblyy.app`, and a quarantined copy that Finder had not moved ran from
   `/private/var/folders/…/AppTranslocation/<id>/d/Viblyy.app`; each wrote that path into
   Chrome's manifest.
+- **Open at login names the app.** The LaunchAgent carries `AssociatedBundleIdentifiers` with
+  the app's bundle id. Without it System Settings → General → Login Items, and the "Background
+  Items Added" notice at the first start, show the name in the Developer ID certificate — a
+  person's name — where "Viblyy" belongs (told of a friend's Mac, 2026-10-11). An agent written
+  by an earlier build is written again at the next start (`LoginItem.Refresh`). **Not yet seen
+  on a Mac**: Apple's forums say macOS can keep the old name for an agent it has already
+  listed, so check both a Mac that never had Viblyy and one that had 0.1.0.
 - **Updates, told and not installed.** The app is a download, so nothing updates it. Once at
   the start and once a day it reads `https://viblyy.com/mac/latest.json`
   ([`site/mac/latest.json`](../site/mac/latest.json): a version and a link on viblyy.com,
