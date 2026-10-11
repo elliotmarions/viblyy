@@ -579,7 +579,7 @@ internal sealed class SetupCard : Surface
             SetupStep.Try => _tried ? "Done" : "Finish",
             _ => "Next",
         };
-        _next.Kind = s == SetupStep.Try && !_tried ? ButtonKind.Standard : ButtonKind.Primary;
+        _next.Kind = welcome ? ButtonKind.Cover : s == SetupStep.Try && !_tried ? ButtonKind.Standard : ButtonKind.Primary;
         _next.Enabled = s != SetupStep.Where || _uses.Any;
         _back.Visible = !welcome;
         _skip.Visible = s != SetupStep.Try;
@@ -611,6 +611,8 @@ internal sealed class SetupCard : Surface
         SetupStep.Connect => WindowText.ConnectBody,
         _ => _tried ? WindowText.DoneBody : WindowText.TryLead(CurrentDuckAt, Prefs.ReadMode()),
     };
+
+    private static readonly string[] WelcomeLines = [WindowText.WelcomeHeading1, WindowText.WelcomeHeading2];
 
     private bool ShowSlowHint => _step == SetupStep.Try && !_tried && _last is not null && _last.Now - _tryFrom > Slow;
 
@@ -672,13 +674,14 @@ internal sealed class SetupCard : Surface
             _textLeft = pad;
             _textWidth = Math.Min(left.Width - pad * 2, S(560));
             var body = BodyHeight(WindowText.WelcomeBody, _textWidth);
-            var block = L.T.Title.Height * 2 + S(12) + body + S(24) + S(32);
-            _textTop = Math.Max(pad + S(36) + S(24), (height - block) / 2);
-            var buttons = _textTop + L.T.Title.Height * 2 + S(12) + body + S(24);
+            var heading = Cover.HeadingHeight(L, WelcomeLines, _textWidth);
             var next = _next.Natural;
             var skip = _skip.Natural;
+            var block = heading + S(12) + body + S(28) + next.Height;
+            _textTop = Math.Max(pad + S(36) + S(24), (height - block) / 2);
+            var buttons = _textTop + heading + S(12) + body + S(28);
             _next.Bounds = new Rectangle(pad, buttons, next.Width, next.Height);
-            _skip.Bounds = new Rectangle(_next.Right + S(8), buttons, skip.Width, skip.Height);
+            _skip.Bounds = new Rectangle(_next.Right + S(12), buttons + (next.Height - skip.Height) / 2, skip.Width, skip.Height);
             return;
         }
 
@@ -790,10 +793,8 @@ internal sealed class SetupCard : Surface
         if (_step == SetupStep.Welcome)
         {
             Cover.Paint(g, L, _card);
-            TextRenderer.DrawText(g, WindowText.WelcomeHeading1, L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-            y += L.T.Title.Height;
-            TextRenderer.DrawText(g, WindowText.WelcomeHeading2, L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-            y += L.T.Title.Height + S(12);
+            Cover.Heading(g, L, WelcomeLines, new Point(x, y), _textWidth);
+            y += Cover.HeadingHeight(L, WelcomeLines, _textWidth) + S(12);
             Rich.Draw(g, [new Run(Body(), L.T.Body, p.Text2)], _textWidth, new Point(x, y));
             return;
         }

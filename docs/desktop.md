@@ -180,6 +180,19 @@ them above still holds, except where they stand.
   down; and the window keeps to its one face where the site sets two readouts in a second.
   With Windows' animations turned off it stands still at one moment, as the site does for
   `prefers-reduced-motion`.
+- *A cover's heading and its one button stand out* (Elliot, 2026-10-11: "basic font and
+  boring buttons"). The heading is the one place the window is bold: 40, the ramp's Title
+  large, in the display face's bold, as the site's is in its heaviest; and the welcome's
+  second line is in Georgia's italic, a face Windows and a Mac both have, so the two apps
+  are alike without a font carried in either. Chosen among four faces for that line, the
+  others a monospace, the light of the window's own, and a condensed. Both lines are in
+  the text's colour: the second in the music's two colours, green into lavender, and a
+  word underlined with the mark's stroke were both drawn and turned down the same day.
+  The heading is drawn as shapes (`Cover.Heading`), since GDI+ does not give the variable
+  face's weights by name and TextRenderer gives no second face on one baseline. The
+  button (`ButtonKind.Cover`) is taller, in the text's colour with the page's for its
+  ink, as the site's button is when pointed at, with an arrow that leans when pointed at.
+  Skip and Paste code stay as they were beside it.
 - *Every step after the welcome* is Settings: the steps named down the left (`StepItem`),
   each with what was answered under it once it has been open and a tick that goes back to
   it, *Skip setup* at that column's foot where Settings has Quit, and the open step on the

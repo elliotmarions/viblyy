@@ -73,6 +73,7 @@ internal sealed class TypeRamp : IDisposable
         Body = Make(Variable ? "Segoe UI Variable Text" : "Segoe UI", 14);
         BodyStrong = Make(Variable ? "Segoe UI Variable Text Semibold" : "Segoe UI Semibold", 14);
         CaptionStrong = Make(Variable ? "Segoe UI Variable Small Semibol" : "Segoe UI Semibold", 12);
+        BodyLarge = Make(Variable ? "Segoe UI Variable Text Semibold" : "Segoe UI Semibold", 18);
         Subtitle = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 20);
         Title = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 28);
         TitleLarge = Make(Variable ? "Segoe UI Variable Display Semib" : "Segoe UI Semibold", 40);
@@ -85,6 +86,9 @@ internal sealed class TypeRamp : IDisposable
     public Font CaptionStrong { get; }
     public Font Body { get; }
     public Font BodyStrong { get; }
+
+    /// <summary>Body large on the Windows ramp, in semibold: the one button a cover asks to be pressed.</summary>
+    public Font BodyLarge { get; }
     public Font Subtitle { get; }
     public Font Title { get; }
 
@@ -102,7 +106,7 @@ internal sealed class TypeRamp : IDisposable
 
     public void Dispose()
     {
-        foreach (var f in new[] { Caption, CaptionStrong, Body, BodyStrong, Subtitle, Title, TitleLarge }) f.Dispose();
+        foreach (var f in new[] { Caption, CaptionStrong, Body, BodyStrong, BodyLarge, Subtitle, Title, TitleLarge }) f.Dispose();
     }
 }
 

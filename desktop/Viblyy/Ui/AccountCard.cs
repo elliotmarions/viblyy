@@ -31,7 +31,7 @@ internal sealed class AccountCard : Surface
     public AccountCard(Look look, Action signIn, Action paste) : base(look)
     {
         AccessibleRole = AccessibleRole.Grouping;
-        _signIn = new FluentButton(look, "", ButtonKind.Primary);
+        _signIn = new FluentButton(look, "", ButtonKind.Cover);
         _signIn.Click += (_, _) => signIn();
         _paste = new FluentButton(look, WindowText.AccountPaste);
         _paste.Click += (_, _) => paste();
@@ -55,6 +55,8 @@ internal sealed class AccountCard : Surface
         Invalidate();
     }
 
+    private string[] Title => [WindowText.AccountTitle(_view.Status)];
+
     private string Progress => WindowText.AccountProgress(_view.Waiting, _view.Busy, _view.Problem);
 
     private int Tall(string text, Font font) => Rich.Measure([new Run(text, font, L.P.Text2)], _textWidth).Height;
@@ -71,14 +73,14 @@ internal sealed class AccountCard : Surface
         _textWidth = Math.Min(left.Width - pad * 2, S(560));
 
         // The title, the two sentences and the buttons, in the middle of what is under the mark.
-        var words = L.T.Title.Height + S(8) + Tall(WindowText.AccountBody(_view.Status), L.T.Body) + S(8) + Tall(WindowText.AccountWays, L.T.Caption);
-        var block = words + S(24) + S(32) + (Progress.Length > 0 ? S(16) + Tall(Progress, L.T.Caption) : 0);
-        _textTop = Math.Max(pad + S(36) + S(24), (Height - block) / 2);
-        var y = _textTop + words + S(24);
+        var words = Cover.HeadingHeight(L, Title, _textWidth) + S(12) + Tall(WindowText.AccountBody(_view.Status), L.T.Body) + S(8) + Tall(WindowText.AccountWays, L.T.Caption);
         var sign = _signIn.Natural;
+        var block = words + S(28) + sign.Height + (Progress.Length > 0 ? S(16) + Tall(Progress, L.T.Caption) : 0);
+        _textTop = Math.Max(pad + S(36) + S(24), (Height - block) / 2);
+        var y = _textTop + words + S(28);
         _signIn.Bounds = new Rectangle(pad, y, sign.Width, sign.Height);
         var paste = _paste.Natural;
-        _paste.Bounds = new Rectangle(_signIn.Right + S(8), y, paste.Width, paste.Height);
+        _paste.Bounds = new Rectangle(_signIn.Right + S(12), y + (sign.Height - paste.Height) / 2, paste.Width, paste.Height);
         Tint();
     }
 
@@ -98,8 +100,8 @@ internal sealed class AccountCard : Surface
         Cover.Paint(g, L, _card);
         var x = S(Cover.Pad);
         var y = _textTop;
-        TextRenderer.DrawText(g, WindowText.AccountTitle(_view.Status), L.T.Title, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-        y += L.T.Title.Height + S(8);
+        Cover.Heading(g, L, Title, new Point(x, y), _textWidth);
+        y += Cover.HeadingHeight(L, Title, _textWidth) + S(12);
         y += Draw(g, WindowText.AccountBody(_view.Status), L.T.Body, p.Text2, x, y) + S(8);
         Draw(g, WindowText.AccountWays, L.T.Caption, p.Text3, x, y);
         if (Progress.Length > 0)

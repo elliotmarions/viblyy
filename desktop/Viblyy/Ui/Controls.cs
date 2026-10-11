@@ -246,9 +246,14 @@ internal sealed class TextBlock : Painted
     }
 }
 
-internal enum ButtonKind { Standard, Primary, Subtle }
+internal enum ButtonKind { Standard, Primary, Subtle, Cover }
 
-/// <summary>A Fluent button: 4 px corners, 32 px tall, a focus ring for the keyboard.</summary>
+/// <summary>
+/// A Fluent button: 4 px corners, 32 px tall, a focus ring for the keyboard. The cover's
+/// kind is the one button of the sign-in and of the welcome: taller, in the text's own
+/// colour with the page's for its ink, as the site's button is when pointed at, and an
+/// arrow that leans the way it leads.
+/// </summary>
 internal sealed class FluentButton : Painted
 {
     private bool _hover, _pressed;
@@ -268,11 +273,15 @@ internal sealed class FluentButton : Painted
     public ButtonKind Kind { get; set; }
     public string? Glyph { get; }
 
-    public Size Natural => Glyph is not null && Text.Length == 0
+    private const string Arrow = "M3.5 8h9 M8.75 4.25l3.75 3.75l-3.75 3.75";
+
+    public Size Natural => Kind == ButtonKind.Cover
+        ? new Size(L.S(20) + TextRenderer.MeasureText(Text, LabelFont(), Size.Empty, TextFormatFlags.NoPadding).Width + L.S(12 + 20 + 18), L.S(44))
+        : Glyph is not null && Text.Length == 0
         ? new Size(L.S(32), L.S(32))
         : new Size(TextRenderer.MeasureText(Text, LabelFont(), Size.Empty, TextFormatFlags.NoPadding).Width + L.S(24), L.S(32));
 
-    private Font LabelFont() => Kind == ButtonKind.Primary ? L.T.BodyStrong : L.T.Body;
+    private Font LabelFont() => Kind == ButtonKind.Cover ? L.T.BodyLarge : Kind == ButtonKind.Primary ? L.T.BodyStrong : L.T.Body;
 
     protected override void OnTextChanged(EventArgs e)
     {
@@ -286,6 +295,23 @@ internal sealed class FluentButton : Painted
         var p = L.P;
         var g = e.Graphics;
         var r = ClientRectangle;
+        if (Kind == ButtonKind.Cover)
+        {
+            var face = !Enabled ? Shapes.Mix(p.Text, p.Page, 0.55f) : _pressed ? Shapes.Mix(p.Text, p.Page, 0.25f) : _hover ? Shapes.Mix(p.Text, p.Page, 0.10f) : p.Text;
+            Shapes.Fill(g, r, L.S(12), face);
+            TextRenderer.DrawText(g, Text, LabelFont(), new Rectangle(L.S(20), 0, Math.Max(0, Width - L.S(20)), Height), p.Page,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            // The arrow leans the way it leads while the button is pointed at.
+            Shapes.Glyph(g, Arrow, L.S(20), p.Page, new Rectangle(Width - L.S(18 + 20) + (_hover && Enabled ? L.S(3) : 0), 0, L.S(20), Height));
+            if (Focused && ShowFocusCues)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using var inner = Shapes.Rounded(new Rectangle(L.S(3), L.S(3), Width - L.S(6) - 1, Height - L.S(6) - 1), L.S(9));
+                using var ring = new Pen(p.Page, L.S(2));
+                g.DrawPath(ring, inner);
+            }
+            return;
+        }
         var (fill, border, ink) = Kind switch
         {
             ButtonKind.Primary => (p.Brand, (Color?)p.BrandEdge, p.OnBrand),

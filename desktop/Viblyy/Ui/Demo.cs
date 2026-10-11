@@ -88,6 +88,76 @@ internal static class Cover
         return Shapes.Mix(Corner(p), p.Card, Math.Clamp(along / 0.62f, 0f, 1f));
     }
 
+    /// <summary>
+    /// A cover's heading is the one place the window is bold: the ramp's Title large, 40, in
+    /// the display face's bold, as the site's heading is in its heaviest. Every other title
+    /// in the window is semibold. A second line is set in Georgia's italic, a face both
+    /// Windows and a Mac have, so the two read as a statement and what follows from it, and
+    /// alike in both apps (Elliot's choice among four, 2026-10-11; the colour of both is the
+    /// text's, after a line in the music's two colours and a word underlined with the mark's
+    /// stroke were tried and turned down the same day). On a window too narrow for a line at
+    /// 40 both are the ramp's Title, 28. The caller lets go of the fonts.
+    /// </summary>
+    private static (Font First, Font Second) HeadingFonts(Look look, IReadOnlyList<string> lines, int width)
+    {
+        static int Wide(string line, Font font) => TextRenderer.MeasureText(line, font, Size.Empty, TextFormatFlags.NoPadding).Width;
+        foreach (var size in new[] { 40f, 28f })
+        {
+            var first = Face(["Segoe UI Variable Display", "Segoe UI"], size * look.T.Scale, FontStyle.Bold);
+            var second = Second(size * look.T.Scale);
+            if (size == 28f || (Wide(lines[0], first) <= width && lines.Skip(1).All(line => Wide(line, second) <= width))) return (first, second);
+            first.Dispose();
+            second.Dispose();
+        }
+        throw new InvalidOperationException();
+    }
+
+    private static Font Second(float pixels) => Face(["Georgia", "Times New Roman"], pixels, FontStyle.Italic);
+
+    /// <summary>The first of these faces the PC has: asked for one that is not there, GDI+ answers with another.</summary>
+    private static Font Face(string[] names, float pixels, FontStyle style)
+    {
+        foreach (var name in names)
+        {
+            var font = new Font(name, pixels, style, GraphicsUnit.Pixel);
+            if (font.Name == name) return font;
+            font.Dispose();
+        }
+        return new Font(SystemFonts.MessageBoxFont?.FontFamily ?? FontFamily.GenericSansSerif, pixels, style, GraphicsUnit.Pixel);
+    }
+
+    public static int HeadingHeight(Look look, IReadOnlyList<string> lines, int width)
+    {
+        var (first, second) = HeadingFonts(look, lines, width);
+        using (first)
+        using (second)
+            return first.Height + (lines.Count - 1) * second.Height;
+    }
+
+    /// <summary>A cover's heading, in the text's colour: its first line bold, and a second in its own face.</summary>
+    public static void Heading(Graphics g, Look look, IReadOnlyList<string> lines, Point at, int width)
+    {
+        var (first, second) = HeadingFonts(look, lines, width);
+        using var one = first;
+        using var two = second;
+        using var format = new StringFormat(StringFormat.GenericTypographic);
+        format.FormatFlags |= StringFormatFlags.NoWrap;
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        using var ink = new SolidBrush(look.P.Text);
+        float y = at.Y;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var font = i == 0 ? first : second;
+            using var letters = new GraphicsPath(FillMode.Winding);
+            letters.AddString(lines[i], font.FontFamily, (int)font.Style, font.Size, new PointF(at.X, y), format);
+            g.FillPath(ink, letters);
+            y += font.Height;
+        }
+        g.Restore(state);
+    }
+
     /// <summary>The left card: its fade, its line, the mark and the name.</summary>
     public static void Paint(Graphics g, Look look, Rectangle card)
     {

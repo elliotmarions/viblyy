@@ -461,10 +461,10 @@ public sealed class ViblyyWindow : Window
     /// </summary>
     private Control SignInCard()
     {
-        var title = Ramp.Text("", SetupCard.CoverTitle, _p.Text, strong: true, wrap: true);
+        var title = SetupCard.Heading(_p, "");
         var body = Ramp.Text("", Ramp.Body, _p.Text2, wrap: true);
         var ways = Ramp.Text(WindowText.AccountWays, Ramp.Caption, _p.Text3, wrap: true);
-        var signIn = new PushButton(_p, "", ButtonKind.Primary);
+        var signIn = new PushButton(_p, "", ButtonKind.Cover);
         signIn.Click += (_, _) => _do.SignIn();
         var paste = new PushButton(_p, WindowText.AccountPaste);
         var progress = Ramp.Text("", Ramp.Caption, _p.Text3, wrap: true);
@@ -481,7 +481,7 @@ public sealed class ViblyyWindow : Window
             Children =
             {
                 title, body, ways,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 16, 0, 0), Children = { signIn, paste } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 20, 0, 0), Children = { signIn, paste } },
                 progress,
             },
         });

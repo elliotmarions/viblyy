@@ -402,7 +402,7 @@ public sealed class SetupCard : Border
             SetupStep.Welcome => "Set up Viblyy",
             SetupStep.Try => tried ? "Done" : "Finish",
             _ => "Next",
-        }, s == SetupStep.Try && !tried ? ButtonKind.Standard : ButtonKind.Primary)
+        }, s == SetupStep.Welcome ? ButtonKind.Cover : s == SetupStep.Try && !tried ? ButtonKind.Standard : ButtonKind.Primary)
         {
             IsEnabled = s != SetupStep.Where || uses.Any,
         };
@@ -419,10 +419,10 @@ public sealed class SetupCard : Border
                 VerticalAlignment = VerticalAlignment.Center,
                 Children =
                 {
-                    Ramp.Text(WindowText.WelcomeHeading1, CoverTitle, _p.Text, strong: true, wrap: true),
-                    Ramp.Text(WindowText.WelcomeHeading2, CoverTitle, _p.Text, strong: true, wrap: true),
-                    With(Ramp.Text(WindowText.WelcomeBody, Ramp.Body, _p.Text2, wrap: true), new Thickness(0, 12, 0, 24)),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { next, skip } },
+                    Heading(_p, WindowText.WelcomeHeading1),
+                    Heading(_p, WindowText.WelcomeHeading2, second: true),
+                    With(Ramp.Text(WindowText.WelcomeBody, Ramp.Body, _p.Text2, wrap: true), new Thickness(0, 12, 0, 28)),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { next, skip } },
                 },
             };
             return Cover(_p, words);
@@ -532,8 +532,24 @@ public sealed class SetupCard : Border
         return page;
     }
 
-    /// <summary>A cover's heading: a size over the ramp's largest, as the level on Now is.</summary>
-    internal const double CoverTitle = 32;
+    /// <summary>
+    /// A cover's heading is the one place the window is bold: 40, as the level on Now is, in
+    /// the system's bold, as the site's heading is in its heaviest. Every other title in the
+    /// window is semibold. A second line is set in Georgia's italic, a face both a Mac and
+    /// Windows have, so the two read as a statement and what follows from it, and alike in
+    /// both apps (Elliot's choice among four, 2026-10-11; docs/desktop.md).
+    /// </summary>
+    internal static TextBlock Heading(Palette p, string? text, bool second = false)
+    {
+        var line = Ramp.Text(text, 40, p.Text, wrap: true);
+        if (second)
+        {
+            line.FontFamily = new FontFamily("Georgia, Times New Roman, serif");
+            line.FontStyle = FontStyle.Italic;
+        }
+        else line.FontWeight = FontWeight.Bold;
+        return line;
+    }
 
     /// <summary>
     /// Two cards across the page in Now's proportions, for the sign-in and the welcome after

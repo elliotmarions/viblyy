@@ -152,6 +152,11 @@ before anything is read:
     pictures a second of its first turn).
     It does not yet stand still for someone who has asked macOS to reduce motion, as the
     site does for `prefers-reduced-motion`.
+  - *A cover's heading and its one button stand out*, as on Windows since the same day
+    and for the same reasons ([`desktop.md`](desktop.md)): the heading 40 and bold, the
+    welcome's second line in Georgia's italic, both in the text's colour
+    (`SetupCard.Heading`), and the one button taller, in the text's colour with an arrow
+    (`ButtonKind.Cover`).
   - *Every step after the welcome* is Settings: the steps named down the left
     (`StepItem`), each with what was answered under it once it has been open and a tick
     that goes back to it, *Skip setup* at that column's foot where Settings has Quit, and
