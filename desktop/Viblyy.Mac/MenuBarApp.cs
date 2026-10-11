@@ -449,7 +449,8 @@ public sealed class MenuBarApp : Application
         OpenLog: () => OpenUrl(Path.GetDirectoryName(LogPath)!),
         OpenPrivacy: () => OpenUrl("https://viblyy.com/privacy"),
         Quit: () => _ = QuitAsync(),
-        LookForMusic: () => _host?.LookForMusic());
+        LookForMusic: () => _host?.LookForMusic(),
+        OpenExtension: () => OpenUrl(WindowText.ExtensionUrl));
 
     public async Task QuitAsync()
     {

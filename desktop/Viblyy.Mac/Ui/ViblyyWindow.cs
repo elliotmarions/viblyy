@@ -75,12 +75,13 @@ public sealed record WindowActions(
     Action OpenLog,
     Action OpenPrivacy,
     Action Quit,
-    Action LookForMusic)
+    Action LookForMusic,
+    Action OpenExtension)
 {
     /// <summary>For a window that is only looked at: the screenshots.</summary>
     public static readonly WindowActions None = new(
         () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
-        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { });
+        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { }, () => { });
 }
 
 /// <summary>
@@ -151,7 +152,7 @@ public sealed class ViblyyWindow : Window
     /// <summary>The height a Mac's title bar takes, which the tabs stand under.</summary>
     public const double TitleBar = 28;
 
-    /// <summary>The widest the sign-in card and the setup are drawn: the width they were made for.</summary>
+    /// <summary>The widest the card that says to move the app is drawn.</summary>
     private const double CoverWidth = 776;
 
     public void ShowNow() => ShowPage(0);
@@ -214,7 +215,7 @@ public sealed class ViblyyWindow : Window
     /// <summary>
     /// Now, across the window: what has to be said first over the whole width, then the
     /// music on the left and the sessions and today on the right, with one top and one
-    /// bottom. The sign-in card and the setup stand in the middle instead.
+    /// bottom. The sign-in and the setup stand there instead, as wide.
     /// </summary>
     private Control Now()
     {
@@ -224,12 +225,14 @@ public sealed class ViblyyWindow : Window
 
         if (_last.MoveBody is { } move) over.Children.Add(MoveCard(move));
 
+        // The sign-in, and after it the first start's setup, until it is done or skipped:
+        // each stands where the page would, across the window as the page is.
         var signIn = SignInCard();
-        over.Children.Add(signIn);
-
-        // The first start: the setup instead of the page, until it is done or skipped.
-        var setupSlot = new ContentControl { MaxWidth = CoverWidth };
-        over.Children.Add(setupSlot);
+        Grid.SetRow(signIn, 1);
+        root.Children.Add(signIn);
+        var setupSlot = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
+        Grid.SetRow(setupSlot, 1);
+        root.Children.Add(setupSlot);
 
         var language = new InfoBar(_p, WindowText.LanguageTitle, WindowText.LanguageHint(ClaudeLanguage.Name(_last.ClaudeLocale ?? "")), null) { Margin = new Thickness(0, 0, 0, 16) };
         var chatGpt = new InfoBar(_p, WindowText.ChatGptLanguageTitle, WindowText.ChatGptLanguageHint, null) { Margin = new Thickness(0, 0, 0, 16) };
@@ -451,11 +454,12 @@ public sealed class ViblyyWindow : Window
 
     /// <summary>
     /// The account, while it blocks: who is asked to sign in, the ways in, and how it is going.
-    /// The Windows AccountCard.
+    /// The Windows AccountCard. Laid out as the setup's welcome, which comes after it
+    /// (SetupCard.Cover): the words on the left, and on the right what is being signed in to, happening.
     /// </summary>
     private Control SignInCard()
     {
-        var title = Ramp.Text("", Ramp.Subtitle, _p.Text, strong: true, wrap: true);
+        var title = Ramp.Text("", SetupCard.CoverTitle, _p.Text, strong: true, wrap: true);
         var body = Ramp.Text("", Ramp.Body, _p.Text2, wrap: true);
         var ways = Ramp.Text(WindowText.AccountWays, Ramp.Caption, _p.Text3, wrap: true);
         var signIn = new PushButton(_p, "", ButtonKind.Primary);
@@ -469,16 +473,16 @@ public sealed class ViblyyWindow : Window
             else _accountSaid = WindowText.AccountNoCode;
             Refresh();
         };
-        var card = new Card(_p, new StackPanel
+        var card = SetupCard.Cover(_p, new StackPanel
         {
             Spacing = 8,
             Children =
             {
                 title, body, ways,
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 8, 0, 0), Children = { signIn, paste } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 16, 0, 0), Children = { signIn, paste } },
                 progress,
             },
-        }) { Margin = new Thickness(0, 0, 0, 20), MaxWidth = CoverWidth };
+        });
 
         _refresh.Add(() =>
         {
@@ -561,7 +565,7 @@ public sealed class ViblyyWindow : Window
     /// row that is not full is shared out and never left with a hole. With <paramref name="fill"/>
     /// the rows share the page's height, up to a height a tile still reads as one thing at.
     /// </summary>
-    private static Grid TileGrid(IReadOnlyList<Control> tiles, int perRow, bool fill)
+    internal static Grid TileGrid(IReadOnlyList<Control> tiles, int perRow, bool fill)
     {
         var rows = (tiles.Count + perRow - 1) / perRow;
         var grid = new Grid { RowDefinitions = new RowDefinitions(string.Join(",12,", Enumerable.Repeat(fill ? "*" : "Auto", rows))) };
@@ -586,7 +590,7 @@ public sealed class ViblyyWindow : Window
     }
 
     /// <summary>Three to a row; four make two rows of two.</summary>
-    private static Grid Tiles(IReadOnlyList<Control> tiles) => TileGrid(tiles, tiles.Count == 4 ? 2 : 3, fill: true);
+    internal static Grid Tiles(IReadOnlyList<Control> tiles) => TileGrid(tiles, tiles.Count == 4 ? 2 : 3, fill: true);
 
     /// <summary>Music: the picture of one answer, and under it the choices it draws, two by two.</summary>
     private Control MusicPane()
@@ -653,13 +657,16 @@ public sealed class ViblyyWindow : Window
         };
         var allow = new PushButton(_p, "Allow…");
         allow.Click += (_, _) => _do.AllowDesktop();
+        // Not linked may be an extension not installed: the button is the way to it.
+        var get = new PushButton(_p, WindowText.GetExtension);
+        get.Click += (_, _) => _do.OpenExtension();
 
         var tiles = new List<Control>
         {
             Tile(Icons.Terminal, "Claude Code hooks", () => (WindowText.HooksSignal(_last.HooksInstalled, _last.LastHook, _last.Now), false), connect, HooksState, claude: true),
             Tile(Icons.Chat, WindowText.ClaudeDesktop, () => (MacText.DesktopHint(_last.DesktopAllowed, _last.ClaudeLocale), false), allow, DesktopState, claude: true),
             Tile(Icons.Desktop, WindowText.ChatGpt, () => (MacText.ChatGptHint(_last.DesktopAllowed, _last.ChatGptUnrecognised), false), null, null, claude: true),
-            Tile(Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked), false), null, BrowserState, claude: true),
+            Tile(Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked), false), get, BrowserState, claude: true),
             Tile(Icons.Players, "Spotify and Apple Music", () => (MacText.PlayersHint, false), null),
         };
 
@@ -667,6 +674,7 @@ public sealed class ViblyyWindow : Window
         {
             connect.Text = _last.HooksInstalled ? "Disconnect" : "Connect";
             allow.IsVisible = !_last.DesktopAllowed;
+            get.IsVisible = !_last.BrowserLinked;
         });
         return Tiles(tiles);
     }

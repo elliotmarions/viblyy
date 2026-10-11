@@ -18,6 +18,9 @@ AppBuilder.Configure<SnapApp>()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
     .SetupWithoutStarting();
 
+// The picture on the sign-in and the welcome stands still, at a moment an answer is being written.
+DemoStage.Still = 8400;
+
 var now = new DateTimeOffset(2026, 10, 5, 10, 30, 0, TimeSpan.FromHours(2));
 SessionInfo Session(string source, string? id, string? cwd, SessionPhase phase, int secondsAgo) =>
     new($"{source}/{id}", source, id, cwd, phase, now.AddSeconds(-secondsAgo));
@@ -68,6 +71,17 @@ foreach (var theme in new[] { AppTheme.Dark, AppTheme.Light })
     Shot($"setup-5-try-slow-{name}", View(TrackerView.Empty, allowed: false, linked: false), settings: false, setup: last, tried: (false, false, true));
     // And with everything ticked, which is what the card's one height is measured from.
     Shot($"setup-4-connect-all-{name}", View(TrackerView.Empty, allowed: false, linked: false), settings: false, setup: (SetupStep.Connect, SetupUses.Everything));
+}
+// `--film`: the welcome's picture ten times a second through its first turn, to be looked at as it moves.
+if (args.Contains("--film"))
+{
+    Prefs.WriteTheme(AppTheme.Dark);
+    Directory.CreateDirectory(Path.Combine(folder, "film"));
+    for (var i = 0; i < 150; i++)
+    {
+        DemoStage.Still = i * 100.0;
+        Shot(Path.Combine("film", $"welcome-{i:000}"), View(TrackerView.Empty), settings: false, setup: (SetupStep.Welcome, SetupUses.None));
+    }
 }
 Console.WriteLine($"drawn into {Path.GetFullPath(folder)}");
 return 0;

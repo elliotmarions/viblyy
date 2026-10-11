@@ -121,13 +121,9 @@ before anything is read:
   login (turned on at the very first start, as Start with Windows is), Spotify, Apple Music
   and macOS's question in the last step. `VIBLYY_SETUP=show` opens it again on a Mac that has
   done it. Since 2026-10-08 it has the Windows setup's three changes of that day
-  ([`desktop.md`](desktop.md), "Every step is as tall as the tallest"). The card is one
-  height for every step: `SetupCard.Tallest` makes each step as it would stand with
-  everything ticked, measures it at the card's width, and the card is never lower, so the
-  window is fitted once (840 × 649 in the pictures) where it used to grow from 395 to 581
-  from step to step and take *Back* and *Next* with it. The last step is the two halves, a
-  numbered list and a panel, instead of two rings that read as boxes to tick. And *Play
-  music* ticks before any message: while that step is open and the music has not gone
+  ([`desktop.md`](desktop.md), "Every step is as tall as the tallest"): one height for
+  every step, a last step that does not read as boxes to tick, and *Play music* ticked
+  before any message: while that step is open and the music has not gone
   down, the window asks every other second (`MacHost.LookForMusic`,
   `PlayerHands.PlayingAsync`) whether Spotify or Apple Music is playing, one `osascript`
   for each that is running, and at no other time. That first script is also what makes
@@ -136,7 +132,43 @@ before anything is read:
   before an answer, so with the extension linked the panel does not call the music missing.
   **None of the three has run on a Mac**: the pictures are `Viblyy.Mac.Snap`'s, drawn on
   Windows, and the look at the players is tried only against players in memory
-  (`PlayerHandsTests`). **Settings** has every row the Windows one has that
+  (`PlayerHandsTests`).
+
+  **Since 2026-10-11 the sign-in and the setup are laid out across the window**, as Now and
+  Settings have been since 2026-10-09, and no longer a card 776 wide in its middle. **The
+  Mac is ahead of Windows here**: the Windows window still has the card, and is to follow.
+  - *The sign-in and the welcome* are Now's two columns (`SetupCard.Cover`). On the left
+    the mark and the name (`Mark`, drawn from the icon's own stroke), the words and the
+    buttons, over the brand's colour fading out of one corner. On the right viblyy.com's
+    demo, running (`DemoStage`): a window with Claude in it over a player; a question is
+    typed and sent and the music comes up, the answer is written a word at a time, it is
+    done and the music steps back. The two questions and answers are the site's, word for
+    word and at its pace (`WindowText.DemoTurns`; `site/index.html`, `TURNS`). Three
+    things differ from the site, on purpose: the player stands under the chat, the card
+    being tall where the site is wide; it says "Spotify" where the site says another tab,
+    since the app turns a player down; and what is shown is a matter of the time alone,
+    with the site's lots drawn the same every time, so `Viblyy.Mac.Snap` can draw a moment
+    of it (`DemoStage.Still`, and `--film` for ten pictures a second of its first turn).
+    It does not yet stand still for someone who has asked macOS to reduce motion, as the
+    site does for `prefers-reduced-motion`.
+  - *Every step after the welcome* is Settings: the steps named down the left
+    (`StepItem`), each with what was answered under it once it has been open and a tick
+    that goes back to it, *Skip setup* at that column's foot where Settings has Quit, and
+    the open step on the right with *Back* and *Next* at the bottom. The page is as tall
+    as the window whatever it shows, so `SetupCard.Tallest` is gone. "When" and "What" are
+    drawn by the picture over Settings' Music page (`HowView`), which moves as a tile is
+    chosen; "Connect" is the tiles of Settings' Connections page, each with its state in
+    the corner; the last step is the curve over the two things to do.
+  - *Music in Chrome has a button, Get the extension*, in the setup's Connect step and on
+    Settings' Connections page, while no browser is linked: it opens the extension's page
+    in the Chrome Web Store (`WindowText.ExtensionUrl`). The app cannot tell an extension
+    that is not installed from one whose link is off, so the link is what the button
+    follows.
+
+  **None of this has run on a Mac either**: the pictures are `Viblyy.Mac.Snap`'s, and the
+  demo has been seen as pictures of its moments, never moving in a window.
+
+  **Settings** has every row the Windows one has that
   means something on a Mac — Claude Code's hooks, Claude Desktop (whether macOS allows
   it, and the button that asks), the ChatGPT app, Music in Chrome, what to do, when, how
   far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —

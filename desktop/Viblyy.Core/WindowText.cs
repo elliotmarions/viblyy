@@ -430,6 +430,59 @@ public static class WindowText
 
     public const string DoneTitle = "It works.";
 
+    // The setup's steps named down its left, as Settings names its pages, with what was
+    // answered under each (the window's SetupCard, since 2026-10-11).
+
+    public static string SetupStepName(SetupStep step) => step switch
+    {
+        SetupStep.Where => "Where",
+        SetupStep.When => "When",
+        SetupStep.What => "What",
+        SetupStep.Connect => "Connect",
+        _ => "Try it",
+    };
+
+    /// <summary>The places ticked, by the word that tells them apart: the column is 200 wide.</summary>
+    public static string WhereSummary(SetupUses uses)
+    {
+        var places = new[] { uses.Code ? "Code" : null, uses.Desktop ? "Desktop" : null, uses.Browser ? "Chrome" : null }.OfType<string>().ToList();
+        return places.Count == 0 ? "Nothing picked yet" : string.Join(", ", places);
+    }
+
+    public static string WhatSummary(MusicMode mode, int percent) => mode == MusicMode.Pause ? WhatPause : $"{WhatDown} · {Percent(percent)}";
+
+    public static string TrySummary(bool tried) => tried ? "It works" : "Not tried yet";
+
+    public const string SetupFoot = "Every answer can be changed later in Settings.";
+
+    // The picture on the sign-in and the welcome (the window's DemoStage): viblyy.com's demo.
+    // Its two questions and their answers, which take turns, are the site's own word for
+    // word (site/index.html, TURNS), and so is what its window and its player say. The one
+    // word that is not: the site's music plays in another tab, the app's in a player.
+
+    public static readonly (string Question, string Answer)[] DemoTurns =
+    [
+        ("What's the quickest way to get better at switching chords?",
+         "Practise the change, not the strum. Pick two chords, say G and C, and move between them slowly for a minute without playing a note. Keep the fingers that stay put planted. Once the switch is clean, add one down-strum on the first beat. Speed arrives on its own."),
+        ("Nice. And barre chords?",
+         "Start with a partial barre: press only the top two strings with your index finger, and add strings as your hand gets stronger. Roll the finger slightly onto its bony edge and keep your thumb low behind the neck. Expect a week of buzzing. That part is normal."),
+    ];
+
+    public const string DemoHost = "claude.ai";
+    public const string DemoWho = "Claude";
+    public const string DemoReply = "Reply to Claude…";
+    public const string DemoPlayer = "Spotify";
+    public const string DemoTrack = "Late Night Focus";
+    public const string DemoTrackKind = "Playlist";
+    public const string DemoPlaying = "Playing";
+    public const string DemoDown = "Turned down while you read";
+
+    /// <summary>The extension's page in the Chrome Web Store, as viblyy.com links to it (site/index.html).</summary>
+    public const string ExtensionUrl = "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof";
+
+    /// <summary>The button on Music in Chrome while no browser is linked: the app cannot tell an extension that is not installed from one whose link is off.</summary>
+    public const string GetExtension = "Get the extension";
+
     public const string DoneBody =
         "That's all. Viblyy keeps running in the notification area by the clock, also when this window is closed. Tip: drag its icon from the ^ onto the taskbar to keep it in sight.";
 
