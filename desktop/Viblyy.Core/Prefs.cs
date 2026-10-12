@@ -20,6 +20,7 @@ public enum AppTheme { Light, Dark }
 public static class Prefs
 {
     private const string DuckAtValue = "DuckAt";
+    private const string WhileTasksRunValue = "WhileTasksRun";
     private const string DuckLevelValue = "DuckLevel";
     private const string ModeValue = "Mode";
     private const string ThemeValue = "Theme";
@@ -132,6 +133,31 @@ public static class Prefs
     public static void WriteDuckAt(DuckAt mode)
     {
         SettingsStore.Current.Set(DuckAtValue, Word(mode));
+    }
+
+    public static string Word(WhileTasksRun choice) => choice == WhileTasksRun.StayUp ? "stay-up" : "go-down";
+
+    // Read once and kept, like the mode: the window asks at every refresh.
+    private static WhileTasksRun? _whileTasksRun;
+
+    /// <summary>Only a chosen StayUp waits: nothing chosen, and anything unreadable, is what the app always did.</summary>
+    public static WhileTasksRun ReadWhileTasksRun()
+    {
+        if (_whileTasksRun is { } known) return known;
+        try
+        {
+            return (_whileTasksRun = SettingsStore.Current.Get(WhileTasksRunValue) as string == Word(WhileTasksRun.StayUp) ? WhileTasksRun.StayUp : WhileTasksRun.GoDown).Value;
+        }
+        catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return WhileTasksRun.GoDown;
+        }
+    }
+
+    public static void WriteWhileTasksRun(WhileTasksRun choice)
+    {
+        SettingsStore.Current.Set(WhileTasksRunValue, Word(choice));
+        _whileTasksRun = choice;
     }
 
     /// <summary>

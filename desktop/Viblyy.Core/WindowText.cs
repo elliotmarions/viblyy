@@ -280,6 +280,16 @@ public static class WindowText
         ? "Pauses the player, and plays it again when you send. Music you paused yourself stays paused"
         : "Keeps the music playing, quietly";
 
+    /// <summary>The setting for an answer that comes while Claude Code has a task running in the background, and its two choices.</summary>
+    public const string WhileTasksRunTitle = "While a background task runs";
+    public const string TasksGoDown = "Go down";
+    public const string TasksStayUp = "Stay up";
+
+    /// <summary>The line under "While a background task runs" in Settings.</summary>
+    public static string WhileTasksRunHint(WhileTasksRun choice) => choice == WhileTasksRun.StayUp
+        ? "The music waits until what Claude Code started in the background is done"
+        : "Claude Code's answer moves the music, though a task it started still runs";
+
     public static string Percent(int percent) => $"{percent} %";
 
     /// <summary>The line under "Theme" in Settings.</summary>

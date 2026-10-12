@@ -751,6 +751,64 @@ and a transcript that cannot be read. The send restores, as under `on-response-e
 chat keeps ducking at the end. The choice
 is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.
 
+**A task still running in the background, 2026-10-12.** Claude Code ends its turn when it
+has started something in the background (a build, a watch, a subagent) and is woken when
+that is done: `Stop` fires at once, and the turn that follows starts with a
+`UserPromptSubmit` of Claude Code's own. So "started, I will be back" ducked as a finished
+answer. Elliot asked for a choice, and Settings has it: **While a background task runs**,
+*Go down* (the default, and what the app always did) or *Stay up*
+(`HKCU\Software\Viblyy\WhileTasksRun`, `go-down` or `stay-up`).
+
+`Stop`'s input carries `background_tasks`, one entry for each task in flight and an empty
+list for none. Claude Code's hooks reference gives it as the way to tell "done" from
+"paused waiting for background work to wake it back up". `viblyy signal` counts the entries
+and sends the number as `tasks` on the `turn-end` (`SignalCommand.ParseHookInput`); an
+entry's description and command line are never looked at. Under *Stay up* an end whose
+`tasks` is above 0 is not an end: the session stays `Working`, no duck is scheduled, and
+the end that says 0 ducks after the usual grace.
+
+- **As it arrives** has the answer before `Stop` has said anything. So `PostToolUse` for a
+  tool call that started a task (`run_in_background` in its input, `async_launched` or a
+  `backgroundTaskId` in its result) sends `tasks: 1` on its `resumed`, and an answer written
+  while the session is thought to have a task waits for its end. The number is kept from
+  the last end and never taken down in between, because a send can be a task reporting back
+  or a person typing, and the hook does not say which. The last answer therefore ducks at
+  `Stop` plus the grace, not as it is written. An answer that did duck before any hook told
+  of a task comes back up at its end.
+- A permission prompt ducks as ever, and other sessions are not touched.
+- The Code tab's button stays unheard while its local session waits: that session is
+  `Working`, which is what `TwinHeld` asks.
+- **The price:** a task that never ends, such as a server left running, keeps its
+  session's answers from moving the music for as long as it runs.
+- **Not covered:** what has no hooks. A cloud session in the Code tab, claude.ai in the
+  browser and Codex duck at each end as before. `session_crons`, the scheduled wake-ups in
+  the same input, is not counted.
+
+Tried live on Elliot's PC the same day, each case read off the log, with Bash commands
+put in the background from a session in Claude Desktop's Code tab:
+
+- *Stay up*, both `DuckAt` choices: no duck at the end that left a task running, and a duck
+  1.2 s after the end that left none. That end is what proves `Stop` sends
+  `background_tasks`: without it the first end would have ducked.
+- *Stay up* and *As it arrives*: the answer written after a task had started moved nothing,
+  so the `PostToolUse` count arrived before the answer did.
+- Two tasks of 20 s and 50 s: up through the end after the first, down after the second.
+- A message typed while a task ran: its answer moved nothing.
+- Claude Desktop minimised throughout: the session file's "the turn was counted as
+  finished" (`CodeSessionFiles`) moved nothing while the task ran.
+- A task that failed (exit code 1) woke Claude Code like one that succeeded, and its end ducked.
+- A background subagent, which itself put its wait in the background: both counted, and
+  the music stayed up until the second was done.
+- *Go down*, both `DuckAt` choices: a duck at the end or the answer, the task running, as before.
+- Claude Code in a terminal (the binary Claude Desktop ships, run from PowerShell): the
+  same, start to end.
+
+Not tried: a permission prompt while a task runs (Elliot's sessions run in auto mode, so
+none was asked), and the Mac.
+
+Before that, the hooks on that PC named the exe of an older build, which sent no count, and
+the first end ducked. The hooks have to be connected again from the build being tried.
+
 **Recognising our own volume changes can be exact here, and in the browser it cannot.**
 The extension tells its own writes from the user's with a ~500 ms echo window and a value
 comparison, because an `HTMLMediaElement` gives no author. WASAPI does:

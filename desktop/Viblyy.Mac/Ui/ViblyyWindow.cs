@@ -63,6 +63,7 @@ public sealed record WindowActions(
     Action AllowDesktop,
     Action<MusicMode> SetMode,
     Action<DuckAt> SetDuckAt,
+    Action<WhileTasksRun> SetWhileTasksRun,
     Action<int> SetDuckLevel,
     Action<bool> SetOpenAtLogin,
     Action<AppTheme> SetTheme,
@@ -80,7 +81,7 @@ public sealed record WindowActions(
 {
     /// <summary>For a window that is only looked at: the screenshots.</summary>
     public static readonly WindowActions None = new(
-        () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
+        () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
         () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { }, () => { });
 }
 
@@ -616,6 +617,12 @@ public sealed class ViblyyWindow : Window
             _do.SetDuckAt(duckAt.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone);
             Refresh();
         };
+        var tasks = new Segmented(_p, WindowText.WhileTasksRunTitle, Prefs.ReadWhileTasksRun() == WhileTasksRun.StayUp ? 1 : 0, WindowText.TasksGoDown, WindowText.TasksStayUp);
+        tasks.Chosen += (_, _) =>
+        {
+            _do.SetWhileTasksRun(tasks.Selected == 1 ? WhileTasksRun.StayUp : WhileTasksRun.GoDown);
+            Refresh();
+        };
         var level = new LevelSlider(_p, "Turn down to", Prefs.MinDuckLevel, Prefs.MaxDuckLevel, Prefs.ReadDuckLevel(), WindowText.Percent);
         level.Moved += (_, _) =>
         {
@@ -628,6 +635,7 @@ public sealed class ViblyyWindow : Window
         {
             Tile(null, "What to do", () => (WindowText.ModeHint(mode.Selected == 1 ? MusicMode.Pause : MusicMode.TurnDown), false), mode),
             Tile(null, "When the music goes down", () => (WindowText.DuckAtHint(duckAt.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone), false), duckAt),
+            Tile(null, WindowText.WhileTasksRunTitle, () => (WindowText.WhileTasksRunHint(tasks.Selected == 1 ? WhileTasksRun.StayUp : WhileTasksRun.GoDown), false), tasks),
         };
         if (!pause) tiles.Add(Tile(null, "Turn down to", () => (MacText.LevelHint(level.Value), false), level));
         tiles.Add(Tile(null, "Sessions that move the music", () => ("Every session, or only one you pick on the Now page", false), followed));

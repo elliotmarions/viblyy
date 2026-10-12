@@ -3,7 +3,7 @@ using Viblyy;
 using Viblyy.Ui;
 
 // The Windows window, drawn to PNG files: `dotnet run --project desktop/Viblyy.Snap -- <folder>`.
-// The sign-in, every step of the setup, Now and Settings' Connections, in each theme, with a
+// The sign-in, every step of the setup, Now and Settings' Music and Connections, in each theme, with a
 // morning's worth of made-up sessions. The window is made and shown at no opacity, without
 // taking the keyboard, and drawn into a picture: nothing comes up on the screen. At 100 %
 // whatever the screen's scale, so the pictures stand beside the Mac's (Viblyy.Mac.Snap).
@@ -46,6 +46,7 @@ internal static class Program
             // And with everything ticked: four tiles, and the way to the extension among them.
             Shot(folder, $"setup-4-connect-all-{theme}", State(TrackerView.Empty), w => w.ShowSetup(SetupStep.Connect, SetupUses.Everything));
             Shot(folder, $"now-{theme}", State(down, playing: "Spotify", dips: dips));
+            Shot(folder, $"settings-music-{theme}", State(down, playing: "Spotify", dips: dips), w => w.ShowSettingsPane(0));
             Shot(folder, $"settings-connections-{theme}", State(down, playing: "Spotify", dips: dips), w => w.ShowSettingsPane(1));
         }
 

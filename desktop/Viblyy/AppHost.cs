@@ -80,6 +80,14 @@ public sealed class AppHost(
         _loop?.Post(t => t.DuckAt = mode);
     }
 
+    /// <summary>Whether an answer waits for Claude Code's background tasks, from Settings. Kept for the next start, then handed to the loop.</summary>
+    public void SetWhileTasksRun(WhileTasksRun choice)
+    {
+        Prefs.WriteWhileTasksRun(choice);
+        log($"[viblyy] while tasks run: {Prefs.Word(choice)}");
+        _loop?.Post(t => t.WhileTasksRun = choice);
+    }
+
     /// <summary>How far the music goes down, from Settings, in percent. Holds from the next duck.</summary>
     public void SetDuckLevel(int percent)
     {
@@ -130,7 +138,7 @@ public sealed class AppHost(
         var outbox = new Outbox(Outbox.NameFor(pipeName), message => log($"[viblyy/browser] {message}"));
         _outbox = outbox;
 
-        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
+        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt(), WhileTasksRun = Prefs.ReadWhileTasksRun() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);

@@ -47,6 +47,7 @@ internal sealed record WindowActions(
     Action Unlock,
     Action<bool> SetAutostart,
     Action<DuckAt> SetDuckAt,
+    Action<WhileTasksRun> SetWhileTasksRun,
     Action<MusicMode> SetMode,
     Action<int> SetDuckLevel,
     Action<AppTheme> SetTheme,
@@ -71,7 +72,7 @@ internal sealed record WindowActions(
 {
     /// <summary>For a window that is only looked at: the screenshots (desktop/Viblyy.Snap).</summary>
     public static readonly WindowActions None = new(
-        () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
+        () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { },
         _ => Task.CompletedTask, () => Task.CompletedTask, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { },
         _ => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 }
@@ -132,11 +133,12 @@ internal sealed class StatusWindow : Form
     private readonly RailItem[] _rail;
     private int _pane;
     private readonly HowView _how;
-    private readonly SettingTile _modeTile, _duckAtTile, _levelTile, _sessionsTile;
+    private readonly SettingTile _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile;
     private readonly SettingTile _hooksTile, _desktopTile, _browserTile, _wslTile, _uninstallTile;
     private readonly SettingTile _autostartTile, _themeTile, _accountTile, _logTile, _privacyTile, _deleteTile;
     private readonly SettingTile[] _tiles;
     private readonly Segmented _duckAtChoice;
+    private readonly Segmented _tasksChoice;
     private readonly Segmented _themeChoice;
     private readonly Segmented _modeChoice;
     private readonly Slider _duckLevelSlider;
@@ -244,6 +246,18 @@ internal sealed class StatusWindow : Form
             ShowHow();
         };
         _duckAtTile = new SettingTile(_look, null, "When the music goes down", () => (WindowText.DuckAtHint(At), false), _duckAtChoice);
+        // Claude Code ends a turn with a task still running in the background, and is woken
+        // when it is done. Whether that first answer counts is a choice, Elliot's 2026-10-12.
+        _tasksChoice = new Segmented(_look, WindowText.WhileTasksRunTitle, WindowText.TasksGoDown, WindowText.TasksStayUp)
+        {
+            Selected = Prefs.ReadWhileTasksRun() == WhileTasksRun.StayUp ? 1 : 0,
+        };
+        _tasksTile = new SettingTile(_look, null, WindowText.WhileTasksRunTitle, () => (WindowText.WhileTasksRunHint(Tasks), false), _tasksChoice);
+        _tasksChoice.Chosen += (_, _) =>
+        {
+            _do.SetWhileTasksRun(Tasks);
+            _tasksTile.Invalidate();
+        };
         _duckLevelSlider = new Slider(_look, "Turn down to", Prefs.MinDuckLevel, Prefs.MaxDuckLevel, WindowText.Percent)
         {
             Value = Prefs.ReadDuckLevel(),
@@ -325,7 +339,7 @@ internal sealed class StatusWindow : Form
 
         _tiles =
         [
-            _modeTile, _duckAtTile, _levelTile, _sessionsTile,
+            _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile,
             _hooksTile, _desktopTile, _browserTile, _wslTile, _uninstallTile,
             _autostartTile, _themeTile, _accountTile, _logTile, _privacyTile, _deleteTile,
         ];
@@ -387,6 +401,8 @@ internal sealed class StatusWindow : Form
     private MusicMode Mode => _modeChoice.Selected == 1 ? MusicMode.Pause : MusicMode.TurnDown;
 
     private DuckAt At => _duckAtChoice.Selected == 1 ? DuckAt.AsItArrives : DuckAt.WhenDone;
+
+    private WhileTasksRun Tasks => _tasksChoice.Selected == 1 ? WhileTasksRun.StayUp : WhileTasksRun.GoDown;
 
     // The word and the dot in the corner of each connection's tile.
 
@@ -546,6 +562,7 @@ internal sealed class StatusWindow : Form
         _getExtension.Visible = !state.BrowserLinked;
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
+        _tasksChoice.Selected = Prefs.ReadWhileTasksRun() == WhileTasksRun.StayUp ? 1 : 0;
         _pause = Prefs.ReadMode() == MusicMode.Pause;
         _modeChoice.Selected = _pause ? 1 : 0;
         // What someone said they use and is not connected. WSL counts once some of it is in:
@@ -805,6 +822,7 @@ internal sealed class StatusWindow : Form
         {
             page.Add(_modeTile);
             page.Add(_duckAtTile);
+            page.Add(_tasksTile);
             if (!_pause) page.Add(_levelTile);
             page.Add(_sessionsTile);
         }

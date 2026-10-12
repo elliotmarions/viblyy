@@ -294,6 +294,7 @@ public sealed class TrayApp : ApplicationContext
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         },
         SetDuckAt: SetDuckAt,
+        SetWhileTasksRun: SetWhileTasksRun,
         SetMode: SetMode,
         SetDuckLevel: SetDuckLevel,
         SetTheme: SetTheme,
@@ -423,6 +424,12 @@ public sealed class TrayApp : ApplicationContext
     {
         try { _host.SetDuckAt(mode); }
         catch (Exception e) { Tell($"Could not save when the music goes down: {e.Message}"); }
+    }
+
+    private void SetWhileTasksRun(WhileTasksRun choice)
+    {
+        try { _host.SetWhileTasksRun(choice); }
+        catch (Exception e) { Tell($"Could not save what the music does while a task runs: {e.Message}"); }
     }
 
     private void ConnectHooks()

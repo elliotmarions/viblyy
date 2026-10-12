@@ -425,6 +425,11 @@ public sealed class MenuBarApp : Application
             if (_host is { } host) host.SetDuckAt(mode);
             else Prefs.WriteDuckAt(mode);
         },
+        SetWhileTasksRun: choice =>
+        {
+            if (_host is { } host) host.SetWhileTasksRun(choice);
+            else Prefs.WriteWhileTasksRun(choice);
+        },
         SetDuckLevel: Prefs.WriteDuckLevel,
         SetOpenAtLogin: on => LoginItem.Set(on, Environment.ProcessPath ?? "viblyy"),
         SetTheme: theme =>

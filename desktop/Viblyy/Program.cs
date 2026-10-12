@@ -150,13 +150,14 @@ static int SendSignal(string[] rest)
 
     var (ev, source, session, cwd, wsl) = command;
     string? transcript = null;
+    int? tasks = null;
 
     // A hook hands its context over stdin. Arguments win over it, so the command can be
     // tried by hand with a made-up session.
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
+        (var hookSession, var hookCwd, transcript, tasks) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
@@ -165,7 +166,7 @@ static int SendSignal(string[] rest)
     // folder stays as Linux wrote it: it is only shown, and /home/me/app reads as app.
     if (wsl is not null && transcript is not null) transcript = Wsl.ToWindows(transcript, wsl);
 
-    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript));
+    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript, Tasks: tasks));
 
     // Said only to a person at a terminal. From a hook it would be noise in someone
     // else's transcript.
