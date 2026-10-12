@@ -74,10 +74,16 @@ internal static class Program
     private static WindowState State(TrackerView view, AccountView? account = null, string? playing = null, bool hooks = true, bool linked = false, Dip[]? dips = null) => new(
         View: view, Dips: dips ?? [], Today: new DayTotal(dips is null ? 0 : 7, TimeSpan.FromMinutes(dips is null ? 0 : 8)),
         Streak: dips is null ? 0 : 2, AllAnswers: dips is null ? 0 : 7, TodayDips: dips is null ? [] : [.. dips.Reverse()],
-        Started: Now.AddHours(-2), Player: playing is null ? null : new PlayerInfo(playing, null), Playing: playing,
+        Started: Now.AddHours(-2), Player: playing is null ? null : Player(playing), Playing: playing,
         HooksInstalled: hooks, LastHookSignal: hooks ? Now.AddSeconds(-8) : null, Wsl: new WslView([], [], false), BrowserLinked: linked,
         Inside: null, ClaudeLocale: "en-US", ChatGptUnrecognised: false, AutostartOn: true, NothingYet: dips is null,
         Account: account ?? AccountView.NotRequired, Now: Now);
+
+    // `VIBLYY_SNAP_COVER=<a picture>`: the player with that cover, as a player sent it, and a made-up track.
+    private static PlayerInfo Player(string name) =>
+        Environment.GetEnvironmentVariable("VIBLYY_SNAP_COVER") is { Length: > 0 } cover && File.Exists(cover)
+            ? new PlayerInfo(name, null) { Title = "Still", Artist = "Hov1", Cover = Players.FromBytes(File.ReadAllBytes(cover)) }
+            : new PlayerInfo(name, null);
 
     private static void Shot(string folder, string name, WindowState state, Action<StatusWindow>? arrange = null)
     {

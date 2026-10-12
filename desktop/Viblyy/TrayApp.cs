@@ -215,8 +215,17 @@ public sealed class TrayApp : ApplicationContext
     /// </summary>
     private async Task RefreshTrackAsync()
     {
-        if (_trackBusy || _player is not { Source: { } source } player) return;
-        if (_window?.Visible != true && _flyout?.Visible != true) return;
+        if (_trackBusy || (_window?.Visible != true && _flyout?.Visible != true)) return;
+        // Music that plays before anything has turned it down is named now, not at the first
+        // answer (Elliot, 2026-10-12): the program a duck would turn down, read the way a duck
+        // reads it. A tab is left to the extension, which names it at its own duck.
+        if (_player is null && _host.Playing is { IsBrowser: false } playing)
+        {
+            _player = Ui.Players.Of(playing);
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        if (_player is not { Source: { } source } player) return;
         _trackBusy = true;
         try
         {

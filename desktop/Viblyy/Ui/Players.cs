@@ -14,8 +14,12 @@ internal static class Players
     {
         // In pause mode the music is what was paused, and what went down only had no pause button.
         var source = outcome.Paused.Concat(outcome.Ducked).OrderByDescending(s => s.Peak).FirstOrDefault();
-        if (source is null) return null;
+        return source is null ? null : Of(source);
+    }
 
+    /// <summary>One program as the player: its name and icon, read from its exe.</summary>
+    public static PlayerInfo Of(AudioSource source)
+    {
         var path = PathOf(source.ProcessId);
         string? description = null;
         Image? icon = null;
@@ -39,7 +43,7 @@ internal static class Players
         ? player with { Title = null, Artist = null, Cover = null }
         : player with { Title = track.Title, Artist = track.Artist, Cover = FromBytes(track.Cover) };
 
-    /// <summary>A cover as the player sent it. Null when it sent none, or not an image GDI+ can read.</summary>
+    /// <summary>A cover as the player sent it, without its frame (<see cref="Trimmed"/>). Null when it sent none, or not an image GDI+ can read.</summary>
     public static Image? FromBytes(byte[]? bytes)
     {
         if (bytes is null || bytes.Length == 0) return null;
@@ -48,12 +52,65 @@ internal static class Players
             using var stream = new MemoryStream(bytes);
             using var loaded = Image.FromStream(stream);
             // A copy: an image read from a stream needs the stream for as long as it lives.
-            return new Bitmap(loaded);
+            return Trimmed(new Bitmap(loaded));
         }
         catch (Exception e) when (e is ArgumentException or System.Runtime.InteropServices.ExternalException or OutOfMemoryException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The cover without what a player puts around it. Spotify hands Windows a 300 x 300 PNG
+    /// on a transparent ground: the cover in its top 234 x 234, centred (columns 33-266), and
+    /// below a gap its own name, in rows 247-299 (measured 2026-10-12, Spotify.exe). Drawn
+    /// whole, the window showed the cover small and over Spotify's logo. So a picture with
+    /// transparency is cut to its first block of rows that hold anything, and those rows to
+    /// their columns. A picture without, which is most, comes back as it was.
+    ///
+    /// The price: a cover with a fully transparent row across its middle would lose what is
+    /// below it. None has been seen.
+    /// </summary>
+    public static Bitmap Trimmed(Bitmap picture)
+    {
+        if (!Image.IsAlphaPixelFormat(picture.PixelFormat)) return picture;
+        int w = picture.Width, h = picture.Height;
+        var argb = new int[w * h];
+        var data = picture.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            for (var y = 0; y < h; y++)
+                System.Runtime.InteropServices.Marshal.Copy(data.Scan0 + y * data.Stride, argb, y * w, w);
+        }
+        finally
+        {
+            picture.UnlockBits(data);
+        }
+
+        // Anything but almost clear: an antialiased edge counts as the picture's.
+        bool Shows(int x, int y) => (argb[y * w + x] >>> 24) > 16;
+        bool RowShows(int y) { for (var x = 0; x < w; x++) if (Shows(x, y)) return true; return false; }
+
+        var top = 0;
+        while (top < h && !RowShows(top)) top++;
+        if (top == h) return picture;
+        var bottom = top;
+        while (bottom < h && RowShows(bottom)) bottom++;
+
+        int left = w, right = -1;
+        for (var y = top; y < bottom; y++)
+            for (var x = 0; x < w; x++)
+                if (Shows(x, y))
+                {
+                    left = Math.Min(left, x);
+                    right = Math.Max(right, x);
+                }
+
+        var area = Rectangle.FromLTRB(left, top, right + 1, bottom);
+        if (area.Size == picture.Size) return picture;
+        var cut = picture.Clone(area, picture.PixelFormat);
+        picture.Dispose();
+        return cut;
     }
 
     /// <summary>The name alone, of something playing that nothing has turned down yet.</summary>

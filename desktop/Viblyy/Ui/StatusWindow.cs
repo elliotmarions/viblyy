@@ -606,6 +606,23 @@ internal sealed class StatusWindow : Form
         CenterToScreen();
     }
 
+    private const int WmNcActivate = 0x0086;
+
+    /// <summary>
+    /// The title bar in the active window's dark, whether the window has the keyboard or not.
+    /// Windows 10 has no caption colour to set (<see cref="Dwm"/>'s <c>CaptionColor</c> is
+    /// Windows 11's), and draws a dark title bar black while the window is active and grey
+    /// when another window is: two colours over the same page, which Elliot did not want
+    /// (2026-10-12). So the frame is always told it is active. The price: on Windows 10 the
+    /// title bar no longer shows whether Viblyy has the keyboard. Windows 11 paints the
+    /// caption in the page's colour in both states, and is left as it is.
+    /// </summary>
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == WmNcActivate && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000)) m.WParam = 1;
+        base.WndProc(ref m);
+    }
+
     /// <summary>
     /// 960 x 540: the least at which Now's two columns and Settings' tiles still stand side
     /// by side. On a screen smaller than that, the screen: a window cannot be made to fit by
