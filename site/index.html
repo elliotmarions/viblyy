@@ -145,6 +145,15 @@
     text-wrap: balance;
     max-width: 14ch;
   }
+  /* The headline is a promise; this is what the thing is, for someone who has never heard
+     of it. */
+  .hero .lede {
+    margin: 20px auto 0;
+    max-width: 48ch;
+    font-size: 19px;
+    color: var(--text-2);
+    text-wrap: balance;
+  }
   .switch {
     margin: 34px auto 0;
     display: flex;
@@ -490,9 +499,13 @@
     Viblyy
   </a>
   <nav class="nav-links" aria-label="Main">
-    <a href="privacy.html">Privacy</a>
+    <a href="start.html">Get started</a>
+    <a href="windows.html">Windows</a>
+    <a href="mac.html">Mac</a>
+    <a class="nav-wide" href="works-with.html">Works with</a>
     <a href="support.html">Support</a>
   </nav>
+  <a class="nav-cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Add to Chrome</a>
 </header>
 
 <main>
@@ -509,6 +522,7 @@
     </svg>
 
     <h1>Never touch the volume again.</h1>
+    <p class="lede">Viblyy turns your music down when your AI finishes an answer, and brings it back when you send your next message.</p>
 
     <div class="switch" role="group" aria-label="Show the demo on">
       <button type="button" data-svc="claude" aria-pressed="true">Claude<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
