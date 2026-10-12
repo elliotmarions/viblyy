@@ -154,47 +154,6 @@
     color: var(--text-2);
     text-wrap: balance;
   }
-  .switch {
-    margin: 34px auto 0;
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 6px 30px;
-  }
-  .switch button {
-    position: relative;
-    appearance: none;
-    border: 0;
-    background: none;
-    padding: 4px 2px 16px;
-    font: 500 19px/1.2 var(--font);
-    color: var(--text-3);
-    cursor: pointer;
-    transition: color 0.2s;
-  }
-  .switch button:hover { color: var(--text-2); }
-  .switch button[aria-pressed="true"] { color: var(--text); }
-  .switch .underline {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    width: 46px;
-    height: 12px;
-    transform: translateX(-50%);
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .switch button[aria-pressed="true"] .underline { opacity: 1; }
-  .switch .underline path {
-    stroke: var(--svc);
-    stroke-dasharray: 80;
-    stroke-dashoffset: 80;
-  }
-  .switch button[aria-pressed="true"] .underline path {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 0.6s cubic-bezier(.3,.7,.2,1);
-  }
-
   .cta-row {
     margin: 30px auto 0;
     display: flex;
@@ -214,6 +173,28 @@
     margin: 64px auto 0;
     padding: 0 24px;
   }
+  /* The way to hear it. Viblyy's value is heard, not seen, and a page may not make a sound
+     until it is asked to: so this asks. Above the window, where the eye already is. */
+  .hear-row { display: flex; justify-content: center; margin-bottom: 18px; }
+  .hear {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px 10px 14px;
+    border: 1.5px solid var(--svc);
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--svc) 14%, transparent);
+    font: 600 16px/1.2 var(--font);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+  .hear:hover { background: color-mix(in srgb, var(--svc) 26%, transparent); }
+  .hear svg { width: 22px; height: 22px; flex: none; }
+  .hear .waves { opacity: 0.35; transition: opacity 0.2s; }
+  .hear[aria-pressed="true"] .waves { opacity: 1; }
+  .hear[hidden] { display: none; }
   .window {
     background: var(--bg);
     border: 1px solid var(--line);
@@ -495,8 +476,6 @@
 
   @media (max-width: 760px) {
     .hero { padding-top: 40px; }
-    .switch { gap: 0 26px; }
-    .switch button { font-size: 17px; }
     /* Stacked, the two buttons look ragged at their own widths. One width, one column. */
     .cta-row { flex-direction: column; align-items: center; }
     .cta { width: 100%; max-width: 330px; justify-content: center; }
@@ -513,13 +492,6 @@
     .keeps { margin-top: 72px; grid-template-columns: 1fr; }
     .last { margin: 72px 16px 0; padding: 40px 20px 44px; }
   }
-
-  /* The service tabs are the one thing on this page a thumb has to hit. 48px tall on a
-     touch screen; the row gap above closes by the same amount, so the block does not grow
-     where it is stacked two rows deep. */
-  @media (hover: none) and (pointer: coarse) {
-    .switch button { padding: 12px 8px 16px; }
-  }
 </style>
 </head>
 <body>
@@ -529,8 +501,10 @@
   Layout after Bear (bear.app): a centred headline, one store button, and a large product
   frame beneath it. The frame holds a live demo instead of a screenshot, because Viblyy's
   value is heard, not seen — the popup alone shows nothing happening. Bear's Mac / iPhone /
-  iPad tabs became the AI services, underlined with the volume curve. The faint curves
-  behind the headline are borrowed from Lens (lens.xyz).
+  iPad tabs were the AI services until 2026-10-12: five names before anyone knew what the
+  thing did. The demo shows one, Claude, and the others are named in the line under it. In
+  their place is the button that lets the demo be heard. The faint curves behind the
+  headline are borrowed from Lens (lens.xyz).
 
   Colours are the extension's own tokens from extension/src/ui/theme.css, so the site and
   the popup share one palette in both themes. Kept deliberately short on words: every line
@@ -578,14 +552,6 @@
     <h1>Never touch the volume again.</h1>
     <p class="lede">Viblyy turns your music down when your AI finishes an answer, and brings it back when you send your next message.</p>
 
-    <div class="switch" role="group" aria-label="Show the demo on">
-      <button type="button" data-svc="claude" aria-pressed="true">Claude<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="chatgpt" aria-pressed="false">ChatGPT<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="gemini" aria-pressed="false">Gemini<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="perplexity" aria-pressed="false">Perplexity<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="copilot" aria-pressed="false">Copilot<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
-
     <div class="cta-row">
       <a class="cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
@@ -603,6 +569,12 @@
   </section>
 
   <section class="stage" aria-label="Demo: the music turns down when the answer is finished, and comes back when you send">
+    <div class="hear-row">
+      <button class="hear" id="hear" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/><path class="waves" d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2"/></svg>
+        <span id="hear-label">Hear it</span>
+      </button>
+    </div>
     <div class="window ducked" id="win" data-svc="claude">
       <div class="chrome">
         <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -647,7 +619,7 @@
 
   <!-- The sentence was already here; it is now the way to the page that carries the whole
        list, AI services included. A link rather than more words. -->
-  <p class="works"><a href="works-with.html">Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp.</a></p>
+  <p class="works"><a href="works-with.html">For Claude, ChatGPT, Gemini, Perplexity and Copilot. With Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp.</a></p>
 
   <section class="tune" aria-labelledby="tune-title">
     <h2 id="tune-title">Nothing to set up. A little to tune.</h2>
@@ -777,13 +749,6 @@
 
 <script>
 (() => {
-  const SERVICES = {
-    claude:     { name: 'Claude',     host: 'claude.ai',             mark: 'C' },
-    chatgpt:    { name: 'ChatGPT',    host: 'chatgpt.com',           mark: 'G' },
-    gemini:     { name: 'Gemini',     host: 'gemini.google.com',     mark: '✦' },
-    perplexity: { name: 'Perplexity', host: 'perplexity.ai',         mark: 'P' },
-    copilot:    { name: 'Copilot',    host: 'copilot.microsoft.com', mark: 'Co' },
-  };
   const TURNS = [
     {
       q: "What's the quickest way to get better at switching chords?",
@@ -824,6 +789,7 @@
     $('vol').textContent = up ? '100%' : '15%';
     $('state').textContent = up ? 'Playing' : 'Turned down while you read';
     paintBars();
+    duckMusic();
     setTimeout(() => win.classList.remove('ducking'), 1200);
   }
 
@@ -868,25 +834,116 @@
     } catch { /* a newer run took over */ }
   }
 
-  function show(svc) {
-    const s = SERVICES[svc];
-    hero.dataset.svc = svc;
-    win.dataset.svc = svc;
-    $('host').textContent = s.host;
-    $('name').textContent = s.name;
-    $('mark').textContent = s.mark;
-    $('typed').dataset.placeholder = `Reply to ${s.name}…`;
-    document.querySelectorAll('.switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.svc === svc)));
-  }
+  // ---- the music, to be heard --------------------------------------------------------
+  // Made here, note by note: no file to fetch, nobody's recording to license. Four bars
+  // that go round, quiet enough to work to. It goes up and down when the bars do.
+  //
+  // Down is QUIET, a third of the 15% the readout says and the extension sets. Through a
+  // laptop's speakers, for the few seconds a visitor gives it, the true 15% was a smaller
+  // drop than the one the page is about (Elliot, 2026-10-12). The number on the page is the
+  // product's; this is the demo's, and only the ear meets it.
+  const QUIET = 0.05;
+  const hear = $('hear');
+  let ctx = null, duck = null, noise = null, step = 0, nextAt = 0;
+  const STEP = 60 / 76 / 4;
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  const BARS = [
+    { bass: 41, keys: [57, 60, 64, 67], tune: [76, 79, 76] },   // Fmaj9
+    { bass: 40, keys: [55, 59, 62, 67], tune: [74, 71, 67] },   // Em7
+    { bass: 38, keys: [57, 60, 65, 69], tune: [77, 81, 77] },   // Dm7
+    { bass: 43, keys: [55, 59, 62, 65], tune: [74, 71, 67] },   // G7
+  ];
 
-  document.querySelectorAll('.switch button').forEach(b => b.addEventListener('click', () => {
-    show(b.dataset.svc);
-    if (reduced) return;
-    const id = ++run;
-    $('typed').textContent = '';
-    $('composer').classList.remove('ready');
-    loop(id);
-  }));
+  function tone(out, type, freq, at, dur, peak, attack = 0.012) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(peak, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+    return o;
+  }
+  function hiss(out, at, dur, peak, kind, freq) {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noise;
+    f.type = kind;
+    f.frequency.value = freq;
+    g.gain.setValueAtTime(peak, at);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+    n.connect(f).connect(g).connect(out);
+    n.start(at, Math.random() * 0.5, dur + 0.05);
+  }
+  function playStep(i, at, keys, drums) {
+    const bar = BARS[(i >> 4) % BARS.length], s = i % 16;
+    // The off-beats sit a little late: the swing that keeps a loop from marching.
+    const t = at + (s % 4 === 2 ? STEP * 0.3 : 0);
+    if (s === 0 || s === 10) {
+      bar.keys.forEach((m, k) => {
+        tone(keys, 'triangle', hz(m), t + k * 0.012, s === 0 ? 2.2 : 1.1, s === 0 ? 0.075 : 0.045, 0.02);
+        tone(keys, 'sine', hz(m + 12), t + k * 0.012, 0.9, 0.018, 0.02);
+      });
+    }
+    if (s === 0 || s === 7 || s === 10) tone(drums, 'sine', hz(bar.bass), t, s === 7 ? 0.22 : 0.5, s === 7 ? 0.16 : 0.26);
+    if (s === 0 || s === 8) tone(drums, 'sine', 118, t, 0.26, 0.5, 0.004).frequency.exponentialRampToValueAtTime(44, t + 0.13);
+    if (s === 4 || s === 12) hiss(drums, t, 0.13, 0.11, 'bandpass', 1900);
+    if (s % 2 === 0) hiss(drums, t, 0.045, s % 4 === 0 ? 0.035 : 0.022, 'highpass', 7200);
+    const note = { 2: 0, 6: 1, 11: 2 }[s];
+    if (note !== undefined) tone(keys, 'sine', hz(bar.tune[note]), t, 0.7, 0.05, 0.02);
+  }
+  function startMusic() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+    duck = ctx.createGain();
+    duck.gain.value = level < 1 ? QUIET : 1;
+    const squeeze = ctx.createDynamicsCompressor(), warm = ctx.createBiquadFilter();
+    const keys = ctx.createBiquadFilter(), drums = ctx.createGain(), out = ctx.createGain();
+    warm.type = 'lowpass'; warm.frequency.value = 5200;
+    keys.type = 'lowpass'; keys.frequency.value = 1500;
+    out.gain.value = 0.9;
+    keys.connect(warm); drums.connect(warm);
+    warm.connect(squeeze).connect(duck).connect(out).connect(ctx.destination);
+
+    step = 0;
+    nextAt = ctx.currentTime + 0.06;
+    setInterval(() => {
+      if (ctx.state !== 'running') return;
+      if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.03;
+      while (nextAt < ctx.currentTime + 0.14) {
+        playStep(step, nextAt, keys, drums);
+        nextAt += STEP;
+        step = (step + 1) % (16 * BARS.length);
+      }
+    }, 30);
+  }
+  // Called from setMusic: the same second the bars take to settle.
+  function duckMusic() {
+    if (!duck) return;
+    duck.gain.cancelScheduledValues(ctx.currentTime);
+    duck.gain.setTargetAtTime(level < 1 ? QUIET : 1, ctx.currentTime, 0.28);
+  }
+  function setHearing(on) {
+    hear.setAttribute('aria-pressed', String(on));
+    $('hear-label').textContent = on ? 'Mute' : 'Hear it';
+  }
+  hear.addEventListener('click', () => {
+    if (!ctx) { startMusic(); setHearing(true); return; }
+    if (ctx.state === 'running') ctx.suspend().then(() => setHearing(false));
+    else ctx.resume().then(() => setHearing(true));
+  });
+  // A tab in the background runs its timers once a second, and music scheduled that way
+  // stutters. It stops with the tab, and comes back with it only if it was on.
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx || hear.getAttribute('aria-pressed') !== 'true') return;
+    if (document.hidden) ctx.suspend(); else ctx.resume();
+  });
+  // With reduced motion the demo stands still at one level: there is no drop to hear.
+  if (reduced) hear.hidden = true;
 
   paintBars();
   if (!reduced) loop(++run);
