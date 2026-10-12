@@ -426,6 +426,58 @@
   .tune-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
   .tune-item b { font-weight: 600; color: var(--text); }
 
+  /* ---------- what it looks at ---------- */
+  /* Beside the cards above and the list below, a third shape: the claim on the left, what
+     stands behind it on the right. Every line here is the policy's, in fewer words. */
+  .keeps {
+    max-width: 1040px;
+    margin: 104px auto 0;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: 5fr 6fr;
+    gap: 24px 64px;
+    align-items: start;
+  }
+  .keeps h2 {
+    margin: 0;
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .keeps-lead { margin: 16px 0 0; font-size: 17px; line-height: 1.6; color: var(--text-2); max-width: 38ch; }
+  .keeps-link { display: inline-block; margin-top: 18px; font-size: 15px; font-weight: 600; color: var(--brand-ink); text-underline-offset: 3px; }
+  .keeps-link:hover { color: var(--text); }
+  .keeps-item { padding: 18px 0; border-top: 1px solid var(--line); }
+  .keeps-item:last-child { border-bottom: 1px solid var(--line); }
+  .keeps-item h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .keeps-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
+
+  /* ---------- the way out ---------- */
+  /* The page ended on a question. It ends on the three buttons it began with. */
+  .last {
+    max-width: 992px;
+    margin: 104px auto 0;
+    padding: 56px 24px 60px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+  }
+  .last h2 {
+    margin: 0;
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .last p { margin: 14px auto 0; max-width: 44ch; font-size: 17px; color: var(--text-2); text-wrap: balance; }
+  /* On the panel the quiet buttons' own hover colour is the panel's: one step up. */
+  .last .cta-soon { border-color: var(--text-3); }
+  .last .cta-soon:hover { background: var(--surface-2); border-color: var(--text-3); }
+
   /* ---------- questions ---------- */
   .ask { max-width: 760px; margin: 104px auto 0; padding: 0 24px; }
   .ask h2 {
@@ -458,6 +510,8 @@
     .tune { margin-top: 72px; }
     .tune-grid { grid-template-columns: 1fr; }
     .ask { margin-top: 72px; }
+    .keeps { margin-top: 72px; grid-template-columns: 1fr; }
+    .last { margin: 72px 16px 0; padding: 40px 20px 44px; }
   }
 
   /* The service tabs are the one thing on this page a thumb has to hit. 48px tall on a
@@ -616,6 +670,31 @@
     </div>
   </section>
 
+  <!-- What the footer says in one line, with what stands behind it. Each sentence is the
+       privacy policy's (privacy.html: "What Viblyy looks at", "What Viblyy sends over the
+       network", "Your account"), and has to stay true to it. -->
+  <section class="keeps" aria-labelledby="keeps-title">
+    <div>
+      <h2 id="keeps-title">Nothing you read or type leaves your computer.</h2>
+      <p class="keeps-lead">Viblyy has to know when an answer starts and when it ends. That is all it takes from the page.</p>
+      <a class="keeps-link" href="privacy.html">Read the privacy policy</a>
+    </div>
+    <div>
+      <div class="keeps-item">
+        <h3>The timing, not the words</h3>
+        <p>That you sent a message, that the answer began, that it finished. Your prompts and the answers are never stored and never sent.</p>
+      </div>
+      <div class="keeps-item">
+        <h3>One request, with nothing in it</h3>
+        <p>About twice a day the extension fetches the list of services from viblyy.com. No identifier goes with it, and nothing about you.</p>
+      </div>
+      <div class="keeps-item">
+        <h3>No analytics, no ads</h3>
+        <p>No analytics, no error reports, no advertising. The extension has no account. The desktop apps have one, and nothing about your music or your chats is in it.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- The questions as people put them, to a search box or to an assistant. The same six
        are in the FAQPage above, and the two have to say the same thing word for word. -->
   <section class="ask" id="questions" aria-labelledby="ask-title">
@@ -643,6 +722,25 @@
     <div class="ask-item">
       <h3>Is it free, and what does it collect?</h3>
       <p>Viblyy is free, with no account, no ads and no analytics. It looks at the AI page only to tell when an answer starts and ends, and nothing you read or type leaves your computer.</p>
+    </div>
+  </section>
+
+  <section class="last" aria-labelledby="last-title">
+    <h2 id="last-title">Play something. Ask something.</h2>
+    <p>The extension is free, and works as soon as it is installed.</p>
+    <div class="cta-row">
+      <a class="cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+        <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
+      </a>
+      <a class="cta cta-soon" href="windows.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
+        <span><small>Viblyy Desktop for</small><strong>Windows</strong></span>
+      </a>
+      <a class="cta cta-soon" href="mac.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 26.5h8M16 22v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span><small>Viblyy Desktop for</small><strong>Mac</strong></span>
+      </a>
     </div>
   </section>
 </main>
