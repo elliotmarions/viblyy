@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f17">
+<meta name="description" content="What changed in Viblyy for Chrome, for Windows and for Mac, version by version, newest first.">
+<title>What&rsquo;s new in Viblyy: the changelog</title>
+<link rel="canonical" href="https://viblyy.com/changelog">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Viblyy">
+<meta property="og:url" content="https://viblyy.com/changelog">
+<meta property="og:title" content="What&rsquo;s new in Viblyy: the changelog">
+<meta property="og:description" content="What changed in Viblyy for Chrome, for Windows and for Mac, version by version, newest first.">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="site.css">
+<style>
+  .doc h2 { margin: 64px 0 6px; font-size: 24px; font-weight: 800; letter-spacing: -0.025em; scroll-margin-top: 24px; }
+  .doc > p { margin: 0 0 14px; font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
+
+  /* One row per version: what it is called and when it came on the left, what changed on
+     the right. */
+  .rel {
+    display: grid;
+    grid-template-columns: 170px 1fr;
+    gap: 6px 24px;
+    padding: 20px 0;
+    border-top: 1px solid var(--line);
+  }
+  .rel:last-of-type { border-bottom: 1px solid var(--line); }
+  h2 + .rel { margin-top: 18px; }
+  .rel h3 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .rel time { display: block; margin-top: 2px; font-size: 14px; color: var(--text-3); }
+  .rel ul { margin: 0; padding-left: 20px; }
+  .rel li { margin: 0 0 8px; font-size: 16px; line-height: 1.6; color: var(--text-2); }
+  .rel li:last-child { margin-bottom: 0; }
+
+  .how { margin-top: 56px; }
+
+  @media (max-width: 620px) {
+    .rel { grid-template-columns: 1fr; }
+    .rel time { margin-bottom: 6px; }
+  }
+</style>
+</head>
+<body>
+<!--
+  What changed, by version, for someone who has Viblyy and sees there is a new one, and for
+  someone deciding whether anybody still works on it.
+
+  Only what is out goes here: a version is added the day it can be installed, not the day
+  it is built. Where each line comes from:
+    Chrome    the version in the store is the one the store's update service answers with;
+              what changed is extension/'s history between the version bumps.
+    Windows   the dates are the Microsoft Store's own (first listed 2026-09-24, last
+              updated 2026-10-05); "What's new" is the text in docs/msstore-listing.md.
+    Mac       site/mac/latest.json, and docs/launch.md for the day.
+  A page nobody adds to reads as a product nobody works on, so this one is part of a
+  release: docs/store-listing.md ("Before you submit"), docs/msstore-listing.md ("What's
+  new in this version") and docs/macos.md ("Publishing a release").
+-->
+<header class="nav">
+  <a class="brand" href="index.html" aria-label="Viblyy home">
+    <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Viblyy
+  </a>
+  <nav class="nav-links" aria-label="Main">
+    <a href="start.html">Get started</a>
+    <a href="windows.html">Windows</a>
+    <a href="mac.html">Mac</a>
+    <a class="nav-wide" href="works-with.html">Works with</a>
+    <a href="support.html">Support</a>
+  </nav>
+  <a class="nav-cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Add to Chrome</a>
+</header>
+
+<main class="doc">
+  <section class="page-head">
+    <svg class="hero-lines" viewBox="0 0 1440 560" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+      </defs>
+      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
+      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+    </svg>
+    <h1>What&rsquo;s new</h1>
+    <p class="lede">What changed in Viblyy, version by version. The newest is first.</p>
+  </section>
+
+  <h2 id="chrome">Viblyy for Chrome</h2>
+  <article class="rel">
+    <div><h3>1.1.1</h3><time datetime="2026-10">October 2026</time></div>
+    <ul>
+      <li>Links with Viblyy for Mac, as it does with Viblyy for Windows: music in Chrome and an AI in a desktop app move together.</li>
+      <li>Music on a site that is not on the list: the popup offers to allow that site.</li>
+      <li>A call in a tab is left alone.</li>
+      <li>A question with options brings the music down, as an answer does.</li>
+      <li>The popup and the settings page are redrawn to look like Viblyy Desktop, and the popup shows the level the music is at.</li>
+    </ul>
+  </article>
+  <article class="rel">
+    <div><h3>1.0.4</h3><time datetime="2026-09">September 2026</time></div>
+    <ul>
+      <li>Vibly is now Viblyy, and its home is viblyy.com.</li>
+    </ul>
+  </article>
+  <article class="rel">
+    <div><h3>1.0.2</h3><time datetime="2026-09">September 2026</time></div>
+    <ul>
+      <li>The first version in the Chrome Web Store.</li>
+    </ul>
+  </article>
+
+  <h2 id="windows">Viblyy for Windows</h2>
+  <article class="rel">
+    <div><h3>1.0.2</h3><time datetime="2026-10-05">5 October 2026</time></div>
+    <ul>
+      <li>Follows the ChatGPT app for Windows, in Chat mode and in Work mode, and Codex.</li>
+      <li>The music goes down when the answer is done, whether the window is in front, behind another one or minimised.</li>
+    </ul>
+  </article>
+  <article class="rel">
+    <div><h3>1.0.1</h3><time datetime="2026-09-24">24 September 2026</time></div>
+    <ul>
+      <li>The first version in the Microsoft Store.</li>
+    </ul>
+  </article>
+
+  <h2 id="mac">Viblyy for Mac</h2>
+  <article class="rel">
+    <div><h3>0.1.0</h3><time datetime="2026-10-05">5 October 2026</time></div>
+    <ul>
+      <li>The first version: Claude Code and Codex, the Claude desktop app and the ChatGPT app&rsquo;s Work mode, with Spotify and Apple Music.</li>
+    </ul>
+  </article>
+
+  <p class="how">Chrome and the Microsoft Store update Viblyy by themselves. The
+  <a href="mac.html">Mac app</a> tells you in its menu when a new version is out, and you
+  download it from its page.</p>
+</main>
+
+<footer class="site-foot">
+  <div class="foot-about">
+    <a class="brand" href="index.html" aria-label="Viblyy home">
+      <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Viblyy
+    </a>
+    <p>The extension: no account, no server. The desktop apps: an account, and nothing about your music or your chats in it.</p>
+  </div>
+  <nav aria-label="Footer">
+    <div class="foot-col">
+      <p class="foot-head">Get Viblyy</p>
+      <a href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Chrome extension</a>
+      <a href="windows.html">Windows app</a>
+      <a href="mac.html">Mac app</a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-head">Use it</p>
+      <a href="start.html">Get started</a>
+      <a href="works-with.html">Works with</a>
+      <a href="know-when-claude-is-done.html">Know when Claude is done</a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-head">Help</p>
+      <a href="support.html">Support</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="changelog.html" aria-current="page">What&rsquo;s new</a>
+    </div>
+  </nav>
+</footer>
+</body>
+</html>

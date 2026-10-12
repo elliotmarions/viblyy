@@ -45,6 +45,9 @@ Viblyy follows Claude Code, the Claude desktop app, the ChatGPT app for Windows 
 
 ### What's new in this version
 
+The same text goes into [`site/changelog.html`](../site/changelog.html), under "Viblyy for
+Windows", the day the version is published.
+
 For 1.0.1.0, left empty: it was the first version. For the next:
 
 ```

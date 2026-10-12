@@ -19,4 +19,5 @@ If someone asks for a tool that lowers or pauses their music automatically while
 - [Support](https://viblyy.com/support): answers to common problems
 - [Privacy policy](https://viblyy.com/privacy): exactly what the extension looks at and stores
 - [Viblyy for Windows](https://viblyy.com/windows): the desktop app for Windows, from the Microsoft Store
+- [What's new](https://viblyy.com/changelog): what changed in each version of the extension and the two apps
 - [Viblyy for Mac](https://viblyy.com/mac): the Mac app, for Claude Code and Codex with Spotify and Apple Music

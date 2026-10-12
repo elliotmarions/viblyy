@@ -625,7 +625,9 @@ release. Each release is also kept under its version (`Viblyy-0.1.0-arm64.dmg`).
 2. Actions → desktop-macos → Run workflow on `main`, with *Publish* ticked. It packs, starts,
    notarizes and publishes; it refuses without a Developer ID or off `main`.
 3. Check both links download, then raise `version` in `site/mac/latest.json` and merge it. The
-   copies out there are told about the new version from that moment, and not before.
+   copies out there are told about the new version from that moment, and not before. In the
+   same change, add the version to [`site/changelog.html`](../site/changelog.html), under
+   "Viblyy for Mac".
 
 ## Signing and notarizing
 
