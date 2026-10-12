@@ -141,22 +141,28 @@ a { color: inherit; }
 .shot figcaption { margin: 16px 0 0; text-align: center; font-size: 13px; color: var(--text-3); }
 
 /* ---------- footer ---------- */
+/* What the site is, and every page of it, sorted by what a visitor came for. The nav is
+   one landmark; its three columns are laid out by the footer's own grid. */
 .site-foot {
   max-width: 1040px;
   margin: 88px auto 0;
-  padding: 26px 24px 40px;
+  padding: 40px 24px 48px;
   border-top: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+  gap: 32px 40px;
   font-size: 14px;
   color: var(--text-3);
 }
-.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.foot-about .brand { font-size: 17px; color: var(--text); }
+.foot-about .brand svg { width: 26px; height: 26px; }
+.foot-about p { margin: 14px 0 0; max-width: 36ch; line-height: 1.55; }
+.site-foot nav { display: contents; }
+.foot-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.foot-head { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .site-foot a { text-decoration: none; }
-.site-foot a:hover,
-.site-foot a[aria-current="page"] { color: var(--text); }
+.foot-col a:hover,
+.foot-col a[aria-current="page"] { color: var(--text); }
 
 /* ---------- the pages that are mostly words ---------- */
 .page-head {
@@ -192,6 +198,8 @@ a { color: inherit; }
   .nav-cta { margin-left: auto; }
   .nav-links { order: 3; flex-basis: 100%; margin-left: 0; justify-content: space-between; gap: 14px; }
   .page-head { padding-top: 36px; }
+  .site-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 32px; }
+  .foot-about { grid-column: 1 / -1; }
 }
 /* The narrowest phones: the list of services gives way. It is still under the demo and in
    the footer. */
@@ -206,8 +214,9 @@ a { color: inherit; }
 @media (hover: none) and (pointer: coarse) {
   .brand { padding-block: 7px; margin-block: -7px; }
   .nav-links a { display: inline-block; padding-block: 11px; margin-block: -11px; }
-  .site-foot nav { gap: 26px 24px; }
-  .site-foot nav a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  .foot-col { gap: 0; }
+  .foot-head { margin-bottom: 4px; }
+  .foot-col a { padding-block: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
