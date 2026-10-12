@@ -33,72 +33,6 @@
   .which a { color: var(--text-2); text-underline-offset: 2px; }
   .which a:hover { color: var(--text); }
 
-  /* ---------- the mixer ---------- */
-  .stage { max-width: 620px; margin: 60px auto 0; padding: 0 24px; }
-  .mixer {
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: 18px;
-    box-shadow: var(--shadow);
-    overflow: hidden;
-  }
-  .mixer-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 12px 18px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--line);
-    font-size: 13px;
-    color: var(--text-3);
-  }
-  .mixer-head strong { font-weight: 600; color: var(--text-2); }
-  .rows { padding: 8px 18px 14px; }
-  .row {
-    display: grid;
-    grid-template-columns: 150px 1fr 52px;
-    align-items: center;
-    gap: 16px;
-    padding: 14px 0;
-  }
-  .row + .row { border-top: 1px solid var(--line); }
-  .app { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .app i {
-    flex: none;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--line);
-    display: grid;
-    place-items: center;
-    font: normal 600 13px/1 var(--font);
-    color: var(--text-2);
-  }
-  .app span { display: block; font-size: 15px; font-weight: 600; }
-  .app small { display: block; font-size: 12px; color: var(--text-3); white-space: nowrap; }
-  .meter { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
-  .meter b {
-    display: block;
-    height: 100%;
-    width: var(--w, 100%);
-    border-radius: inherit;
-    background: var(--play);
-    transition: width 1.1s cubic-bezier(.45,0,.2,1), background 0.9s;
-  }
-  .row output {
-    font: 600 14px/1 var(--mono);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    color: var(--text);
-  }
-  .mixer.ducked .playing .meter b { --w: 15%; background: var(--hush); }
-  .row.idle .meter b { background: var(--text-3); opacity: 0.35; }
-  .row.idle output { color: var(--text-3); }
-
-  .caption { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--text-3); }
-
   /* ---------- words ---------- */
   .doc h2 { margin: 72px 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.025em; }
   .doc p, .doc li { font-size: 16.5px; line-height: 1.7; color: var(--text-2); max-width: 64ch; }
@@ -106,11 +40,6 @@
   .doc ol, .doc ul { margin: 0 0 12px; padding-left: 22px; }
   .doc li { margin: 6px 0; }
   .doc li strong { color: var(--text); font-weight: 600; }
-
-  @media (max-width: 560px) {
-    .row { grid-template-columns: 1fr 44px; gap: 8px 12px; }
-    .row .meter { grid-column: 1 / -1; grid-row: 2; }
-  }
 
 </style>
 </head>
@@ -166,24 +95,13 @@
     <a href="https://apps.microsoft.com/detail/9MZ572TK9D35">Microsoft Store</a>.</p>
   </section>
 
-  <section class="stage" aria-label="Sketch: an app's volume turned down while you read, and an app you paused left alone">
-    <div class="mixer" id="mixer">
-      <div class="mixer-head"><strong>Viblyy</strong><span id="mstate">Playing</span></div>
-      <div class="rows">
-        <div class="row playing">
-          <div class="app"><i aria-hidden="true">S</i><div><span>Spotify</span><small>desktop app</small></div></div>
-          <div class="meter" aria-hidden="true"><b></b></div>
-          <output id="mvol">100 %</output>
-        </div>
-        <div class="row idle">
-          <div class="app"><i aria-hidden="true">V</i><div><span>VLC</span><small>paused by you — left alone</small></div></div>
-          <div class="meter" aria-hidden="true"><b style="--w: 62%"></b></div>
-          <output>—</output>
-        </div>
-      </div>
-    </div>
-    <p class="caption">A sketch, not a screenshot.</p>
-  </section>
+  <!-- The Now page as the app draws it, with a morning's made-up sessions:
+       desktop/Viblyy.Snap, at this PC's 125 % scale and with the tips closed. 1400 pixels,
+       so 1120 across at full size. No title bar: the picture is the window's inside. -->
+  <figure class="shot">
+    <img src="img/windows-now.webp" width="1400" height="788" alt="The Viblyy window on Windows. On the left, Spotify at 15&nbsp;% of its volume, &ldquo;Music down&rdquo;, and the volume&rsquo;s curve over the last fifteen minutes with seven answers today. On the right, the two Claude Code sessions it follows and today&rsquo;s answers.">
+    <figcaption>The window as the app draws it: Spotify at 15&nbsp;% while an answer is read.</figcaption>
+  </figure>
 
   <div class="doc">
     <h2>Get started</h2>
@@ -225,20 +143,5 @@
   </nav>
 </footer>
 
-<script>
-(() => {
-  const mixer = document.getElementById('mixer');
-  const state = document.getElementById('mstate');
-  const vol = document.getElementById('mvol');
-  const set = ducked => {
-    mixer.classList.toggle('ducked', ducked);
-    state.textContent = ducked ? 'Turned down while you read' : 'Playing';
-    vol.textContent = ducked ? '15 %' : '100 %';
-  };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { set(true); return; }
-  let ducked = false;
-  setInterval(() => set(ducked = !ducked), 3400);
-})();
-</script>
 </body>
 </html>

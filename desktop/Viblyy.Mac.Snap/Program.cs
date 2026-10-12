@@ -11,6 +11,8 @@ using Viblyy.Mac.Ui;
 // No window opens, nothing is read from the Mac it runs on, and the settings are its own.
 
 var folder = args.Length > 0 ? args[0] : "snap";
+// `--scale 2` draws every page at twice the size, for a picture meant for a Retina screen.
+var scale = Array.IndexOf(args, "--scale") is var flag and >= 0 && flag + 1 < args.Length ? int.Parse(args[flag + 1]) : 1;
 Directory.CreateDirectory(folder);
 
 AppBuilder.Configure<SnapApp>()
@@ -73,7 +75,16 @@ void Shot(string name, WindowView view, bool settings, int height = 640, (SetupS
     AvaloniaHeadlessPlatform.ForceRenderTimerTick();
     Dispatcher.UIThread.RunJobs();
     using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"nothing was drawn for {name}");
-    frame.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    if (scale == 1)
+        frame.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    else
+    {
+        // The frame is the window at one pixel a point. The same window, drawn again into a larger bitmap.
+        var size = new PixelSize(frame.PixelSize.Width * scale, frame.PixelSize.Height * scale);
+        using var large = new Avalonia.Media.Imaging.RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
+        large.Render(window);
+        large.Save(Path.Combine(folder, $"{name}.png"), new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+    }
     window.Close();
 }
 

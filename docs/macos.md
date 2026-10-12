@@ -94,7 +94,8 @@ before anything is read:
   far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —
   and one of its own, Spotify and Apple Music. `desktop/Viblyy.Mac.Snap` draws both pages
   and every step of the setup in both themes to PNG files with no screen: `dotnet run --project desktop/Viblyy.Mac.Snap
-  -- <folder>`.
+  -- <folder>`. With `--scale 2` they are drawn at twice the size; the picture on the site's
+  Mac page (`site/img/mac-now.webp`) is `now-dark.png` drawn that way.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`, and
   `look`, which says what Viblyy sees of Claude Desktop's window right now.
 - **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until

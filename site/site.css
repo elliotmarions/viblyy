@@ -126,6 +126,20 @@ a { color: inherit; }
 .cta small { display: block; font-size: 12px; line-height: 1.1; font-weight: 500; }
 .cta strong { display: block; font-size: 20px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
 
+/* ---------- a picture of the app ---------- */
+/* The whole window, as the app draws it. The frame is the page's, not the app's: the picture
+   is the window's inside, without the title bar the system puts on it. */
+.shot { max-width: 1080px; margin: 60px auto 0; padding: 0 24px; }
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.shot figcaption { margin: 16px 0 0; text-align: center; font-size: 13px; color: var(--text-3); }
+
 /* ---------- footer ---------- */
 .site-foot {
   max-width: 1040px;
