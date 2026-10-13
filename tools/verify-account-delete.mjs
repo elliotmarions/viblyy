@@ -177,6 +177,29 @@ for (const [what, init, want] of [
   expect(!calls.some(c => c.method === 'DELETE'), 'with the keys unreachable something was deleted');
 }
 
+// ---- one address asks ten times a minute: past that it is 429, before WorkOS or the token is looked at
+{
+  const asked = [];
+  let left = 2;
+  const limited = { ...env, DELETE_LIMIT: { limit: async ({ key }) => { asked.push(key); return { success: left-- > 0 }; } } };
+  const from = t => ({ headers: { Authorization: `Bearer ${t}`, 'CF-Connecting-IP': '203.0.113.7' } });
+
+  ahead += 61 * MINUTE;
+  const calls = serve();
+  expect((await call(from(await fresh()), limited)).status === 200, 'within the limit, a valid token was refused');
+  expect((await call(from('forged'), limited)).status === 401, 'within the limit, a made-up token did not answer 401');
+  const before = calls.length;
+  const res = await call(from(await fresh()), limited);
+  expect(res.status === 429, `past the limit it answered ${res.status}, not 429`);
+  expect(res.headers.get('Retry-After') === '60', 'the 429 does not say when to come back');
+  expect(calls.length === before, 'past the limit it still called WorkOS');
+  expect(asked.length === 3 && asked.every(k => k === '203.0.113.7'), `the limit was asked for ${JSON.stringify(asked)}, not the caller's address each time`);
+
+  // A GET is no request to delete, and does not count against anyone.
+  await call({ method: 'GET', ...from(await fresh()) }, limited);
+  expect(asked.length === 3, 'a GET was counted against the limit');
+}
+
 // ---- the rest of the site is untouched
 {
   serve();
@@ -188,4 +211,4 @@ if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
 }
-console.log('OK — /api/account/delete deletes the signed token\'s own user with the API key, nothing for any other token, and keeps WorkOS\'s keys');
+console.log('OK — /api/account/delete deletes the signed token\'s own user with the API key, nothing for any other token, keeps WorkOS\'s keys, and answers one address only so often');

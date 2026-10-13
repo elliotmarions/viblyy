@@ -26,7 +26,8 @@
  *   npx wrangler secret put WORKOS_API_KEY
  * Nothing is kept about the request. Until the client id and the secret exist, it answers 503.
  * WorkOS's public keys are kept between requests, so a stream of made-up tokens is answered
- * here and not passed on to WorkOS as a stream of fetches.
+ * here and not passed on to WorkOS as a stream of fetches. And one address is answered ten
+ * times a minute, then 429 (the DELETE_LIMIT binding in wrangler.jsonc).
  *
  * POST /api/account/registration is asked by WorkOS, not by the app, before it makes an
  * account (a "user registration action", docs/accounts.md). The Worker answers Deny for an
@@ -79,6 +80,17 @@ async function deleteAccount(request, env) {
   const key = env.WORKOS_API_KEY;
   if (!clientId || clientId.includes("REPLACE_") || !key) {
     return Response.json({ error: "accounts are not set up" }, { status: 503 });
+  }
+
+  // Ten a minute from one address, before anything is checked: an account is deleted once,
+  // and nobody has a reason to ask more often (the binding is in wrangler.jsonc). Without
+  // the binding the route works as it did, so a deploy that lost it deletes accounts still.
+  if (env.DELETE_LIMIT) {
+    const from = request.headers.get("CF-Connecting-IP") || "unknown";
+    const { success } = await env.DELETE_LIMIT.limit({ key: from });
+    if (!success) {
+      return Response.json({ error: "too many requests" }, { status: 429, headers: { "Retry-After": "60" } });
+    }
   }
 
   const auth = request.headers.get("Authorization") || "";

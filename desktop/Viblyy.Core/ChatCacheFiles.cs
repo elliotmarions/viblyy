@@ -68,8 +68,7 @@ public sealed class ChatCacheFiles : IDisposable
                     }
                     else
                     {
-                        _lastRead = false;
-                        if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
+                        NotTheFormat();
                     }
                     return;
                 }
@@ -79,6 +78,19 @@ public sealed class ChatCacheFiles : IDisposable
         }
         catch (IOException) { }                 // replaced before it was read
         catch (UnauthorizedAccessException) { }
+        // The format is nobody's published one, and this is the watcher's thread, where
+        // anything uncaught ends the app: whatever a file does to the reader, it is a file
+        // that was not read (security review, 2026-10-06).
+        catch (Exception e) when (e is ArgumentException or IndexOutOfRangeException or OverflowException or OutOfMemoryException)
+        {
+            NotTheFormat();
+        }
+    }
+
+    private void NotTheFormat()
+    {
+        _lastRead = false;
+        if (Interlocked.Exchange(ref _failed, 1) == 0) _log("a chat cache file was not in the expected format");
     }
 
     public void Dispose() => _watcher?.Dispose();
