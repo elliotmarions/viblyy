@@ -159,9 +159,11 @@ Paste one per field. Each is what the code actually does.
 > computer, and to nothing else. The extension tells the app when it turned the music in
 > the browser down or back up, so the app can do the same for music playing in other
 > programs such as the Spotify app: only fixed words are sent — duck, restore, release —
-> with the name of the AI site, and after a duck the names of the music sites it turned
-> down ("YouTube") with the first one's icon. Nothing from the page is read or sent: no
-> address, no title. The app tells
+> with the name of the AI site, and, when a tab the extension may turn down starts or stops
+> playing, the names of the sites playing ("YouTube") with the first one's icon. For a site
+> the user allowed that is not in the list, the name is the one the site gives itself in its
+> page's metadata (`og:site_name`, "SVT Play"), or else its domain. No address and no title
+> is read or sent, and nothing of what plays there. The app tells
 > the extension what it is doing (Claude Code or the Claude desktop app; working, waiting
 > or finished) and its three music settings, so the popup can show that the music is set
 > up in the app; no folder names, conversation ids or text. The popup's "Open Viblyy

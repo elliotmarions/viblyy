@@ -437,7 +437,7 @@ browser. So it passes on what it *decided*, and the app carries it out:
 | `duck` | `answer` | ducks at once, under either `DuckAt` — the extension's duckAt and grace chose the moment |
 | `restore` | `turn-start` | restores, as any send |
 | `release` (switched off, AI tab closed) | `session-end` | restores and forgets the tab |
-| `music` (after every duck, 1.0.8) | `music`, the names in `cwd` | nothing: the window's player only |
+| `music` (when what plays in the tabs changes; after every duck until 2026-10-13) | `music`, the names in `cwd` | nothing: the window's player only |
 
 **What the tabs held, by name (2026-09-28, extension 1.0.8).** The app never ducks a
 browser's own audio, so its player card could only name the programs it turned down

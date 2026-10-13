@@ -630,7 +630,7 @@ async function duck(source = null, mode = null) {
     // setting is on the line above in the same blob.
     noteDuck(s.duckAt);
     noteFor('duck', source);
-    musicToDesktop(results);
+    playingToDesktop();
     return results;
   }
 
@@ -650,7 +650,7 @@ async function duck(source = null, mode = null) {
   // the music, never to hold it up.
   noteDuck(s.duckAt);
   noteFor('duck', source);
-  musicToDesktop(results);
+  playingToDesktop();
   return results;
 }
 
@@ -679,30 +679,128 @@ function recordHeld(list, results, source) {
 }
 
 /**
- * The tabs a duck moved, by the names a person reads, to Viblyy Desktop's window
- * (desktop.js, `tellDesktopMusic`). Not awaited, like the log: the music has already moved.
- * The registry's label where it knows the player, else the host; the loudest first is not
- * known here, so the order is the tabs'. The first tab's favicon goes with them.
+ * What plays in the tabs, by the names a person reads, to Viblyy Desktop's window
+ * (desktop.js, `tellDesktopMusic`). Not awaited, like the log: the music never waits for it.
+ *
+ * WHEN IT STARTS, NOT WHEN IT IS TURNED DOWN. Until 2026-10-13 this ran at a duck and named
+ * the tabs the duck had moved, so the app's window named a program the moment it played
+ * and a tab only after the first answer (Elliot: "om det är YouTube så står det YouTube").
+ * It is now called wherever the picture can change — a tab starts or stops, closes, a site
+ * is allowed, the app links, a duck — and says something only when the names differ from
+ * the last ones told.
+ *
+ * What plays is what a duck would take: the audible tabs Viblyy may see into, calls left
+ * out (`findAudibleTabs`), and the tabs it holds down. Those are part of it because a
+ * paused tab is silent to Chrome, and so is one turned far enough down; without them the
+ * name would go the moment the music went down, which is when the window shows it.
+ *
+ * One at a time, in the order asked: two changes close together would otherwise race, and
+ * the older picture could be the one told last.
  */
-function musicToDesktop(results) {
-  (async () => {
-    // Not linked, nothing is named and no icon is read: the privacy page promises it.
-    if (!(await desktopAllowed())) return;
+let toldPlaying = null;
+let tellingPlaying = Promise.resolve();
+
+function playingToDesktop({ again = false } = {}) {
+  tellingPlaying = tellingPlaying.then(async () => {
+    // Not linked, nothing is named, no page is asked and no icon is read: the privacy page
+    // promises it.
+    if (!(await desktopAllowed())) { toldPlaying = null; return; }
+    if (again) toldPlaying = null;
+
+    const playing = (await getSettings()).enabled ? await tabsPlaying() : [];
     const names = [];
-    let icon = null;
-    for (const r of results.filter(r => r.affected > 0 && r.origin)) {
-      const provider = await musicProviderFor(`${r.origin}/`).catch(() => null);
-      let name = provider?.label;
-      if (!name) {
-        try { name = new URL(r.origin).hostname.replace(/^www\./, ''); } catch { /* not a url we can read */ }
-      }
+    let first = null;
+    for (const tab of playing) {
+      const name = await nameOfTab(tab);
       if (!name || names.includes(name)) continue;
       names.push(name);
-      if (names.length === 1) icon = await faviconOf(r.tabId);
+      first ??= tab.id;
     }
-    tellDesktopMusic(names, icon);
-  })().catch(() => {});
+
+    const picture = JSON.stringify(names);
+    if (picture === toldPlaying) return;
+    toldPlaying = picture;
+    tellDesktopMusic(names, first == null ? null : await faviconOf(first));
+  }).catch(() => {});
 }
+
+/** The audible tabs a duck would take, then the ones Viblyy holds down that Chrome no longer hears. */
+async function tabsPlaying() {
+  const { granted } = await findAudibleTabs();
+  const { duckedTabs = [], pausedTabs = [] } = await getState();
+  const playing = [...granted];
+  for (const id of new Set([...duckedTabs, ...pausedTabs])) {
+    if (playing.some(t => t.id === id)) continue;
+    try {
+      const tab = await chrome.tabs.get(id);
+      if (tab?.url && /^https?:/.test(tab.url) && !isCallTab(tab.url)) playing.push(tab);
+    } catch { /* closed: `onRemoved` takes it out of the record */ }
+  }
+  return playing;
+}
+
+/** As long as a line in the app's window holds (NativeHost.NamesOf drops a longer one). */
+const MAX_SITE_NAME = 40;
+
+/**
+ * What each site calls itself, kept for as long as the worker runs: a tab that starts and
+ * stops all evening is asked once. Null is kept too, for a page that names nothing.
+ */
+const siteNames = new Map();
+
+/**
+ * The name a person knows the tab's site by: the registry's label (`YouTube`), else what the
+ * site calls itself, else its host. Never the page's title and never its address.
+ */
+async function nameOfTab(tab) {
+  const provider = await musicProviderFor(tab.url).catch(() => null);
+  if (provider?.label) return provider.label;
+  let origin, host;
+  try {
+    const url = new URL(tab.url);
+    origin = url.origin;
+    host = url.hostname.replace(/^www\./, '');
+  } catch {
+    return null;   // not a url we can read
+  }
+  if (!siteNames.has(origin)) siteNames.set(origin, await siteNameOf(tab.id));
+  return siteNames.get(origin) ?? host;
+}
+
+/**
+ * What a site outside the registry calls itself: `og:site_name`, else `application-name`.
+ * "SVT Play" where the host says `svtplay.se` (2026-10-13). It is the site's name for
+ * itself, the same on every one of its pages, and says nothing of what is watched there.
+ *
+ * The page chose the text, and it lands in another program's window: one line, no control
+ * characters, and a name longer than the window holds is not a name, so the host stands.
+ */
+async function siteNameOf(tabId) {
+  try {
+    const [{ result } = {}] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () =>
+        document.querySelector('meta[property="og:site_name"]')?.content
+        ?? document.querySelector('meta[name="application-name"]')?.content
+        ?? null,
+    });
+    if (typeof result !== 'string') return null;
+    // eslint-disable-next-line no-control-regex
+    const name = result.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+    return name.length > 0 && name.length <= MAX_SITE_NAME ? name : null;
+  } catch {
+    return null;   // rule 4: a name is never worth an exception
+  }
+}
+
+// A tab started or stopped, was muted, or closed; a site was allowed or taken back.
+// `audible` and `mutedInfo` arrive for every tab, with or without the address.
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo) => {
+  if ('audible' in changeInfo || 'mutedInfo' in changeInfo) playingToDesktop();
+});
+chrome.tabs.onRemoved.addListener(() => playingToDesktop());
+chrome.permissions.onAdded.addListener(() => playingToDesktop());
+chrome.permissions.onRemoved.addListener(() => playingToDesktop());
 
 /** Larger than this, as a data URL, and the icon stays behind (Signal.MaxIcon in the app). */
 const MAX_ICON = 12 * 1024;
@@ -1309,7 +1407,12 @@ const desktopDecisions = {
     trace(`Viblyy Desktop's settings kept as the extension's own: ${next.mode === 'pause' ? 'pause' : `turn down to ${Math.round(next.duckVolume * 100)} %`}, ${next.duckAt}`);
   })().catch(e => log('the settings from Viblyy Desktop were not kept', e?.message ?? e)),
 
+  // The app is there: it may have started a moment ago, with nothing in its window.
+  onLinked: () => playingToDesktop({ again: true }),
+
   onGone: () => (async () => {
+    // Whatever it was told, it has forgotten: the next one hears it all again.
+    toldPlaying = null;
     if ((await getState()).duckedBy !== DESKTOP) return;
     await act('restore', async () => {
       trace('Viblyy Desktop closed → music back');
