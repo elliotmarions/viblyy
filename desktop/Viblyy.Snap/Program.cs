@@ -46,6 +46,11 @@ internal static class Program
             // And with everything ticked: four tiles, and the way to the extension among them.
             Shot(folder, $"setup-4-connect-all-{theme}", State(TrackerView.Empty), w => w.ShowSetup(SetupStep.Connect, SetupUses.Everything));
             Shot(folder, $"now-{theme}", State(down, playing: "Spotify", dips: dips));
+            // A browser playing with no extension linked: named, at its own volume, and said to be out of reach.
+            Shot(folder, $"now-unlinked-{theme}", State(down, playing: "Google Chrome", dips: dips) with
+            {
+                Player = new PlayerInfo("Google Chrome", null) { Title = "beats to relax to", Artist = "Lofi Girl", OutOfReach = true },
+            });
             Shot(folder, $"settings-music-{theme}", State(down, playing: "Spotify", dips: dips), w => w.ShowSettingsPane(0));
             Shot(folder, $"settings-connections-{theme}", State(down, playing: "Spotify", dips: dips), w => w.ShowSettingsPane(1));
         }

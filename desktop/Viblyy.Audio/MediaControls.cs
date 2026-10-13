@@ -102,6 +102,18 @@ public sealed record MediaSession
         || appId.Split('.', '!', '_').Any(part =>
             AudioSessionController.IsVoiceProcess(part) || part.Equals("MSTeams", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Is this a browser's session, and that browser's? For the one case a browser is asked
+    /// what it plays (<see cref="MediaControls.TrackAsync"/>): a plain tab's AppId is the
+    /// browser's own (<c>Chrome</c>, <c>MSEdge</c>), a web app installed from it starts with
+    /// it and a dot. Firefox's is a hash of its install path, and matches nothing here.
+    /// </summary>
+    public static bool IsBrowserSessionOf(string appId, string processName) =>
+        processName.Length > 0
+        && IsBrowserHostedId(appId)
+        && (string.Equals(GuessProcess(appId), processName, StringComparison.OrdinalIgnoreCase)
+            || appId.StartsWith(processName + ".", StringComparison.OrdinalIgnoreCase));
+
     internal static bool IsBrowserHostedId(string appId)
     {
         var guess = GuessProcess(appId);
@@ -321,8 +333,10 @@ public sealed class MediaControls
 
     /// <summary>
     /// What the player behind an audio source says it is playing. Null when SMTC knows no
-    /// such session, or the session names no title. A browser's session is left alone here
-    /// as everywhere else: its tabs are the extension's to name.
+    /// such session, or the session names no title. A browser's session is left alone for
+    /// every program, as everywhere else, and read only when the source asked about is that
+    /// browser: the window names a browser nobody has linked (TrayApp, 2026-10-13), and
+    /// Windows knows the title where it cannot know the site.
     /// </summary>
     public static async Task<PlayingTrack?> TrackAsync(AudioSource source, CancellationToken ct = default)
     {
@@ -334,8 +348,15 @@ public sealed class MediaControls
             try
             {
                 var appId = session.SourceAppUserModelId ?? "";
-                if (MediaSession.IsBrowserHostedId(appId)) continue;
-                if (!MediaSession.MatchesSource(appId, source.ProcessName, source.PackageFamily)) continue;
+                if (source.IsBrowser)
+                {
+                    if (!MediaSession.IsBrowserSessionOf(appId, source.ProcessName)) continue;
+                }
+                else
+                {
+                    if (MediaSession.IsBrowserHostedId(appId)) continue;
+                    if (!MediaSession.MatchesSource(appId, source.ProcessName, source.PackageFamily)) continue;
+                }
 
                 var props = await session.TryGetMediaPropertiesAsync().AsTask(ct).ConfigureAwait(false);
                 var title = props?.Title ?? "";

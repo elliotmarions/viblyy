@@ -514,7 +514,8 @@ internal sealed class StatusWindow : Form
         _chatGptLanguage.Visible = !signIn && state.ChatGptUnrecognised && !_chatGptHidden;
 
         _bringBack.Text = paused ? "Resume" : "Music back up now";
-        _bringBack.Visible = (paused || v.Ducked) && !state.NothingYet;
+        // Not over a browser out of reach: nothing of its music is down to bring back.
+        _bringBack.Visible = (paused || (v.Ducked && state.Player is not { OutOfReach: true })) && !state.NothingYet;
         _hero.Visible = !_cover;
         _following.Visible = !_cover;
         _today.Visible = !_cover;

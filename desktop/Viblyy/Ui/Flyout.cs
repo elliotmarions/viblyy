@@ -225,7 +225,7 @@ internal sealed class FlyoutView : Painted
             g.DrawImage(image, iconBox);
         }
         else Shapes.Glyph(g, Glyph.Music, L.T.Icons, p.Text2, iconBox);
-        var level = WindowText.Level(v.Ducked);
+        var level = WindowText.Level(v.Ducked && state.Player is not { OutOfReach: true });
         var lw = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width;
         var nameX = iconBox.Right + L.S(12);
         TextRenderer.DrawText(g, state.Player?.Title ?? state.Player?.Name ?? "Music", L.T.Body,

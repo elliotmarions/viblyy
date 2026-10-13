@@ -219,4 +219,11 @@ internal sealed record PlayerInfo(string Name, Image? Icon, NowPlaying.Side Side
 
     /// <summary>The track's cover, when the player gives one. Without it the window draws its own box.</summary>
     public Image? Cover { get; init; }
+
+    /// <summary>
+    /// A browser that plays with no extension linked (<see cref="AppHost.Unlinked"/>): named
+    /// because it is what is heard, never turned down. The window shows it at its own volume
+    /// and says why, so it does not read as music Viblyy holds.
+    /// </summary>
+    public bool OutOfReach { get; init; }
 }

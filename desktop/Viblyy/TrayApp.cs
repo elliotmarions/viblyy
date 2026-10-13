@@ -211,7 +211,9 @@ public sealed class TrayApp : ApplicationContext
     /// The title, the artist and the cover of what the shown player plays, read from Windows'
     /// media controls (<see cref="Audio.MediaControls.TrackAsync"/>) while the window or the
     /// flyout is open. Kept in memory for the window to draw, and nowhere else: not in the log,
-    /// not in a file. The tabs' music is the extension's to name, so it is never asked about.
+    /// not in a file. The tabs' music is the extension's to name while one is linked. With
+    /// none linked a browser that plays is named too, by what Windows knows of it, and marked
+    /// as out of reach (<see cref="Ui.PlayerInfo.OutOfReach"/>).
     /// </summary>
     private async Task RefreshTrackAsync()
     {
@@ -219,9 +221,20 @@ public sealed class TrayApp : ApplicationContext
         // Music that plays before anything has turned it down is named now, not at the first
         // answer (Elliot, 2026-10-12): the program a duck would turn down, read the way a duck
         // reads it. A tab is left to the extension, which names it at its own duck.
+        // A browser named as out of reach goes when it stops, when another takes over, and
+        // when an extension links: from then on the tabs are named by the extension.
+        if (_player is { OutOfReach: true } heard && _host.Unlinked?.ProcessId != heard.Source?.ProcessId) _player = null;
         if (_player is null && _host.Playing is { IsBrowser: false } playing)
         {
             _player = Ui.Players.Of(playing);
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        // Nothing the app can turn down plays, and a browser does, with no extension linked.
+        // Until 2026-10-13 the window said "No music playing" over a YouTube that was (Elliot).
+        else if (_player is null && _host.Unlinked is { } browser)
+        {
+            _player = Ui.Players.Of(browser) with { OutOfReach = true };
             _window?.Refresh(State());
             if (_flyout?.Visible == true) _flyout.Refresh(State());
         }
@@ -282,6 +295,9 @@ public sealed class TrayApp : ApplicationContext
             _player = _player is { Title: not null, Source: { } was } before && player.Source is { } source && was.ProcessId == source.ProcessId
                 ? player with { Title = before.Title, Artist = before.Artist, Cover = before.Cover }
                 : player;
+        // A duck that found no program to turn down says nothing about a browser it never
+        // reaches: that one is taken back by RefreshTrackAsync, when it stops.
+        else if (_player is { OutOfReach: true }) return;
         else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host.BrowserListeners > 0)) _player = null;
         else return;
         _window?.Refresh(State());

@@ -33,6 +33,14 @@ public sealed class AppHost(
     /// </summary>
     public AudioSource? Playing => AudioSource.Loudest(_audio?.Warmed, tabs: BrowserListeners > 0);
 
+    /// <summary>
+    /// A browser that is the loudest thing playing while no extension is linked: heard, and
+    /// out of the app's reach. The window names it and says so, where it used to say nothing
+    /// was playing. Null once an extension links: its tabs are then <see cref="Playing"/>.
+    /// </summary>
+    public AudioSource? Unlinked =>
+        BrowserListeners == 0 && AudioSource.Loudest(_audio?.Warmed, tabs: true) is { IsBrowser: true } browser ? browser : null;
+
     /// <summary>The ChatGPT app is open in a language the watcher's labels do not know (<see cref="ChatGptWatcher.Unrecognised"/>).</summary>
     public bool ChatGptUnrecognised => _chatGpt?.Unrecognised ?? false;
 

@@ -46,7 +46,7 @@ internal sealed class HeroCard : Surface
         _mode = Prefs.ReadMode();
         _duckLevel = Prefs.ReadDuckLevel();
 
-        var to = state.View.Ducked ? 1f : 0f;
+        var to = Down(state) ? 1f : 0f;
         if (!_shown || !SystemInformation.UIEffectsEnabled)
         {
             // The first look, or no animations: where the music is, not a fade towards it.
@@ -97,6 +97,12 @@ internal sealed class HeroCard : Surface
         if (disposing) _clock.Dispose();
         base.Dispose(disposing);
     }
+
+    /// <summary>
+    /// Whether the music the card names is down. Not for a browser out of reach: an answer
+    /// has landed, and that music plays on at its own volume.
+    /// </summary>
+    private static bool Down(WindowState state) => state.View.Ducked && state.Player is not { OutOfReach: true };
 
     /// <summary>The colour of the moment: green while the music plays, lavender while it is down.</summary>
     private Color Ink => Shapes.Mix(L.P.Ok, L.P.BrandInk, _down);
@@ -190,10 +196,11 @@ internal sealed class HeroCard : Surface
 
         // How loud, on the right: the number is the fade's own.
         var percent = (int)Math.Round(Loudness * 100);
-        var level = v.Ducked && _mode == MusicMode.Pause && !_fading
+        var down = Down(state);
+        var level = down && _mode == MusicMode.Pause && !_fading
             ? WindowText.Level(true, _mode, _duckLevel)
             : WindowText.Percent(percent);
-        var suffix = WindowText.LevelSuffix(v.Ducked, _mode);
+        var suffix = player is { OutOfReach: true } ? WindowText.NotLinked(player.Name) : WindowText.LevelSuffix(down, _mode);
         var levelW = TextRenderer.MeasureText(level, L.T.TitleLarge, Size.Empty, TextFormatFlags.NoPadding).Width;
         var levelX = Width - pad - levelW;
         TextRenderer.DrawText(g, level, L.T.TitleLarge, new Point(levelX, pad), ink, TextFormatFlags.NoPadding);
@@ -243,9 +250,10 @@ internal sealed class HeroCard : Surface
         // The state and who it is about.
         var midTop = MidTop;
         var midW = MidWidth;
-        var heading = WindowText.Title(v, state.Now);
+        // "Music down" over a browser that plays on would be the card contradicting itself.
+        var heading = v.Ducked && !down && !v.IsPaused(state.Now) ? WindowText.NotTurnedDown : WindowText.Title(v, state.Now);
         TextRenderer.DrawText(g, heading, L.T.Subtitle, new Point(pad, midTop), p.Text, TextFormatFlags.NoPadding);
-        var since = !v.IsPaused(state.Now) && v.Ducked && v.DuckedSince is { } at ? WindowText.Since(state.Now - at) : null;
+        var since = !v.IsPaused(state.Now) && down && v.DuckedSince is { } at ? WindowText.Since(state.Now - at) : null;
         if (since is not null)
         {
             var hw = TextRenderer.MeasureText(heading, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width;

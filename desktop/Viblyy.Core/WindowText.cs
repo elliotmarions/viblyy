@@ -270,6 +270,15 @@ public static class WindowText
 
     public static string LevelSuffix(bool ducked, MusicMode mode) => ducked && mode == MusicMode.Pause ? "" : "of its volume";
 
+    /// <summary>
+    /// Under the level of a browser that plays with no extension linked. It is named because
+    /// it is what is heard, and it stays at its own volume: only the extension reaches a tab.
+    /// </summary>
+    public static string NotLinked(string browser) => $"{browser} is not linked";
+
+    /// <summary>The card's heading when an answer has landed and the music named is that browser's: it plays on.</summary>
+    public const string NotTurnedDown = "Not turned down";
+
     /// <summary>The window's title while an answer holds the music: down, or paused.</summary>
     public static string MusicDown(MusicMode mode) => mode == MusicMode.Pause ? "Music paused" : "Music down";
 
