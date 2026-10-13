@@ -80,9 +80,11 @@ if (!existsSync(PAGE)) {
 }
 
 /*
-  The same list appears in one sentence on the landing page, under the demo. It was there
-  before this page existed and is the other copy that can go stale — the one that is easy
-  to forget precisely because it reads as prose rather than as a list.
+  Until 2026-10-13 the same list stood in one sentence on the landing page, under the demo,
+  and this held it against the registry name by name. Since 1.1.0 a site outside the list
+  is one "Allow" away, so the sentence says "anything that plays in Chrome" and the eight
+  names read as a limit that is no longer there. It is now held the other way: it names
+  none of them, so the list has one home on the site and cannot go stale in a second.
 */
 const index = readFileSync(url('../site/index.html'), 'utf8');
 const works = index.match(/<p class="works">([\s\S]*?)<\/p>/);
@@ -90,8 +92,8 @@ if (!works) {
   problems.push('index.html no longer carries the "Works with" sentence');
 } else {
   for (const provider of REGISTRY.music ?? []) {
-    if (!works[1].includes(provider.label)) {
-      problems.push(`the landing page's "Works with" sentence does not name ${provider.label}`);
+    if (works[1].includes(provider.label)) {
+      problems.push(`the landing page's "Works with" sentence names ${provider.label}: it works with anything that plays, and the list lives on works-with.html`);
     }
   }
   // And it has to lead somewhere: an orphan page is a page Google finds late and a reader

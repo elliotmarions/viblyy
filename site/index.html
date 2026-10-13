@@ -59,7 +59,7 @@
         "Brings the music back when you send the next message",
         "Turns down to 1–60% of the volume, or pauses",
         "Works with Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity and Copilot",
-        "Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp in the browser",
+        "Works with anything playing in a Chrome tab: music, radio, podcasts, video",
         "No account, no ads, no analytics"
       ],
       "isAccessibleForFree": true,
@@ -91,10 +91,10 @@
         },
         {
           "@type": "Question",
-          "name": "Which music services does it turn down?",
+          "name": "What does it turn down?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. Music comes first, but video counts too: a YouTube video is turned down the same way, and Viblyy for Windows does the same for films and series in apps such as Netflix."
+            "text": "Anything that plays in a Chrome tab: music, radio, podcasts, video. The large music sites are followed from the start. On any other site, open Viblyy once while it plays and choose Allow, and that site is turned down from then on. For programs outside the browser there is Viblyy Desktop for Windows and Mac."
           }
         },
         {
@@ -615,9 +615,11 @@
     </div>
   </section>
 
-  <!-- The sentence was already here; it is now the way to the page that carries the whole
-       list, AI services included. A link rather than more words. -->
-  <p class="works"><a href="works-with.html">Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp.</a></p>
+  <!-- Until 2026-10-13 this named eight music sites, and read as the whole of what Viblyy
+       turns down. Since 1.1.0 it is whatever plays: a site outside the list is one "Allow"
+       away (Elliot tried SVT Play). The names are on the page this leads to, as the sites
+       that need no click, with the AI services. -->
+  <p class="works"><a href="works-with.html">Works with anything that plays in Chrome: music, radio, podcasts, video.</a></p>
 
   <section class="tune" aria-labelledby="tune-title">
     <h2 id="tune-title">Nothing to set up. A little to tune.</h2>
@@ -678,8 +680,8 @@
       <p>Yes. The extension works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, in a Chrome tab. For Claude Code in a terminal or an editor, the Claude desktop app, the ChatGPT app and Codex, there is Viblyy Desktop for Windows and Mac.</p>
     </div>
     <div class="ask-item">
-      <h3>Which music services does it turn down?</h3>
-      <p>The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. Music comes first, but video counts too: a YouTube video is turned down the same way, and Viblyy for Windows does the same for films and series in apps such as Netflix.</p>
+      <h3>What does it turn down?</h3>
+      <p>Anything that plays in a Chrome tab: music, radio, podcasts, video. The large music sites are followed from the start. On any other site, open Viblyy once while it plays and choose Allow, and that site is turned down from then on. For programs outside the browser there is Viblyy Desktop for <a href="windows.html">Windows</a> and <a href="mac.html">Mac</a>.</p>
     </div>
     <div class="ask-item">
       <h3>Does it work with the Spotify desktop app?</h3>

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0b0f17">
-<meta name="description" content="The music services and AI assistants Viblyy turns the volume down for, each with the address it watches, and what it does not reach yet.">
-<title>Music services and AI assistants Viblyy works with</title>
+<meta name="description" content="Viblyy turns down anything that plays in a Chrome tab. The AI assistants it follows, each with the address it watches, and what it does not reach yet.">
+<title>What Viblyy works with: sound in Chrome and AI assistants</title>
 <!--
   The address of this page, said once. Three hostnames answer for the site — the
   domain, www, and the workers.dev address the deploy is checked on — and every page
@@ -17,8 +17,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Viblyy">
 <meta property="og:url" content="https://viblyy.com/works-with">
-<meta property="og:title" content="Music services and AI assistants Viblyy works with">
-<meta property="og:description" content="The music services and AI assistants Viblyy turns the volume down for, each with the address it watches, and what it does not reach yet.">
+<meta property="og:title" content="What Viblyy works with: sound in Chrome and AI assistants">
+<meta property="og:description" content="Viblyy turns down anything that plays in a Chrome tab. The AI assistants it follows, each with the address it watches, and what it does not reach yet.">
 <!-- summary, not summary_large_image: there is no share image yet, and a large card
      with nothing in it is a worse card than a small one. -->
 <meta name="twitter:card" content="summary">
@@ -109,6 +109,13 @@
   No count anywhere on the page, deliberately. Fifteen product names, thirteen services,
   fourteen origins — all three true of the same list, and the noun decides which is meant.
   A page that prints no number cannot print the wrong one.
+
+  Since 2026-10-13 the music list is no longer the limit of what Viblyy turns down, and the
+  page no longer reads as if it were. From 1.1.0 a site outside the list is offered by name
+  in the popup ("Allow on <site>", tools/verify-allow-site.mjs), so the claim is "anything
+  that plays in a Chrome tab" and the list is the sites that need no click. The list stays,
+  held against the registry as before: its notes on Spotify Connect and Bandcamp are answers
+  to real support questions, and the AI list is still the whole of what is followed.
 -->
 <header class="nav">
   <a class="brand" href="index.html" aria-label="Viblyy home">
@@ -140,9 +147,19 @@
     music down when the answer lands and brings it back the moment you send.</p>
   </section>
 
-  <h2>Music</h2>
-  <p>The tab that is playing. Viblyy changes its volume and nothing else — it never skips,
-  never starts anything, and never touches a tab that is already quiet.</p>
+  <h2>Music, and anything else that plays</h2>
+  <p>Whatever is playing in a Chrome tab: music, radio, podcasts, video. Viblyy changes the
+  tab&rsquo;s volume and nothing else — it never skips, never starts anything, and never
+  touches a tab that is already quiet.</p>
+
+  <div class="note">
+    <p><b>On any site.</b> Open Viblyy while the site is playing. The popup names the site
+    and offers <b>Allow on</b> it. Chrome asks once, and from then on that site is turned
+    down like the rest. A call is never offered: Viblyy leaves a meeting alone.</p>
+  </div>
+
+  <p style="margin-top: 26px">These need no click. They are followed from the moment Viblyy
+  is installed:</p>
 
   <ul class="svc-list" data-kind="music">
     <li><b>Spotify</b> <span>open.spotify.com</span>
@@ -185,19 +202,19 @@
     VLC — a browser extension cannot change the volume of a program outside the browser.
     That is what Viblyy Desktop is for, for <a href="windows.html">Windows</a> and
     <a href="mac.html">Mac</a>.</p>
-    <p><b>Films and series.</b> Viblyy is made for music, but it turns down video as well: a
-    YouTube video, above, and in <a href="windows.html">Viblyy for Windows</a> the Netflix
-    app, VLC or any other player on your PC. Netflix and other streaming sites in
-    Chrome are not on the list, so the extension does not reach them.</p>
+    <p><b>Films and series in an app.</b> In Chrome, video is turned down like music: YouTube
+    from the start, a streaming site once you have allowed it. A player outside the browser
+    is for <a href="windows.html">Viblyy for Windows</a>: the Netflix app, VLC or any other
+    player on your PC.</p>
     <p><b>AI assistants outside Chrome.</b> A desktop app answers where the extension cannot
     see it. Viblyy Desktop follows Claude Code, the Claude desktop app, the ChatGPT app and
     Codex.</p>
-    <p><b>Anything else.</b> Viblyy only ever looks at the sites listed above. Every one of
-    them is declared in the extension&rsquo;s permissions, which Chrome shows you before you
-    install — there is no wildcard and nothing it can reach that is not on this page.</p>
+    <p><b>A site you have not allowed.</b> Viblyy looks only at the sites listed on this
+    page and the ones you allow yourself. Chrome shows you the listed ones before you
+    install, and asks about each one you add. Nothing is reached without one or the other.</p>
   </div>
 
-  <h2>Missing a service?</h2>
+  <h2>Missing an AI assistant?</h2>
   <p>Adding one means measuring it: a service is only supported once the signal that says
   &ldquo;the answer is done&rdquo; has been found and tested there, because a guess that fires late
   is worse than nothing. <a href="support.html">Write and name the service</a> — it is the
