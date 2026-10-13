@@ -319,6 +319,13 @@ nothing: the music is already up and the pause stays.
 If another app already holds the keys, the log says so and the menu shows no keys beside
 the command.
 
+The window names the keys in two places (2026-10-13; until then only the menu by the clock
+did, and Elliot found them nowhere). Under *Music back up now* on the Now page, while that
+button shows and is not *Resume*; the card keeps the line's height whether or not it shows,
+so the curve does not move at every answer. And as a tile of its own in Settings → Music,
+which is read, not set, and says *Not available* when another app holds the keys
+(`WindowState.Hotkey`).
+
 A pause brings the music back up and keeps answers from moving it until it runs out.
 Sessions are still followed while paused, so the window stays true.
 

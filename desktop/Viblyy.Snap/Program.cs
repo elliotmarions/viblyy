@@ -77,7 +77,7 @@ internal static class Program
         Started: Now.AddHours(-2), Player: playing is null ? null : Player(playing), Playing: playing,
         HooksInstalled: hooks, LastHookSignal: hooks ? Now.AddSeconds(-8) : null, Wsl: new WslView([], [], false), BrowserLinked: linked,
         Inside: null, ClaudeLocale: "en-US", ChatGptUnrecognised: false, AutostartOn: true, NothingYet: dips is null,
-        Account: account ?? AccountView.NotRequired, Now: Now);
+        Account: account ?? AccountView.NotRequired, Now: Now, Hotkey: Hotkey.Keys);
 
     // `VIBLYY_SNAP_COVER=<a picture>`: the player with that cover, as a player sent it, and a made-up track.
     private static PlayerInfo Player(string name) =>

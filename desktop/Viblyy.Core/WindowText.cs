@@ -290,6 +290,15 @@ public static class WindowText
         ? "The music waits until what Claude Code started in the background is done"
         : "Claude Code's answer moves the music, though a task it started still runs";
 
+    /// <summary>The keys that bring the music back up from anywhere in Windows, as a setting that is only read.</summary>
+    public const string ShortcutTitle = "Music back up now";
+    public const string ShortcutTaken = "Not available";
+
+    /// <summary>The line under the shortcut in Settings. No keys: another app held them when Viblyy started.</summary>
+    public static string ShortcutHint(string? keys) => keys is null
+        ? "Another app holds the keys Viblyy asks Windows for. The music comes back up from the icon or the window"
+        : "Anywhere in Windows, without opening Viblyy. The next answer moves the music as usual";
+
     public static string Percent(int percent) => $"{percent} %";
 
     /// <summary>The line under "Theme" in Settings.</summary>

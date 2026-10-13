@@ -21,7 +21,9 @@ internal sealed record WindowState(
     bool AutostartOn,
     bool NothingYet,
     AccountView Account,
-    DateTimeOffset Now);
+    DateTimeOffset Now,
+    // The keys that bring the music back up from anywhere, or null when another app holds them (Hotkey).
+    string? Hotkey = null);
 
 /// <summary>
 /// Claude Code in WSL: the distributions installed, the ones Viblyy's hooks are in, and
@@ -133,7 +135,7 @@ internal sealed class StatusWindow : Form
     private readonly RailItem[] _rail;
     private int _pane;
     private readonly HowView _how;
-    private readonly SettingTile _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile;
+    private readonly SettingTile _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile, _shortcutTile;
     private readonly SettingTile _hooksTile, _desktopTile, _browserTile, _wslTile, _uninstallTile;
     private readonly SettingTile _autostartTile, _themeTile, _accountTile, _logTile, _privacyTile, _deleteTile;
     private readonly SettingTile[] _tiles;
@@ -268,6 +270,12 @@ internal sealed class StatusWindow : Form
         _sessionsTile = new SettingTile(_look, null, "Sessions that move the music",
             () => ("Every session, or only one you pick on the Now page", false),
             new TextBlock(_look, () => [new Run(_last?.View.LockedTo is null ? "Every session" : WindowText.FollowHint(_last.View), _look.T.Body, _look.P.Text2)]));
+        // The shortcut is fixed, not a setting (docs/desktop.md), but the menu by the clock was
+        // the only place that named it, and nobody opens that to learn what the keyboard can do.
+        _shortcutTile = new SettingTile(_look, null, WindowText.ShortcutTitle, () => (WindowText.ShortcutHint(_last?.Hotkey), false),
+            new TextBlock(_look, () => _last?.Hotkey is { } keys
+                ? [new Run(keys, _look.T.BodyStrong, _look.P.Text)]
+                : [new Run(WindowText.ShortcutTaken, _look.T.Body, _look.P.Text2)]));
 
         // Connections: where Viblyy listens, each with its state in the corner.
         // Connect, or Disconnect once connected: the way to take the hooks out before an
@@ -339,7 +347,7 @@ internal sealed class StatusWindow : Form
 
         _tiles =
         [
-            _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile,
+            _modeTile, _duckAtTile, _tasksTile, _levelTile, _sessionsTile, _shortcutTile,
             _hooksTile, _desktopTile, _browserTile, _wslTile, _uninstallTile,
             _autostartTile, _themeTile, _accountTile, _logTile, _privacyTile, _deleteTile,
         ];
@@ -842,6 +850,7 @@ internal sealed class StatusWindow : Form
             page.Add(_tasksTile);
             if (!_pause) page.Add(_levelTile);
             page.Add(_sessionsTile);
+            page.Add(_shortcutTile);
         }
         else if (_pane == 1)
         {
@@ -866,7 +875,7 @@ internal sealed class StatusWindow : Form
         var used = height;
         if (_pane == 0)
         {
-            // Two by two under the picture; with Pause chosen three, and the last takes the row.
+            // Two to a row under the picture; with Pause chosen one is left over, and takes its row.
             var tileH = Math.Max(S(124), page.Max(t => t.Least((area.Width - gap) / 2)));
             var tileRows = (page.Count + 1) / 2;
             var tilesH = tileRows * tileH + (tileRows - 1) * gap;

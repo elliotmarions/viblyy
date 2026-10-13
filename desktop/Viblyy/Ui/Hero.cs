@@ -116,10 +116,20 @@ internal sealed class HeroCard : Surface
 
     private int MidWidth => Width - L.S(48) - (_back.Visible ? _back.Natural.Width + L.S(16) : 0);
 
+    /// <summary>
+    /// The shortcut, under the button it stands for. Not under "Resume": pressed while paused
+    /// the keys change nothing. Not when another app holds them.
+    /// </summary>
+    private string? Keys => _back.Visible && _state is { Hotkey: { } keys } s && !s.View.IsPaused(s.Now) ? keys : null;
+
+    /// <summary>The button and the line its keys take, whether or not they show: the curve must not move when they do.</summary>
+    private int BackHeight => _back.Natural.Height + (_state?.Hotkey is null ? 0 : L.S(4) + L.T.Caption.Height);
+
     private int MidHeight(int width)
     {
         var runs = WhyRuns();
-        return L.T.Subtitle.Height + (runs.Count == 0 ? 0 : L.S(2) + Rich.Measure(runs, Math.Max(L.S(80), width)).Height);
+        var text = L.T.Subtitle.Height + (runs.Count == 0 ? 0 : L.S(2) + Rich.Measure(runs, Math.Max(L.S(80), width)).Height);
+        return Math.Max(text, BackHeight);
     }
 
     private int MidTop => L.S(24 + 72 + 20);
@@ -133,7 +143,7 @@ internal sealed class HeroCard : Surface
         base.OnLayout(e);
         var size = _back.Natural;
         var mid = MidHeight(MidWidth);
-        _back.Bounds = new Rectangle(Width - L.S(24) - size.Width, MidTop + (mid - size.Height) / 2, size.Width, size.Height);
+        _back.Bounds = new Rectangle(Width - L.S(24) - size.Width, MidTop + (mid - BackHeight) / 2, size.Width, size.Height);
         Tint();
     }
 
@@ -245,7 +255,12 @@ internal sealed class HeroCard : Surface
         }
         var runs = WhyRuns();
         if (runs.Count > 0) Rich.Draw(g, runs, Math.Max(L.S(80), midW), new Point(pad, midTop + L.T.Subtitle.Height + L.S(2)));
-        AccessibleDescription = $"{title}. {level} {suffix}. {heading} {since} {string.Concat(runs.Select(r => r.Text))}";
+        if (Keys is { } keys)
+        {
+            var kw = TextRenderer.MeasureText(keys, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
+            TextRenderer.DrawText(g, keys, L.T.Caption, new Point(_back.Left + (_back.Width - kw) / 2, _back.Bottom + L.S(4)), p.Text3, TextFormatFlags.NoPadding);
+        }
+        AccessibleDescription = $"{title}. {level} {suffix}. {heading} {since} {string.Concat(runs.Select(r => r.Text))} {Keys}";
 
         // The curve takes what is left between the sentence and the foot.
         var footTop = Height - FootHeight;
