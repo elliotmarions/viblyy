@@ -46,9 +46,14 @@ return command switch
     _ => Usage(),
 };
 
+// Only a link that carries the state of the sign-in begun here: any web page can open
+// viblyy://, and one that did not come from that sign-in neither leaves a code nor brings
+// the window up (SignInLink.CodeFromLink).
 static int SignedIn(string link)
 {
-    if (SignInLink.CodeFrom(link) is { } code) AccountStore.Default().LeaveCode(code);
+    var store = AccountStore.Default();
+    if (SignInLink.CodeFromLink(link, store.LoadVerifier()) is not { } code) return 0;
+    store.LeaveCode(code);
     return OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.SignIn) ? 0 : Tray(["--signin"]);
 }
 

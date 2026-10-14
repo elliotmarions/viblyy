@@ -89,8 +89,19 @@ public sealed class Account
         Waiting = true;
         Problem = null;
         _log("[viblyy/account] sign-in opened in the browser");
-        openUrl(SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier)));
+        openUrl(SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier), SignInLink.State(verifier)));
         Settle();
+    }
+
+    /// <summary>
+    /// The link the browser opened the running app with. One that does not carry this
+    /// sign-in's state changes nothing here and sends nothing (<see cref="SignInLink.CodeFromLink"/>).
+    /// </summary>
+    public Task FinishSignInFromLinkAsync(string link)
+    {
+        if (SignInLink.CodeFromLink(link, _store.LoadVerifier()) is { } code) return FinishSignInAsync(code);
+        _log("[viblyy/account] a sign-in link without this sign-in's state was left alone");
+        return Task.CompletedTask;
     }
 
     /// <summary>A code left by a second start (<see cref="AccountStore.LeaveCode"/>), if there is one.</summary>

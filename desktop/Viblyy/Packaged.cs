@@ -21,6 +21,16 @@ public static class Packaged
 
     public static bool IsPackaged { get; } = Detect();
 
+    /// <summary>The name Partner Center gave the Store's package (tools/pack-msix.ps1, <c>-Store</c>).</summary>
+    public const string StoreIdentity = "Viblyy.Viblyy";
+
+    /// <summary>
+    /// The package people install from the Microsoft Store, and not the development one that
+    /// installs beside it (<c>Viblyy.Dev</c>). Asked when Chrome is told which extensions may
+    /// start the host (<see cref="WindowsNativeHost.Register"/>).
+    /// </summary>
+    public static bool IsStore => IsPackaged && Windows.ApplicationModel.Package.Current.Id.Name == StoreIdentity;
+
     /// <summary>The name the package declares for its startup task (desktop/Package/AppxManifest.xml).</summary>
     public const string StartupTaskId = "ViblyyStartup";
 
