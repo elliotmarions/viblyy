@@ -12,6 +12,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>Viblyy</RootNamespace>
     <AssemblyName>viblyy</AssemblyName>
+    <!-- The exe's file name stays lower case (the hooks and the Run key call it), but the
+         name Windows shows over a notification is the exe's FileDescription, which falls
+         back to the assembly name. -->
+    <AssemblyTitle>Viblyy</AssemblyTitle>
+    <Product>Viblyy</Product>
     <!-- Shown in Settings. Kept equal to the package's version in tools/pack-msix.ps1, whose
          fourth number the Store reserves. -->
     <Version>1.0.3</Version>
