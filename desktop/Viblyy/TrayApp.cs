@@ -376,7 +376,8 @@ public sealed class TrayApp : ApplicationContext
             NothingYet: !_anythingYet,
             Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
             Now: now,
-            Hotkey: _hotkey is { Registered: true } ? Hotkey.Keys : null);
+            Hotkey: _hotkey is { Registered: true } ? Hotkey.Keys : null,
+            BrowserOff: _host.BrowserOff);
     }
 
     /// <summary>A code a second start left before this one was listening, then the account confirmed once.</summary>

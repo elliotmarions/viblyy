@@ -298,6 +298,19 @@ export async function listenToDesktop(on) {
     handlers?.onGone();
   });
   opened.postMessage({ v: 1, event: 'listen' });
+  // The app counts this port as a link; it must also know whether the switch in the popup
+  // is on, since an extension switched off ignores every duck it sends (2026-10-14).
+  if (handlers.enabled) tellDesktopSwitch(await handlers.enabled());
+}
+
+/**
+ * The popup's on/off switch, to the app on the open port: `{"event":"switch","on":…}`.
+ * Sent after `listen` and at every save of the settings; without a port there is no one to
+ * tell, and the next `listen` says it. An app from before this word answers "not understood".
+ */
+export function tellDesktopSwitch(on) {
+  if (!port) return;
+  try { port.postMessage({ v: 1, event: 'switch', on: !!on }); } catch { /* closing */ }
 }
 
 /** The switch turned off: no port, no alarm. */

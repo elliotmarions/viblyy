@@ -569,6 +569,14 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
 | (pipe closed: app quit or crashed) | `{"event":"gone"}`, from the relay | restores only if `duckedBy` is `desktop` |
 | any change in what the app is doing | `{"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}` (`NativeHost.StateForExtension`) | kept in `storage.session` for the popup; moves no music |
 
+**The popup's switch goes the other way** (2026-10-14). The port is the link's switch in
+Settings; the popup's on/off switch is another, and an extension switched off ignores every
+duck. The window still said "Linked". So after `listen`, and at every save of its settings,
+the extension sends `{"event":"switch","on":false}` on the port. The relay passes it to the
+inbox as `switch`, with its own process id as the session, and says it again when it
+reaches an app started later. `BrowserSwitches` counts the relays switched off, and forgets
+one whose process is gone. A link whose extensions are all off reads "Off in Chrome".
+
 **The state is for the popup** (2026-09-25). Someone working in Claude Code who opened the
 popup read "No AI tab is open yet": true of the browser, and not what Viblyy was doing for
 them. With the app linked, the popup's header shows "Viblyy Desktop", and the status card

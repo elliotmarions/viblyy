@@ -47,13 +47,20 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     /// or a duck the extension has decided (<see cref="NativeHost"/>).
     /// <see cref="Music"/> is not a turn: it is what the extension turned down in its tabs,
     /// named in <c>cwd</c> for the window, and it never reaches the state machine.
+    /// <see cref="Switch"/> is not a turn either: the extension's own switch, on or off.
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music, Switch };
 
     /// <summary>What the extension turned down in its tabs, for the window's player (<see cref="NativeHost.ToSignal"/>).</summary>
     public const string Music = "music";
+
+    /// <summary>
+    /// The extension's switch, as its relay passes it on: the relay's process id in
+    /// <c>session</c>, and <c>on</c> or <c>off</c> in <c>cwd</c> (<see cref="BrowserSwitches"/>).
+    /// </summary>
+    public const string Switch = "switch";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {

@@ -23,7 +23,9 @@ internal sealed record WindowState(
     AccountView Account,
     DateTimeOffset Now,
     // The keys that bring the music back up from anywhere, or null when another app holds them (Hotkey).
-    string? Hotkey = null);
+    string? Hotkey = null,
+    // Linked, but the extension is switched off in its popup (BrowserSwitches).
+    bool BrowserOff = false);
 
 /// <summary>
 /// Claude Code in WSL: the distributions installed, the ones Viblyy's hooks are in, and
@@ -296,7 +298,7 @@ internal sealed class StatusWindow : Form
         _getExtension = new FluentButton(_look, WindowText.GetExtension);
         _getExtension.Click += (_, _) => _do.OpenExtension();
         _browserTile = new SettingTile(_look, Glyph.Globe, WindowText.BrowserMusic,
-            () => (WindowText.BrowserHint(_last?.BrowserLinked == true), false), _getExtension, BrowserState, claude: true);
+            () => (WindowText.BrowserHint(_last?.BrowserLinked == true, _last?.BrowserOff == true), false), _getExtension, BrowserState, claude: true);
         _connectWsl = new FluentButton(_look, "Connect");
         _connectWsl.Click += (_, _) =>
         {
@@ -425,7 +427,7 @@ internal sealed class StatusWindow : Form
     private (string Text, bool Ok)? BrowserState()
     {
         var linked = _last?.BrowserLinked == true;
-        return (WindowText.BrowserStatus(linked), linked);
+        return (WindowText.BrowserStatus(linked, _last?.BrowserOff == true), linked);
     }
 
     private (string Text, bool Ok)? WslState()
@@ -524,7 +526,8 @@ internal sealed class StatusWindow : Form
         // Hooks in WSL are Claude Code connected too: no tip asks someone who uses only WSL to connect.
         var codeConnected = state.HooksInstalled || state.Wsl.Connected.Count > 0;
         var uses = Setup.ReadUses();
-        var tip = _cover ? null : Tips.Next(uses, codeConnected, state.BrowserLinked, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
+        // An extension switched off is linked all the same: the tip about linking is not its answer.
+        var tip = _cover ? null : Tips.Next(uses, codeConnected, state.BrowserLinked || state.BrowserOff, v.DuckAt, state.AllAnswers, Tips.ReadClosed());
         _tip.Visible = tip is not null;
         if (tip is { } t && _tip.Tip != t) _tip.Show(t);
 
@@ -568,7 +571,7 @@ internal sealed class StatusWindow : Form
         _hasWsl = state.Wsl.Shown;
         _connectWsl.Text = state.Wsl.AllConnected ? "Disconnect" : "Connect";
         _connectWsl.Enabled = !state.Wsl.Busy;
-        _getExtension.Visible = !state.BrowserLinked;
+        _getExtension.Visible = !state.BrowserLinked && !state.BrowserOff;
         _autostartSwitch.Checked = state.AutostartOn;
         _duckAtChoice.Selected = v.DuckAt == DuckAt.AsItArrives ? 1 : 0;
         _tasksChoice.Selected = Prefs.ReadWhileTasksRun() == WhileTasksRun.StayUp ? 1 : 0;

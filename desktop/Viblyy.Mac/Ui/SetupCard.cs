@@ -730,9 +730,9 @@ public sealed class SetupCard : Border
             // Not linked may be an extension not installed: the button is the way to it.
             var get = new PushButton(_p, WindowText.GetExtension);
             get.Click += (_, _) => _do.OpenExtension();
-            Tile(new SettingTile(_p, Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked), false), get,
-                () => (WindowText.BrowserStatus(_last.BrowserLinked), _last.BrowserLinked), claude: true));
-            refresh.Add(() => get.IsVisible = !_last.BrowserLinked);
+            Tile(new SettingTile(_p, Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked, _last.BrowserOff), false), get,
+                () => (WindowText.BrowserStatus(_last.BrowserLinked, _last.BrowserOff), _last.BrowserLinked), claude: true));
+            refresh.Add(() => get.IsVisible = !_last.BrowserLinked && !_last.BrowserOff);
         }
         var login = new Toggle(_p, "Open at login", _last.OpenAtLogin);
         login.IsCheckedChanged += (_, _) => _do.SetOpenAtLogin(login.On);

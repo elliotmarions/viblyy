@@ -78,6 +78,14 @@ public sealed class MacHost(
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
     public SocketOutbox? Outbox { get; private set; }
 
+    private readonly BrowserSwitches _switches = new();
+
+    /// <summary>The browsers linked with the extension switched on, as the Windows AppHost counts them (<see cref="BrowserSwitches"/>).</summary>
+    public int BrowserListeners => Math.Max(0, (Outbox?.Readers ?? 0) - _switches.OffCount);
+
+    /// <summary>Linked, and every extension on the outbox switched off: Settings says "Off in Chrome".</summary>
+    public bool BrowserOff => BrowserSwitches.Link(Outbox?.Readers ?? 0, _switches.OffCount).Off;
+
     /// <summary>
     /// Only this session moves the music from now on: "Follow only this" on the Now page.
     /// Posted to the loop like a signal, as in the Windows AppHost. A session that ended in the
@@ -176,6 +184,7 @@ public sealed class MacHost(
         {
             onSignal?.Invoke(s);
             if (s.Event == Signal.Music) return;
+            if (s.Event == Signal.Switch) { _switches.Observe(s); return; }
             transcripts.Observe(s);
             Take(s);
         }, onControl, m => log($"[viblyy/inbox] {m}"));
