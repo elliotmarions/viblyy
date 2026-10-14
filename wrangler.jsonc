@@ -56,5 +56,14 @@
   // answers one environment at a time.
   "vars": {
     "WORKOS_CLIENT_ID": "client_01M3ETRZS60VN8GG1BEEK8FWK1"
-  }
+  },
+
+  // How often one address may ask /api/account/delete: ten times a minute (worker/index.js).
+  // Left open in the security review of 2026-10-06 as a rule to make in the dashboard; here
+  // it is in the file, and deployed with it. `period` is 10 or 60, nothing else. The
+  // namespace id is any whole number, and bindings that share one share their count, so a
+  // second limit takes another. Wrangler 4.36 or later.
+  "ratelimits": [
+    { "name": "DELETE_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ]
 }

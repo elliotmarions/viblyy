@@ -53,6 +53,22 @@ public static class ClaudeCodeHooks
         ? $"\"{exePath.Replace('\\', '/')}\" signal {ev} --source {source}"
         : $"\"{exePath}\" signal {ev} --source {source} --wsl \"{wsl}\" || true";
 
+    private static readonly char[] NotBetweenQuotes = ['`', '"'];
+
+    /// <summary>
+    /// Whether a path can stand between the command's double quotes. Bash still runs what a
+    /// <c>$(…)</c> or a pair of backticks holds there, so a folder named that way would be a
+    /// command run by every hook, and a quote ends the quotes. Windows allows the first two
+    /// in a folder's name. Found in the security review of 2026-10-06; such a path gets no
+    /// hooks (<see cref="Merge"/>).
+    ///
+    /// A <c>$</c> alone is let through. Bash reads <c>$name</c> as a variable, which runs
+    /// nothing; and an archive program's temporary folder has one (<c>Rar$EXa…</c>), which is
+    /// where the hooks found on 2026-10-02 had been written from (<see cref="Repair"/>).
+    /// </summary>
+    public static bool CanBeQuoted(string path) =>
+        path.IndexOfAny(NotBetweenQuotes) < 0 && !path.Contains("$(", StringComparison.Ordinal);
+
     /// <summary>Quotes as quotes and letters as letters: the file is one a person opens.</summary>
     private static readonly JsonSerializerOptions Written = new()
     {
@@ -181,12 +197,19 @@ public static class ClaudeCodeHooks
     /// <item>A file that is not plain JSON is left alone. With comments or trailing commas it
     /// could be read, but written back they would be gone — and Claude Code may not read it
     /// either way. The person is told, and "Copy the hooks" still works.</item>
+    /// <item>A path a shell would read as more than a path is never written
+    /// (<see cref="CanBeQuoted"/>).</item>
     /// </list>
     /// </summary>
     public static string? Merge(string? settingsJson, string exePath, out string? problem, string? wsl = null, Flavor? flavor = null)
     {
         var f = flavor ?? Claude;
         problem = null;
+        if (!CanBeQuoted(exePath) || (wsl is not null && !CanBeQuoted(wsl)))
+        {
+            problem = $"Viblyy is in a folder whose name holds a $(, a ` or a \", and a hook cannot be written for that. Move Viblyy to another folder, then connect {f.Name} again.";
+            return null;
+        }
         JsonObject root;
         if (string.IsNullOrWhiteSpace(settingsJson))
         {

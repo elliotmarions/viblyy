@@ -17,7 +17,10 @@ if (NativeHost.IsLaunch(args)) return MacNativeHost.Serve();
 // for the app, which is told to look, or started to.
 if (args.Length > 0 && args[0].StartsWith($"{SignInLink.Scheme}:", StringComparison.OrdinalIgnoreCase))
 {
-    if (SignInLink.CodeFrom(args[0]) is { } code) AccountStore.Default().LeaveCode(code);
+    // Only with the state of the sign-in begun here, as on Windows (SignInLink.CodeFromLink).
+    var store = AccountStore.Default();
+    if (SignInLink.CodeFromLink(args[0], store.LoadVerifier()) is not { } code) return 1;
+    store.LeaveCode(code);
     return SocketSignalClient.TrySendControl(MacPlatform.SocketPath, MenuBarApp.SignIn) ? 0 : Tray(["--settings"]);
 }
 

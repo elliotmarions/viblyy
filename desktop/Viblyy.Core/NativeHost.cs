@@ -39,11 +39,17 @@ public static class NativeHost
 
     public const string Source = Sources.Browser;
 
+    /// <summary>The Chrome Web Store's id: the extension people install.</summary>
+    public const string StoreExtensionId = "ckfbbkmfpemaclbkapkmkoofckfdklof";
+
     /// <summary>
-    /// The Chrome Web Store's id, and the id an unpacked copy gets from the manifest's
-    /// <c>key</c> (the store strips the key, so the two differ).
+    /// The id an unpacked copy gets from the manifest's <c>key</c> (the store strips the key,
+    /// so the two differ). It is the one a build is tried with before the store has the
+    /// extension, and nobody who installed from a store has it.
     /// </summary>
-    public static readonly IReadOnlyList<string> ExtensionIds = ["ckfbbkmfpemaclbkapkmkoofckfdklof", "fkfinomohnahlbcnpfaehlhpmelkhdgo"];
+    public const string UnpackedExtensionId = "fkfinomohnahlbcnpfaehlhpmelkhdgo";
+
+    public static readonly IReadOnlyList<string> ExtensionIds = [StoreExtensionId, UnpackedExtensionId];
 
     /// <summary>
     /// More than a word ever needs; Chrome allows 4 GB to a host, and a mistake should not get
@@ -348,14 +354,20 @@ public static class NativeHost
         }
     }
 
-    /// <summary>The file Chrome reads: which exe to start, and for which extensions.</summary>
-    public static string HostManifest(string exePath) => JsonSerializer.Serialize(new
+    /// <summary>
+    /// The file Chrome reads: which exe to start, and for which extensions. Without
+    /// <paramref name="unpacked"/> it is the store's extension alone, which is what the app
+    /// from the Microsoft Store writes (security review, 2026-10-06: the unpacked id was in
+    /// the build people install, where only someone trying a build has a use for it).
+    /// </summary>
+    public static string HostManifest(string exePath, bool unpacked = true) => JsonSerializer.Serialize(new
     {
         name = Name,
         description = "Viblyy Desktop, for the Viblyy extension",
         path = exePath,
         type = "stdio",
-        allowed_origins = ExtensionIds.Select(id => $"chrome-extension://{id}/").ToArray(),
+        allowed_origins = ExtensionIds.Where(id => unpacked || id != UnpackedExtensionId)
+            .Select(id => $"chrome-extension://{id}/").ToArray(),
     }, new JsonSerializerOptions { WriteIndented = true });
 
     private static string? Read(Stream input)

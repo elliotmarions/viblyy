@@ -71,8 +71,8 @@ public sealed class MenuBarApp : Application
         if (this.TryGetFeature<IActivatableLifetime>() is { } activatable)
             activatable.Activated += (_, e) =>
             {
-                if (e is ProtocolActivatedEventArgs { Uri: { } uri } && SignInLink.CodeFrom(uri.ToString()) is { } code)
-                    _ = Account.FinishSignInAsync(code);
+                if (e is ProtocolActivatedEventArgs { Uri: { } uri })
+                    _ = Account.FinishSignInFromLinkAsync(uri.ToString());
             };
 
         // Made fresh as it opens, and never made again while open: a menu whose items are

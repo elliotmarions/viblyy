@@ -110,7 +110,10 @@ public static class Snappy
                         i += bytes;
                     }
                     len += 1;
-                    if (len < 0 || i + len > input.Length || o + len > output.Length) return null;
+                    // Taken from what is left, never added to where we are: a length near
+                    // int.MaxValue added to i and to o wraps round below zero, passes, and the
+                    // Slice below throws (security review, 2026-10-06).
+                    if (len < 0 || len > input.Length - i || len > output.Length - o) return null;
                     input.Slice(i, len).CopyTo(output.AsSpan(o));
                     i += len; o += len;
                     continue;
