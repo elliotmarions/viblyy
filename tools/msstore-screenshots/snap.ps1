@@ -1,7 +1,9 @@
-param([string]$Out, [string]$Title = "Viblyy", [int]$Height = 0)
+param([string]$Out, [string]$Title = "Viblyy", [int]$Height = 0, [switch]$Smallest)
 # Captures one top-level window, frame included, with PrintWindow(PW_RENDERFULLCONTENT),
 # cropped to the frame Windows draws. -Height sets the window's height first, as a person
-# would by dragging its edge. Used for the Microsoft Store screenshots; see compose.sh.
+# would by dragging its edge. -Smallest takes the smallest window with the title, for the
+# flyout, which shows beside the window and has the same title (flyout.ps1). Used for the
+# Microsoft Store screenshots; see compose.sh.
 Add-Type -AssemblyName System.Drawing
 Add-Type @"
 using System;
@@ -19,16 +21,20 @@ public static class Snap {
   [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int size);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
-  public static IntPtr Find(string title) {
-    IntPtr found = IntPtr.Zero;
+  public static IntPtr Find(string title, bool smallest) {
+    IntPtr found = IntPtr.Zero; long best = long.MaxValue;
     EnumWindows((h, l) => { var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
-      if (IsWindowVisible(h) && sb.ToString() == title) { found = h; return false; } return true; }, IntPtr.Zero);
+      if (IsWindowVisible(h) && sb.ToString() == title) {
+        if (!smallest) { found = h; return false; }
+        RECT r; GetWindowRect(h, out r); long a = (long)(r.R - r.L) * (r.B - r.T);
+        if (a > 0 && a < best) { best = a; found = h; } }
+      return true; }, IntPtr.Zero);
     return found;
   }
 }
 "@
 [void][Snap]::SetProcessDpiAwarenessContext([IntPtr](-4))
-$h = [Snap]::Find($Title)
+$h = [Snap]::Find($Title, [bool]$Smallest)
 if ($h -eq [IntPtr]::Zero) { Write-Error "no window '$Title'"; exit 1 }
 $r = New-Object Snap+RECT
 [void][Snap]::GetWindowRect($h, [ref]$r)

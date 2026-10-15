@@ -108,7 +108,9 @@ internal sealed class Flyout : Form
 
     private void Rescale()
     {
-        CreateHandle();
+        // Only the first opening: the handle outlives Hide, and a second CreateHandle throws
+        // "Window handle already exists", which reached people as .NET's crash dialog.
+        if (!IsHandleCreated) CreateHandle();
         var scale = DeviceDpi / 96f;
         if (Math.Abs(_look.T.Scale - scale) > 0.01f)
         {

@@ -346,17 +346,20 @@ capture of the real app — not a mock-up — made with `tools/msstore-screensho
 
 `VIBLYY_THEME=dark` or `light` picks the look without changing Windows' own setting.
 
-The four, taken 2026-09-29 for 1.0.2 at 125 % scale with Spotify playing, all dark:
+The four, taken 2026-10-15 for 1.0.4 at 125 % scale with Spotify playing, all dark, the
+window at its own size:
 
 ```
-compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1080 236
-compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 272 side
-compose.sh 3-welcome.png  setup1-dark.png   dark  "Tick where you use Claude." "Claude Code, Claude Desktop or Chrome. Viblyy sets up only those." 1180 270
-compose.sh 4-settings.png settings-dark.png dark  "Nothing to learn." "No account. Nothing sent over the network. Every setting on one page." 1010 232
+compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1300 236
+compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 282 side
+compose.sh 3-welcome.png  setup0-dark.png   dark  "Ready in a minute." "Claude Code, the Claude app or Chrome. Viblyy sets up only the ones you use." 1300 236
+compose.sh 4-settings.png settings-dark.png dark  "Set it once." "How far down, when, and for which sessions. Your account is just your email address." 1300 236
 ```
 
-1 and 2 after `stage.sh`, window at `-Height 880`; 3 as `VIBLYY_SETUP=show`, the first step
-with Claude Code and Claude Desktop ticked, `-Height 590`; 4 as `viblyy settings`, `-Height 1000`.
+1, 2 and 4 after `stage.sh`: 1 by a second start (`viblyy tray`), 4 by `viblyy settings`, and
+2 by `flyout.ps1`, which opens the flyout after an Alt key press and captures it: without
+the key press Windows keeps the focus where it was, and the flyout loses it at once and
+hides. 3 is the welcome, started as `VIBLYY_SETUP=show`.
 
 Taken from inside Claude Desktop, three things get into the picture. Viblyy started there
 leaves the container through Explorer and loses its environment, so start it with a `.cmd`
