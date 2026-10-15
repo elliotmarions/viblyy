@@ -1404,6 +1404,45 @@ no media query comes back and that the dark block only overrides tokens the base
 `verify-theme-default.mjs` holds the default. The rest of this section is the history of the
 three-mode design that preceded it.
 
+**The app's window of 2026-10-09, since 2026-10-10** (Elliot's choice, worked out in a
+preview before any of it was built; `desktop.md`, "Across the window, never down it").
+
+- **The popup is one card that moves with the music, and three rows.** The card holds the
+  state in large type, a sentence under it, what is playing with its level as the one large
+  number, and the curve of the last fifteen minutes. It takes the state's colour in one
+  0.8 s fade (`--state` in `popup.html`, a registered colour property): green while the
+  music is up, the brand's ink while Viblyy holds it down. The state reads "Music down",
+  "Music paused" and "Music playing", the app's words, where it said "Turned down to 15 %"
+  and "Music is playing": the number is the card's largest thing now, and said once.
+- **It still names no service.** The first preview drew "Spotify" and "Claude answered" in
+  the card, and was approved as a look. Built that way it would have reversed the rule of
+  2026-09-16 that `verify-status-names.mjs` holds, which the preview was drawn without and
+  never put as a question. So the rule stands until it is asked about by name: the box
+  beside "Music" is the one the app draws for a player with no cover — the brand's colours,
+  the music's glyph, and bars that move while something is heard — and the sub-lines are
+  the ones from before.
+- **Room, not compact.** The first drawing of the card at the compact measures of
+  2026-09-26 (320 px, 12 px inside, 13 px text) read as too much on too small a surface.
+  The popup is the flyout's size again, 360 px with 16 px inside and 14 px text, and says
+  less: no line under a setting's name, no icon before it, no frame per row, no keys in the
+  foot. The tallest state measured 538 px on 2026-10-10 (music down, two AI tabs, the
+  invitation to link showing), under Chrome's 600.
+- **The settings page is laid out across.** Three pages named down the left, each with a
+  line that says how it stands, and tiles to their right, under the app's names: **Music**
+  (was Behaviour), **Connections** (was Viblyy Desktop and Where Viblyy listens) and
+  **General** (was Appearance and About). Music has the app's picture over its tiles: one
+  answer, from the send to the next send, and the music's level through it, drawn from the
+  choices under it (`paintHow` in `options.js`). The services are two open tiles of pills
+  where they were a closed drawer. Under 760 px the names lie in a row over the page.
+- **"What to do" and "Turn down to" are on the settings page too.** They were the popup's
+  alone. The picture draws them, and the popup's rows no longer explain themselves, so the
+  sentences that did moved here. One key each, written from either place; the slider is
+  heard only in the popup, which has the preview and its release.
+
+Seen as the real pages with a stubbed `chrome`, in a browser, in every state the popup has
+and each page of Settings, light and dark. Not seen in Chrome as a loaded extension when
+this was written.
+
 Added 2026-08-22. Following `prefers-color-scheme` was not enough: anyone wanting a dark
 popup on a light system had no route there. The setting `theme` is
 `'system' | 'light' | 'dark'` and lives under **Appearance** on the settings page.

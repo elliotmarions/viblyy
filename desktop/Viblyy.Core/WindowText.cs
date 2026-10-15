@@ -140,6 +140,21 @@ public static class WindowText
     }
 
     /// <summary>
+    /// The sentence under the window's title, cut to who: what brings the music back is the
+    /// same every time, and the page shows it happen (Elliot, 2026-10-09). Nothing at all
+    /// while the music plays and no session is working. The whole sentence while no session
+    /// has been seen: it is then the only thing on the page that says what Viblyy does.
+    /// </summary>
+    public static Sentence WhyShort(TrackerView view, DateTimeOffset? now = null, TimeZoneInfo? zone = null)
+    {
+        var why = Why(view, now, zone);
+        var paused = now is { } n && view.IsPaused(n);
+        if (why.Bold is null && !paused && !view.Ducked) return view.Sessions.Count == 0 ? why : new(null, "");
+        var end = why.Rest.IndexOf(". ", StringComparison.Ordinal);
+        return end < 0 ? why : why with { Rest = why.Rest[..(end + 1)] };
+    }
+
+    /// <summary>
     /// The mode only reaches Claude Code, whose answer is seen being written to its transcript.
     /// Claude Desktop's chat, the ChatGPT app and Codex go on ducking when the answer is done.
     /// </summary>
@@ -255,6 +270,15 @@ public static class WindowText
 
     public static string LevelSuffix(bool ducked, MusicMode mode) => ducked && mode == MusicMode.Pause ? "" : "of its volume";
 
+    /// <summary>
+    /// Under the level of a browser that plays with no extension linked. It is named because
+    /// it is what is heard, and it stays at its own volume: only the extension reaches a tab.
+    /// </summary>
+    public static string NotLinked(string browser) => $"{browser} is not linked";
+
+    /// <summary>The card's heading when an answer has landed and the music named is that browser's: it plays on.</summary>
+    public const string NotTurnedDown = "Not turned down";
+
     /// <summary>The window's title while an answer holds the music: down, or paused.</summary>
     public static string MusicDown(MusicMode mode) => mode == MusicMode.Pause ? "Music paused" : "Music down";
 
@@ -264,6 +288,25 @@ public static class WindowText
     public static string ModeHint(MusicMode mode) => mode == MusicMode.Pause
         ? "Pauses the player, and plays it again when you send. Music you paused yourself stays paused"
         : "Keeps the music playing, quietly";
+
+    /// <summary>The setting for an answer that comes while Claude Code has a task running in the background, and its two choices.</summary>
+    public const string WhileTasksRunTitle = "While a background task runs";
+    public const string TasksGoDown = "Go down";
+    public const string TasksStayUp = "Stay up";
+
+    /// <summary>The line under "While a background task runs" in Settings.</summary>
+    public static string WhileTasksRunHint(WhileTasksRun choice) => choice == WhileTasksRun.StayUp
+        ? "The music waits until what Claude Code started in the background is done"
+        : "Claude Code's answer moves the music, though a task it started still runs";
+
+    /// <summary>The keys that bring the music back up from anywhere in Windows, as a setting that is only read.</summary>
+    public const string ShortcutTitle = "Music back up now";
+    public const string ShortcutTaken = "Not available";
+
+    /// <summary>The line under the shortcut in Settings. No keys: another app held them when Viblyy started.</summary>
+    public static string ShortcutHint(string? keys) => keys is null
+        ? "Another app holds the keys Viblyy asks Windows for. The music comes back up from the icon or the window"
+        : "Anywhere in Windows, without opening Viblyy. The next answer moves the music as usual";
 
     public static string Percent(int percent) => $"{percent} %";
 
@@ -415,6 +458,59 @@ public static class WindowText
 
     public const string DoneTitle = "It works.";
 
+    // The setup's steps named down its left, as Settings names its pages, with what was
+    // answered under each (the window's SetupCard, since 2026-10-11).
+
+    public static string SetupStepName(SetupStep step) => step switch
+    {
+        SetupStep.Where => "Where",
+        SetupStep.When => "When",
+        SetupStep.What => "What",
+        SetupStep.Connect => "Connect",
+        _ => "Try it",
+    };
+
+    /// <summary>The places ticked, by the word that tells them apart: the column is 200 wide.</summary>
+    public static string WhereSummary(SetupUses uses)
+    {
+        var places = new[] { uses.Code ? "Code" : null, uses.Desktop ? "Desktop" : null, uses.Browser ? "Chrome" : null }.OfType<string>().ToList();
+        return places.Count == 0 ? "Nothing picked yet" : string.Join(", ", places);
+    }
+
+    public static string WhatSummary(MusicMode mode, int percent) => mode == MusicMode.Pause ? WhatPause : $"{WhatDown} · {Percent(percent)}";
+
+    public static string TrySummary(bool tried) => tried ? "It works" : "Not tried yet";
+
+    public const string SetupFoot = "Every answer can be changed later in Settings.";
+
+    // The picture on the sign-in and the welcome (the window's DemoStage): viblyy.com's demo.
+    // Its two questions and their answers, which take turns, are the site's own word for
+    // word (site/index.html, TURNS), and so is what its window and its player say. The one
+    // word that is not: the site's music plays in another tab, the app's in a player.
+
+    public static readonly (string Question, string Answer)[] DemoTurns =
+    [
+        ("What's the quickest way to get better at switching chords?",
+         "Practise the change, not the strum. Pick two chords, say G and C, and move between them slowly for a minute without playing a note. Keep the fingers that stay put planted. Once the switch is clean, add one down-strum on the first beat. Speed arrives on its own."),
+        ("Nice. And barre chords?",
+         "Start with a partial barre: press only the top two strings with your index finger, and add strings as your hand gets stronger. Roll the finger slightly onto its bony edge and keep your thumb low behind the neck. Expect a week of buzzing. That part is normal."),
+    ];
+
+    public const string DemoHost = "claude.ai";
+    public const string DemoWho = "Claude";
+    public const string DemoReply = "Reply to Claude…";
+    public const string DemoPlayer = "Spotify";
+    public const string DemoTrack = "Late Night Focus";
+    public const string DemoTrackKind = "Playlist";
+    public const string DemoPlaying = "Playing";
+    public const string DemoDown = "Turned down while you read";
+
+    /// <summary>The extension's page in the Chrome Web Store, as viblyy.com links to it (site/index.html).</summary>
+    public const string ExtensionUrl = "https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof";
+
+    /// <summary>The button on Music in Chrome while no browser is linked: the app cannot tell an extension that is not installed from one whose link is off.</summary>
+    public const string GetExtension = "Get the extension";
+
     public const string DoneBody =
         "That's all. Viblyy keeps running in the notification area by the clock, also when this window is closed. Tip: drag its icon from the ^ onto the taskbar to keep it in sight.";
 
@@ -460,6 +556,54 @@ public static class WindowText
 
     public static string Earlier(int n) => n == 1 ? "and 1 earlier" : $"and {n} earlier";
 
+    /// <summary>Under the sessions the Now page has room for, how many it has not.</summary>
+    public static string More(int n) => n == 1 ? "and 1 more" : $"and {n} more";
+
+    /// <summary>Where the player's name would stand, when nothing has been heard playing. The extension's popup says the same.</summary>
+    public const string NoMusic = "No music playing";
+
+    /// <summary>Today's list before its first answer.</summary>
+    public const string NoAnswersYet = "No answers yet today";
+
+    // Settings: three pages, named in a column on the left, each with a line that says how
+    // it stands without opening it (2026-10-09).
+
+    public const string SettingsMusic = "Music";
+    public const string SettingsConnections = "Connections";
+    public const string SettingsGeneral = "General";
+
+    /// <summary>"20 % · When it's done", "Pause · As it arrives".</summary>
+    public static string MusicSummary(MusicMode mode, int percent, DuckAt at) =>
+        $"{(mode == MusicMode.Pause ? WhatPause : Percent(percent))} · {(at == DuckAt.AsItArrives ? WhenArrives : WhenDone)}";
+
+    /// <summary>How many of the places someone uses Claude in are not connected.</summary>
+    public static string ConnectionsSummary(int missing) => missing switch
+    {
+        0 => "All connected",
+        1 => "1 not connected",
+        _ => $"{missing} not connected",
+    };
+
+    public static string GeneralSummary(AppTheme theme) => theme == AppTheme.Dark ? "Dark theme" : "Light theme";
+
+    /// <summary>The word in the corner of a connection's tile.</summary>
+    public static string Connected(bool connected) => connected ? "Connected" : "Not connected";
+
+    /// <summary>Claude Desktop needs no connecting, so its tile says what Viblyy does with it.</summary>
+    public const string DesktopFollowed = "Following";
+
+    /// <summary>Under "Claude Code hooks": when the last signal came, or what connecting does.</summary>
+    public static string HooksSignal(bool installed, DateTimeOffset? lastSignal, DateTimeOffset now) =>
+        !installed ? ConnectHint
+        : lastSignal is { } at ? $"Last signal {Duration(now - at, seconds: true)} ago"
+        : "No signal yet since Viblyy started";
+
+    // The picture over the Music settings: one answer, from the send to the next send.
+
+    public const string HowSend = "You send";
+    public const string HowWrites = "Claude writes";
+    public const string HowRead = "You read";
+
     public static string TipTitle(Tip t) => t switch
     {
         Tip.ConnectCode => "Claude Code isn't connected yet.",
@@ -476,10 +620,15 @@ public static class WindowText
         _ => "Drag its icon from the ^ by the clock onto the taskbar, so you see when Claude is answering.",
     };
 
-    /// <summary>The tip's button. The two that need nothing from Viblyy only close.</summary>
+    /// <summary>
+    /// The tip's button. The one about Chrome opens the extension's page and leaves the tip,
+    /// which goes by itself once a browser is linked; the one that needs nothing from
+    /// Viblyy only closes.
+    /// </summary>
     public static string TipAction(Tip t) => t switch
     {
         Tip.ConnectCode => "Connect Claude Code",
+        Tip.LinkChrome => GetExtension,
         Tip.AsItArrives => "Try As it arrives",
         _ => "Got it",
     };

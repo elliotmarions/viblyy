@@ -168,11 +168,12 @@ export function tellDesktop(event, providerId = null, host = null) {
 }
 
 /**
- * What a duck turned down in the tabs, by name (`YouTube`), so the app's window can say it:
- * the app never touches a browser's audio, and without this it named only the programs it
- * had turned down itself (NativeHost.ToSignal, NowPlaying). Sent after every duck, an empty
- * list too, which says the tabs held nothing. Names only — the registry's label or the
- * host — never a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
+ * What plays in the tabs, by name (`YouTube`), so the app's window can say it: the app
+ * never touches a browser's audio, and without this it named only the programs it had
+ * turned down itself (NativeHost.ToSignal, NowPlaying). Sent when what plays changes
+ * (index.js, `playingToDesktop`), an empty list too, which says the tabs hold nothing.
+ * Names only — the registry's label, the site's own name for itself, or the host — never
+ * a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
  */
 export function tellDesktopMusic(names, icon = null) {
   (async () => {
@@ -281,7 +282,9 @@ export async function listenToDesktop(on) {
         rememberState(null);
         handlers.onGone();
         break;
-      case 'connected': remember({ ok: true }); break;
+      // The app is there, perhaps started a moment ago with an empty window: it is told
+      // what plays now rather than at the next change (index.js, `onLinked`).
+      case 'connected': remember({ ok: true }); handlers.onLinked?.(); break;
     }
   });
   opened.onDisconnect.addListener(() => {

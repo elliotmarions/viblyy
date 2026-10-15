@@ -3,9 +3,9 @@ namespace Viblyy;
 /// <summary>
 /// Which player the window names, when two sides tell it. The app names the program it turned
 /// down (Spotify), from its own duck; the extension names the tabs it turned down (YouTube),
-/// through <see cref="Signal.Music"/>. Both say something at every duck while the two are
-/// linked, in no fixed order: the app's word comes after its fade, the extension's after
-/// its tabs moved.
+/// through <see cref="Signal.Music"/>. The app says something at every duck, after its
+/// fade; the extension whenever what plays in its tabs changes (when a tab starts or stops,
+/// since 2026-10-13, and no longer only at a duck). In no fixed order.
 ///
 /// Something named is shown, whichever side named it, so with music in both places the last
 /// word wins. Nothing named clears only what the same side named before: the app's duck that

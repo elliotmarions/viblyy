@@ -15,24 +15,42 @@ name: extension
 # Deliberately without a `paths:` filter. A filter that misses means no run and no
 # artifact, which is exactly the failure this is here to remove.
 
-# `push` alone covers every branch, PR branches included. Adding `pull_request` on top
-# ran the whole job twice for every push to a branch with an open PR — measured on the
-# first run, numbers 4 and 5 for the same commit. It earns its keep only for pull
-# requests from forks, which this repo does not have.
+# Main, and a pull request. Until 2026-10-08 it was `push` alone, which is every branch:
+# 23 runs on 2026-10-07, about three minutes each, most of them of a commit nobody loaded
+# and nobody was waiting on a verdict for. The day after, GitHub started no job at all
+# for a pull request, over what Actions had cost.
 #
-# Artifacts from main are kept for 90 days, those from other branches for 3. Coming
-# back to a cold machine after that, run the workflow by hand from the Actions tab —
-# that is what workflow_dispatch is for here.
+# So a push to a branch runs nothing, and costs nothing. That is what makes a branch a
+# place to keep work in progress and reach it from another machine; the suite is run
+# where the work is done (each tools/verify-*.mjs with node, as the Verify step does) and
+# here once, when the pull request is opened, and again for each push to it while it is open.
+# `[skip ci]` in the last commit's message skips that too, for a push that changes
+# nothing the suite reads. The two events never both fire for one push: a pull request's
+# branch is not main.
+#
+# Artifacts from main are kept for 90 days, those from a pull request for 3. For a
+# branch without one, or coming back to a cold machine after that, run the workflow by
+# hand from the Actions tab — that is what workflow_dispatch is for here.
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
-# A push that replaces an earlier one on the same branch stops the earlier run: its folder
-# is of a commit nobody will load. Not on main, where every commit keeps its own run (the
-# group is the run itself there), so the ninety-day artifact is never the one cancelled.
+# A push to a pull request stops the run of the push before it: its folder is of a commit
+# nobody will load. Main and manual runs are each their own group, so the ninety-day
+# artifact is never the one cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ (github.event_name == 'push' && github.ref != 'refs/heads/main') && github.ref || github.run_id }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
+
+# The commit that is checked, packaged and named in SOURCE.txt. For a pull request it is
+# the branch's own last commit, as it was when this ran on `push`, and not the merge with
+# main that GitHub prepares for the event: a folder someone loads has to be a commit they
+# can find again.
+env:
+  SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  SOURCE_REF: ${{ github.head_ref || github.ref_name }}
 
 jobs:
   package:
@@ -42,6 +60,8 @@ jobs:
       # Same majors as desktop.yml, for the same reason: they run on Node 24, and a
       # deprecation warning on a green build trains you to stop reading the log.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
 
       - uses: actions/setup-node@v5
         with:
@@ -86,11 +106,11 @@ jobs:
           cat > dist/vibly-extension/SOURCE.txt <<EOF
           Viblyy — extension folder
 
-          Commit:   ${GITHUB_SHA}
-          Short:    $(git rev-parse --short "${GITHUB_SHA}")
-          Subject:  $(git log -1 --format=%s "${GITHUB_SHA}")
-          Date:     $(git log -1 --format=%ad --date=iso "${GITHUB_SHA}")
-          Ref:      ${GITHUB_REF_NAME}
+          Commit:   ${SOURCE_SHA}
+          Short:    $(git rev-parse --short "${SOURCE_SHA}")
+          Subject:  $(git log -1 --format=%s "${SOURCE_SHA}")
+          Date:     $(git log -1 --format=%ad --date=iso "${SOURCE_SHA}")
+          Ref:      ${SOURCE_REF}
           Run:      ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           Registry: bundled providers.json version $(node -p "require('./extension/src/registry/providers.json').version")
 

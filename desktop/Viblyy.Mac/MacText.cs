@@ -79,6 +79,17 @@ public static class MacText
         WindowText.TryBody(at, mode).Replace("Play music in any app,", "Play music in Spotify, Apple Music or a Chrome tab,", StringComparison.Ordinal) +
         " The first time, macOS asks whether Viblyy may control the player: choose OK.";
 
+    /// <summary>
+    /// The window's sentence over the last step's two halves (the Windows window's
+    /// <see cref="WindowText.TryLead"/>), with macOS's question, which comes in this step.
+    /// </summary>
+    public static string TryLead(DuckAt at, MusicMode mode) =>
+        WindowText.TryLead(at, mode) + " The first time, macOS asks whether Viblyy may control the player: choose OK.";
+
+    /// <summary>Where to play it on a Mac, until one of the players says it is playing; then which.</summary>
+    public static string TryPlayDetail(string? playing) =>
+        playing is null ? "In Spotify, Apple Music or a Chrome tab" : WindowText.TryPlayDetail(playing);
+
     public static string TrySlow(SetupUses uses, bool hooksInstalled) =>
         "Nothing yet? The music has to play in Spotify or Apple Music, or in a Chrome tab once the extension is linked. " +
         "If macOS asked whether Viblyy may control the player and the answer was no, turn it on under Privacy & Security → Automation." +

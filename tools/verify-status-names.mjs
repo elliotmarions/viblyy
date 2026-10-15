@@ -8,9 +8,9 @@
  * up, or it is down to this much, or it is paused. Which brands happen to be involved is
  * the one thing the reader can already see, in the two tabs they just came from.
  *
- * Removed on request 2026-09-16, together with the chips. The line is now "Music is
+ * Removed on request 2026-09-16, together with the chips. The line is now "Music
  * playing" and the sub-line speaks about the answer rather than about whoever is writing
- * it.
+ * it. The card of 2026-10-10 has a box for what is playing, and it says "Music" too.
  *
  * THE PICKER IS THE EXCEPTION AND IT IS DELIBERATE. "Watch this AI tab" exists to tell
  * two tabs apart, and a name is the only thing that can do that, so this file asserts the

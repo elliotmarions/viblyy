@@ -57,4 +57,27 @@ public class SignalTests
         Assert.False(Signal.TryParse(line, out _, out var error));
         Assert.StartsWith("line longer than", error);
     }
+
+    [Fact]
+    public void A_count_of_tasks_survives_the_trip_and_none_is_left_out()
+    {
+        var sent = new Signal("claude-code", "turn-end", "0b1c2d3e-session", Tasks: 2);
+
+        Assert.Contains("\"tasks\":2", sent.ToLine());
+        Assert.True(Signal.TryParse(sent.ToLine(), out var read, out var error), error);
+        Assert.Equal(sent, read);
+        Assert.DoesNotContain("tasks", new Signal("claude-code", "turn-end", "0b1c2d3e-session").ToLine());
+    }
+
+    [Theory]
+    [InlineData("\"two\"")]
+    [InlineData("-1")]
+    [InlineData("1.5")]
+    public void A_count_that_is_not_one_is_left_out_and_the_signal_kept(string tasks)
+    {
+        var line = "{\"v\":1,\"source\":\"claude-code\",\"event\":\"turn-end\",\"tasks\":" + tasks + "}";
+
+        Assert.True(Signal.TryParse(line, out var read, out var error), error);
+        Assert.Null(read.Tasks);
+    }
 }

@@ -73,7 +73,7 @@
 <main>
 
 <h1>Viblyy — Privacy Policy</h1>
-<p class="meta">Chrome extension and the Windows and Mac apps &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 7 October 2026</p>
+<p class="meta">Chrome extension and the Windows and Mac apps &ldquo;Viblyy&rdquo; · Effective 1 September 2026 · Last updated 13 October 2026</p>
 
 <div class="box">
   <p><strong>The short version.</strong> Viblyy turns your music down while an AI assistant
@@ -140,6 +140,9 @@ purpose.</p>
 <p>Viblyy looks for audio and video elements on the page so that it can change their volume,
 and reads whether they are playing and how loud they are. It does not read what is
 playing, your listening history, playlists, or account details.</p>
+<p>If you have linked the extension with the Viblyy app, it also reads what a site you
+allowed yourself calls itself (its site name, such as &ldquo;SVT Play&rdquo;), so the app
+can show that name while the site is playing.</p>
 
 <h3>Everywhere else</h3>
 <p>Nothing. Viblyy only runs on the sites listed in its permissions. It cannot read the
@@ -271,13 +274,16 @@ reason it is kept short.</p>
   request or response bodies.</td></tr>
   <tr><td><code>favicon</code></td><td>To read a music tab&rsquo;s small site icon from
   Chrome&rsquo;s own icon cache, so the Viblyy app for Windows or Mac can show it next to the name of
-  what was turned down. Nothing is fetched from the site, and the icon is used only when the
+  what is playing. Nothing is fetched from the site, and the icon is used only when the
   extension is linked with the app.</td></tr>
   <tr><td><code>nativeMessaging</code> (optional)</td><td>Only if you turn on &ldquo;Link with
   Viblyy Desktop&rdquo;: to talk to the Viblyy app for Windows or Mac on your computer, and to nothing
-  else. The extension tells the app when the music went down or back up, and which music
-  sites it turned down, by name (such as &ldquo;YouTube&rdquo;) with the site&rsquo;s icon,
-  never a page address or title; the app tells the
+  else. The extension tells the app when the music went down or back up, and which
+  sites are playing in the tabs it may turn down, by name with the site&rsquo;s icon, when one
+  starts or stops. The name is the one in Viblyy&rsquo;s list (such as &ldquo;YouTube&rdquo;);
+  for a site you allowed yourself it is what the site calls itself (such as &ldquo;SVT
+  Play&rdquo;, read from the page&rsquo;s own description of its site), or else its domain.
+  Never a page address or title, and never what is playing there; the app tells the
   extension what it is doing and which music settings it uses, as listed under
   &ldquo;Viblyy for Windows&rdquo; below; and the popup&rsquo;s &ldquo;Open Viblyy
   Desktop&rdquo; button asks the app to open its window. Not asked for at install.</td></tr>
@@ -332,13 +338,19 @@ Everything below that it looks at and stores stays on your computer.</p>
 
 <h3>What it looks at</h3>
 <ul>
-  <li><strong>Which programs are playing sound, and their volume,</strong> through Windows,
+    <li><strong>Which programs are playing sound, and their volume,</strong> through Windows,
   so it can turn them down and back up.</li>
+  <li><strong>What the player says it is playing.</strong> While Viblyy&rsquo;s window is
+  open, it asks Windows for the title, the artist and the cover the player has given Windows,
+  to show them in the window. That is the program Viblyy turns down, or a browser that is
+  playing while no extension is linked with the app. They are kept in memory while the
+  window shows them: never written to the log or to a file, and never sent anywhere.</li>
   <li><strong>Claude Code.</strong> If you add Viblyy&rsquo;s hooks to Claude Code, Claude
   Code tells the app when you send a message, when an answer is finished, and when it waits
   for your approval. Each message holds the kind of event, Claude Code&rsquo;s id for the
-  conversation, the folder it runs in, and where Claude Code keeps the conversation&rsquo;s
-  transcript on your computer. It never holds what you or Claude wrote. If you connect Claude Code in WSL, the Linux inside Windows, the same hooks go into
+  conversation, the folder it runs in, where Claude Code keeps the conversation&rsquo;s
+  transcript on your computer, and how many tasks Claude Code still has running in the
+  background, as a number. It never holds what you or Claude wrote. If you connect Claude Code in WSL, the Linux inside Windows, the same hooks go into
   Claude Code&rsquo;s own settings in each WSL distribution.</li>
   <li><strong>The Claude desktop app&rsquo;s buttons.</strong> Through Windows&rsquo;
   accessibility interface, Viblyy checks whether Claude&rsquo;s &ldquo;Stop response&rdquo;

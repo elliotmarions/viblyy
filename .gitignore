@@ -12,6 +12,17 @@ obj/
 # is its private half, needed only to pack a .crx under that ID, and never committed.
 *.pem
 
+# Secrets on a development machine. `wrangler dev` reads the Worker's from .dev.vars, and a
+# signing certificate is a .p12 or .pfx; none of them was ever here, and `git add -A` must
+# not be the day one arrives. tools/verify-no-secrets.mjs holds these lines.
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.p12
+*.pfx
+*.p8
+
 # Devtools captures from the inspection script contain account IDs, conversation IDs
 # and parts of AI answers. Kept out of the repo.
 captures/

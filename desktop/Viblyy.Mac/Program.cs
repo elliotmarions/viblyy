@@ -127,15 +127,16 @@ static int SendSignal(string[] rest)
 
     var (ev, source, session, cwd, _) = command;
     string? transcript = null;
+    int? tasks = null;
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
+        (var hookSession, var hookCwd, transcript, tasks) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
 
-    var delivered = SocketSignalClient.TrySend(MacPlatform.SocketPath, new Signal(source, ev, session, cwd, transcript));
+    var delivered = SocketSignalClient.TrySend(MacPlatform.SocketPath, new Signal(source, ev, session, cwd, transcript, Tasks: tasks));
     if (interactive) PrintError(delivered ? $"viblyy: {ev} delivered." : "viblyy: the app is not running - nothing was sent.");
     return 0;
 }

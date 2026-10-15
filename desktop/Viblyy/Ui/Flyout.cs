@@ -180,7 +180,7 @@ internal sealed class FlyoutView : Painted
     private int WhyLines(int width)
     {
         if (State is null) return 1;
-        var why = WindowText.Why(State.View, State.Now);
+        var why = WindowText.WhyShort(State.View, State.Now);
         var runs = Runs(why);
         return Math.Max(1, Rich.Measure(runs, width - L.S(32)).Height / L.T.Caption.Height);
     }
@@ -208,7 +208,7 @@ internal sealed class FlyoutView : Painted
         var y = mark.Bottom + L.S(12);
         TextRenderer.DrawText(g, WindowText.Title(v, state.Now), L.T.Subtitle, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
         y += L.T.Subtitle.Height + L.S(2);
-        var why = WindowText.Why(v, state.Now);
+        var why = WindowText.WhyShort(v, state.Now);
         Rich.Draw(g, Runs(why), w, new Point(x, y));
         AccessibleName = $"{WindowText.Title(v, state.Now)}. {why.Bold}{why.Rest}";
 
@@ -218,15 +218,19 @@ internal sealed class FlyoutView : Painted
         DrawMini(g, new Rectangle(card.X + L.S(12), card.Y + L.S(8), card.Width - L.S(24), L.S(MiniHeight)), state);
         var row = card.Y + L.S(8 + MiniHeight + 8);
         var iconBox = new Rectangle(card.X + L.S(12), row, L.S(24), L.S(24));
-        if (state.Player?.Icon is { } image)
+        // The track's cover when the player gives one, as on the Now page; else the program's own icon.
+        if ((state.Player?.Cover ?? state.Player?.Icon) is { } image)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, iconBox);
         }
         else Shapes.Glyph(g, Glyph.Music, L.T.Icons, p.Text2, iconBox);
-        TextRenderer.DrawText(g, state.Player?.Name ?? "Music", L.T.Body, new Point(iconBox.Right + L.S(12), row + (L.S(24) - L.T.Body.Height) / 2), p.Text2, TextFormatFlags.NoPadding);
-        var level = WindowText.Level(v.Ducked);
+        var level = WindowText.Level(v.Ducked && state.Player is not { OutOfReach: true });
         var lw = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width;
+        var nameX = iconBox.Right + L.S(12);
+        TextRenderer.DrawText(g, state.Player?.Title ?? state.Player?.Name ?? "Music", L.T.Body,
+            new Rectangle(nameX, row + (L.S(24) - L.T.Body.Height) / 2, Math.Max(0, card.Right - L.S(12) - lw - L.S(12) - nameX), L.T.Body.Height), p.Text2,
+            TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         TextRenderer.DrawText(g, level, L.T.Subtitle, new Point(card.Right - L.S(12) - lw, row + (L.S(24) - L.T.Subtitle.Height) / 2), p.Text, TextFormatFlags.NoPadding);
 
         // Up to four sessions: the folder and what it is doing.

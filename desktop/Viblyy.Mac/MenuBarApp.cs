@@ -115,8 +115,12 @@ public sealed class MenuBarApp : Application
                 Bitmap? icon = null;
                 try { if (found is not null) icon = PlayerIcons.Of(found); }
                 catch (Exception e) { Log($"[viblyy] no icon for {found?.Name}: {e.GetType().Name}: {e.Message}"); }
-                var player = found is null ? null : new PlayerInfo(MacText.PlayerName(found.Name), icon);
-                Dispatcher.UIThread.Post(() => ShowPlayer(player, NowPlaying.Side.Programs));
+                var player = found is null ? null : new PlayerInfo(MacText.PlayerName(found.Name), icon) { Source = found };
+                Dispatcher.UIThread.Post(() =>
+                {
+                    ShowPlayer(player, NowPlaying.Side.Programs);
+                    _ = RefreshTrackAsync();
+                });
             }));
         _running = Task.Run(() => _host.RunAsync(_stop.Token));
 
@@ -128,6 +132,8 @@ public sealed class MenuBarApp : Application
         // offline allowance is read against the clock, and every twelve hours the account is
         // confirmed with the server (Account.CheckEvery).
         DispatcherTimer.Run(() => { KeepAccount(); ShowMenu(); return !_quitting; }, TimeSpan.FromMinutes(1));
+        // What the shown player plays, while the window is open to show it (RefreshTrackAsync).
+        DispatcherTimer.Run(() => { _ = RefreshTrackAsync(); return !_quitting; }, TimeSpan.FromSeconds(3));
         _ = StartAccountAsync();
 
         OfferLogin();
@@ -164,11 +170,18 @@ public sealed class MenuBarApp : Application
     /// (Setup.TakeAutostartOffer): an app in the menu bar that is gone after a restart looks
     /// broken. The setup shows the switch, so it is never on without the person seeing where
     /// to turn it off. Not from a disk image, whose path is gone at the next start (RunsFrom).
+    /// An agent an earlier build wrote is written again, so that it names the app (LoginItem).
     /// </summary>
     private void OfferLogin()
     {
         var exe = Environment.ProcessPath ?? "viblyy";
-        if (RunsFrom.Here != Place.Stays || !Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), exe) || LoginItem.IsOn()) return;
+        if (RunsFrom.Here != Place.Stays) return;
+        try
+        {
+            if (LoginItem.Refresh(exe)) Log("[viblyy] Open at login: the agent was written again");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"[viblyy] Open at login: could not write the agent again: {e.Message}"); }
+        if (!Setup.TakeAutostartOffer(HooksStatus.IsInstalled(), exe) || LoginItem.IsOn()) return;
         try
         {
             LoginItem.Set(true, exe);
@@ -269,11 +282,52 @@ public sealed class MenuBarApp : Application
     /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
     private void ShowPlayer(PlayerInfo? player, NowPlaying.Side told)
     {
-        if (player is not null) _player = player;
+        // The same player turned down again keeps the track it was showing, until it is asked
+        // anew: a title that blinked away at every answer would read as a new song.
+        if (player is not null)
+            _player = _player is { Title: not null, Source: { } was } before && player.Source == was
+                ? player with { Title = before.Title, Artist = before.Artist, Playing = before.Playing }
+                : player;
         else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host?.Outbox?.Readers > 0)) _player = null;
         else return;
         ShowMenu();
         _window?.Refresh();
+    }
+
+    // The player's scripts for the window's own question, apart from the hands'.
+    private OsascriptPlayers? _scripts;
+    private bool _trackBusy;
+
+    /// <summary>
+    /// The title and the artist of what the shown player plays, and whether it plays at all,
+    /// asked of the player while the window is open (OsascriptPlayers.TrackAsync): one script
+    /// every three seconds, to a player Viblyy has already turned down, so macOS has already
+    /// been asked whether it may. Kept in memory for the window to draw, and nowhere else:
+    /// not in the log, not in a file. The tabs' music is the extension's to name.
+    /// </summary>
+    private async Task RefreshTrackAsync()
+    {
+        if (_trackBusy || _window is null || _player is not { Source: { } source } player) return;
+        _trackBusy = true;
+        try
+        {
+            _scripts ??= new OsascriptPlayers(Log);
+            var track = await _scripts.TrackAsync(source, _stop.Token);
+            // The player may have been replaced, or cleared, while it was asked.
+            if (!ReferenceEquals(_player, player)) return;
+            var playing = track?.Playing == true;
+            if (player.Title == track?.Title && player.Artist == track?.Artist && player.Playing == playing) return;
+            _player = player with { Title = track?.Title, Artist = track?.Artist, Playing = playing };
+            _window?.Refresh();
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            Log($"[viblyy/players] could not ask what is playing: {e.Message}");
+        }
+        finally
+        {
+            _trackBusy = false;
+        }
     }
 
     private void Show(TrackerView view)
@@ -307,6 +361,7 @@ public sealed class MenuBarApp : Application
         }
         _window.Show();
         _window.Activate();
+        _ = RefreshTrackAsync();
     }
 
     /// <summary>Everything the window shows, as it is now.</summary>
@@ -323,6 +378,7 @@ public sealed class MenuBarApp : Application
             ClaudeLocale: ClaudeLanguage.Read(),
             ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
             BrowserLinked: _host?.Outbox?.Readers > 0,
+            Playing: _host?.Playing,
             OpenAtLogin: LoginItem.IsOn(),
             Account: Account.Status,
             Email: Account.Session?.Email,
@@ -369,6 +425,11 @@ public sealed class MenuBarApp : Application
             if (_host is { } host) host.SetDuckAt(mode);
             else Prefs.WriteDuckAt(mode);
         },
+        SetWhileTasksRun: choice =>
+        {
+            if (_host is { } host) host.SetWhileTasksRun(choice);
+            else Prefs.WriteWhileTasksRun(choice);
+        },
         SetDuckLevel: Prefs.WriteDuckLevel,
         SetOpenAtLogin: on => LoginItem.Set(on, Environment.ProcessPath ?? "viblyy"),
         SetTheme: theme =>
@@ -392,7 +453,9 @@ public sealed class MenuBarApp : Application
         DeleteAccount: () => Account.DeleteAsync(),
         OpenLog: () => OpenUrl(Path.GetDirectoryName(LogPath)!),
         OpenPrivacy: () => OpenUrl("https://viblyy.com/privacy"),
-        Quit: () => _ = QuitAsync());
+        Quit: () => _ = QuitAsync(),
+        LookForMusic: () => _host?.LookForMusic(),
+        OpenExtension: () => OpenUrl(WindowText.ExtensionUrl));
 
     public async Task QuitAsync()
     {

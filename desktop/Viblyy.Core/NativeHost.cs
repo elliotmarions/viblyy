@@ -72,10 +72,11 @@ public static class NativeHost
     /// id for the AI (claude, chatgpt) and names the session; <c>host</c> is what a person
     /// reads (claude.ai). Null for anything else.
     ///
-    /// <c>music</c> says which tabs the extension turned down or paused at its last duck, by
-    /// the names its registry gives them (<c>YouTube</c>) or their host, never a title or a
-    /// URL. It rides in <c>cwd</c>, joined as the window writes a list; none named is a duck
-    /// that found nothing playing in the tabs, and says so with a null. <c>icon</c> is the
+    /// <c>music</c> says which tabs are playing that the extension may turn down, sent when
+    /// that changes, by the names its registry gives them (<c>YouTube</c>), the site's own
+    /// name for itself (<c>SVT Play</c>) or their host, never a title or a
+    /// URL. It rides in <c>cwd</c>, joined as the window writes a list; none named is nothing
+    /// playing in the tabs, and says so with a null. <c>icon</c> is the
     /// first named tab's favicon from Chrome's own cache (<see cref="Signal.Icon"/>).
     /// </summary>
     public static Signal? ToSignal(string json)

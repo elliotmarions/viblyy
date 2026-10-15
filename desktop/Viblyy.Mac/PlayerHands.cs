@@ -49,6 +49,19 @@ public sealed class PlayerHands(
     /// <summary>Who is down now, for the menu.</summary>
     public IReadOnlyList<string> Holding { get { lock (_held) return [.. _held.Select(h => h.Player.Name)]; } }
 
+    /// <summary>
+    /// The first listed player that is running and playing, before anything is turned down:
+    /// for the setup's last step, which says the music is heard before any answer has moved
+    /// it. It only asks; nothing is held or written down. A player that did not answer —
+    /// not allowed under Automation, or busy — is not playing as far as Viblyy can tell.
+    /// </summary>
+    public async Task<Player?> PlayingAsync(CancellationToken ct)
+    {
+        foreach (var player in Player.All.Where(scripts.IsRunning))
+            if (await scripts.ReadAsync(player, ct).ConfigureAwait(false) is { Playing: true }) return player;
+        return null;
+    }
+
     public async Task DuckAsync(CancellationToken ct)
     {
         var say = false;

@@ -520,6 +520,8 @@ function renderContact() {
   const version = chrome.runtime.getManifest().version;
   const link = document.getElementById('contact');
   link.href = `mailto:support@viblyy.com?subject=${encodeURIComponent(`Viblyy – ${version}`)}`;
+  // And at the foot of the names, as the app's Settings has it.
+  document.getElementById('version').textContent = `Viblyy ${version}`;
 }
 
 /**
@@ -564,6 +566,7 @@ function applyTheme(stored) {
     button.setAttribute('aria-pressed', String(button.dataset.value === theme));
   }
   document.getElementById('theme-help').textContent = THEME_HELP[theme];
+  document.getElementById('sum-general').textContent = theme === 'light' ? 'Light theme' : 'Dark theme';
 }
 
 async function renderTheme() {
@@ -582,53 +585,197 @@ document.getElementById('theme').addEventListener('click', async ev => {
   await control('settings', { patch: { theme } }).catch(() => {});
 });
 
-// ------------------------------------------------------------ when the music quiets
+// ------------------------------------------------------------ the three pages
+
+/*
+  Music, Connections and General, named down the left as in Viblyy Desktop's Settings
+  (options.html). One is open at a time; the other two report through the line under
+  their names, which the sections below write as they learn it.
+*/
+const PANES = ['music', 'connections', 'general'];
+
+function showPane(name) {
+  for (const pane of PANES) {
+    document.getElementById(`pane-${pane}`).hidden = pane !== name;
+    document.getElementById(`rail-${pane}`).setAttribute('aria-current', String(pane === name));
+  }
+}
+
+for (const pane of PANES) {
+  document.getElementById(`rail-${pane}`).addEventListener('click', () => showPane(pane));
+}
+
+// ------------------------------------------------------------ music
 
 /**
- * The two situations, said as situations. The labels on the buttons say what happens;
- * these say who each one is for, which is the part the reader cannot work out from
- * "As it arrives" alone.
+ * The line under each name: what the choice that is on does, or — for when the music
+ * goes down — who each one is for, which is the part the reader cannot work out from
+ * "As it arrives" alone. The popup's rows carry no such line since 2026-10-10, so this
+ * page is where they are read.
  */
+const MODE_HELP = {
+  duck: 'Keeps the music playing, quietly',
+  pause: 'Pauses the music, and plays it again when you send',
+};
+
 const DUCKAT_HELP = {
   'on-response-start': 'Best if you read while the answer is being written.',
   'on-response-end': "The drop tells you the answer is ready — useful if you step away from the screen.",
 };
 
+const VOLUME_HELP = 'How loud the music stays while you read the answer';
+// Someone dragging all the way down to get silence ends up at 1 % and wonders why.
+const VOLUME_FLOOR_HELP = 'The lowest level is 1%. For silence, choose Pause.';
+
 /*
-  Viblyy Desktop's choice while the two are linked (desktop.js, `desktopSettings`): shown,
-  and not changeable here, as "What to do" and "Turn down to" in the popup. The help line
-  says where it is set instead of who each mode suits — the reader cannot act on the second.
+  Viblyy Desktop's choices while the two are linked (desktop.js, `desktopSettings`): shown,
+  and not changeable here, as in the popup. The help line says where they are set instead
+  of what each does — the reader cannot act on the second. The worker refuses the change
+  too (index.js, `APP_OWNED`), so this is the picture of a rule and not the rule itself.
 */
+const OWNED_HELP = 'Set in Viblyy Desktop while it is linked.';
 let duckAtOwnedByApp = false;
 
-function paintDuckAt(value) {
-  for (const button of document.querySelectorAll('#duckAt button')) {
+/** What the page shows, kept so the picture and the rail's line can be drawn from one place. */
+const music = { mode: 'duck', level: 15, duckAt: 'on-response-end' };
+
+function paintSegment(id, value, disabled) {
+  for (const button of document.querySelectorAll(`#${id} button`)) {
     button.setAttribute('aria-pressed', String(button.dataset.value === value));
-    button.disabled = duckAtOwnedByApp;
+    button.disabled = disabled;
   }
-  document.getElementById('duckat-help').textContent = duckAtOwnedByApp
-    ? 'Set in Viblyy Desktop while it is linked.'
-    : DUCKAT_HELP[value] ?? '';
 }
 
-async function renderDuckAt() {
+function paintMode(value) {
+  music.mode = value;
+  paintSegment('mode', value, duckAtOwnedByApp);
+  document.getElementById('mode-help').textContent = duckAtOwnedByApp ? OWNED_HELP : MODE_HELP[value] ?? '';
+  // The duck level is meaningless in pause mode.
+  document.getElementById('volume-tile').hidden = value === 'pause';
+  paintMusic();
+}
+
+function paintDuckAt(value) {
+  music.duckAt = value;
+  paintSegment('duckAt', value, duckAtOwnedByApp);
+  document.getElementById('duckat-help').textContent = duckAtOwnedByApp
+    ? OWNED_HELP
+    : DUCKAT_HELP[value] ?? '';
+  paintMusic();
+}
+
+/** The number, the filled part of the slider and the line under the name, from one value. */
+function paintLevel(value) {
+  music.level = value;
+  const slider = document.getElementById('duckVolume');
+  slider.value = String(value);
+  slider.disabled = duckAtOwnedByApp;
+  slider.setAttribute('aria-valuetext', `${value} percent of the volume`);
+  slider.style.setProperty('--pct', `${(value / Number(slider.max)) * 100}%`);
+  document.getElementById('duckVolumeOut').textContent = `${value} %`;
+  document.getElementById('volume-help').textContent = duckAtOwnedByApp
+    ? OWNED_HELP
+    : value <= Number(slider.min) ? VOLUME_FLOOR_HELP : VOLUME_HELP;
+  paintMusic();
+}
+
+/** The rail's line for Music, in the app's form: "15 % · When it's done". */
+function paintMusic() {
+  const what = music.mode === 'pause' ? 'Pause' : `${music.level} %`;
+  const when = music.duckAt === 'on-response-start' ? 'As it arrives' : "When it's done";
+  document.getElementById('sum-music').textContent = `${what} · ${when}`;
+  paintHow();
+}
+
+/*
+  THE PICTURE OVER THE TILES, the app's HowView: one answer along a line of time — you
+  send, the answer arrives, the answer is done, you send again — and the music's level
+  through it. The level stands at the top until the moment that is chosen, then at the
+  chosen level, or stops under a pause sign, and comes back at the next send.
+
+  Built as elements and not as markup in a string: nothing on this page is written with
+  innerHTML. The words in it are few and are the tiles' own, so the picture is read from
+  the tiles and not the other way round.
+*/
+function svgEl(tag, attrs, text) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function paintHow() {
+  const top = 46, floor = 128, left = 32, right = 728, base = 158;
+  const at = { send: left + 40, arrives: left + 250, done: left + 470, next: right - 40 };
+  const drop = music.duckAt === 'on-response-start' ? at.arrives : at.done;
+  const paused = music.mode === 'pause';
+  // 100 % is the top line and nothing the floor; the lowest level still clears it.
+  const low = top + (floor - top) * (1 - music.level / 100) * 0.92;
+
+  const parts = [
+    svgEl('rect', { class: 'answer', x: at.arrives, y: top - 14, width: at.done - at.arrives, height: floor - top + 20 }),
+  ];
+  for (const [x, label, on] of [
+    [at.send, 'You send', false],
+    [at.arrives, 'The answer arrives', drop === at.arrives],
+    [at.done, 'The answer is done', drop === at.done],
+    [at.next, 'You send', false],
+  ]) {
+    parts.push(
+      svgEl('line', { class: 'tick', x1: x, y1: top - 14, x2: x, y2: floor + 6 }),
+      svgEl('text', { class: on ? 'on' : '', x, y: base, 'text-anchor': 'middle' }, label),
+    );
+  }
+
+  if (paused) {
+    const mid = (top + floor) / 2;
+    parts.push(
+      svgEl('path', { class: 'line', d: `M${left} ${top}H${drop} M${at.next} ${top}H${right}` }),
+      svgEl('path', { class: 'sign', d: `M${drop + 26} ${mid - 12}v24 M${drop + 38} ${mid - 12}v24` }),
+      svgEl('text', { class: 'on', x: drop + 52, y: mid + 4 }, 'Paused'),
+    );
+  } else {
+    parts.push(
+      svgEl('path', {
+        class: 'line',
+        d: `M${left} ${top}H${drop - 6}C${drop + 10} ${top} ${drop + 4} ${low} ${drop + 22} ${low}`
+          + `H${at.next - 6}C${at.next + 10} ${low} ${at.next + 4} ${top} ${at.next + 22} ${top}H${right}`,
+      }),
+      svgEl('text', { class: 'on', x: drop + 30, y: low + 18 }, `${music.level} %`),
+    );
+  }
+  document.getElementById('how').replaceChildren(...parts);
+}
+
+async function renderMusic() {
   try {
     const s = await control('status');
     duckAtOwnedByApp = !!s?.desktop?.owns;
+    paintMode(s?.settings?.mode === 'pause' ? 'pause' : 'duck');
     paintDuckAt(s?.settings?.duckAt ?? 'on-response-end');
+    paintLevel(Math.round((s?.settings?.duckVolume ?? 0.15) * 100));
   } catch {
-    // The same floor the worker uses. A page that cannot reach the worker must not
+    // The same floors the worker uses. A page that cannot reach the worker must not
     // show the other mode as chosen — that would be a wrong answer, not a missing one.
+    paintMode('duck');
     paintDuckAt('on-response-end');
+    paintLevel(15);
   }
 }
 
 // The app's state lives in `storage.session` (desktop.js); linking, unlinking or a change
-// in the app's Settings redraws the row while the page is open.
+// in the app's Settings redraws the tiles while the page is open.
 chrome.storage?.onChanged?.addListener((changes, area) => {
   if (area === 'session' && ('vibly/desktop-state' in changes || 'vibly/desktop-status' in changes)) {
-    renderDuckAt().catch(() => {});
+    renderMusic().catch(() => {});
   }
+});
+
+document.getElementById('mode').addEventListener('click', async ev => {
+  const mode = ev.target.closest('button')?.dataset.value;
+  if (!mode || duckAtOwnedByApp) return;
+  paintMode(mode);
+  await control('settings', { patch: { mode } }).catch(() => {});
 });
 
 document.getElementById('duckAt').addEventListener('click', async ev => {
@@ -636,6 +783,18 @@ document.getElementById('duckAt').addEventListener('click', async ev => {
   if (!duckAt || duckAtOwnedByApp) return;
   paintDuckAt(duckAt);
   await control('settings', { patch: { duckAt } }).catch(() => {});
+});
+
+// Painted while it is dragged and saved when it is let go. Not heard here as it is in the
+// popup: that takes the popup's preview and its release (popup.js), and this page may be
+// open with no music playing at all.
+document.getElementById('duckVolume').addEventListener('input', ev => {
+  paintLevel(Number(ev.target.value));
+});
+
+document.getElementById('duckVolume').addEventListener('change', async ev => {
+  if (duckAtOwnedByApp) return;
+  await control('settings', { patch: { duckVolume: Number(ev.target.value) / 100 } }).catch(() => {});
 });
 
 // ------------------------------------------------------------ resume behaviour
@@ -764,6 +923,10 @@ async function renderDesktop() {
     let error = !s?.allowed || s.ok ? null : (DESKTOP_HELP[s.error] ? s.error : 'failed');
     if (error === 'needs-reload' && !(await reloadForDesktop())) error = 'failed';
     help.textContent = !s?.allowed ? DESKTOP_HELP.off : s.ok ? DESKTOP_HELP.ok : DESKTOP_HELP[error];
+    // The same in two words on the tile's corner, as the app's Connections tiles say it.
+    const state = document.getElementById('desktop-state');
+    state.textContent = !s?.allowed ? 'Not linked' : s.ok ? 'Linked' : 'Not connected';
+    state.className = !s?.allowed ? 'state' : s.ok ? 'state ok' : 'state warn';
     showDesktopSteps(DESKTOP_STEPS[os][error] ?? null);
     // The Windows app comes from the Microsoft Store; the Mac one from viblyy.com/mac, in its steps.
     document.getElementById('desktop-store').hidden = !(os === 'win' && error === 'not-installed');
@@ -774,14 +937,15 @@ async function renderDesktop() {
 }
 
 /**
- * The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop: the row
- * is brought into view and ringed for two seconds, and the switch takes the focus, so
- * Space turns it on. Only once the row is showing — it stays hidden where there is no
- * Viblyy Desktop.
+ * The popup's "Link with Viblyy Desktop" opens this page as options.html#desktop: the page
+ * opens on Connections, the tile is brought into view and ringed for two seconds, and the
+ * switch takes the focus, so Space turns it on. Only once the tile is showing — it stays
+ * hidden where there is no Viblyy Desktop.
  */
 function spotlightDesktop() {
   const row = document.getElementById('desktop-row');
   if (row.hidden || location.hash !== '#desktop') return;
+  showPane('connections');
   row.scrollIntoView({ block: 'center' });
   document.getElementById('desktopLink').focus({ preventScroll: true });
   row.classList.add('spotlight');
@@ -833,7 +997,7 @@ document.getElementById('desktopLink').addEventListener('change', async ev => {
 
 render();
 
-renderDuckAt();
+renderMusic();
 renderDesktop().then(spotlightDesktop).catch(() => { /* rule 4: the ring is never worth an exception */ });
 renderResume();
 renderTheme();

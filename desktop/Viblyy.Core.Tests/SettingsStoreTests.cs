@@ -98,4 +98,27 @@ public sealed class SettingsStoreTests : IDisposable
             SettingsStore.Current = before;
         }
     }
+
+    [Fact]
+    public void While_tasks_run_is_kept_as_a_word_and_read_back()
+    {
+        var before = SettingsStore.Current;
+        try
+        {
+            var store = new JsonSettingsStore(File_);
+            SettingsStore.Current = store;
+
+            Prefs.WriteWhileTasksRun(WhileTasksRun.StayUp);
+            Assert.Equal("stay-up", store.Get("WhileTasksRun"));
+            Assert.Equal(WhileTasksRun.StayUp, Prefs.ReadWhileTasksRun());
+
+            Prefs.WriteWhileTasksRun(WhileTasksRun.GoDown);
+            Assert.Equal("go-down", store.Get("WhileTasksRun"));
+            Assert.Equal(WhileTasksRun.GoDown, Prefs.ReadWhileTasksRun());
+        }
+        finally
+        {
+            SettingsStore.Current = before;
+        }
+    }
 }

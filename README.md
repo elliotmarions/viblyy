@@ -246,7 +246,7 @@ has stopped happening can actually be read.
 
 ## Troubleshooting
 
-**Start with the report.** At the bottom of the settings page: *Something not working?*
+**Start with the report.** On the settings page, under **General**: *Something not working?*
 → **Copy diagnostic info**. It puts a plain-text summary in the clipboard — version,
 browser, which services are open, when the music was last turned down, how many ducks
 today, when each AI domain was last observed doing anything, and the last twenty things

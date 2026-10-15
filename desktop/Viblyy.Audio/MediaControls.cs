@@ -1,7 +1,14 @@
 using System.Collections.Concurrent;
 using Windows.Media.Control;
+using Windows.Storage.Streams;
 
 namespace Viblyy.Audio;
+
+/// <summary>
+/// What a player says it is playing, for the window: the title, the artist, and the cover as
+/// the bytes of an image when the player gives one. Shown and forgotten; nothing writes it down.
+/// </summary>
+public sealed record PlayingTrack(string Title, string Artist, byte[]? Cover);
 
 /// <summary>
 /// One SMTC session - what Windows shows in the media popup by the volume key.
@@ -94,6 +101,18 @@ public sealed record MediaSession
         AudioSessionController.IsVoiceProcess(GuessProcess(appId))
         || appId.Split('.', '!', '_').Any(part =>
             AudioSessionController.IsVoiceProcess(part) || part.Equals("MSTeams", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Is this a browser's session, and that browser's? For the one case a browser is asked
+    /// what it plays (<see cref="MediaControls.TrackAsync"/>): a plain tab's AppId is the
+    /// browser's own (<c>Chrome</c>, <c>MSEdge</c>), a web app installed from it starts with
+    /// it and a dot. Firefox's is a hash of its install path, and matches nothing here.
+    /// </summary>
+    public static bool IsBrowserSessionOf(string appId, string processName) =>
+        processName.Length > 0
+        && IsBrowserHostedId(appId)
+        && (string.Equals(GuessProcess(appId), processName, StringComparison.OrdinalIgnoreCase)
+            || appId.StartsWith(processName + ".", StringComparison.OrdinalIgnoreCase));
 
     internal static bool IsBrowserHostedId(string appId)
     {
@@ -307,6 +326,72 @@ public sealed class MediaControls
         // already started, must not linger as a debt we try to pay forever.
         _pausedByUs.Clear();
         return resumed;
+    }
+
+    /// <summary>A cover larger than this is not a cover; nothing that size is read into memory.</summary>
+    private const ulong LargestCover = 8 * 1024 * 1024;
+
+    /// <summary>
+    /// What the player behind an audio source says it is playing. Null when SMTC knows no
+    /// such session, or the session names no title. A browser's session is left alone for
+    /// every program, as everywhere else, and read only when the source asked about is that
+    /// browser: the window names a browser nobody has linked (TrayApp, 2026-10-13), and
+    /// Windows knows the title where it cannot know the site.
+    /// </summary>
+    public static async Task<PlayingTrack?> TrackAsync(AudioSource source, CancellationToken ct = default)
+    {
+        var manager = await ManagerAsync(ct).ConfigureAwait(false);
+        if (manager is null) return null;
+
+        foreach (var session in Sessions(manager))
+        {
+            try
+            {
+                var appId = session.SourceAppUserModelId ?? "";
+                if (source.IsBrowser)
+                {
+                    if (!MediaSession.IsBrowserSessionOf(appId, source.ProcessName)) continue;
+                }
+                else
+                {
+                    if (MediaSession.IsBrowserHostedId(appId)) continue;
+                    if (!MediaSession.MatchesSource(appId, source.ProcessName, source.PackageFamily)) continue;
+                }
+
+                var props = await session.TryGetMediaPropertiesAsync().AsTask(ct).ConfigureAwait(false);
+                var title = props?.Title ?? "";
+                if (props is null || title.Trim().Length == 0) return null;
+                var cover = await CoverAsync(props.Thumbnail, ct).ConfigureAwait(false);
+                return new PlayingTrack(title, props.Artist ?? "", cover);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log($"could not read what is playing: {ex.Message}");
+            }
+        }
+        return null;
+    }
+
+    private static async Task<byte[]?> CoverAsync(IRandomAccessStreamReference? thumbnail, CancellationToken ct)
+    {
+        if (thumbnail is null) return null;
+        try
+        {
+            using var stream = await thumbnail.OpenReadAsync().AsTask(ct).ConfigureAwait(false);
+            if (stream.Size == 0 || stream.Size > LargestCover) return null;
+            var size = (uint)stream.Size;
+            using var reader = new DataReader(stream);
+            await reader.LoadAsync(size).AsTask(ct).ConfigureAwait(false);
+            var bytes = new byte[size];
+            reader.ReadBytes(bytes);
+            return bytes;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A title without its picture is still a title.
+            Log($"could not read the cover: {ex.Message}");
+            return null;
+        }
     }
 
     private static async Task<GlobalSystemMediaTransportControlsSessionManager?> ManagerAsync(CancellationToken ct)

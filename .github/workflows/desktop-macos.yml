@@ -369,6 +369,13 @@ jobs:
       # beside them. Only a notarized image from main is ever published: an ad hoc one would
       # meet every Mac with "cannot be opened". site/mac/latest.json is raised by hand after
       # this, never before, so no copy is told about an image that is not there yet.
+      #
+      # Wrangler is named by its exact version, because it runs with the Cloudflare token in
+      # its environment: `wrangler@4` was whatever had been published under that major by the
+      # minute of the run, a compromised release included (found 2026-10-08). It is raised by
+      # hand, to a version that has been out a while. What it depends on is still resolved at
+      # the run, so the token should be able to do no more than this step does: write to this
+      # bucket. That is set in Cloudflare's dashboard, and nothing here can check it.
       - name: Publish to download.viblyy.com
         if: inputs.publish
         env:
@@ -381,7 +388,7 @@ jobs:
           for arch in arm64 x64; do
             dmg=$(ls dist/macos/Viblyy-*-$arch.dmg)
             for name in "$(basename "$dmg")" "Viblyy-$arch.dmg"; do
-              npx --yes wrangler@4 r2 object put "viblyy-downloads/mac/$name" --file "$dmg" \
+              npx --yes wrangler@4.147.0 r2 object put "viblyy-downloads/mac/$name" --file "$dmg" \
                 --content-type application/x-apple-diskimage --remote
             done
           done

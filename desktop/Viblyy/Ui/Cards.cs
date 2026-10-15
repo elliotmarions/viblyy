@@ -1,10 +1,12 @@
 using System.Drawing.Drawing2D;
+using Viblyy.Audio;
 
 namespace Viblyy.Ui;
 
 /// <summary>
-/// One session on the Now page: where it runs, which folder, and what it is doing. Hovering
-/// shows the button that makes it the only session that moves the music.
+/// One session in the Following card: where it runs, which folder, and what it is doing.
+/// Hovering shows the button that makes it the only session that moves the music, in the
+/// place of what it is doing: the card is half the window wide, with room for one of the two.
 /// </summary>
 internal sealed class SessionRow : Surface
 {
@@ -13,7 +15,7 @@ internal sealed class SessionRow : Surface
 
     public SessionRow(Look look, Action<SessionRow> follow) : base(look)
     {
-        Radius = 4;
+        Radius = 0;
         _only = new FluentButton(look, "Follow only this") { Visible = false };
         _only.Click += (_, _) => follow(this);
         _only.MouseLeave += (_, _) => Track();
@@ -39,13 +41,18 @@ internal sealed class SessionRow : Surface
         Invalidate();
     }
 
+    /// <summary>A line over the row: every row but the first, which stands under the card's own.</summary>
+    public bool Ruled { get; set; }
+
     public override Color Fill => _hover ? L.P.CardHover : L.P.Card;
+
+    public override Color? Border => null;
 
     protected override void OnLayout(LayoutEventArgs e)
     {
         base.OnLayout(e);
         var size = _only.Natural;
-        _only.Bounds = new Rectangle(Width - L.S(16) - L.S(180) - L.S(16) - size.Width, (Height - size.Height) / 2, size.Width, size.Height);
+        _only.Bounds = new Rectangle(Width - L.S(16) - size.Width, (Height - size.Height) / 2, size.Width, size.Height);
         Tint();
     }
 
@@ -54,15 +61,20 @@ internal sealed class SessionRow : Surface
         if (Session is not { } s) return;
         var p = L.P;
         var g = e.Graphics;
+        if (Ruled) using (var rule = new Pen(p.Line)) g.DrawLine(rule, 0, 0, Width, 0);
         var tile = new Rectangle(L.S(16), (Height - L.S(32)) / 2, L.S(32), L.S(32));
         Shapes.Fill(g, tile, L.S(4), p.ClaudeSoft);
         Shapes.Glyph(g, Glyph.For(s), L.T.Icons, p.Claude, tile);
+
+        var status = WindowText.Phase(s.Phase);
+        var statusW = TextRenderer.MeasureText(status, L.T.Body, Size.Empty, TextFormatFlags.NoPadding).Width;
+        var sx = Width - L.S(16) - statusW;
 
         var textX = tile.Right + L.S(12);
         var name = TrayText.Name(s);
         var nameH = L.T.BodyStrong.Height;
         var top = (Height - nameH - L.T.Caption.Height) / 2;
-        var textW = _only.Left - textX - L.S(12);
+        var textW = Math.Max(0, (_hover ? _only.Left : sx - L.S(16)) - textX - L.S(12));
         TextRenderer.DrawText(g, name, L.T.BodyStrong, new Rectangle(textX, top, textW, nameH), p.Text,
             TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine);
         TextRenderer.DrawText(g, Detail, L.T.Caption, new Rectangle(textX, top + nameH, textW, L.T.Caption.Height), p.Text3,
@@ -74,9 +86,8 @@ internal sealed class SessionRow : Surface
             SessionPhase.Waiting => (p.Warn, p.Warn),
             _ => (p.BrandInk, p.Text2),
         };
-        var status = WindowText.Phase(s.Phase);
-        var statusW = TextRenderer.MeasureText(status, L.T.Body, Size.Empty, TextFormatFlags.NoPadding).Width;
-        var sx = Width - L.S(16) - statusW;
+        // The button stands where the status does while the row is pointed at.
+        if (_hover) return;
         TextRenderer.DrawText(g, status, L.T.Body, new Point(sx, (Height - L.T.Body.Height) / 2), ink, TextFormatFlags.NoPadding);
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using (var brush = new SolidBrush(dot))
@@ -193,159 +204,26 @@ internal sealed class InfoBar : Surface
     }
 }
 
-/// <summary>The program that plays and how loud it is now, with the program's own icon.</summary>
-internal sealed class PlayerCard : Surface
-{
-    public PlayerCard(Look look) : base(look)
-    {
-        AccessibleRole = AccessibleRole.StaticText;
-    }
-
-    public PlayerInfo? Player { get; set; }
-    public bool Ducked { get; set; }
-
-    public Size Natural
-    {
-        get
-        {
-            var name = Player?.Name ?? "";
-            var level = WindowText.Level(Ducked);
-            var suffix = WindowText.LevelSuffix(Ducked);
-            var levelW = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width +
-                         (suffix.Length == 0 ? 0 : L.S(4) + TextRenderer.MeasureText(suffix, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width);
-            var nameW = TextRenderer.MeasureText(name, L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
-            return new Size(L.S(8 + 32 + 12 + 16) + Math.Max(levelW, nameW), L.S(64));
-        }
-    }
-
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        if (Player is not { } player) return;
-        var p = L.P;
-        var g = e.Graphics;
-        var icon = new Rectangle(L.S(12), (Height - L.S(32)) / 2, L.S(32), L.S(32));
-        if (player.Icon is { } image)
-        {
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(image, icon);
-        }
-        else
-        {
-            Shapes.Fill(g, icon, L.S(4), p.CardHover);
-            Shapes.Glyph(g, Glyph.Music, L.T.Icons, p.Text2, icon);
-        }
-
-        var x = icon.Right + L.S(12);
-        var level = WindowText.Level(Ducked);
-        var suffix = WindowText.LevelSuffix(Ducked);
-        AccessibleName = suffix.Length == 0 ? $"{player.Name}, {level}" : $"{player.Name}, {level} {suffix}";
-        var top = (Height - L.T.Caption.Height - L.T.Subtitle.Height) / 2;
-        TextRenderer.DrawText(g, player.Name, L.T.Caption, new Point(x, top), p.Text3, TextFormatFlags.NoPadding);
-        var y = top + L.T.Caption.Height;
-        TextRenderer.DrawText(g, level, L.T.Subtitle, new Point(x, y), p.Text, TextFormatFlags.NoPadding);
-        var lw = TextRenderer.MeasureText(level, L.T.Subtitle, Size.Empty, TextFormatFlags.NoPadding).Width;
-        if (suffix.Length > 0) TextRenderer.DrawText(g, suffix, L.T.Caption,
-            new Point(x + lw + L.S(4), y + L.T.Subtitle.Height - L.T.Caption.Height - L.S(3)), p.Text3, TextFormatFlags.NoPadding);
-    }
-}
-
 /// <summary>
 /// What was turned down: a name to show and the program's own icon, or a tab's favicon, when
 /// there is one; otherwise the music note. <see cref="Side"/> says who named it (<see cref="NowPlaying"/>).
 /// </summary>
-internal sealed record PlayerInfo(string Name, Image? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs);
-
-/// <summary>
-/// The level of the music over the last fifteen minutes. Each dip is an answer, named after
-/// the session that gave it; the dot is now. Today's numbers are in the tiles above it.
-/// </summary>
-internal sealed class CurveView : Surface
+internal sealed record PlayerInfo(string Name, Image? Icon, NowPlaying.Side Side = NowPlaying.Side.Programs)
 {
-    public CurveView(Look look) : base(look)
-    {
-        AccessibleRole = AccessibleRole.Chart;
-        AccessibleName = "The music's level over the last 15 minutes";
-    }
+    /// <summary>The program behind it, for asking again what it plays. Null for the tabs: they are the extension's to name.</summary>
+    public AudioSource? Source { get; init; }
 
-    public IReadOnlyList<Dip> Dips { get; set; } = [];
-    public DateTimeOffset Now { get; set; } = DateTimeOffset.Now;
-    public bool Ducked { get; set; }
+    /// <summary>What the player says it is playing (<see cref="MediaControls.TrackAsync"/>), when it says.</summary>
+    public string? Title { get; init; }
+    public string? Artist { get; init; }
 
-    public int Natural => L.S(16 + 150 + 8) + L.T.Caption.Height + L.S(12);
+    /// <summary>The track's cover, when the player gives one. Without it the window draws its own box.</summary>
+    public Image? Cover { get; init; }
 
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        var p = L.P;
-        var g = e.Graphics;
-        var axisW = L.S(40);
-        var plot = new Rectangle(L.S(16) + axisW, L.S(16), Width - L.S(32) - axisW, L.S(150));
-        float yFull = plot.Y + L.S(20), yLow = plot.Y + L.S(118), yBottom = plot.Bottom;
-
-        using (var grid = new Pen(p.Grid) { DashPattern = [2f, 4f] })
-        {
-            g.DrawLine(grid, plot.X, yFull, Width - L.S(16), yFull);
-            g.DrawLine(grid, plot.X, yLow, Width - L.S(16), yLow);
-        }
-        TextRenderer.DrawText(g, "100 %", L.T.Caption, new Point(L.S(16), (int)yFull - L.T.Caption.Height / 2), p.Text3, TextFormatFlags.NoPadding);
-        TextRenderer.DrawText(g, WindowText.Level(true), L.T.Caption, new Point(L.S(16), (int)yLow - L.T.Caption.Height / 2), p.Text3, TextFormatFlags.NoPadding);
-
-        var from = Now - LevelHistory.Window;
-        var span = (float)LevelHistory.Window.TotalSeconds;
-        var ramp = L.S(6);
-        float X(DateTimeOffset t) => plot.X + (float)Math.Clamp((t - from).TotalSeconds / span, 0, 1) * (plot.Width - L.S(8));
-
-        var points = new List<PointF> { new(plot.X, yFull) };
-        foreach (var d in Dips)
-        {
-            var x0 = X(d.Start);
-            var x1 = d.End is { } end ? X(end) : X(Now);
-            // A dip narrower than its two ramps would draw a line that crosses itself.
-            var r = Math.Min(ramp, Math.Max(0, (x1 - x0) / 2));
-            if (d.Start > from) { points.Add(new PointF(x0, yFull)); points.Add(new PointF(x0 + r, yLow)); }
-            else { points[^1] = new PointF(plot.X, yLow); }
-            if (d.End is not null) { points.Add(new PointF(x1 - r, yLow)); points.Add(new PointF(x1, yFull)); }
-            else points.Add(new PointF(x1, yLow));
-        }
-        var nowX = X(Now);
-        if (points[^1].X < nowX) points.Add(new PointF(nowX, points[^1].Y));
-
-        using (var fill = new GraphicsPath())
-        {
-            fill.AddLines(points.ToArray());
-            fill.AddLine(points[^1].X, points[^1].Y, points[^1].X, yBottom);
-            fill.AddLine(points[^1].X, yBottom, plot.X, yBottom);
-            fill.CloseFigure();
-            using var brush = new SolidBrush(p.CurveFill);
-            g.FillPath(brush, fill);
-        }
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var pen = new Pen(Dips.Count == 0 ? p.Ok : p.BrandInk, L.S(2)) { LineJoin = LineJoin.Round })
-            g.DrawLines(pen, points.ToArray());
-        using (var dot = new SolidBrush(p.Text))
-        {
-            var d = L.S(8);
-            g.FillEllipse(dot, nowX - d / 2f, points[^1].Y - d / 2f, d, d);
-        }
-        g.SmoothingMode = SmoothingMode.None;
-
-        // Each dip is named after who answered, centred under it. A name may be wider than its
-        // dip; it is left out only where it would run into the name before it or off the plot.
-        var free = (float)plot.X;
-        foreach (var d in Dips)
-        {
-            var x0 = Math.Max(X(d.Start), plot.X);
-            var x1 = d.End is { } end ? X(end) : X(Now);
-            var tw = TextRenderer.MeasureText(d.Who, L.T.CaptionStrong, Size.Empty, TextFormatFlags.NoPadding).Width;
-            var left = Math.Min((x0 + x1) / 2 - tw / 2f, Width - L.S(16) - tw);
-            if (left < free) continue;
-            TextRenderer.DrawText(g, d.Who, L.T.CaptionStrong,
-                new Point((int)left, (int)yLow + L.S(8)), p.Text2, TextFormatFlags.NoPadding);
-            free = left + tw + L.S(12);
-        }
-
-        var axisY = plot.Bottom + L.S(8);
-        TextRenderer.DrawText(g, "15 min ago", L.T.Caption, new Point(plot.X, axisY), p.Text3, TextFormatFlags.NoPadding);
-        var nowW = TextRenderer.MeasureText("now", L.T.Caption, Size.Empty, TextFormatFlags.NoPadding).Width;
-        TextRenderer.DrawText(g, "now", L.T.Caption, new Point(Width - L.S(16) - nowW, axisY), p.Text3, TextFormatFlags.NoPadding);
-    }
+    /// <summary>
+    /// A browser that plays with no extension linked (<see cref="AppHost.Unlinked"/>): named
+    /// because it is what is heard, never turned down. The window shows it at its own volume
+    /// and says why, so it does not read as music Viblyy holds.
+    /// </summary>
+    public bool OutOfReach { get; init; }
 }

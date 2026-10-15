@@ -21,6 +21,14 @@ public sealed record TurnCommand(CommandKind Kind, string Reason, string? Cause 
 public enum DuckAt { WhenDone, AsItArrives }
 
 /// <summary>
+/// What an answer does while Claude Code still has a task running in the background: a
+/// build, a watch, a subagent. Claude Code ends the turn there and is woken when the task
+/// is done. <see cref="GoDown"/> is the default and what the app always did: the answer is
+/// an answer. <see cref="StayUp"/> waits for the answer that comes with nothing left running.
+/// </summary>
+public enum WhileTasksRun { GoDown, StayUp }
+
+/// <summary>
 /// Step 6: when the music goes down and when it comes back, decided from the signals alone.
 ///
 /// Pure on purpose. Signals and a clock go in, commands come out, and nothing here touches
@@ -40,6 +48,9 @@ public enum DuckAt { WhenDone, AsItArrives }
 /// and stays down until the next send. No hook fires then. Where the transcript cannot be
 /// read, the end ducks as usual.</item>
 /// <item>Which sessions count is <see cref="LockedTo"/>: all of them by default, or one.</item>
+/// <item>Under <see cref="WhileTasksRun.StayUp"/> an end that says a task is still running
+/// in the background is not an end: the session is still at work, and the music waits for
+/// the end that says none is (<see cref="Waits"/>).</item>
 /// </list>
 ///
 /// The hand (rule 1) is not here. It belongs to the audio layer, which already rebases on a
@@ -140,6 +151,18 @@ public sealed class TurnTracker
     /// </summary>
     private readonly HashSet<string> _answering = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The tasks each session is thought to have running in the background: what its last
+    /// end counted, and one more for each tool call since that started one. The end is the
+    /// only one that knows, so the number is right there and a guess in between.
+    ///
+    /// It never goes down between two ends. A send can be a task reporting back, and then
+    /// there is one fewer, or a person typing, and then there is not; the hook does not say
+    /// which. Guessing high makes "As it arrives" wait for the end, a second or two late.
+    /// Guessing low would put the music down for an answer and bring it back at its end.
+    /// </summary>
+    private readonly Dictionary<string, int> _tasks = new(StringComparer.Ordinal);
+
     public TurnTracker(TimeSpan? grace = null, TimeSpan? waitingGrace = null)
     {
         _grace = grace ?? TimeSpan.FromMilliseconds(GraceMs);
@@ -176,6 +199,17 @@ public sealed class TurnTracker
     /// </summary>
     public DuckAt DuckAt { get; set; }
 
+    /// <summary>
+    /// Set from Settings. A change moves nothing by itself, like <see cref="DuckAt"/>: music
+    /// that is down stays down until the next send, and a session already waiting for its
+    /// tasks ducks at its next end.
+    ///
+    /// The price of <see cref="WhileTasksRun.StayUp"/>: a task that never ends, such as a
+    /// server left running, keeps every answer of its session from moving the music. A
+    /// permission prompt still does.
+    /// </summary>
+    public WhileTasksRun WhileTasksRun { get; set; }
+
     public static string KeyOf(Signal s) => $"{s.Source}/{s.Session ?? ""}";
 
     /// <summary>
@@ -210,6 +244,15 @@ public sealed class TurnTracker
 
             case "turn-end":
             {
+                // The end knows how many tasks are left; one that does not say has none.
+                if (signal.Tasks is > 0) _tasks[key] = signal.Tasks.Value;
+                else _tasks.Remove(key);
+                if (Waits(key))
+                {
+                    Remember(signal, key, SessionPhase.Working, now);
+                    return Counts(key) ? StillAtWork(key, $"{reason}, {signal.Tasks} still running") : [];
+                }
+
                 Remember(signal, key, SessionPhase.Answered, now);
                 // Under AsItArrives, an answer that had begun already put the music down, or
                 // someone brought it back by hand since. Either way the end has nothing to add.
@@ -229,6 +272,7 @@ public sealed class TurnTracker
             // so without this no turn-start would come and the music would stay down through
             // the rest of the turn.
             case "resumed":
+                if (signal.Tasks is > 0) _tasks[key] = _tasks.GetValueOrDefault(key) + signal.Tasks.Value;
                 if (known?.Phase != SessionPhase.Waiting)
                 {
                     // A session not heard from before is at work: Viblyy started mid-turn.
@@ -253,6 +297,8 @@ public sealed class TurnTracker
                 }
                 // Only for a session whose send was heard: the transcript is followed from it.
                 if (DuckAt != DuckAt.AsItArrives || signal.Session is null || known is null) return [];
+                // Written while a task runs: the end that follows says whether it is the answer.
+                if (Waits(key)) return [];
                 if (!_answering.Add(key)) return [];
                 return Counts(key) ? Away(key, reason, now, TimeSpan.Zero) : [];
             }
@@ -263,6 +309,7 @@ public sealed class TurnTracker
             {
                 _sessions.Remove(key);
                 _answering.Remove(key);
+                _tasks.Remove(key);
                 var counted = Counts(key);
                 var commands = new List<TurnCommand>();
                 if (LockedTo == key)
@@ -390,6 +437,21 @@ public sealed class TurnTracker
 
     private bool Counts(string key) => !_paused && (LockedTo is null || LockedTo == key);
 
+    /// <summary>Whether this session's answers wait: <see cref="WhileTasksRun.StayUp"/> is chosen and it has a task running.</summary>
+    private bool Waits(string key) => WhileTasksRun == WhileTasksRun.StayUp && _tasks.ContainsKey(key);
+
+    /// <summary>
+    /// An end that was not one, because a task still runs. Nothing goes down for it. If the
+    /// music already did — "As it arrives" put it down for the answer, before any hook said
+    /// a task had started — it comes back up: the session is at work.
+    /// </summary>
+    private IReadOnlyList<TurnCommand> StillAtWork(string key, string reason)
+    {
+        _answering.Remove(key);
+        if (_duckDue is not null && _duckKey == key) _duckDue = null;
+        return Ducked && DuckedFor == key ? Present(reason, key) : [];
+    }
+
     private IReadOnlyList<TurnCommand> Present(string reason, string? cause = null)
     {
         _duckDue = null;
@@ -426,6 +488,7 @@ public sealed class TurnTracker
         {
             _sessions.Remove(stale.Key);
             _answering.Remove(stale.Key);
+            _tasks.Remove(stale.Key);
         }
     }
 }

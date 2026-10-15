@@ -85,6 +85,10 @@ class El {
     this.textContent = '';
     this.value = '';
     this.checked = false;
+    // The slider under Music writes how far it is filled as a custom property.
+    this.max = '60';
+    this.min = '1';
+    this.style = { setProperty() {} };
     this.classList = {
       add: c => this._classes.add(c),
       remove: c => this._classes.delete(c),
