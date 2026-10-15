@@ -17,7 +17,7 @@ import {
   initRegistryUpdates, registryInfo, musicProviderFor, aiDomains,
 } from './registry.js';
 import { note, noteDuck, seen, readEvents, readStats, EVENT_CODES } from './events.js';
-import { tellDesktop, tellDesktopMusic, desktopAllowed, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening } from './desktop.js';
+import { tellDesktop, tellDesktopMusic, desktopAllowed, desktopStatus, desktopView, desktopSettings, openDesktop, reopenSettingsAfterReload, listenToDesktop, stopListening, tellDesktopSwitch } from './desktop.js';
 import { isCallTab } from './calls.js';
 
 const SESSION_KEY = 'vibly/session';
@@ -203,7 +203,10 @@ async function persistSettings(next) {
   for (const key of Object.keys(clean)) if (!(key in DEFAULTS)) delete clean[key];
 
   await chrome.storage.local.set({ 'vibly/settings': clean });
-  return { ...DEFAULTS, ...clean };
+  const saved = { ...DEFAULTS, ...clean };
+  // Every route to off saves here: the popup's switch and the keyboard shortcut alike.
+  tellDesktopSwitch(saved.enabled);
+  return saved;
 }
 
 /** The extension's own settings, as saved here. What a save starts from. */
@@ -1366,6 +1369,8 @@ async function act(direction, fn, providerId = null, { fromDesktop = false } = {
 const DESKTOP = 'desktop';
 
 const desktopDecisions = {
+  // The popup's switch, told to the app when the port opens (desktop.js, `tellDesktopSwitch`).
+  enabled: async () => (await getSettings()).enabled,
   onDuck: (from, mode = null) => (async () => {
     await cancelScheduledRestore();
     await act('duck', async () => {

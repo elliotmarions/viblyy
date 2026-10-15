@@ -288,7 +288,7 @@ public sealed class MenuBarApp : Application
             _player = _player is { Title: not null, Source: { } was } before && player.Source == was
                 ? player with { Title = before.Title, Artist = before.Artist, Playing = before.Playing }
                 : player;
-        else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host?.Outbox?.Readers > 0)) _player = null;
+        else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host?.BrowserListeners > 0)) _player = null;
         else return;
         ShowMenu();
         _window?.Refresh();
@@ -307,6 +307,8 @@ public sealed class MenuBarApp : Application
     /// </summary>
     private async Task RefreshTrackAsync()
     {
+        // The tabs the extension named go when no extension is linked and on, as on Windows.
+        if (_player is { Side: NowPlaying.Side.Tabs } && _host?.BrowserListeners is null or 0) _player = null;
         if (_trackBusy || _window is null || _player is not { Source: { } source } player) return;
         _trackBusy = true;
         try
@@ -377,7 +379,8 @@ public sealed class MenuBarApp : Application
             DesktopAllowed: Accessibility.Allowed,
             ClaudeLocale: ClaudeLanguage.Read(),
             ChatGptUnrecognised: _host?.ChatGpt?.Unrecognised == true,
-            BrowserLinked: _host?.Outbox?.Readers > 0,
+            BrowserLinked: _host?.BrowserListeners > 0,
+            BrowserOff: _host?.BrowserOff == true,
             Playing: _host?.Playing,
             OpenAtLogin: LoginItem.IsOn(),
             Account: Account.Status,

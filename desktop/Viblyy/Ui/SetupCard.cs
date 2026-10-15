@@ -381,8 +381,8 @@ internal sealed class SetupCard : Surface
         _getExtension = new FluentButton(look, WindowText.GetExtension);
         _getExtension.Click += (_, _) => _do.OpenExtension();
         _browserTile = new SettingTile(look, Glyph.Globe, WindowText.BrowserMusic,
-            () => (WindowText.BrowserHint(_last?.BrowserLinked == true), false), _getExtension,
-            () => (WindowText.BrowserStatus(_last?.BrowserLinked == true), _last?.BrowserLinked == true), claude: true);
+            () => (WindowText.BrowserHint(_last?.BrowserLinked == true, _last?.BrowserOff == true), false), _getExtension,
+            () => (WindowText.BrowserStatus(_last?.BrowserLinked == true, _last?.BrowserOff == true), _last?.BrowserLinked == true), claude: true);
         _autostartSwitch = new ToggleSwitch(look, "Start with Windows");
         _autostartSwitch.Toggled += (_, _) => _do.SetAutostart(_autostartSwitch.Checked);
         _autostartTile = new SettingTile(look, Glyph.Power, "Start with Windows", () => (WindowText.AutostartHint, false), _autostartSwitch);
@@ -429,7 +429,7 @@ internal sealed class SetupCard : Surface
         if (_duckAt == state.View.DuckAt) _duckAt = null;
         _autostartSwitch.Checked = state.AutostartOn;
         _connect.Visible = !state.HooksInstalled;
-        _getExtension.Visible = !state.BrowserLinked;
+        _getExtension.Visible = !state.BrowserLinked && !state.BrowserOff;
 
         if (_step == SetupStep.Try)
         {

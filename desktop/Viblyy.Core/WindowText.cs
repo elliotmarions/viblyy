@@ -21,13 +21,15 @@ public static class WindowText
 
     /// <summary>
     /// Music in a tab, through the extension's link. Not linked says where the switch is, since
-    /// the extension's settings are the one place it can be turned on.
+    /// the extension's settings are the one place it can be turned on. Off is linked with the
+    /// extension switched off in its popup, where it ignores every duck (BrowserSwitches).
     /// </summary>
-    public static string BrowserHint(bool linked) => linked
-        ? "Music in a Chrome tab follows Claude Desktop and Claude Code too, through the Viblyy extension."
+    public static string BrowserHint(bool linked, bool off = false) =>
+        off ? "The Viblyy extension is turned off in Chrome. Turn it on in its popup, and music in a Chrome tab follows Claude Desktop and Claude Code again."
+        : linked ? "Music in a Chrome tab follows Claude Desktop and Claude Code too, through the Viblyy extension."
         : "For music in a Chrome tab: open the Viblyy extension's settings and turn on Link with Viblyy Desktop.";
 
-    public static string BrowserStatus(bool linked) => linked ? "Linked" : "Not linked";
+    public static string BrowserStatus(bool linked, bool off = false) => off ? "Off in Chrome" : linked ? "Linked" : "Not linked";
 
     /// <summary>The start that could not get out of another app's package (<see cref="Container"/>), and what to do.</summary>
     public static string InsideTitle(string app) => $"Viblyy was started from inside {app}. ";

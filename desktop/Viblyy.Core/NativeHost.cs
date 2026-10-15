@@ -173,6 +173,30 @@ public static class NativeHost
     }
 
     /// <summary>
+    /// The extension's own switch, sent on its port after <c>listen</c> and whenever its
+    /// settings are saved: <c>{"event":"switch","on":false}</c>. Null for anything else, and
+    /// for a switch without a true or a false.
+    /// </summary>
+    public static bool? SwitchOf(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || Signal.Text(root, "event") != Signal.Switch) return null;
+            return root.TryGetProperty("on", out var on) && on.ValueKind is JsonValueKind.True or JsonValueKind.False ? on.GetBoolean() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The switch as the app is told it, with this relay's process id as the session (<see cref="BrowserSwitches"/>).</summary>
+    public static Signal SwitchSignal(bool on, int relay) =>
+        new(Source, Signal.Switch, relay.ToString(System.Globalization.CultureInfo.InvariantCulture), on ? BrowserSwitches.On : BrowserSwitches.Off);
+
+    /// <summary>
     /// The other way: what the app decided, as the extension is told it. Null for what the
     /// extension must not hear — a notice, and anything the browser caused itself. The
     /// extension already moved its tabs for those, and told again it would answer by telling
@@ -286,12 +310,14 @@ public static class NativeHost
     /// app got it. After <c>listen</c> — the extension's open port — the app's decisions come
     /// back the other way too, for as long as the port stays open.
     /// </summary>
-    public static int Serve(IRelayTarget app, Stream input, Stream output, int listenRetryMs = ListenRetryMs)
+    public static int Serve(IRelayTarget app, Stream input, Stream output, int listenRetryMs = ListenRetryMs, int? relay = null)
     {
         var writing = new object();
         // Chrome closing the port closes stdout as well; the loop below then ends on its own.
         void Say(string json) { lock (writing) { try { Write(output, json); } catch (Exception e) when (e is IOException or ObjectDisposedException) { } } }
 
+        var self = relay ?? Environment.ProcessId;
+        var switched = new RelaySwitch();
         var listening = false;
         while (Read(input) is { } json)
         {
@@ -313,8 +339,16 @@ public static class NativeHost
                     listening = true;
                     // A background thread: when Chrome closes the port, stdin ends, Serve
                     // returns, and the process exits with the thread in it.
-                    new Thread(() => Listen(app, Say, listenRetryMs)) { IsBackground = true, Name = "listen" }.Start();
+                    new Thread(() => Listen(app, Say, listenRetryMs, () => switched.Off ? SwitchSignal(false, self) : null)) { IsBackground = true, Name = "listen" }.Start();
                 }
+                continue;
+            }
+            // Kept as well as passed on: an app started later, or started again, hears an off
+            // switch when the relay reaches its outbox (Listen).
+            if (SwitchOf(json) is { } on)
+            {
+                switched.Off = !on;
+                Say(app.Send(SwitchSignal(on, self)) ? """{"ok":true}""" : """{"ok":false,"error":"not running"}""");
                 continue;
             }
             var signal = ToSignal(json);
@@ -331,7 +365,7 @@ public static class NativeHost
     /// to open it again. When the app goes, the extension hears <see cref="Gone"/>, so a duck
     /// the app decided is not left standing in the tabs.
     /// </summary>
-    private static void Listen(IRelayTarget app, Action<string> say, int retryMs)
+    private static void Listen(IRelayTarget app, Action<string> say, int retryMs, Func<Signal?> offSwitch)
     {
         while (true)
         {
@@ -343,6 +377,7 @@ public static class NativeHost
                 {
                     connected = true;
                     say(Connected);
+                    if (offSwitch() is { } off) app.Send(off);
                     while (reader.ReadLine() is { } line)
                         if (IsForExtension(line)) say(line);
                 }
@@ -401,6 +436,12 @@ public static class NativeHost
         output.Write(body);
         output.Flush();
     }
+}
+
+/// <summary>The extension's switch as the relay last heard it, shared with the thread that listens.</summary>
+internal sealed class RelaySwitch
+{
+    public volatile bool Off;
 }
 
 /// <summary>

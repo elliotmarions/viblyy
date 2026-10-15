@@ -28,7 +28,9 @@ public sealed record WindowView(
     string? AccountProblem,
     string? NewVersion,
     string? MoveBody,
-    string Version)
+    string Version,
+    // Linked, but the extension is switched off in its popup (BrowserSwitches).
+    bool BrowserOff = false)
 {
     /// <summary>Signed out, the sign-in card stands in for Now: nothing on it would move the music.</summary>
     public bool SignInBlocks => Account is AccountStatus.SignedOut or AccountStatus.NeedsCheck;
@@ -323,7 +325,8 @@ public sealed class ViblyyWindow : Window
             chatGpt.IsVisible = !s.SignInBlocks && s.ChatGptUnrecognised;
             columns.IsVisible = !cover;
 
-            var next = cover ? null : MacText.NextTip(Setup.ReadUses(), s.HooksInstalled, s.BrowserLinked, s.View.DuckAt, d.AllAnswers);
+            // An extension switched off is linked all the same: the tip about linking is not its answer.
+            var next = cover ? null : MacText.NextTip(Setup.ReadUses(), s.HooksInstalled, s.BrowserLinked || s.BrowserOff, s.View.DuckAt, d.AllAnswers);
             tip.IsVisible = next is not null;
             if (next is { } t) tip.Show(t);
             if (cover) return;
@@ -676,7 +679,7 @@ public sealed class ViblyyWindow : Window
             Tile(Icons.Terminal, "Claude Code hooks", () => (WindowText.HooksSignal(_last.HooksInstalled, _last.LastHook, _last.Now), false), connect, HooksState, claude: true),
             Tile(Icons.Chat, WindowText.ClaudeDesktop, () => (MacText.DesktopHint(_last.DesktopAllowed, _last.ClaudeLocale), false), allow, DesktopState, claude: true),
             Tile(Icons.Desktop, WindowText.ChatGpt, () => (MacText.ChatGptHint(_last.DesktopAllowed, _last.ChatGptUnrecognised), false), null, null, claude: true),
-            Tile(Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked), false), get, BrowserState, claude: true),
+            Tile(Icons.Globe, WindowText.BrowserMusic, () => (WindowText.BrowserHint(_last.BrowserLinked, _last.BrowserOff), false), get, BrowserState, claude: true),
             Tile(Icons.Players, "Spotify and Apple Music", () => (MacText.PlayersHint, false), null),
         };
 
@@ -684,7 +687,7 @@ public sealed class ViblyyWindow : Window
         {
             connect.Text = _last.HooksInstalled ? "Disconnect" : "Connect";
             allow.IsVisible = !_last.DesktopAllowed;
-            get.IsVisible = !_last.BrowserLinked;
+            get.IsVisible = !_last.BrowserLinked && !_last.BrowserOff;
         });
         return Tiles(tiles);
     }
@@ -700,7 +703,7 @@ public sealed class ViblyyWindow : Window
         return (WindowText.DesktopFollowed, true);
     }
 
-    private (string Text, bool Ok)? BrowserState() => (WindowText.BrowserStatus(_last.BrowserLinked), _last.BrowserLinked);
+    private (string Text, bool Ok)? BrowserState() => (WindowText.BrowserStatus(_last.BrowserLinked, _last.BrowserOff), _last.BrowserLinked);
 
     /// <summary>General: the app itself, who is signed in, and what it keeps.</summary>
     private Control GeneralPane()
