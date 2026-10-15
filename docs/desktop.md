@@ -357,10 +357,9 @@ compose.sh 4-settings.png settings-dark.png dark  "Set it once." "How far down, 
 ```
 
 1, 2 and 4 after `stage.sh`: 1 by a second start (`viblyy tray`), 4 by `viblyy settings`, and
-2 by `viblyy flyout` right after an Alt key press. Without the key press Windows keeps the
-focus where it was, the flyout loses it at once and hides, so the next `viblyy flyout` opens
-it again: try until a window of the flyout's width shows. Two windows are titled Viblyy then;
-capture the smaller. 3 is the welcome, started as `VIBLYY_SETUP=show`.
+2 by `flyout.ps1`, which opens the flyout after an Alt key press and captures it: without
+the key press Windows keeps the focus where it was, and the flyout loses it at once and
+hides. 3 is the welcome, started as `VIBLYY_SETUP=show`.
 
 Taken from inside Claude Desktop, three things get into the picture. Viblyy started there
 leaves the container through Explorer and loses its environment, so start it with a `.cmd`

@@ -9,6 +9,24 @@ Written 2026-09-22 for 1.0.1.0, the first version submitted. The ChatGPT app and
 added on 2026-09-28 for the next version. Revised 2026-10-15 for 1.0.4.0: the wide window,
 the account, and new screenshots.
 
+## The upload of 1.0.4.0 (prepared 2026-10-15)
+
+1.0.3 is in the Store, so this is 1.0.4.0. Everything for it, and what is left:
+
+- **The package:** `Viblyy_1.0.4.0_x64.msix` from the `viblyy-msix` artifact of the
+  desktop workflow's manual run 38724502904 (branch `desktop-1.0.4`, `8d8dd03`), in
+  `msix-store/` — not `msix-dev/`, which is the side-loaded package. Identity
+  `Viblyy.Viblyy`. Artifacts expire: if it is gone, run the desktop workflow by hand on
+  `main` (Actions → desktop → Run workflow) and take the same file.
+- **The screenshots:** `store/msstore-screenshots/`, with the captions below.
+- **In Partner Center, by hand:** the privacy declaration from "no personal information" to
+  "collects the email address"; the Notes for certification below; the four screenshots
+  and their captions; "What's new" below. The "What's new" says Viblyy now asks for an
+  account: take that sentence out if the 1.0.3 in the Store already did.
+- **The Chrome extension, uploaded at the same time:** 1.1.2, staged by
+  `node tools/build-store-package.mjs dist/store-1.1.2` and zipped from inside that folder
+  (manifest at the root). Nothing in its listing changes.
+
 ## Store listing — English (United States)
 
 **Product name:** Viblyy
