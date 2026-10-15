@@ -27,6 +27,48 @@ public sealed class MacHost(
 
     public PlayerHands? Hands { get; private set; }
 
+    private sealed record Heard(string? Name, DateTimeOffset At);
+
+    private Heard? _heard;
+    private int _looking;
+
+    /// <summary>How long a look at the players stands: a little over the two seconds between looks.</summary>
+    private static readonly TimeSpan HeardFor = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// The player that was playing at the last look (<see cref="LookForMusic"/>), by the name
+    /// the window uses, or null: nothing was, or nobody has looked for a while.
+    /// </summary>
+    public string? Playing => _heard is { Name: { } name } heard && DateTimeOffset.Now - heard.At < HeardFor ? name : null;
+
+    /// <summary>
+    /// Asks the players whether one is playing, for the setup's last step, which calls this
+    /// while it is open and at no other time: a script to each running player is a process
+    /// each, and nothing else needs to know before an answer. One look at a time; the first to
+    /// a player is also what makes macOS ask whether Viblyy may control it, and that question
+    /// can stand for as long as the person leaves it.
+    /// </summary>
+    public void LookForMusic()
+    {
+        if (Hands is not { } hands || Interlocked.Exchange(ref _looking, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var player = await hands.PlayingAsync(CancellationToken.None).ConfigureAwait(false);
+                _heard = new Heard(player is null ? null : MacText.PlayerName(player.Name), DateTimeOffset.Now);
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                log($"[viblyy/players] could not ask what is playing: {e.Message}");
+            }
+            finally
+            {
+                Volatile.Write(ref _looking, 0);
+            }
+        });
+    }
+
     /// <summary>Whether the ChatGPT app's chat is read from its window. Off until its Mac button names are known.</summary>
     public const bool FollowChatGptChat = false;
 
@@ -35,6 +77,14 @@ public sealed class MacHost(
 
     /// <summary>The extension's way in, for Settings to say whether a browser is linked.</summary>
     public SocketOutbox? Outbox { get; private set; }
+
+    private readonly BrowserSwitches _switches = new();
+
+    /// <summary>The browsers linked with the extension switched on, as the Windows AppHost counts them (<see cref="BrowserSwitches"/>).</summary>
+    public int BrowserListeners => Math.Max(0, (Outbox?.Readers ?? 0) - _switches.OffCount);
+
+    /// <summary>Linked, and every extension on the outbox switched off: Settings says "Off in Chrome".</summary>
+    public bool BrowserOff => BrowserSwitches.Link(Outbox?.Readers ?? 0, _switches.OffCount).Off;
 
     /// <summary>
     /// Only this session moves the music from now on: "Follow only this" on the Now page.
@@ -69,6 +119,13 @@ public sealed class MacHost(
         _loop?.Post(t => t.DuckAt = mode);
     }
 
+    public void SetWhileTasksRun(WhileTasksRun choice)
+    {
+        Prefs.WriteWhileTasksRun(choice);
+        log($"[viblyy] while tasks run: {Prefs.Word(choice)}");
+        _loop?.Post(t => t.WhileTasksRun = choice);
+    }
+
     /// <summary>Until <paramref name="ct"/> is cancelled, and then the music is put back.</summary>
     public async Task RunAsync(CancellationToken ct)
     {
@@ -90,7 +147,7 @@ public sealed class MacHost(
         var outbox = new SocketOutbox(MacNativeHost.OutboxPath, m => log($"[viblyy/browser] {m}"));
         Outbox = outbox;
 
-        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
+        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt(), WhileTasksRun = Prefs.ReadWhileTasksRun() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
@@ -127,6 +184,7 @@ public sealed class MacHost(
         {
             onSignal?.Invoke(s);
             if (s.Event == Signal.Music) return;
+            if (s.Event == Signal.Switch) { _switches.Observe(s); return; }
             transcripts.Observe(s);
             Take(s);
         }, onControl, m => log($"[viblyy/inbox] {m}"));

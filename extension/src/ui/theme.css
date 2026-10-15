@@ -655,7 +655,7 @@ body {
 }
 .setting-more[hidden] { display: none; }
 
-/* The glyphs are strokes of one weight, like the icon font the app draws with. */
+/* The glyphs are strokes of one weight, the weight the apps draw the same glyphs with. */
 .glyph {
   flex: none;
   width: 16px;

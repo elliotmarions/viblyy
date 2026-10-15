@@ -246,7 +246,7 @@ has stopped happening can actually be read.
 
 ## Troubleshooting
 
-**Start with the report.** At the bottom of the settings page: *Something not working?*
+**Start with the report.** On the settings page, under **General**: *Something not working?*
 → **Copy diagnostic info**. It puts a plain-text summary in the clipboard — version,
 browser, which services are open, when the music was last turned down, how many ducks
 today, when each AI domain was last observed doing anything, and the last twenty things
@@ -602,7 +602,9 @@ The `key` field in `extension/manifest.json` locks the unpacked extension's ID t
 from the path and changes every time the project moves — which clears every granted
 permission, **and breaks the link with Viblyy Desktop**: Chrome only lets the app's Native
 Messaging host talk to the extension ids named in its manifest (`NativeHost.ExtensionIds`),
-and this is one of the two.
+and this is one of the two. The app installed from the Microsoft Store leaves it out
+(`Packaged.IsStore`): the development package and a loose exe are the ones an unpacked
+extension links with.
 
 The Chrome Web Store build has an ID of its own, `ckfbbkmfpemaclbkapkmkoofckfdklof` — the
 store strips the `key` — which is the other one. Store updates are tied to the developer

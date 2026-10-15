@@ -20,11 +20,18 @@ public sealed class AppHost(
     private AudioSessionController? _audio;
     private Outbox? _outbox;
 
+    private readonly BrowserSwitches _switches = new();
+
     /// <summary>
-    /// How many browser profiles have the extension linked right now: each keeps a relay on
-    /// the outbox for as long as its switch is on. What the window shows as "Linked".
+    /// How many browser profiles have the extension linked and switched on right now: each
+    /// keeps a relay on the outbox for as long as the link's switch is on, and one whose
+    /// extension is off in its popup does not count (<see cref="BrowserSwitches"/>). What the
+    /// window shows as "Linked".
     /// </summary>
-    public int BrowserListeners => _outbox?.Readers ?? 0;
+    public int BrowserListeners => Math.Max(0, (_outbox?.Readers ?? 0) - _switches.OffCount);
+
+    /// <summary>Linked, and every extension on the outbox switched off: the window says "Off in Chrome".</summary>
+    public bool BrowserOff => BrowserSwitches.Link(_outbox?.Readers ?? 0, _switches.OffCount).Off;
 
     /// <summary>
     /// What is playing right now, before anything was turned down: the loudest in the
@@ -32,6 +39,14 @@ public sealed class AppHost(
     /// read and is a second or a few old. A tab's music counts while the extension is linked.
     /// </summary>
     public AudioSource? Playing => AudioSource.Loudest(_audio?.Warmed, tabs: BrowserListeners > 0);
+
+    /// <summary>
+    /// A browser that is the loudest thing playing while no extension is linked: heard, and
+    /// out of the app's reach. The window names it and says so, where it used to say nothing
+    /// was playing. Null once an extension links: its tabs are then <see cref="Playing"/>.
+    /// </summary>
+    public AudioSource? Unlinked =>
+        BrowserListeners == 0 && AudioSource.Loudest(_audio?.Warmed, tabs: true) is { IsBrowser: true } browser ? browser : null;
 
     /// <summary>The ChatGPT app is open in a language the watcher's labels do not know (<see cref="ChatGptWatcher.Unrecognised"/>).</summary>
     public bool ChatGptUnrecognised => _chatGpt?.Unrecognised ?? false;
@@ -78,6 +93,14 @@ public sealed class AppHost(
         Prefs.WriteDuckAt(mode);
         log($"[viblyy] duckAt: {Prefs.Word(mode)}");
         _loop?.Post(t => t.DuckAt = mode);
+    }
+
+    /// <summary>Whether an answer waits for Claude Code's background tasks, from Settings. Kept for the next start, then handed to the loop.</summary>
+    public void SetWhileTasksRun(WhileTasksRun choice)
+    {
+        Prefs.WriteWhileTasksRun(choice);
+        log($"[viblyy] while tasks run: {Prefs.Word(choice)}");
+        _loop?.Post(t => t.WhileTasksRun = choice);
     }
 
     /// <summary>How far the music goes down, from Settings, in percent. Holds from the next duck.</summary>
@@ -130,7 +153,7 @@ public sealed class AppHost(
         var outbox = new Outbox(Outbox.NameFor(pipeName), message => log($"[viblyy/browser] {message}"));
         _outbox = outbox;
 
-        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt() }, decided =>
+        var loop = new TurnLoop(new TurnTracker { DuckAt = Prefs.ReadDuckAt(), WhileTasksRun = Prefs.ReadWhileTasksRun() }, decided =>
         {
             onCommand?.Invoke(decided);
             executor.Post(decided);
@@ -167,11 +190,13 @@ public sealed class AppHost(
         var watchingTranscripts = transcripts.RunAsync(ct);
 
         // The extension's word for what it turned down in its tabs is for the window alone: it
-        // is no turn, and to the tracker it would be a session named "tabs".
+        // is no turn, and to the tracker it would be a session named "tabs". Its switch is
+        // the window's too.
         var inbox = new Inbox(pipeName, s =>
         {
             onSignal?.Invoke(s);
             if (s.Event == Signal.Music) return;
+            if (s.Event == Signal.Switch) { _switches.Observe(s); return; }
             transcripts.Observe(s);
             Take(s);
         }, message => log($"[viblyy/inbox] {message}"));

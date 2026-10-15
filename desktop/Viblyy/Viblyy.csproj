@@ -12,9 +12,14 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <RootNamespace>Viblyy</RootNamespace>
     <AssemblyName>viblyy</AssemblyName>
+    <!-- The exe's file name stays lower case (the hooks and the Run key call it), but the
+         name Windows shows over a notification is the exe's FileDescription, which falls
+         back to the assembly name. -->
+    <AssemblyTitle>Viblyy</AssemblyTitle>
+    <Product>Viblyy</Product>
     <!-- Shown in Settings. Kept equal to the package's version in tools/pack-msix.ps1, whose
          fourth number the Store reserves. -->
-    <Version>1.0.3</Version>
+    <Version>1.0.4</Version>
     <!-- Generated from tools/vibly.svg by tools/build-icons.mjs; never edit it by hand. -->
     <ApplicationIcon>viblyy.ico</ApplicationIcon>
     <!-- WFO1000 (new in .NET 9's WinForms) asks every public property on a control how the
@@ -26,6 +31,11 @@
 
   <ItemGroup>
     <EmbeddedResource Include="viblyy.ico" LogicalName="viblyy.ico" />
+  </ItemGroup>
+
+  <!-- desktop/Viblyy.Snap draws the window to PNG files, and the window is internal. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Viblyy.Snap" />
   </ItemGroup>
 
   <ItemGroup>

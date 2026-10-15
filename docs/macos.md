@@ -68,6 +68,13 @@ before anything is read:
   `/Volumes/Viblyy/Viblyy.app`, and a quarantined copy that Finder had not moved ran from
   `/private/var/folders/…/AppTranslocation/<id>/d/Viblyy.app`; each wrote that path into
   Chrome's manifest.
+- **Open at login names the app.** The LaunchAgent carries `AssociatedBundleIdentifiers` with
+  the app's bundle id. Without it System Settings → General → Login Items, and the "Background
+  Items Added" notice at the first start, show the name in the Developer ID certificate — a
+  person's name — where "Viblyy" belongs (told of a friend's Mac, 2026-10-11). An agent written
+  by an earlier build is written again at the next start (`LoginItem.Refresh`). **Not yet seen
+  on a Mac**: Apple's forums say macOS can keep the old name for an agent it has already
+  listed, so check both a Mac that never had Viblyy and one that had 0.1.0.
 - **Updates, told and not installed.** The app is a download, so nothing updates it. Once at
   the start and once a day it reads `https://viblyy.com/mac/latest.json`
   ([`site/mac/latest.json`](../site/mac/latest.json): a version and a link on viblyy.com,
@@ -76,10 +83,35 @@ before anything is read:
   day" in Settings turns it off. **At each release, raise the version in that file after the
   new .dmg is on the page, never before** — `tools/verify-mac-update-feed.mjs` refuses a
   version newer than `Viblyy.Mac.csproj` builds.
+- **Since 2026-10-09 the window is laid out across, as the Windows one is**
+  ([`desktop.md`](desktop.md), "Across the window, never down it"): 1120 × 630 under the
+  title bar, no narrower than 960 × 540, and never fitted to its page (`FitToNow` is gone).
+  **Now** is the music's card on the left (`HeroCard`: the player or its track, the level,
+  the state, the curve as tall as the card has room for, today's three numbers as its
+  foot) and two cards on the right, the sessions (as many as the menu lists, then "and 2
+  more") and today's answers (as many as fit, then "and 12 earlier"). The level, the
+  curve's dot and their colour take a fade's 0.8 s; one clock in the window steps them
+  (`ViblyyWindow.Move`) and stops when nothing moves. **Settings** is three pages named
+  down the left, each with a line that says how it stands, and the open page's tiles:
+  Music (a picture of one answer over the four choices, `HowView`), Connections, General.
+  What differs from Windows, on purpose:
+  - **The title and the artist, not the cover.** A Mac's players answer a script with both
+    (`OsascriptPlayers.TrackAsync`, one `osascript` every three seconds while the window
+    is open, to the player Viblyy last turned down, which macOS has therefore already been
+    asked about). The cover would be a download from the player's own server, and the app
+    fetches nothing about the music. The box holds the player's icon, and bars that move
+    while the player says it is playing.
+  - **No picture is drawn with a gradient**, and nothing checks whether macOS has motion
+    reduced: both are left until the window has been seen on a Mac.
+  - **Not built and not run**: written on a machine with no .NET SDK. `Viblyy.Mac.Snap`'s
+    pictures are of the window before this until it is run again; its three tall shots are
+    now the window's own 658.
+  What follows describes the window as it was built from 2026-10-05, and still holds for
+  its colours, its words and the setup.
 - The window, since 2026-10-05, is the Windows window (`desktop.md`, "The window") under a
   Mac's title bar: the same palette, light and dark, the same type sizes, cards and words,
-  and the extension's icons drawn as lines, since a Mac has no Segoe Fluent Icons
-  (`Viblyy.Mac/Ui`). **Now** has what the Windows page has: the headline, "Music back up
+  and Viblyy's own glyphs, the ones the Windows window and the extension draw
+  (`Viblyy.Mac/Ui`; `desktop.md`, "The glyphs are Viblyy's own"). **Now** has what the Windows page has: the headline, "Music back up
   now", the player card with the app's own icon (its `.icns`, made a PNG by `sips` once,
   under `icons` beside the log) or a tab's favicon, the one next step (`Tips`, less the
   taskbar's), today's three numbers (`DailyTotals`, kept in `stats.json`), the curve of the
@@ -88,7 +120,61 @@ before anything is read:
   Mac's words (`MacText`): the Claude app for Mac, Accessibility on the Connect step, Open at
   login (turned on at the very first start, as Start with Windows is), Spotify, Apple Music
   and macOS's question in the last step. `VIBLYY_SETUP=show` opens it again on a Mac that has
-  done it. **Settings** has every row the Windows one has that
+  done it. Since 2026-10-08 it has the Windows setup's three changes of that day
+  ([`desktop.md`](desktop.md), "Every step is as tall as the tallest"): one height for
+  every step, a last step that does not read as boxes to tick, and *Play music* ticked
+  before any message: while that step is open and the music has not gone
+  down, the window asks every other second (`MacHost.LookForMusic`,
+  `PlayerHands.PlayingAsync`) whether Spotify or Apple Music is playing, one `osascript`
+  for each that is running, and at no other time. That first script is also what makes
+  macOS ask whether Viblyy may control the player, so the question now comes when the step
+  opens with a player running and not at the first answer. A tab's music is not known
+  before an answer, so with the extension linked the panel does not call the music missing.
+  **None of the three has run on a Mac**: the pictures are `Viblyy.Mac.Snap`'s, drawn on
+  Windows, and the look at the players is tried only against players in memory
+  (`PlayerHandsTests`).
+
+  **Since 2026-10-11 the sign-in and the setup are laid out across the window**, as Now and
+  Settings have been since 2026-10-09, and no longer a card 776 wide in its middle. The
+  Windows window has the same since the same day, written the same way, and the reasons
+  are in [`desktop.md`](desktop.md), "The setup is laid out across".
+  - *The sign-in and the welcome* are Now's two columns (`SetupCard.Cover`). On the left
+    the mark and the name (`Mark`, drawn from the icon's own stroke), the words and the
+    buttons, over the brand's colour fading out of one corner. On the right viblyy.com's
+    demo, running (`DemoStage`): a window with Claude in it over a player; a question is
+    typed and sent and the music comes up, the answer is written a word at a time, it is
+    done and the music steps back. What it shows at a moment is `DemoLoop`'s (Viblyy.Core),
+    which the Windows window draws from too: the site's two questions and answers word for
+    word and at its pace, held to the site by `tools/verify-demo-turns.mjs`. The player
+    stands under the chat, the card being tall where the site is wide, and it says
+    "Spotify" where the site says another tab, since the app turns a player down.
+    `Viblyy.Mac.Snap` draws a moment of it (`DemoStage.Still`, and `--film` for ten
+    pictures a second of its first turn).
+    It does not yet stand still for someone who has asked macOS to reduce motion, as the
+    site does for `prefers-reduced-motion`.
+  - *A cover's heading and its one button stand out*, as on Windows since the same day
+    and for the same reasons ([`desktop.md`](desktop.md)): the heading 40 and bold, the
+    welcome's second line in Georgia's italic, both in the text's colour
+    (`SetupCard.Heading`), and the one button taller, in the text's colour with an arrow
+    (`ButtonKind.Cover`).
+  - *Every step after the welcome* is Settings: the steps named down the left
+    (`StepItem`), each with what was answered under it once it has been open and a tick
+    that goes back to it, *Skip setup* at that column's foot where Settings has Quit, and
+    the open step on the right with *Back* and *Next* at the bottom. The page is as tall
+    as the window whatever it shows, so `SetupCard.Tallest` is gone. "When" and "What" are
+    drawn by the picture over Settings' Music page (`HowView`), which moves as a tile is
+    chosen; "Connect" is the tiles of Settings' Connections page, each with its state in
+    the corner; the last step is the curve over the two things to do.
+  - *Music in Chrome has a button, Get the extension*, in the setup's Connect step and on
+    Settings' Connections page, while no browser is linked, and the Now page's tip about
+    Chrome has it for its button: it opens the extension's page in the Chrome Web Store
+    (`WindowText.ExtensionUrl`). The app cannot tell an extension that is not installed
+    from one whose link is off, so the link is what the button follows.
+
+  **None of this has run on a Mac either**: the pictures are `Viblyy.Mac.Snap`'s, and the
+  demo has been seen as pictures of its moments, never moving in a window.
+
+  **Settings** has every row the Windows one has that
   means something on a Mac — Claude Code's hooks, Claude Desktop (whether macOS allows
   it, and the button that asks), the ChatGPT app, Music in Chrome, what to do, when, how
   far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —

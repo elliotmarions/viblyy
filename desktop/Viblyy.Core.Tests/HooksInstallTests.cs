@@ -118,6 +118,27 @@ public class HooksInstallTests
         Assert.False(string.IsNullOrWhiteSpace(problem));
     }
 
+    // Found in the security review of 2026-10-06. The command's double quotes carry a space,
+    // and Bash still runs what a $( ) or a pair of backticks holds between them.
+    [Theory]
+    [InlineData(@"C:\Tools\$(calc)\viblyy.exe", null)]
+    [InlineData(@"C:\Tools\`calc`\viblyy.exe", null)]
+    [InlineData("/mnt/c/Tools/a\"b/viblyy.exe", "Ubuntu")]
+    [InlineData("/mnt/c/Tools/viblyy.exe", "Ubuntu$(calc)")]
+    public void A_path_a_shell_would_run_gets_no_hooks(string exe, string? wsl)
+    {
+        Assert.Null(ClaudeCodeHooks.Merge(null, exe, out var problem, wsl));
+        Assert.False(string.IsNullOrWhiteSpace(problem));
+    }
+
+    // A $ alone runs nothing, and an archive program's temporary folder has one (Gone, below).
+    [Fact]
+    public void A_dollar_on_its_own_is_only_a_letter_in_a_name()
+    {
+        Assert.True(ClaudeCodeHooks.CanBeQuoted(@"C:\Users\a\AppData\Local\Temp\Rar$EXa21628.23500\viblyy.exe"));
+        Assert.True(ClaudeCodeHooks.CanBeQuoted(Exe));
+    }
+
     [Fact]
     public void Install_keeps_the_first_version_beside_it_and_never_overwrites_it()
     {

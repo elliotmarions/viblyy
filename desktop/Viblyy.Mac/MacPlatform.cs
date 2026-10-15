@@ -70,10 +70,12 @@ public static class MacPlatform
 ///
 /// The Keychain is reached through <c>/usr/bin/security</c>, so the item's access list names
 /// that tool, and a read by a later version of Viblyy does not ask the person again.
+///
+/// The service is a parameter so the tests can keep a key of their own on a Mac, beside the
+/// person's and never over it.
 /// </summary>
-public sealed class KeychainSecretBox : ISecretBox
+public sealed class KeychainSecretBox(string service = "Viblyy account key") : ISecretBox
 {
-    private const string Service = "Viblyy account key";
     private const string Account = "viblyy";
 
     public byte[] Protect(byte[] plain, byte[] entropy)
@@ -104,16 +106,34 @@ public sealed class KeychainSecretBox : ISecretBox
         HMACSHA256.HashData(key[32..], (byte[])[.. entropy, .. body]);
 
     // 64 bytes: the first half encrypts, the second authenticates.
-    private static byte[] Key(bool create)
+    private byte[] Key(bool create)
     {
-        var found = Run("find-generic-password", "-a", Account, "-s", Service, "-w");
-        if (found.Code == 0 && TryBase64(found.Output.Trim()) is { Length: 64 } key) return key;
+        if (Kept() is { } key) return key;
         if (!create) throw new CryptographicException("no key in the Keychain");
 
+        // Handed to security on its stdin (-i reads its commands there), never as an argument:
+        // a program's arguments are in the process list for every user of the Mac to read
+        // while it runs, and until 2026-10-08 the key was one of them. Then read back rather
+        // than believed, since -i answers for the last line it ran and not for this one alone.
         var fresh = RandomNumberGenerator.GetBytes(64);
-        var added = Run("add-generic-password", "-U", "-a", Account, "-s", Service, "-w", Convert.ToBase64String(fresh));
-        return added.Code == 0 ? fresh : throw new CryptographicException($"the Keychain refused the key: {added.Error.Trim()}");
+        var added = Run(AddLine(service, fresh), "-i");
+        return Kept() is { } kept && CryptographicOperations.FixedTimeEquals(kept, fresh)
+            ? fresh
+            : throw new CryptographicException($"the Keychain refused the key: {added.Error.Trim()}");
     }
+
+    private byte[]? Kept()
+    {
+        var found = Run(null, "find-generic-password", "-a", Account, "-s", service, "-w");
+        return found.Code == 0 && TryBase64(found.Output.Trim()) is { Length: 64 } key ? key : null;
+    }
+
+    /// <summary>
+    /// The line that adds the key, as <c>security -i</c> reads it: split at spaces, with
+    /// quotes around the service, which has them. Base64 has neither a space nor a quote.
+    /// </summary>
+    public static string AddLine(string serviceName, byte[] key) =>
+        $"add-generic-password -U -a {Account} -s \"{serviceName}\" -w {Convert.ToBase64String(key)}\n";
 
     private static byte[]? TryBase64(string text)
     {
@@ -121,10 +141,11 @@ public sealed class KeychainSecretBox : ISecretBox
         catch (FormatException) { return null; }
     }
 
-    private static (int Code, string Output, string Error) Run(params string[] args)
+    private static (int Code, string Output, string Error) Run(string? input, params string[] args)
     {
         var psi = new ProcessStartInfo("/usr/bin/security")
         {
+            RedirectStandardInput = input is not null,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,
@@ -133,6 +154,12 @@ public sealed class KeychainSecretBox : ISecretBox
         try
         {
             using var p = Process.Start(psi)!;
+            if (input is not null)
+            {
+                // Closed after the line, which is the end of input that makes security leave.
+                try { p.StandardInput.Write(input); p.StandardInput.Close(); }
+                catch (IOException) { }
+            }
             var output = p.StandardOutput.ReadToEnd();
             var error = p.StandardError.ReadToEnd();
             p.WaitForExit(5000);

@@ -42,6 +42,9 @@ public sealed class TrayApp : ApplicationContext
     private Ui.Flyout? _flyout;
     private TrayState _shown = TrayState.Playing;
     private readonly System.Windows.Forms.Timer _pauseClock = new() { Interval = 15_000 };
+    // What the player says it is playing, asked again every few seconds while a window shows it.
+    private readonly System.Windows.Forms.Timer _trackClock = new() { Interval = 3_000 };
+    private bool _trackBusy;
     private readonly IDisposable _opens;
     private readonly Hotkey _hotkey;
     private readonly Account _account;
@@ -72,6 +75,8 @@ public sealed class TrayApp : ApplicationContext
         // So does the account's offline allowance, and its twice-daily check.
         _pauseClock.Tick += (_, _) => { ShowState(); KeepAccount(); CheckClaudeLanguage(); CheckChatGptLanguage(); };
         _pauseClock.Start();
+        _trackClock.Tick += (_, _) => _ = RefreshTrackAsync();
+        _trackClock.Start();
 
         var file = _log;
         file.Write($"viblyy started from {exe}{(Packaged.IsPackaged ? " (packaged)" : "")}");
@@ -117,7 +122,11 @@ public sealed class TrayApp : ApplicationContext
             onDucked: outcome =>
             {
                 var player = Ui.Players.Of(outcome);
-                OnUi(() => ShowPlayer(player, NowPlaying.Side.Programs));
+                OnUi(() =>
+                {
+                    ShowPlayer(player, NowPlaying.Side.Programs);
+                    _ = RefreshTrackAsync();
+                });
             },
             mayDuck: () => _account.MayDuck);
 
@@ -187,7 +196,72 @@ public sealed class TrayApp : ApplicationContext
         }
     }
 
-    private Ui.StatusWindow Window() => _window ??= new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+    private Ui.StatusWindow Window()
+    {
+        if (_window is null)
+        {
+            _window = new Ui.StatusWindow(State, Actions(), LoadIcon(new Size(256, 256)));
+            // Opened: the track is asked for at once, not at the clock's next turn.
+            _window.VisibleChanged += (_, _) => _ = RefreshTrackAsync();
+        }
+        return _window;
+    }
+
+    /// <summary>
+    /// The title, the artist and the cover of what the shown player plays, read from Windows'
+    /// media controls (<see cref="Audio.MediaControls.TrackAsync"/>) while the window or the
+    /// flyout is open. Kept in memory for the window to draw, and nowhere else: not in the log,
+    /// not in a file. The tabs' music is the extension's to name while one is linked. With
+    /// none linked a browser that plays is named too, by what Windows knows of it, and marked
+    /// as out of reach (<see cref="Ui.PlayerInfo.OutOfReach"/>).
+    /// </summary>
+    private async Task RefreshTrackAsync()
+    {
+        if (_trackBusy || (_window?.Visible != true && _flyout?.Visible != true)) return;
+        // Music that plays before anything has turned it down is named now, not at the first
+        // answer (Elliot, 2026-10-12): the program a duck would turn down, read the way a duck
+        // reads it. A tab is left to the extension, which names it at its own duck.
+        // A browser named as out of reach goes when it stops, when another takes over, and
+        // when an extension links: from then on the tabs are named by the extension.
+        if (_player is { OutOfReach: true } heard && _host.Unlinked?.ProcessId != heard.Source?.ProcessId) _player = null;
+        // And the other way: the tabs the extension named go when no extension is linked and
+        // on, or the card went on naming them at their own volume as if in reach (2026-10-15,
+        // the extension switched off in its popup).
+        if (_player is { Side: NowPlaying.Side.Tabs } && _host.BrowserListeners == 0) _player = null;
+        if (_player is null && _host.Playing is { IsBrowser: false } playing)
+        {
+            _player = Ui.Players.Of(playing);
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        // Nothing the app can turn down plays, and a browser does, with no extension linked.
+        // Until 2026-10-13 the window said "No music playing" over a YouTube that was (Elliot).
+        else if (_player is null && _host.Unlinked is { } browser)
+        {
+            _player = Ui.Players.Of(browser) with { OutOfReach = true };
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        if (_player is not { Source: { } source } player) return;
+        _trackBusy = true;
+        try
+        {
+            var track = await Task.Run(() => global::Viblyy.Audio.MediaControls.TrackAsync(source));
+            // The player may have been replaced, or cleared, while Windows was asked.
+            if (!ReferenceEquals(_player, player) || Ui.Players.Shows(player, track)) return;
+            _player = Ui.Players.With(player, track);
+            _window?.Refresh(State());
+            if (_flyout?.Visible == true) _flyout.Refresh(State());
+        }
+        catch (Exception e)
+        {
+            _log.Write($"[viblyy] could not read what is playing: {e.Message}");
+        }
+        finally
+        {
+            _trackBusy = false;
+        }
+    }
 
     private Ui.Flyout Flyout() => _flyout ??= new Ui.Flyout(new Ui.Look(), State, Actions());
 
@@ -219,7 +293,15 @@ public sealed class TrayApp : ApplicationContext
     /// <summary>What a duck turned down, from the app's side or the tabs'. See <see cref="NowPlaying"/>.</summary>
     private void ShowPlayer(Ui.PlayerInfo? player, NowPlaying.Side told)
     {
-        if (player is not null) _player = player;
+        // The same program turned down again keeps the track it was showing, until Windows is
+        // asked anew: a title that blinked away at every answer would read as a new song.
+        if (player is not null)
+            _player = _player is { Title: not null, Source: { } was } before && player.Source is { } source && was.ProcessId == source.ProcessId
+                ? player with { Title = before.Title, Artist = before.Artist, Cover = before.Cover }
+                : player;
+        // A duck that found no program to turn down says nothing about a browser it never
+        // reaches: that one is taken back by RefreshTrackAsync, when it stops.
+        else if (_player is { OutOfReach: true }) return;
         else if (_player is { } shown && NowPlaying.Clears(shown.Side, told, _host.BrowserListeners > 0)) _player = null;
         else return;
         _window?.Refresh(State());
@@ -241,6 +323,7 @@ public sealed class TrayApp : ApplicationContext
             catch (Exception e) { Tell($"Could not change Start with Windows: {e.Message}"); }
         },
         SetDuckAt: SetDuckAt,
+        SetWhileTasksRun: SetWhileTasksRun,
         SetMode: SetMode,
         SetDuckLevel: SetDuckLevel,
         SetTheme: SetTheme,
@@ -264,7 +347,8 @@ public sealed class TrayApp : ApplicationContext
         SignOut: () => _ = _account.SignOutAsync(),
         DeleteAccount: DeleteAccount,
         PrepareUninstall: PrepareUninstall,
-        Quit: Quit);
+        Quit: Quit,
+        OpenExtension: () => Open(WindowText.ExtensionUrl));
 
     private Ui.WindowState State()
     {
@@ -295,7 +379,9 @@ public sealed class TrayApp : ApplicationContext
             AutostartOn: Autostart.IsOn(_exe),
             NothingYet: !_anythingYet,
             Account: new Ui.AccountView(_account.Status, _account.Session?.Email, _account.Waiting, _account.Busy, _account.Problem),
-            Now: now);
+            Now: now,
+            Hotkey: _hotkey is { Registered: true } ? Hotkey.Keys : null,
+            BrowserOff: _host.BrowserOff);
     }
 
     /// <summary>A code a second start left before this one was listening, then the account confirmed once.</summary>
@@ -369,6 +455,12 @@ public sealed class TrayApp : ApplicationContext
     {
         try { _host.SetDuckAt(mode); }
         catch (Exception e) { Tell($"Could not save when the music goes down: {e.Message}"); }
+    }
+
+    private void SetWhileTasksRun(WhileTasksRun choice)
+    {
+        try { _host.SetWhileTasksRun(choice); }
+        catch (Exception e) { Tell($"Could not save what the music does while a task runs: {e.Message}"); }
     }
 
     private void ConnectHooks()
@@ -734,6 +826,7 @@ public sealed class TrayApp : ApplicationContext
             _opens.Dispose();
             _hotkey.Dispose();
             _pauseClock.Dispose();
+            _trackClock.Dispose();
             _flyout?.Dispose();
             _window?.Dispose();
             _icon.Dispose();

@@ -46,9 +46,14 @@ return command switch
     _ => Usage(),
 };
 
+// Only a link that carries the state of the sign-in begun here: any web page can open
+// viblyy://, and one that did not come from that sign-in neither leaves a code nor brings
+// the window up (SignInLink.CodeFromLink).
 static int SignedIn(string link)
 {
-    if (SignInLink.CodeFrom(link) is { } code) AccountStore.Default().LeaveCode(code);
+    var store = AccountStore.Default();
+    if (SignInLink.CodeFromLink(link, store.LoadVerifier()) is not { } code) return 0;
+    store.LeaveCode(code);
     return OpenRequest.Send(Inbox.PipeNameForCurrentUser(), OpenRequest.Page.SignIn) ? 0 : Tray(["--signin"]);
 }
 
@@ -150,13 +155,14 @@ static int SendSignal(string[] rest)
 
     var (ev, source, session, cwd, wsl) = command;
     string? transcript = null;
+    int? tasks = null;
 
     // A hook hands its context over stdin. Arguments win over it, so the command can be
     // tried by hand with a made-up session.
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
+        (var hookSession, var hookCwd, transcript, tasks) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
@@ -165,7 +171,7 @@ static int SendSignal(string[] rest)
     // folder stays as Linux wrote it: it is only shown, and /home/me/app reads as app.
     if (wsl is not null && transcript is not null) transcript = Wsl.ToWindows(transcript, wsl);
 
-    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript));
+    var delivered = SignalClient.TrySend(Inbox.PipeNameForCurrentUser(), new Signal(source, ev, session, cwd, transcript, Tasks: tasks));
 
     // Said only to a person at a terminal. From a hook it would be noise in someone
     // else's transcript.

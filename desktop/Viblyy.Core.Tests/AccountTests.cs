@@ -44,12 +44,45 @@ public sealed class AccountTests : IDisposable
     public void The_browser_is_given_the_challenge_and_not_the_verifier()
     {
         var verifier = SignInLink.NewVerifier();
-        var url = SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier));
+        var url = SignInLink.AuthorizeUrl(SignInLink.Challenge(verifier), SignInLink.State(verifier));
         Assert.StartsWith("https://api.workos.com/user_management/authorize?client_id=", url);
         Assert.Contains("&redirect_uri=https%3A%2F%2Fviblyy.com%2Fsignin&", url);
         Assert.Contains("&provider=authkit", url);
         Assert.Contains($"&code_challenge={SignInLink.Challenge(verifier)}&code_challenge_method=S256", url);
+        Assert.EndsWith($"&state={SignInLink.State(verifier)}", url);
         Assert.DoesNotContain(verifier, url);
+    }
+
+    // Found in the security review of 2026-10-06: any web page can open viblyy://signin?code=…,
+    // and its code was sent, refused, and took the person's own sign-in down with it. The
+    // link is the app's own only with the state the app sent out.
+    [Fact]
+    public void The_state_is_the_verifiers_own_and_neither_it_nor_its_challenge()
+    {
+        var verifier = SignInLink.NewVerifier();
+        var state = SignInLink.State(verifier);
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", state);
+        Assert.Equal(state, SignInLink.State(verifier));
+        Assert.NotEqual(state, SignInLink.Challenge(verifier));
+        Assert.NotEqual(state, SignInLink.State(SignInLink.NewVerifier()));
+    }
+
+    [Fact]
+    public void A_link_gives_its_code_only_with_the_state_of_the_sign_in_begun_here()
+    {
+        var verifier = SignInLink.NewVerifier();
+        var state = SignInLink.State(verifier);
+
+        Assert.Equal(Code, SignInLink.CodeFromLink($"viblyy://signin?code={Code}&state={state}", verifier));
+        Assert.Equal(Code, SignInLink.CodeFromLink($"VIBLYY://signin/?state={state}&code={Code}", verifier));
+
+        Assert.Null(SignInLink.CodeFromLink($"viblyy://signin?code={Code}", verifier));
+        Assert.Null(SignInLink.CodeFromLink($"viblyy://signin?code={Code}&state=", verifier));
+        Assert.Null(SignInLink.CodeFromLink($"viblyy://signin?code={Code}&state={SignInLink.State(SignInLink.NewVerifier())}", verifier));
+        Assert.Null(SignInLink.CodeFromLink($"viblyy://signin?state={state}", verifier));
+        // No sign-in under way, and one that only looks like the code on its own.
+        Assert.Null(SignInLink.CodeFromLink($"viblyy://signin?code={Code}&state={state}", null));
+        Assert.Null(SignInLink.CodeFromLink(Code, verifier));
     }
 
     [Theory]
@@ -225,6 +258,41 @@ public sealed class AccountTests : IDisposable
 
         Assert.Empty(server.Bodies);
         Assert.NotNull(account.Problem);
+    }
+
+    [Fact]
+    public async Task A_link_with_this_sign_ins_state_signs_in()
+    {
+        var server = new Server();
+        server.Answer(Grant.Code, HttpStatusCode.OK, TokenJson(Access1, "refresh-1"));
+        var store = new AccountStore(_folder);
+        var account = new Account(store, new AccountClient(server), _log.Add, () => T0, required: true);
+        account.BeginSignIn(_ => { });
+
+        await account.FinishSignInFromLinkAsync($"viblyy://signin?code={Code}&state={SignInLink.State(store.LoadVerifier()!)}");
+
+        Assert.Equal(AccountStatus.SignedIn, account.Status);
+        Assert.Contains($"\"code\":\"{Code}\"", server.Bodies.Single());
+    }
+
+    [Theory]
+    [InlineData("viblyy://signin?code=" + Code)]
+    [InlineData("viblyy://signin?code=" + Code + "&state=made-up-by-a-web-page")]
+    public async Task A_link_from_anywhere_else_sends_nothing_and_ends_no_sign_in(string link)
+    {
+        var server = new Server();
+        server.Answer(Grant.Code, HttpStatusCode.BadRequest, "{\"error\":\"invalid_grant\"}");
+        var store = new AccountStore(_folder);
+        var account = new Account(store, new AccountClient(server), _log.Add, () => T0, required: true);
+        account.BeginSignIn(_ => { });
+        var verifier = store.LoadVerifier();
+
+        await account.FinishSignInFromLinkAsync(link);
+
+        Assert.Empty(server.Bodies);
+        Assert.True(account.Waiting);
+        Assert.Null(account.Problem);
+        Assert.Equal(verifier, store.LoadVerifier());
     }
 
     [Fact]

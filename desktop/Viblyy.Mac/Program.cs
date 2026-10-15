@@ -17,7 +17,10 @@ if (NativeHost.IsLaunch(args)) return MacNativeHost.Serve();
 // for the app, which is told to look, or started to.
 if (args.Length > 0 && args[0].StartsWith($"{SignInLink.Scheme}:", StringComparison.OrdinalIgnoreCase))
 {
-    if (SignInLink.CodeFrom(args[0]) is { } code) AccountStore.Default().LeaveCode(code);
+    // Only with the state of the sign-in begun here, as on Windows (SignInLink.CodeFromLink).
+    var store = AccountStore.Default();
+    if (SignInLink.CodeFromLink(args[0], store.LoadVerifier()) is not { } code) return 1;
+    store.LeaveCode(code);
     return SocketSignalClient.TrySendControl(MacPlatform.SocketPath, MenuBarApp.SignIn) ? 0 : Tray(["--settings"]);
 }
 
@@ -124,15 +127,16 @@ static int SendSignal(string[] rest)
 
     var (ev, source, session, cwd, _) = command;
     string? transcript = null;
+    int? tasks = null;
     var interactive = !Console.IsInputRedirected;
     if (!interactive)
     {
-        (var hookSession, var hookCwd, transcript) = SignalCommand.ReadHookInput();
+        (var hookSession, var hookCwd, transcript, tasks) = SignalCommand.ReadHookInput();
         session ??= hookSession;
         cwd ??= hookCwd;
     }
 
-    var delivered = SocketSignalClient.TrySend(MacPlatform.SocketPath, new Signal(source, ev, session, cwd, transcript));
+    var delivered = SocketSignalClient.TrySend(MacPlatform.SocketPath, new Signal(source, ev, session, cwd, transcript, Tasks: tasks));
     if (interactive) PrintError(delivered ? $"viblyy: {ev} delivered." : "viblyy: the app is not running - nothing was sent.");
     return 0;
 }

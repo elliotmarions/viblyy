@@ -683,4 +683,165 @@ public class TurnTrackerTests
         Assert.Empty(Send(ChatButton("turn-end"), 60_000));
         Assert.Null(_tracker.NextDue);
     }
+
+    // ---- while a background task runs: under StayUp, an end that says one is still running is not an end.
+
+    private void StayUp() => _tracker.WhileTasksRun = WhileTasksRun.StayUp;
+    private static Signal End(int tasks, string session = "a") => new("claude-code", "turn-end", session, Tasks: tasks);
+    private static Signal Started(string session = "a") => new("claude-code", "resumed", session, Tasks: 1);
+
+    [Fact]
+    public void An_end_with_a_task_still_running_ducks_as_ever_until_staying_up_is_chosen()
+    {
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(End(tasks: 1), 5000));
+        IsOnly(CommandKind.Duck, Tick(5000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void Staying_up_an_end_with_a_task_still_running_moves_nothing()
+    {
+        StayUp();
+        Send(S("turn-start"), 0);
+
+        Assert.Empty(Send(End(tasks: 1), 5000));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Tick(60_000));
+        Assert.False(_tracker.Ducked);
+        Assert.Equal(SessionPhase.Working, Assert.Single(_tracker.Sessions).Phase);
+    }
+
+    [Fact]
+    public void Staying_up_the_end_after_the_task_is_done_ducks()
+    {
+        StayUp();
+        Send(S("turn-start"), 0);
+        Send(End(tasks: 1), 5000);
+
+        // The task reports back: Claude Code starts a turn of its own, and ends it with nothing left.
+        Assert.Empty(Send(S("turn-start"), 150_000));
+        Assert.Empty(Send(End(tasks: 0), 170_000));
+        IsOnly(CommandKind.Duck, Tick(170_000 + TurnTracker.GraceMs));
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void Staying_up_an_end_that_says_nothing_of_tasks_ducks()
+    {
+        StayUp();
+        Send(S("turn-start"), 0);
+        Send(Started(), 2000);
+
+        Assert.Empty(Send(S("turn-end"), 5000));
+        IsOnly(CommandKind.Duck, Tick(5000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void Staying_up_a_permission_prompt_still_ducks_while_a_task_runs()
+    {
+        StayUp();
+        Send(S("turn-start"), 0);
+        Send(End(tasks: 1), 5000);
+        Send(S("turn-start"), 60_000);
+
+        Assert.Empty(Send(S("waiting"), 61_000));
+        IsOnly(CommandKind.Duck, Tick(61_000 + TurnTracker.WaitingGraceMs));
+    }
+
+    [Fact]
+    public void Staying_up_another_sessions_answer_ducks_while_this_one_waits()
+    {
+        StayUp();
+        Send(S("turn-start", "a"), 0);
+        Send(End(tasks: 2, "a"), 5000);
+        Send(S("turn-start", "b"), 6000);
+
+        Assert.Empty(Send(End(tasks: 0, "b"), 20_000));
+        IsOnly(CommandKind.Duck, Tick(20_000 + TurnTracker.GraceMs));
+        Assert.Equal(Key("b"), _tracker.DuckedFor);
+    }
+
+    [Fact]
+    public void Staying_up_chosen_while_the_music_is_down_moves_nothing_until_the_next_send()
+    {
+        Send(S("turn-start"), 0);
+        Send(End(tasks: 1), 5000);
+        Tick(5000 + TurnTracker.GraceMs);
+
+        StayUp();
+
+        Assert.True(_tracker.Ducked);
+        IsOnly(CommandKind.Restore, Send(S("turn-start"), 60_000));
+        Assert.Empty(Send(End(tasks: 1), 70_000));
+        Assert.Null(_tracker.NextDue);
+    }
+
+    [Fact]
+    public void Staying_up_as_it_arrives_the_answer_waits_once_a_tool_call_started_a_task()
+    {
+        StayUp();
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Started(), 3000);
+
+        Assert.Empty(Send(S("answer"), 30_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Send(End(tasks: 1), 31_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Staying_up_as_it_arrives_the_answer_after_the_task_ducks_at_its_end()
+    {
+        StayUp();
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(Started(), 3000);
+        Send(S("answer"), 30_000);
+        Send(End(tasks: 1), 31_000);
+        Send(S("turn-start"), 150_000);
+
+        // Whether the task that woke it was the last one is not known until the end says so.
+        Assert.Empty(Send(S("answer"), 170_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Send(End(tasks: 0), 171_000));
+        IsOnly(CommandKind.Duck, Tick(171_000 + TurnTracker.GraceMs));
+    }
+
+    [Fact]
+    public void Staying_up_as_it_arrives_an_answer_that_ducked_comes_back_when_its_end_says_a_task_runs()
+    {
+        StayUp();
+        AsItArrives();
+        Send(S("turn-start"), 0);
+        Send(S("answer"), 30_000);
+        IsOnly(CommandKind.Duck, Tick(30_000));
+
+        IsOnly(CommandKind.Restore, Send(End(tasks: 1), 31_000));
+        Assert.False(_tracker.Ducked);
+    }
+
+    [Fact]
+    public void Staying_up_the_tabs_button_stays_unheard_while_its_local_session_waits_for_a_task()
+    {
+        StayUp();
+        Send(S("turn-start"), 0);
+        Send(Tab("turn-start"), 300);
+
+        // The button goes when the turn ends, though the task runs on.
+        Assert.Empty(Send(End(tasks: 1), 30_000));
+        Assert.Empty(Send(Tab("turn-end"), 30_400));
+        Assert.Null(_tracker.NextDue);
+
+        // The task reports back, and the tab shows the button for that turn too.
+        Send(S("turn-start"), 150_000);
+        Assert.Empty(Send(Tab("turn-start"), 150_300));
+        Assert.Empty(Send(Tab("turn-end"), 170_000));
+        Assert.Null(_tracker.NextDue);
+        Assert.Empty(Send(End(tasks: 0), 170_200));
+        IsOnly(CommandKind.Duck, Tick(170_200 + TurnTracker.GraceMs));
+        Assert.Equal(Key("a"), _tracker.DuckedFor);
+    }
 }

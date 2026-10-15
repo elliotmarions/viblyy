@@ -168,11 +168,12 @@ export function tellDesktop(event, providerId = null, host = null) {
 }
 
 /**
- * What a duck turned down in the tabs, by name (`YouTube`), so the app's window can say it:
- * the app never touches a browser's audio, and without this it named only the programs it
- * had turned down itself (NativeHost.ToSignal, NowPlaying). Sent after every duck, an empty
- * list too, which says the tabs held nothing. Names only — the registry's label or the
- * host — never a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
+ * What plays in the tabs, by name (`YouTube`), so the app's window can say it: the app
+ * never touches a browser's audio, and without this it named only the programs it had
+ * turned down itself (NativeHost.ToSignal, NowPlaying). Sent when what plays changes
+ * (index.js, `playingToDesktop`), an empty list too, which says the tabs hold nothing.
+ * Names only — the registry's label, the site's own name for itself, or the host — never
+ * a title or a URL. `icon` is the first tab's favicon as a data URL, or null.
  */
 export function tellDesktopMusic(names, icon = null) {
   (async () => {
@@ -281,7 +282,9 @@ export async function listenToDesktop(on) {
         rememberState(null);
         handlers.onGone();
         break;
-      case 'connected': remember({ ok: true }); break;
+      // The app is there, perhaps started a moment ago with an empty window: it is told
+      // what plays now rather than at the next change (index.js, `onLinked`).
+      case 'connected': remember({ ok: true }); handlers.onLinked?.(); break;
     }
   });
   opened.onDisconnect.addListener(() => {
@@ -295,6 +298,19 @@ export async function listenToDesktop(on) {
     handlers?.onGone();
   });
   opened.postMessage({ v: 1, event: 'listen' });
+  // The app counts this port as a link; it must also know whether the switch in the popup
+  // is on, since an extension switched off ignores every duck it sends (2026-10-14).
+  if (handlers.enabled) tellDesktopSwitch(await handlers.enabled());
+}
+
+/**
+ * The popup's on/off switch, to the app on the open port: `{"event":"switch","on":…}`.
+ * Sent after `listen` and at every save of the settings; without a port there is no one to
+ * tell, and the next `listen` says it. An app from before this word answers "not understood".
+ */
+export function tellDesktopSwitch(on) {
+  if (!port) return;
+  try { port.postMessage({ v: 1, event: 'switch', on: !!on }); } catch { /* closing */ }
 }
 
 /** The switch turned off: no port, no alarm. */

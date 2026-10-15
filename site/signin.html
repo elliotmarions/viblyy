@@ -27,7 +27,7 @@
     in the app). AuthKit's own page does the signing in — Google, Microsoft, a code by email, a password —
     so this one only does the way back. One card, one of three things in it, decided by the
     address:
-      ?code=…    signed in: the way back to the app
+      ?code=…    signed in: the way back to the app (with &state=…, which goes back with it)
       ?error=…   AuthKit or the provider said no
       (nothing)  opened by hand: sign-in starts in the app
     docs/accounts.md has the flow end to end.
@@ -183,7 +183,12 @@
     // reload does not offer a spent code again.
     history.replaceState(null, '', location.pathname);
     show('back');
-    const link = `viblyy://signin?code=${encodeURIComponent(code)}`;
+    // The state the app sent out with this sign-in, handed back as it came. The app takes a
+    // link for its own only with it, since any page can open viblyy:// (SignInLink.CodeFromLink).
+    // "Copy code" carries none: pasting is done by the person, in the app.
+    const state = query.get('state');
+    const mine = state && /^[A-Za-z0-9_-]{8,128}$/.test(state) ? `&state=${encodeURIComponent(state)}` : '';
+    const link = `viblyy://signin?code=${encodeURIComponent(code)}${mine}`;
     document.getElementById('open-app').href = link;
     document.getElementById('code').textContent = code;
     // Tried once by itself, as Wispr Flow does; the button stays for a browser that asks first.

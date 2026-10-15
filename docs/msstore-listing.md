@@ -6,7 +6,26 @@ claim is one the app keeps today; the privacy policy (`site/privacy.html`, "Wind
 the source for what it looks at, and the two must not disagree.
 
 Written 2026-09-22 for 1.0.1.0, the first version submitted. The ChatGPT app and Codex were
-added on 2026-09-28 for the next version.
+added on 2026-09-28 for the next version. Revised 2026-10-15 for 1.0.4.0: the wide window,
+the account, and new screenshots.
+
+## The upload of 1.0.4.0 (prepared 2026-10-15)
+
+1.0.3 is in the Store, so this is 1.0.4.0. Everything for it, and what is left:
+
+- **The package:** `Viblyy_1.0.4.0_x64.msix` from the `viblyy-msix` artifact of the
+  desktop workflow's manual run 38724502904 (branch `desktop-1.0.4`, `8d8dd03`), in
+  `msix-store/` — not `msix-dev/`, which is the side-loaded package. Identity
+  `Viblyy.Viblyy`. Artifacts expire: if it is gone, run the desktop workflow by hand on
+  `main` (Actions → desktop → Run workflow) and take the same file.
+- **The screenshots:** `store/msstore-screenshots/`, with the captions below.
+- **In Partner Center, by hand:** the privacy declaration from "no personal information" to
+  "collects the email address"; the Notes for certification below; the four screenshots
+  and their captions; "What's new" below. The "What's new" says Viblyy now asks for an
+  account: take that sentence out if the 1.0.3 in the Store already did.
+- **The Chrome extension, uploaded at the same time:** 1.1.2, staged by
+  `node tools/build-store-package.mjs dist/store-1.1.2` and zipped from inside that folder
+  (manifest at the root). Nothing in its listing changes.
 
 ## Store listing — English (United States)
 
@@ -34,7 +53,7 @@ YOU ARE IN CONTROL
 - Start with Windows, and forget it is there.
 
 SETTING UP
-The Claude desktop app, the ChatGPT app and Codex are followed on their own. For Claude Code, Viblyy copies a short block of hooks that you paste into Claude Code's settings once.
+The Claude desktop app, the ChatGPT app and Codex are followed on their own. For Claude Code, one click in the setup connects it.
 
 PRIVATE BY DESIGN
 Free, with a free account: your email address and nothing else. No analytics, no ads, and nothing about your music or your conversations is ever sent. Viblyy looks only at whether an answer has started and finished, never at what you or the AI wrote. The privacy policy lists everything it looks at.
@@ -48,10 +67,10 @@ Viblyy follows Claude Code, the Claude desktop app, the ChatGPT app for Windows 
 The same text goes into [`site/changelog.html`](../site/changelog.html), under "Viblyy for
 Windows", the day the version is published.
 
-For 1.0.1.0, left empty: it was the first version. For the next:
+For 1.0.1.0, left empty: it was the first version. For 1.0.4.0:
 
 ```
-Viblyy now follows the ChatGPT app for Windows, in Chat mode and in Work mode, and Codex. The music goes down when the answer is done, whether the window is in front, behind another one or minimised.
+A new, wider window: the track that is playing with its cover, the music's level over the last fifteen minutes, the sessions Viblyy follows and today's answers, side by side. Viblyy asks you to sign in with a free account: Google, Microsoft or your email address. The setup connects Claude Code with one click. The music can stay up while a background task in Claude Code runs. Ctrl+Alt+Shift+M, which brings the music back up from anywhere, is shown in the window. Music in Chrome is named by its site, and the window says when the Chrome extension is switched off. Fixed: the panel by the clock showed an error the second time it was opened.
 ```
 
 ### Product features
@@ -68,7 +87,7 @@ Bring the music back up any time, from the window, the icon or its menu
 Pause Viblyy for an hour, until tomorrow, or until you resume
 Follow every session, or only the one you pick
 See the music's level over the last fifteen minutes, one dip per answer
-Light and dark, following Windows
+Light and dark, dark to begin with
 Your account is your email address: nothing about your music or your conversations is sent
 ```
 
@@ -80,13 +99,19 @@ Your account is your email address: nothing about your music or your conversatio
 |---|---|
 | `1-now.png` | Music drops when Claude answers, and comes back the moment you send. |
 | `2-flyout.png` | One click from the clock: see why the music is down, and bring it back up yourself. |
-| `3-welcome.png` | Works with Claude Code and the Claude desktop app. The desktop app is followed on its own; Claude Code takes one paste. |
-| `4-settings.png` | Nothing to learn: every setting on one page, and an account that is only your email address. |
+| `3-welcome.png` | Ready in a minute: Claude Code, the Claude app or Chrome. Viblyy sets up only the ones you use. |
+| `4-settings.png` | Set it once: how far down, when, and for which sessions. Your account is just your email address. |
 
-**The screenshots predate the account** (docs/accounts.md). `4-settings.png` still has the
-old Privacy line, "No account, no analytics, nothing sent over the network", and no Account
-section; retake it (docs/desktop.md, "Store screenshots") before the first upload that
-requires sign-in, and the caption above is already the new one.
+Retaken 2026-10-15 for 1.0.4, in the wide window with the account (docs/desktop.md, "The
+Microsoft Store screenshots").
+
+### Notes for certification
+
+Required since the app asks for an account (docs/accounts.md, step 9):
+
+```
+Viblyy requires a free account. Sign in with any Microsoft or Google account from the window that opens; no payment is involved.
+```
 
 ### Short description
 
@@ -121,5 +146,4 @@ AI assistant
 The trademark line is there because the listing names Claude and ChatGPT: saying what the
 app works with is fair use, implying it comes from Anthropic or OpenAI would not be.
 
-The screenshots still show Claude only. `3-welcome.png` and its caption name Claude Code
-and the Claude desktop app; a new one with the ChatGPT app is for the next upload.
+The screenshots still show Claude only; one with the ChatGPT app is for a later upload.

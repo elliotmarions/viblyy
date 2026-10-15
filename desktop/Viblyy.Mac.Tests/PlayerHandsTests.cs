@@ -39,6 +39,27 @@ public sealed class PlayerHandsTests : IDisposable
         Assert.Empty(Journal().Load());
     }
 
+    /// <summary>
+    /// The setup's last step says the music is heard before any answer: the first listed
+    /// player that is playing, asked without touching it.
+    /// </summary>
+    [Fact]
+    public async Task What_is_playing_is_asked_without_turning_anything_down()
+    {
+        var hands = Hands();
+        Assert.Null(await hands.PlayingAsync(default));              // nothing is running
+
+        _players.Set(Spotify, playing: false, volume: 80);
+        _players.Set(Music, playing: true, volume: 60);
+        Assert.Equal(Music, await hands.PlayingAsync(default));      // the one that plays, not the first listed
+
+        _players.Set(Spotify, playing: true, volume: 80);
+        Assert.Equal(Spotify, await hands.PlayingAsync(default));
+        Assert.Equal(80, _players.Volume(Spotify));
+        Assert.Empty(hands.Holding);
+        Assert.Empty(Journal().Load());
+    }
+
     [Fact]
     public async Task A_duck_says_which_player_it_turned_down_for_the_window()
     {

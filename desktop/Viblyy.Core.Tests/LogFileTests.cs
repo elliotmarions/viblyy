@@ -33,4 +33,11 @@ public class LogFileTests
         Assert.True(new FileInfo(log.FilePath).Length < LogFile.Limit);
         Directory.Delete(folder, recursive: true);
     }
+    [Fact]
+    public void A_signal_line_names_the_tasks_still_running_only_when_the_hook_counted_them()
+    {
+        Assert.EndsWith("turn-end  tasks=2", LogFile.Line(new Signal("claude-code", "turn-end", "158cc5e2-6609", @"C:\code\viblyy", Tasks: 2)));
+        Assert.EndsWith("turn-end  tasks=0", LogFile.Line(new Signal("claude-code", "turn-end", "158cc5e2-6609", Tasks: 0)));
+        Assert.EndsWith(" turn-end", LogFile.Line(new Signal("claude-code", "turn-end", "158cc5e2-6609")));
+    }
 }

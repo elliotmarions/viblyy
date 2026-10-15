@@ -9,20 +9,30 @@
     /*
       THE PAGE IS VIBLYY DESKTOP'S SETTINGS, since 2026-09-26 (desktop/Viblyy/Ui/StatusWindow.cs,
       `LayoutSettings`). The two products sync, and while they are linked the app owns the
-      music settings, so the page where they are read is drawn the way the app draws its
-      own: sections under a semibold name, and one row per setting — an icon, what it is, a
-      line under it, and the control on the right.
+      music settings, so the page where they are read is drawn the way the app draws its own.
 
-      What was learnt on 2026-08-24 still holds: the settings could not be cut, so what
-      changed then was how much of the page asks for attention at once, and the answer was
-      one drawer for the thirteen services. The drawer is a row here, and still closed.
+      ACROSS THE PAGE, NEVER DOWN IT, since 2026-10-10, as the app's Settings has been since
+      the day before (desktop.md, "Across the window, never down it"). It was one column of
+      rows under five headings. It is three pages named down the left, each with a line
+      that says how it stands, and tiles to their right — under the app's names: Music,
+      Connections and General, where it said Behaviour, Viblyy Desktop, Where Viblyy
+      listens, Appearance and About.
+
+      Music carries all four of its choices. "What to do" and "Turn down to" were the
+      popup's alone; they are here too since the same day, because the picture over the
+      tiles — one answer, from the send to the next send, and the music's level through
+      it — draws all of them, and because the popup's rows no longer explain themselves.
+      The same setting in two places, written to the same key.
+
+      The thirteen services stood in a closed drawer (2026-08-24), because thirteen rows
+      under four others was a page nobody read to the end. On a page of their own they
+      are two tiles of pills, and open.
 
       Hiding has one rule: it only applies to the quiet state. A missing permission is a
-      thing the person came here to find, so it is not folded away at all — it stands at the
-      top of "About", above the support row, and carries the fix in words. See
-      `renderSupportWarning` in options.js.
+      thing the person came here to find, so it stands over all three pages and carries
+      the fix in words. See `renderSupportWarning` in options.js.
     */
-    .page { max-width: 760px; margin: 0 auto; padding: 28px 32px 64px; }
+    .page { max-width: 1080px; margin: 0 auto; padding: 28px 32px 64px; }
 
     /* The window's title bar, in a tab: the mark and the name in small type. */
     .page-top { display: flex; align-items: center; gap: 8px; margin-bottom: 24px; }
@@ -30,63 +40,162 @@
     .page-top .brand-name { font-size: 0.75rem; font-weight: 400; color: var(--text-2); }
 
     /*
-      The claim and how it works: the app's header, a title and a sentence under it. Two
-      elements and not one line — the claim is what the page is for, the sentence is how,
-      and they are styled apart.
+      The claim and how it works: a title and a sentence under it. Two elements and not
+      one line — the claim is what the page is for, the sentence is how, and they are
+      styled apart.
     */
-    .page-head { margin-bottom: 4px; }
+    .page-head { margin-bottom: 20px; }
     .lead-how { margin: 4px 0 0; max-width: 60ch; color: var(--text-2); }
 
-    /* ---------------------------------------------------------- services, a row that opens */
+    /*
+      The one state said out loud: without the webRequest permission Viblyy cannot see an
+      answer arrive at all. An InfoBar in the warning's tone, over whichever page is open.
+    */
+    #support-warning {
+      margin: 0 0 16px;
+      padding: 12px 16px;
+      border-radius: var(--r-control);
+      background: color-mix(in srgb, var(--warn) 12%, var(--card));
+      color: var(--warn);
+      font-weight: 600;
+    }
+    #support-warning[hidden] { display: none; }
+
+    /* ---------------------------------------------------------- the three pages */
+
+    .sgrid {
+      display: grid;
+      grid-template-columns: 216px minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas: "rail panes" "foot panes";
+      gap: 16px 24px;
+      align-items: start;
+    }
 
     /*
-      A native <details>. It is keyboard-operable and announces expanded/collapsed to a
-      screen reader on its own — a div with a click handler would have to be taught both.
-      Closed, it is a setting row whose right-hand side carries the state, so it still
-      reports; open, the body continues under it in the same card.
+      The names down the left, as the app's rail: the glyph, the name, and under it how
+      that page stands, so the two that are not open still report. A mark in the brand's
+      ink on the one that is.
     */
-    .disc {
+    .rail { grid-area: rail; display: flex; flex-direction: column; gap: 4px; }
+    .rail-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+      min-height: 52px;
+      padding: 8px 12px 8px 4px;
+      font: inherit;
+      color: inherit;
+      text-align: left;
+      background: none;
+      border: 0;
+      border-radius: var(--r-control);
+      cursor: pointer;
+      transition: background var(--t);
+    }
+    .rail-item:hover, .rail-item[aria-current="true"] { background: var(--card); }
+    .rail-item::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 50%;
+      width: 3px;
+      height: 16px;
+      margin-top: -8px;
+      border-radius: 2px;
+      background: var(--brand-ink);
+      transform: scaleY(0);
+      transition: transform var(--t);
+    }
+    .rail-item[aria-current="true"]::before { transform: none; }
+    .rail-item > .glyph { margin: 0 8px; color: var(--text-2); }
+    .rail-item[aria-current="true"] > .glyph { color: var(--text); }
+    .rail-text { min-width: 0; }
+    .rail-name { display: block; font-weight: 600; }
+    .rail-sum { display: block; font-size: 0.75rem; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .rail-sum:empty { display: none; }
+
+    .page-foot { grid-area: foot; margin: 0; padding-left: 4px; font-size: 0.75rem; color: var(--text-3); }
+
+    .panes { grid-area: panes; min-width: 0; }
+    .pane { display: flex; flex-direction: column; gap: 12px; animation: pane-in 240ms cubic-bezier(.2, .7, .2, 1); }
+    .pane[hidden] { display: none; }
+    @keyframes pane-in { from { transform: translateY(6px); opacity: .4; } }
+
+    /* ---------------------------------------------------------- tiles */
+
+    /*
+      ONE SETTING, AS A TILE: what it is, a line under it, and the control that changes it
+      at the tile's foot — the app's SettingTile. Tiles share their row, so the controls of
+      a row stand on one line whatever the sentences above them come to.
+    */
+    .tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tiles.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tcard {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      padding: 16px;
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: var(--r-control);
+      border-radius: var(--r-card);
+      transition: border-color var(--t), box-shadow 600ms ease;
     }
-    .disc > summary {
-      display: grid;
-      grid-template-columns: 32px minmax(0, 1fr) auto 16px;
-      align-items: center;
-      column-gap: 16px;
-      min-height: 64px;
-      padding: 12px 16px;
-      cursor: pointer;
-      list-style: none;
-      border-radius: var(--r-control);
+    .tcard[hidden] { display: none; }
+    .tcard:hover { border-color: var(--line-strong); }
+    .tcard.full { grid-column: 1 / -1; }
+    /* The level means nothing under Pause, so its tile goes and the next takes the row. */
+    #volume-tile[hidden] ~ .tcard { grid-column: 1 / -1; }
+
+    .tcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 8px; }
+    .tcard-top > .glyph { color: var(--text-2); }
+    .tcard-name { margin: 0; font-weight: 600; color: var(--text); }
+    .hint { margin: 0; max-width: 64ch; font-size: 0.75rem; line-height: 1.4; color: var(--text-3); }
+    .hint:empty { display: none; }
+    .tcard-act { margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+    .tcard-act .slider { flex: 1; }
+
+    /* How a connection stands, in words with a dot beside them — never the colour alone. */
+    .state { display: inline-flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--text-2); white-space: nowrap; }
+    .state::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .state.ok { color: var(--ok); }
+    .state.warn { color: var(--warn); }
+
+    /* ---------------------------------------------------------- the picture over Music */
+
+    /*
+      One answer, from the send to the next send, and the music's level through it — the
+      app's HowView. It is drawn from the four choices under it and moves when one of them
+      changes, so the tiles do not have to be read to be understood (options.js, `paintHow`).
+    */
+    .how {
+      border: 1px solid var(--line);
+      border-radius: var(--r-card);
+      overflow: hidden;
+      background:
+        radial-gradient(90% 120% at 0% 0%, color-mix(in srgb, var(--brand-ink) 14%, transparent), transparent 62%),
+        var(--card);
     }
-    .disc > summary::-webkit-details-marker { display: none; }
-    .disc > summary:hover { background: var(--card-hover); }
-    .disc > summary > .glyph { justify-self: center; color: var(--text-2); }
-    .disc > summary .setting-name,
-    .disc > summary .setting-detail { display: block; }
-    .disc[open] > summary { border-radius: var(--r-control) var(--r-control) 0 0; }
+    .how svg { display: block; width: 100%; height: auto; }
+    .how text { font-family: var(--font); font-size: 12px; fill: var(--text-3); }
+    .how text.on { fill: var(--text); font-weight: 600; }
+    .how .tick { stroke: var(--line-strong); stroke-dasharray: 2 4; }
+    .how .answer { fill: color-mix(in srgb, var(--claude) 10%, transparent); }
+    .how .line { fill: none; stroke: var(--brand-ink); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .how .sign { fill: none; stroke: var(--brand-ink); stroke-width: 4; stroke-linecap: round; }
 
-    .chev { transition: transform var(--t); color: var(--text-2); }
-    .disc[open] > summary .chev { transform: rotate(90deg); }
-
-    /* The right-hand column carries the state, so a closed drawer still reports. */
-    .disc-state { font-size: 0.875rem; color: var(--text-2); text-align: right; }
-    .disc-state.warn { color: var(--warn); font-weight: 600; }
-
-    .disc-body { padding: 16px 16px 20px 64px; border-top: 1px solid var(--line); }
-    .disc-body > * + * { margin-top: 18px; }
+    /* ---------------------------------------------------------- services */
 
     /*
       Thirteen services, and the manifest already grants every one of them. Pills carry
       that fact in a fifth of the height of thirteen rows that would each read "Included":
-      what Viblyy does is said once, by the group, and belonging to the group is the whole
+      what Viblyy does is said once, by the tile, and belonging to the tile is the whole
       of what each service has to say. The exceptions keep their words.
     */
-    .group .glabel { margin: 0 0 2px; font-size: 0.875rem; color: var(--text); }
-    .group .note { margin-bottom: 10px; max-width: 60ch; color: var(--text-3); }
-    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 12px; }
 
     .pill {
       display: inline-flex;
@@ -148,7 +257,7 @@
        they turn into. */
     #granted .pill { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.72rem; }
 
-    /* A message is an answer to something you just pressed, so it may push the drawer's
+    /* A message is an answer to something you just pressed, so it may push the page's
        end down when it comes. */
     #msg { font-size: 0.8125rem; color: var(--brand-ink); }
     #msg:empty { display: none; }
@@ -156,68 +265,68 @@
 
     /* ---------------------------------------------------------- Viblyy Desktop */
 
-    #desktop-row[hidden] { display: none; }
-    .desktop-steps { margin: 0 0 12px; padding-left: 1.3em; max-width: 60ch; color: var(--text-2); font-size: 0.8125rem; }
+    .desktop-steps { margin: 8px 0 0; padding-left: 1.3em; max-width: 60ch; color: var(--text-2); font-size: 0.8125rem; }
+    .desktop-steps[hidden] { display: none; }
     .desktop-steps li + li { margin-top: 3px; }
-    .desktop-actions { display: flex; gap: 8px; }
-    /* The row under the switch has something to say only while the link is missing. */
-    .setting-more:has(> #desktop-steps[hidden]) { display: none; }
+    .desktop-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .desktop-actions[hidden] { display: none; }
     /* `.btn` is inline-flex, which the attribute alone does not win over. */
     #desktop-store[hidden] { display: none; }
 
     /*
-      Arrived from the popup's "Link with Viblyy Desktop" (options.html#desktop): the row is
-      scrolled to and ringed for a moment, so the eye lands on the switch among a page of
-      them. The ring fades rather than blinks; with reduced motion it simply goes.
+      Arrived from the popup's "Link with Viblyy Desktop" (options.html#desktop): the page
+      opens on Connections and the tile is ringed for a moment, so the eye lands on the
+      switch. The ring fades rather than blinks; with reduced motion it simply goes.
     */
-    #desktop-row { border-radius: var(--r-md); transition: box-shadow 600ms ease; }
     #desktop-row.spotlight { box-shadow: 0 0 0 2px var(--brand-ink), 0 0 0 8px var(--brand-soft); }
-    @media (prefers-reduced-motion: reduce) { #desktop-row { transition: none; } }
 
-    /* ---------------------------------------------------------- about */
+    /* ---------------------------------------------------------- a narrow tab */
 
     /*
-      The one state that used to open a drawer by itself: without the webRequest
-      permission Viblyy cannot see an answer arrive at all. An InfoBar in the warning's
-      tone, above the button it answers.
+      The app scrolls rather than stacks below its least width, because a window has one.
+      A tab can be any width, so under 760 px the three names lie in a row over the page
+      they open, without their second lines, and the tiles stand one to a row.
     */
-    #support-warning {
-      margin: 0 0 4px;
-      padding: 12px 16px;
-      border-radius: var(--r-control);
-      background: color-mix(in srgb, var(--warn) 12%, var(--card));
-      color: var(--warn);
-      font-weight: 600;
+    @media (max-width: 760px) {
+      .page { padding: 20px 16px 48px; }
+      .sgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "rail" "panes" "foot"; }
+      .rail { flex-direction: row; }
+      .rail-item { width: auto; flex: 1; min-height: 40px; }
+      .rail-item::before { top: auto; bottom: 0; left: 50%; width: 16px; height: 3px; margin: 0 0 0 -8px; transform: scaleX(0); }
+      .rail-sum { display: none; }
+      .tiles, .tiles.three { grid-template-columns: minmax(0, 1fr); }
     }
-    #support-warning[hidden] { display: none; }
-
   </style>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <symbol id="g-clock" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="5.75"/><path d="M8 4.75V8l2.25 1.5"/>
+    <!-- Viblyy's own glyphs, each one path, the same as in the popup and the two apps: tools/verify-glyphs.mjs. -->
+    <symbol id="g-music" viewBox="0 0 16 16">
+      <path d="M6 11.5v-7.5l6.5 -1.5v7.5 M6 11.5a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0 M12.5 10a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0"/>
     </symbol>
-    <symbol id="g-play" viewBox="0 0 16 16">
-      <path d="M5 3.5v9l7-4.5z"/>
+    <symbol id="g-link" viewBox="0 0 16 16">
+      <path d="M6.75 5.25h-1.5a2.75 2.75 0 0 0 0 5.5h1.5 M9.25 5.25h1.5a2.75 2.75 0 0 1 0 5.5h-1.5 M5.75 8h4.5"/>
+    </symbol>
+    <symbol id="g-settings" viewBox="0 0 16 16">
+      <path d="M2.5 5h5.75 M11.75 5h1.75 M11.75 5a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0 M2.5 11h1.75 M7.75 11h5.75 M7.75 11a1.75 1.75 0 1 1 -3.5 0a1.75 1.75 0 1 1 3.5 0"/>
     </symbol>
     <symbol id="g-desktop" viewBox="0 0 16 16">
-      <rect x="2" y="3" width="12" height="8" rx="1.5"/><path d="M6 13.5h4M8 11v2.5"/>
+      <path d="M3.75 2.75h8.5a1.75 1.75 0 0 1 1.75 1.75v5a1.75 1.75 0 0 1 -1.75 1.75h-8.5a1.75 1.75 0 0 1 -1.75 -1.75v-5a1.75 1.75 0 0 1 1.75 -1.75z M5.75 13.5h4.5 M8 11.25v2.25"/>
+    </symbol>
+    <symbol id="g-chat" viewBox="0 0 16 16">
+      <path d="M4.5 2.75h7a2.25 2.25 0 0 1 2.25 2.25v3.5a2.25 2.25 0 0 1 -2.25 2.25h-3.5l-3 2.5v-2.5h-.5a2.25 2.25 0 0 1 -2.25 -2.25v-3.5a2.25 2.25 0 0 1 2.25 -2.25z M5.5 5.6h5 M5.5 7.9h3"/>
     </symbol>
     <symbol id="g-globe" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="5.75"/><path d="M2.25 8h11.5M8 2.25c-3 3.2-3 8.3 0 11.5M8 2.25c3 3.2 3 8.3 0 11.5"/>
+      <path d="M2.25 8a5.75 5.75 0 1 0 11.5 0a5.75 5.75 0 1 0 -11.5 0 M2.25 8h11.5 M8 2.25c-2.9 3.2 -2.9 8.3 0 11.5 M8 2.25c2.9 3.2 2.9 8.3 0 11.5"/>
     </symbol>
     <symbol id="g-theme" viewBox="0 0 16 16">
-      <circle cx="8" cy="8" r="5.75"/><path d="M8 2.25a5.75 5.75 0 0 0 0 11.5z" fill="currentColor"/>
+      <path d="M2.25 8a5.75 5.75 0 1 0 11.5 0a5.75 5.75 0 1 0 -11.5 0"/><path d="M8 2.25a5.75 5.75 0 0 0 0 11.5z" fill="currentColor" stroke="none"/>
     </symbol>
     <symbol id="g-document" viewBox="0 0 16 16">
-      <path d="M4 2.25h5l3 3v8.5H4z"/><path d="M9 2.25v3h3M6 8.5h4M6 10.75h4"/>
+      <path d="M5.25 2.25h3.5l3.25 3.25v7a1.25 1.25 0 0 1 -1.25 1.25h-5.5a1.25 1.25 0 0 1 -1.25 -1.25v-9a1.25 1.25 0 0 1 1.25 -1.25z M8.75 2.5v3h3.25 M6.25 8.5h3.5 M6.25 10.75h3.5"/>
     </symbol>
     <symbol id="g-shield" viewBox="0 0 16 16">
-      <path d="M8 2 3 3.75V7.5c0 3 2.1 5.4 5 6.5 2.9-1.1 5-3.5 5-6.5V3.75z"/>
-    </symbol>
-    <symbol id="g-chev" viewBox="0 0 16 16">
-      <path d="M6 3.5 10.5 8 6 12.5"/>
+      <path d="M8 2l-5 1.75v3.75c0 3 2.1 5.4 5 6.5c2.9 -1.1 5 -3.5 5 -6.5v-3.75z"/>
     </symbol>
   </svg>
 
@@ -243,201 +352,231 @@
       </p>
     </header>
 
-    <!--
-      What Viblyy does, in two rows. The order is not arbitrary: the first decides WHEN
-      the music gets out of the way, which is the behaviour someone came here to change.
-      The second is a rule about a pause they made themselves, which only matters once the
-      first is settled.
-    -->
-    <h2 class="section-head">Behaviour</h2>
-
-    <!--
-      Two modes and not a toggle: neither is the absence of the other. The line under the
-      name carries the recommendation, because the labels cannot. "When the music goes
-      down", and the default first, as Viblyy Desktop words and orders it; while the two
-      are linked this row shows the app's choice, so it has to be the same row in both.
-    -->
-    <div class="setting">
-      <svg class="glyph" aria-hidden="true"><use href="#g-clock"/></svg>
-      <div>
-        <p class="setting-name" id="duckat-label">When the music goes down</p>
-        <p class="setting-detail" id="duckat-help"></p>
-      </div>
-      <div class="setting-control">
-        <div class="seg" id="duckAt" role="group" aria-labelledby="duckat-label">
-          <button type="button" data-value="on-response-end" aria-pressed="false">When it's done</button>
-          <button type="button" data-value="on-response-start" aria-pressed="false">As it arrives</button>
-        </div>
-      </div>
-    </div>
-
-    <!--
-      "Resume" is the whole difference: the music starts either way, and the setting only
-      decides whether Viblyy may override a pause you made yourself. The line under it is
-      written from the off position, because off is the default.
-    -->
-    <div class="setting">
-      <svg class="glyph" aria-hidden="true"><use href="#g-play"/></svg>
-      <div>
-        <p class="setting-name" id="resume-label">Resume music I paused myself</p>
-        <p class="setting-detail" id="resume-help"></p>
-      </div>
-      <div class="setting-control">
-        <label class="switch">
-          <input type="checkbox" id="resumeMode" aria-labelledby="resume-label">
-          <span class="track"></span>
-        </label>
-      </div>
-    </div>
-
-    <!--
-      The music outside the browser, through Viblyy Desktop (background/desktop.js).
-      Windows and the Mac only, because the app is. The switch IS the optional permission: on asks
-      Chrome for `nativeMessaging`, off gives it back, and there is no stored copy that
-      could disagree with it.
-    -->
-    <div id="desktop-row" hidden>
-      <h2 class="section-head">Viblyy Desktop</h2>
-      <div class="setting">
-        <svg class="glyph" aria-hidden="true"><use href="#g-desktop"/></svg>
-        <div>
-          <p class="setting-name" id="desktop-label">Link with Viblyy Desktop</p>
-          <p class="setting-detail" id="desktop-help"></p>
-        </div>
-        <div class="setting-control">
-          <label class="switch">
-            <input type="checkbox" id="desktopLink" aria-labelledby="desktop-label">
-            <span class="track"></span>
-          </label>
-        </div>
-      </div>
-      <!-- What to do when the switch is on and the app is not there: steps rather than a
-           sentence, since the fix is two or three things in order and one of them (start
-           it from the Start menu, not from inside another app) nobody guesses. -->
-      <div class="setting-more">
-        <ol class="desktop-steps" id="desktop-steps" hidden></ol>
-        <div class="desktop-actions" id="desktop-actions" hidden>
-          <button type="button" class="btn" id="desktop-check">Check again</button>
-          <a class="btn" id="desktop-store" href="https://apps.microsoft.com/detail/9MZ572TK9D35" target="_blank" rel="noopener" hidden>Microsoft Store</a>
-          <a class="btn" href="https://viblyy.com/support#desktop-link" target="_blank" rel="noopener">Help</a>
-        </div>
-      </div>
-    </div>
-
-    <!--
-      Everything about access lives here. It is the reason the page exists — Chrome offers
-      no manual control for optional host permissions, so this is the only route — but the
-      built-in services are already granted and need no action, which is exactly what a
-      drawer is for. The right-hand side carries the count, so the state is readable
-      without opening it.
-    -->
-    <h2 class="section-head">Where Viblyy listens</h2>
-    <details class="disc" id="services">
-      <summary>
-        <svg class="glyph" aria-hidden="true"><use href="#g-globe"/></svg>
-        <span>
-          <span class="setting-name">Services</span>
-          <span class="setting-detail">The music Viblyy turns down, and the AI it watches</span>
-        </span>
-        <span class="disc-state" id="services-state"></span>
-        <svg class="glyph chev" aria-hidden="true"><use href="#g-chev"/></svg>
-      </summary>
-      <div class="disc-body">
-        <div class="group">
-          <span class="glabel">Music</span>
-          <p class="note">Viblyy turns these up and down.</p>
-          <div class="pills" id="music"></div>
-        </div>
-
-        <div class="group">
-          <span class="glabel">AI</span>
-          <p class="note">
-            Viblyy watches these to know when an answer arrives. It sees that a request
-            opens and closes, and on some services that the answer has started being
-            written — how much text appeared, never any of it. It reads nothing you
-            or the AI wrote, sends nothing anywhere, and changes nothing.
-          </p>
-          <div class="pills" id="ai"></div>
-        </div>
-
-        <!-- Hidden until there is one: an empty heading reads as something lost. Since 1.1.0
-             these are the sites allowed from the popup ("Allow on <site>"), and the domains
-             someone typed into the field before it was parked; all of them visible here and
-             removable. -->
-        <div class="group" id="custom-group" hidden>
-          <span class="glabel">Added by you</span>
-          <p class="note">Sites you allowed from the Viblyy button. The cross removes one.</p>
-          <div class="pills" id="granted"></div>
-        </div>
-
-        <!-- Where allowing and removing a service report. -->
-        <div id="msg" role="status"></div>
-      </div>
-    </details>
-
-    <!--
-      Light or dark, and dark first — the app's Appearance section, with the same two
-      choices in the same order.
-    -->
-    <h2 class="section-head">Appearance</h2>
-    <div class="setting">
-      <svg class="glyph" aria-hidden="true"><use href="#g-theme"/></svg>
-      <div>
-        <p class="setting-name" id="theme-label">Theme</p>
-        <p class="setting-detail" id="theme-help"></p>
-      </div>
-      <div class="setting-control">
-        <div class="seg" id="theme" role="group" aria-labelledby="theme-label">
-          <button type="button" data-value="light" aria-pressed="false">Light</button>
-          <button type="button" data-value="dark" aria-pressed="false">Dark</button>
-        </div>
-      </div>
-    </div>
-
-    <!--
-      Two ways out: write to a person, or hand over what the machine knows. The mail is
-      first because it is the one that reaches someone; the report is what makes that mail
-      worth answering. The line under them is the promise the report has to keep — plain
-      text, domains, no titles, no addresses — printed where the button is, because a
-      promise about privacy that lives in a README is not one the person ever reads.
-    -->
-    <h2 class="section-head">About</h2>
     <p id="support-warning" hidden></p>
-    <div class="setting">
-      <svg class="glyph" aria-hidden="true"><use href="#g-document"/></svg>
-      <div>
-        <p class="setting-name">Something not working?</p>
-        <p class="setting-detail">
-          Plain text: version, which services are open, when the music was last turned
-          down, and the last 20 things that happened. Domains only — no page addresses,
-          no tab titles, nothing from your conversations. Paste it and read it before
-          you send it.
-        </p>
-      </div>
-      <div class="setting-control">
-        <a class="btn" id="contact" href="mailto:support@viblyy.com">Contact</a>
-        <button class="btn" id="copy-diag" type="button">Copy diagnostic info</button>
-      </div>
-    </div>
 
-    <!--
-      The full policy, linked from the product and not only from the store listing, and
-      under the report's promise because that promise is the policy in miniature. The
-      address is the copy on Viblyy's own site, which stays reachable; `docs/privacy.html`
-      is the source and `site/privacy.html` the same words, and `verify-site-privacy.mjs`
-      fails the build when only one of them moved. The same address is the Privacy policy
-      URL on the store listing, so changing it here is half a change.
-    -->
-    <div class="setting">
-      <svg class="glyph" aria-hidden="true"><use href="#g-shield"/></svg>
-      <div>
-        <p class="setting-name">Privacy</p>
-        <p class="setting-detail">Everything on this page stays on this computer</p>
+    <div class="sgrid">
+      <nav class="rail" aria-label="Settings">
+        <button type="button" class="rail-item" id="rail-music" aria-controls="pane-music" aria-current="true">
+          <svg class="glyph" aria-hidden="true"><use href="#g-music"/></svg>
+          <span class="rail-text"><span class="rail-name">Music</span><span class="rail-sum" id="sum-music"></span></span>
+        </button>
+        <!-- The count of services is this page's line: what Viblyy knows, read without opening it. -->
+        <button type="button" class="rail-item" id="rail-connections" aria-controls="pane-connections" aria-current="false">
+          <svg class="glyph" aria-hidden="true"><use href="#g-link"/></svg>
+          <span class="rail-text"><span class="rail-name">Connections</span><span class="rail-sum" id="services-state"></span></span>
+        </button>
+        <button type="button" class="rail-item" id="rail-general" aria-controls="pane-general" aria-current="false">
+          <svg class="glyph" aria-hidden="true"><use href="#g-settings"/></svg>
+          <span class="rail-text"><span class="rail-name">General</span><span class="rail-sum" id="sum-general"></span></span>
+        </button>
+      </nav>
+
+      <div class="panes">
+        <!--
+          MUSIC. What Viblyy does, in four tiles under one picture. The order is not
+          arbitrary: how the music gets out of the way and when, then how far, and last a
+          rule about a pause the person made themselves, which only matters once the
+          others are settled. While Viblyy Desktop is linked the first three show the
+          app's choices and cannot be changed here.
+        -->
+        <section class="pane" id="pane-music" aria-label="Music">
+          <div class="how">
+            <svg id="how" viewBox="0 0 760 168" role="img" aria-label="One answer, from the send to the next send, and the music's level through it"></svg>
+          </div>
+
+          <div class="tiles">
+            <div class="tcard">
+              <p class="tcard-name" id="mode-label">What to do</p>
+              <p class="hint" id="mode-help"></p>
+              <div class="tcard-act">
+                <div class="seg" id="mode" role="group" aria-labelledby="mode-label">
+                  <button type="button" data-value="duck" aria-pressed="false">Turn down</button>
+                  <button type="button" data-value="pause" aria-pressed="false">Pause</button>
+                </div>
+              </div>
+            </div>
+
+            <!--
+              Two modes and not a toggle: neither is the absence of the other. The line
+              under the name carries the recommendation, because the labels cannot. "When
+              the music goes down", and the default first, as Viblyy Desktop words and
+              orders it.
+            -->
+            <div class="tcard">
+              <p class="tcard-name" id="duckat-label">When the music goes down</p>
+              <p class="hint" id="duckat-help"></p>
+              <div class="tcard-act">
+                <div class="seg" id="duckAt" role="group" aria-labelledby="duckat-label">
+                  <button type="button" data-value="on-response-end" aria-pressed="false">When it's done</button>
+                  <button type="button" data-value="on-response-start" aria-pressed="false">As it arrives</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tcard" id="volume-tile">
+              <label class="tcard-name" for="duckVolume">Turn down to</label>
+              <p class="hint" id="volume-help"></p>
+              <div class="tcard-act">
+                <div class="slider">
+                  <input class="range" type="range" id="duckVolume" min="1" max="60" step="1">
+                  <output class="slider-val" id="duckVolumeOut" for="duckVolume"></output>
+                </div>
+              </div>
+            </div>
+
+            <!--
+              "Resume" is the whole difference: the music starts either way, and the setting
+              only decides whether Viblyy may override a pause you made yourself. The line
+              under it is written from the off position, because off is the default.
+            -->
+            <div class="tcard">
+              <p class="tcard-name" id="resume-label">Resume music I paused myself</p>
+              <p class="hint" id="resume-help"></p>
+              <div class="tcard-act">
+                <label class="switch">
+                  <input type="checkbox" id="resumeMode" aria-labelledby="resume-label">
+                  <span class="track"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!--
+          CONNECTIONS. Everything about access lives here. It is the reason the page exists
+          — Chrome offers no manual control for optional host permissions, so this is the
+          only route — but the built-in services are already granted and need no action.
+        -->
+        <section class="pane" id="pane-connections" aria-label="Connections" hidden>
+          <div class="tiles">
+            <!--
+              The music outside the browser, through Viblyy Desktop (background/desktop.js).
+              Windows and the Mac only, because the app is. The switch IS the optional
+              permission: on asks Chrome for `nativeMessaging`, off gives it back, and there
+              is no stored copy that could disagree with it.
+
+              Under it, what to do when the switch is on and the app is not there: steps
+              rather than a sentence, since the fix is two or three things in order and one
+              of them (start it from the Start menu, not from inside another app) nobody
+              guesses.
+            -->
+            <div class="tcard full" id="desktop-row" hidden>
+              <div class="tcard-top">
+                <span class="tile"><svg class="glyph" aria-hidden="true"><use href="#g-desktop"/></svg></span>
+                <span class="state" id="desktop-state"></span>
+              </div>
+              <p class="tcard-name" id="desktop-label">Link with Viblyy Desktop</p>
+              <p class="hint" id="desktop-help"></p>
+              <ol class="desktop-steps" id="desktop-steps" hidden></ol>
+              <div class="desktop-actions" id="desktop-actions" hidden>
+                <button type="button" class="btn" id="desktop-check">Check again</button>
+                <a class="btn" id="desktop-store" href="https://apps.microsoft.com/detail/9MZ572TK9D35" target="_blank" rel="noopener" hidden>Microsoft Store</a>
+                <a class="btn" href="https://viblyy.com/support#desktop-link" target="_blank" rel="noopener">Help</a>
+              </div>
+              <div class="tcard-act">
+                <label class="switch">
+                  <input type="checkbox" id="desktopLink" aria-labelledby="desktop-label">
+                  <span class="track"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="tcard">
+              <div class="tcard-top"><svg class="glyph" aria-hidden="true"><use href="#g-music"/></svg></div>
+              <p class="tcard-name">Music</p>
+              <p class="hint">Viblyy turns these up and down.</p>
+              <div class="pills" id="music"></div>
+            </div>
+
+            <div class="tcard">
+              <div class="tcard-top"><span class="tile"><svg class="glyph" aria-hidden="true"><use href="#g-chat"/></svg></span></div>
+              <p class="tcard-name">AI</p>
+              <p class="hint">
+                Viblyy watches these to know when an answer arrives. It sees that a request
+                opens and closes, and on some services that the answer has started being
+                written — how much text appeared, never any of it. It reads nothing you
+                or the AI wrote, sends nothing anywhere, and changes nothing.
+              </p>
+              <div class="pills" id="ai"></div>
+            </div>
+
+            <!-- Hidden until there is one: an empty tile reads as something lost. Since 1.1.0
+                 these are the sites allowed from the popup ("Allow on <site>"), and the domains
+                 someone typed into the field before it was parked; all of them visible here and
+                 removable. -->
+            <div class="tcard full" id="custom-group" hidden>
+              <div class="tcard-top"><svg class="glyph" aria-hidden="true"><use href="#g-globe"/></svg></div>
+              <p class="tcard-name">Added by you</p>
+              <p class="hint">Sites you allowed from the Viblyy button. The cross removes one.</p>
+              <div class="pills" id="granted"></div>
+            </div>
+          </div>
+
+          <!-- Where allowing and removing a service report. -->
+          <div id="msg" role="status"></div>
+        </section>
+
+        <!--
+          GENERAL. Light or dark, and dark first, with the same two choices in the same
+          order as the app. Then two ways out: write to a person, or hand over what the
+          machine knows. The mail is first because it is the one that reaches someone; the
+          report is what makes that mail worth answering. The line over them is the promise
+          the report has to keep — plain text, domains, no titles, no addresses — printed
+          where the button is, because a promise about privacy that lives in a README is
+          not one the person ever reads.
+        -->
+        <section class="pane" id="pane-general" aria-label="General" hidden>
+          <div class="tiles three">
+            <div class="tcard">
+              <div class="tcard-top"><svg class="glyph" aria-hidden="true"><use href="#g-theme"/></svg></div>
+              <p class="tcard-name" id="theme-label">Theme</p>
+              <p class="hint" id="theme-help"></p>
+              <div class="tcard-act">
+                <div class="seg" id="theme" role="group" aria-labelledby="theme-label">
+                  <button type="button" data-value="light" aria-pressed="false">Light</button>
+                  <button type="button" data-value="dark" aria-pressed="false">Dark</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tcard">
+              <div class="tcard-top"><svg class="glyph" aria-hidden="true"><use href="#g-document"/></svg></div>
+              <p class="tcard-name">Something not working?</p>
+              <p class="hint">
+                Plain text: version, which services are open, when the music was last turned
+                down, and the last 20 things that happened. Domains only — no page addresses,
+                no tab titles, nothing from your conversations. Paste it and read it before
+                you send it.
+              </p>
+              <div class="tcard-act">
+                <a class="btn" id="contact" href="mailto:support@viblyy.com">Contact</a>
+                <button class="btn" id="copy-diag" type="button">Copy diagnostic info</button>
+              </div>
+            </div>
+
+            <!--
+              The full policy, linked from the product and not only from the store listing,
+              and beside the report's promise because that promise is the policy in
+              miniature. The address is the copy on Viblyy's own site, which stays reachable;
+              `docs/privacy.html` is the source and `site/privacy.html` the same words, and
+              `verify-site-privacy.mjs` fails the build when only one of them moved. The same
+              address is the Privacy policy URL on the store listing, so changing it here is
+              half a change.
+            -->
+            <div class="tcard">
+              <div class="tcard-top"><svg class="glyph" aria-hidden="true"><use href="#g-shield"/></svg></div>
+              <p class="tcard-name">Privacy</p>
+              <p class="hint">Everything on this page stays on this computer</p>
+              <div class="tcard-act">
+                <a class="btn" href="https://viblyy.com/privacy"
+                   target="_blank" rel="noopener noreferrer">Read the privacy policy</a>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
-      <div class="setting-control">
-        <a class="btn" href="https://viblyy.com/privacy"
-           target="_blank" rel="noopener noreferrer">Read the privacy policy</a>
-      </div>
+
+      <p class="page-foot" id="version"></p>
     </div>
   </div>
 

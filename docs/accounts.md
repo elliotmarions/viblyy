@@ -56,11 +56,12 @@ Sign in via browser
   verifier = 32 random bytes  ──►  /user_management/authorize
   (kept in signin.dat, DPAPI)        ?code_challenge=SHA256(verifier)
                                      &provider=authkit
+                                     &state=SHA256("viblyy state " + verifier)
                                    Google / Microsoft / email code
-                                   redirect_uri ─────────────────►  ?code=…
+                                   redirect_uri ─────────────────►  ?code=…&state=…
                                                                      "Open Viblyy Desktop"
-viblyy://signin?code=…  ◄─────────────────────────────────────────── (tried once by itself)
-  second start: code → signin-code.txt, signal the running app
+viblyy://signin?code=…&state=…  ◄─────────────────────────────────── (tried once by itself)
+  second start: the state is this sign-in's? code → signin-code.txt, signal the running app
   running app: POST /user_management/authenticate
                {client_id, grant_type: authorization_code, code, code_verifier} ──►
   user, access token (a JWT), refresh token ◄──
@@ -76,8 +77,19 @@ viblyy://signin?code=…  ◄─────────────────
   opened by the link leaves the code in `signin-code.txt` and signals the running app
   (`OpenRequest.Page.SignIn`), so the exchange and any error happen in the window the
   person is looking at.
+- **The link has to be this sign-in's own** (2026-10-13, from the security review of
+  2026-10-06). Any web page can open `viblyy://signin?code=…`. PKCE kept such a link from
+  signing anyone in, but its code was still sent and refused, and the refusal ended the
+  sign-in the person was in the middle of and brought the window up. The app now sends a
+  `state` with the sign-in, a hash of the verifier under its own label, so nothing more is
+  kept; AuthKit hands it back with the code, the page passes it on, and a link without it
+  is left alone: no code sent, no window, the sign-in under way untouched
+  (`SignInLink.CodeFromLink`). **Not tried against WorkOS when this was written**: that
+  AuthKit returns `state` unchanged is from its documentation, and the first build with it
+  is the proof. If it does not, the link stops working and "Paste code" still does.
 - **When the link cannot open the app** — a browser that blocks it, the sign-in finished on
   a phone — the page has "Copy code", and the app "Paste code", which reads the clipboard.
+  A pasted code needs no state: pasting is the person's own doing, in the app.
 - **Staying signed in.** The app refreshes the session at start and every 12 hours
   (`Account.CheckEvery`) with `grant_type: refresh_token` and the client id. AuthKit rotates
   the refresh token each time, so the new one is on disk before anything else happens
@@ -96,7 +108,9 @@ viblyy://signin?code=…  ◄─────────────────
   WorkOS's keys for this client and deletes the user it names with the API key — never an
   id the caller sends (`tools/verify-account-delete.mjs`). The token has to name WorkOS and
   this client as its issuer, and the keys are fetched once and kept for an hour, so a
-  stream of made-up tokens is answered by the Worker and not passed on to WorkOS. Tried in
+  stream of made-up tokens is answered by the Worker and not passed on to WorkOS. One
+  address is answered ten times a minute and then 429 (the `DELETE_LIMIT` binding in
+  `wrangler.jsonc`, 2026-10-13; not yet seen to answer 429 on the live site). Tried in
   Staging on 2026-10-07 with a real token, without the app
   (`tools/probe-account-delete.mjs`): the route answered 200 and the user was gone.
 - **No throwaway addresses** (2026-10-07). An account cannot be made on a ten-minute mail
@@ -119,6 +133,15 @@ viblyy://signin?code=…  ◄─────────────────
   strength check and a refusal of passwords found in breaches. They are set under
   Authentication → Password, and that is the place to ask for a capital letter or a symbol
   outright. Viblyy never sees the password; WorkOS keeps it.
+- **No key where anyone can read it** (2026-10-08). The site, the extension and the app are
+  all public by construction, so nothing in them is a secret: the client id is public, and a
+  sign-in is protected by the PKCE verifier that never leaves the app. The two secrets — the
+  API key and the actions secret — exist only in the Worker (`wrangler secret put`), never
+  under `vars` and never in a file. `tools/verify-no-secrets.mjs` holds that on every build:
+  no file git would commit is, or carries, a key; `vars` has public names only; and the
+  Worker, run with canaries for secrets, puts neither in an answer and sends the API key to
+  WorkOS alone. On that day the tree, every commit and the live site were checked, and
+  nothing was found.
 
 With a placeholder for the WorkOS client id, `AccountConfig.IsConfigured` is false and the
 app runs as before: no card, no gate, no account section in Settings. That is how 1.0.1 and
@@ -145,6 +168,7 @@ set it. A screenshot of a configured build is taken signed in.
 | Trying that against the real WorkOS | `tools/probe-account-delete.mjs` |
 | Refusing a throwaway address | `worker/index.js`, `worker/disposable-domains.js`, `tools/verify-account-registration.mjs` |
 | Keeping that list current | `tools/update-disposable-domains.mjs` |
+| No key in a file or an answer | `tools/verify-no-secrets.mjs`, `.gitignore` |
 
 ## Setting it up
 

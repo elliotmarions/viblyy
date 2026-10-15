@@ -18,9 +18,12 @@ namespace Viblyy;
 /// folder, because nobody recognises a session id. <c>transcript</c> is the path of Claude
 /// Code's transcript for the session, which <see cref="TranscriptWatcher"/> watches for the
 /// answer being written. <c>icon</c> rides only on <see cref="Music"/>: the favicon of the
-/// tab turned down, as a <c>data:image/…</c> URL, for the window's player.
+/// tab turned down, as a <c>data:image/…</c> URL, for the window's player. <c>tasks</c> is a
+/// number and nothing else: how many tasks Claude Code has running in the background at a
+/// <c>turn-end</c>, or 1 on the <c>resumed</c> of a tool call that started one
+/// (<see cref="SignalCommand.ParseHookInput"/>).
 /// </summary>
-public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null, string? Icon = null)
+public sealed record Signal(string Source, string Event, string? Session = null, string? Cwd = null, string? Transcript = null, string? Icon = null, int? Tasks = null)
 {
     public const int Version = 1;
 
@@ -44,13 +47,20 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     /// or a duck the extension has decided (<see cref="NativeHost"/>).
     /// <see cref="Music"/> is not a turn: it is what the extension turned down in its tabs,
     /// named in <c>cwd</c> for the window, and it never reaches the state machine.
+    /// <see cref="Switch"/> is not a turn either: the extension's own switch, on or off.
     /// Anything else is refused at the door rather than carried inward.
     /// </summary>
     public static readonly IReadOnlySet<string> Events =
-        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music };
+        new HashSet<string>(StringComparer.Ordinal) { "turn-start", "turn-end", "waiting", "resumed", "session-end", "answer", Music, Switch };
 
     /// <summary>What the extension turned down in its tabs, for the window's player (<see cref="NativeHost.ToSignal"/>).</summary>
     public const string Music = "music";
+
+    /// <summary>
+    /// The extension's switch, as its relay passes it on: the relay's process id in
+    /// <c>session</c>, and <c>on</c> or <c>off</c> in <c>cwd</c> (<see cref="BrowserSwitches"/>).
+    /// </summary>
+    public const string Switch = "switch";
 
     private static readonly JsonSerializerOptions WriteOptions = new()
     {
@@ -58,7 +68,7 @@ public sealed record Signal(string Source, string Event, string? Session = null,
     };
 
     public string ToLine() =>
-        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript, icon = Icon }, WriteOptions);
+        JsonSerializer.Serialize(new { v = Version, source = Source, @event = Event, session = Session, cwd = Cwd, transcript = Transcript, icon = Icon, tasks = Tasks }, WriteOptions);
 
     /// <summary>
     /// Read by hand rather than deserialised, so that each way a line can be wrong gives its
@@ -90,7 +100,11 @@ public sealed record Signal(string Source, string Event, string? Session = null,
             var ev = Text(root, "event");
             if (ev is null || !Events.Contains(ev)) { error = $"unknown event '{ev}'"; return false; }
 
-            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"), Text(root, "icon"));
+            // A count that is not a whole number from 0 up is left out, not refused: the turn
+            // it rides on still ended.
+            int? tasks = root.TryGetProperty("tasks", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out var count) && count >= 0 ? count : null;
+
+            signal = new Signal(source, ev, Text(root, "session"), Text(root, "cwd"), Text(root, "transcript"), Text(root, "icon"), tasks);
             return true;
         }
         catch (JsonException)

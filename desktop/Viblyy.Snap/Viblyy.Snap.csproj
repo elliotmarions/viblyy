@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Windows window drawn to PNG files, without bringing it to the front: for looking at
+       a change to it, as desktop/Viblyy.Mac.Snap is for the Mac's window. Not shipped, and
+       not built in CI. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Viblyy.Snap</RootNamespace>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Viblyy\Viblyy.csproj" />
+  </ItemGroup>
+
+</Project>

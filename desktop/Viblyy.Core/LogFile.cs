@@ -46,9 +46,14 @@ public sealed class LogFile
         }
     }
 
-    /// <summary>A signal as <c>viblyy run</c> prints it, without the time the log adds.</summary>
+    /// <summary>
+    /// A signal as <c>viblyy run</c> prints it, without the time the log adds. The count of
+    /// background tasks is added when the hook gave one, so an end that waited for them can be
+    /// told from one whose hook named an older exe that sends none.
+    /// </summary>
     public static string Line(Signal s) =>
-        $"{s.Source,-14} {TrayText.Short(s.Session),-8}  {TrayText.Folder(s.Cwd),-24} {s.Event}";
+        $"{s.Source,-14} {TrayText.Short(s.Session),-8}  {TrayText.Folder(s.Cwd),-24} {s.Event}" +
+        (s.Tasks is { } tasks ? $"  tasks={tasks}" : "");
 
     /// <summary>A decision as <c>viblyy run</c> prints it, without the time the log adds.</summary>
     public static string Line(TurnCommand c) =>

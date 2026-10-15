@@ -43,6 +43,17 @@ public class NativeHostTests
             root.GetProperty("allowed_origins").EnumerateArray().Select(o => o.GetString()));
     }
 
+    // Found in the security review of 2026-10-06: the unpacked extension's id was allowed in
+    // the build people install. The Store's package writes this one.
+    [Fact]
+    public void The_Store_apps_manifest_names_the_stores_extension_alone()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(NativeHost.HostManifest(@"C:\viblyy.exe", unpacked: false));
+
+        var origins = doc.RootElement.GetProperty("allowed_origins").EnumerateArray().Select(o => o.GetString()).ToList();
+        Assert.Equal($"chrome-extension://{NativeHost.StoreExtensionId}/", Assert.Single(origins));
+    }
+
     [Fact]
     public void The_tabs_turned_down_are_named_for_the_window()
     {

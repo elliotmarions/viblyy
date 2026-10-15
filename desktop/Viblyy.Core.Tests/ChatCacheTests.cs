@@ -73,6 +73,15 @@ public class ChatCacheTests
         Assert.Null(Snappy.Decompress([3, (2 << 2) | 1, 3]));                             // a copy before anything
     }
 
+    // Found in the security review of 2026-10-06: "a", then a literal that says it is
+    // int.MaxValue long (0x7ffffffe in the four bytes after the tag, and one more). Added to
+    // where the reader stood it wrapped round below zero, passed the check, and threw.
+    [Fact]
+    public void Snappy_with_a_length_no_file_can_hold_is_null()
+    {
+        Assert.Null(Snappy.Decompress([4, 0, (byte)'a', 63 << 2, 0xfe, 0xff, 0xff, 0x7f, (byte)'b']));
+    }
+
     [Fact]
     public void The_first_look_is_what_was_already_there()
     {

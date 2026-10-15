@@ -12,6 +12,7 @@
  *      names the tab it moved (`music`), which is not a decision
  *   3. `gone` (the app quit) brings back what the app put down in the tabs
  *   4. `gone` leaves alone what an AI tab put down — quitting the app is not a send
+ *   5. the popup's on/off switch is told to the app (`switch`), after `listen` and when turned
  *
  *   node tools/verify-desktop-listen.mjs
  */
@@ -362,6 +363,34 @@ if (!port.posted.some(m => m.event === 'listen')) problems.push('the port never 
   if (state().duckedBy !== 'claude') problems.push('the app quitting cleared claude.ai\'s duck');
 }
 
+// ---------------------------------------------------------------- 5. the popup's switch
+// The port is a link, but an extension switched off ignores every duck: the app must hear
+// the switch, or its window says "Linked" over a link that does nothing (2026-10-14).
+{
+  const switches = () => port.posted.filter(m => m.event === 'switch').map(m => m.on);
+  const listenAt = port.posted.findIndex(m => m.event === 'listen');
+  const firstSwitchAt = port.posted.findIndex(m => m.event === 'switch');
+  if (firstSwitchAt < listenAt || switches()[0] !== true) {
+    problems.push(`the switch was not told, on, after listen: ${JSON.stringify(port.posted)}`);
+  }
+
+  const ask = (cmd, extra = {}) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer to ${cmd}`)), 4000);
+    for (const l of messageListeners) {
+      l({ channel: 'vibly/control', cmd, ...extra }, { id: 'vibly-test', url: 'chrome-extension://vibly-test/src/ui/popup.html' },
+        value => { clearTimeout(timer); resolve(value); });
+    }
+  });
+
+  await ask('settings', { patch: { enabled: false } });
+  await settle();
+  if (switches().at(-1) !== false) problems.push(`turned off in the popup, the app was not told: ${JSON.stringify(switches())}`);
+
+  await ask('settings', { patch: { enabled: true } });
+  await settle();
+  if (switches().at(-1) !== true) problems.push(`turned on again, the app was not told: ${JSON.stringify(switches())}`);
+}
+
 if (problems.length) {
   for (const p of problems) console.error(`FAIL: ${p}`);
   process.exit(1);
@@ -374,3 +403,4 @@ console.log('     what the app is doing is kept for the popup, in known words on
 console.log('     while linked the app\'s mode, level and duckAt are in force, and a save cannot change them');
 console.log('     the app\'s level, Turn down / Pause and "When the music goes down" are kept, so they hold after the app closes');
 console.log('     the app quitting brings back its own duck, and only its own');
+console.log('     the popup\'s switch is told to the app after listen, and at every turn of it');

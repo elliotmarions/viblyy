@@ -64,6 +64,10 @@ public static class WindowsNativeHost
     /// later); otherwise the write lands in the package's private hive, where Chrome does
     /// not look.
     ///
+    /// The Store's package names the store's extension only. The development package and a
+    /// loose exe name the unpacked one too, which is what they are tried with
+    /// (<see cref="Packaged.IsStore"/>).
+    ///
     /// Not packaged but started from inside another app's package, the same happens to
     /// that app's hive. <see cref="Container"/> gets out before this runs.
     /// </summary>
@@ -74,7 +78,7 @@ public static class WindowsNativeHost
             folder ??= Packaged.DataFolder;
             Directory.CreateDirectory(folder);
             var manifest = ManifestIn(folder);
-            var text = NativeHost.HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath);
+            var text = NativeHost.HostManifest(Packaged.IsPackaged ? Packaged.AliasPath : exePath, unpacked: !Packaged.IsStore);
             if (!File.Exists(manifest) || File.ReadAllText(manifest) != text) File.WriteAllText(manifest, text);
             using var key = Registry.CurrentUser.CreateSubKey(keyPath);
             if (key.GetValue("") as string != manifest) key.SetValue("", manifest, RegistryValueKind.String);

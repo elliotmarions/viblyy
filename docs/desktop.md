@@ -63,15 +63,55 @@ A double click on the icon, *Open Viblyy* at the top of the menu, *Open Viblyy* 
 flyout, or starting the app again from the Start menu opens the window (D8). A start by hand opens it; a start with Windows
 does not — the icon, nothing more. It has two pages:
 
-- **Now** — whether the music is down, for how long and who answered; *Music back up now*;
-  the program that was turned down, with its own icon; one suggested next step; three
-  numbers — answers today, minutes of quiet reading today, days in a row; the music's level
-  over the last fifteen minutes, one dip per answer, named after the session; the sessions
-  it follows, each with *Follow only this* on hover; and today's answers as a list, the
-  latest first. Until the setup is done or skipped it is the setup instead (below).
-- **Settings** — the hooks (connected, and when the last signal came), Claude Desktop,
-  *What to do*, when the music goes down, *Turn down to*, which sessions move the music, *Start with
-  Windows*, *Theme*, the log, the privacy policy, quit.
+- **Now** — on the left, one card: what is playing, with its cover; how loud it is;
+  whether the music is down, for how long and who answered; *Music back up now*; the
+  music's level over the last fifteen minutes, one dip per answer, named after the session;
+  and three numbers as its foot — answers today, minutes of quiet reading today, days in a
+  row. On the right, two cards: the sessions it follows, each with *Follow only this* on
+  hover, and today's answers as a list, the latest first. One suggested next step stands
+  over both. Until the setup is done or skipped it is the setup instead (below).
+- **Settings** — three pages named down the left, each with a line that says how it
+  stands: **Music** (*What to do*, when the music goes down, *Turn down to*, which sessions
+  move the music), **Connections** (the hooks, WSL, Claude Desktop, music in Chrome, and
+  *Before you uninstall*) and **General** (*Start with Windows*, *Theme*, the account, the
+  log, the privacy policy). Quit is at the foot of that column.
+
+**Across the window, never down it** (2026-10-09, Elliot's choice, worked out in a preview
+before any of it was built). The window was 840 wide and as tall as Now needed, close to a
+square, and Settings was one column of fourteen rows to scroll. It opens at **1120 × 630**
+now, the proportion of a screen, and goes no narrower than **960 × 540**, the least at which
+both pages still stand side by side; on a screen smaller than that the page scrolls instead
+of stacking (`StatusWindow.Least`, `LayoutNow`, `LayoutSettings`). A size nobody dragged to
+is no longer fitted to the page: the page is fitted to the window.
+
+- **Now is two columns with one top and one bottom.** The music's card on the left is as
+  tall as the page; the sessions' card takes up to four rows (then "and 2 more") and
+  today's list takes what is left, with as many rows as fit before "and 12 earlier".
+- **The card moves with the music** (`HeroCard`). A duck and a restore are fades, so the
+  level, the dot at the end of the curve and the card's colour take the same 0.8 s: green
+  while the music plays, lavender while it is down. The bars on the cover move only while
+  something is heard playing. With Windows' animations off nothing moves.
+- **The track and its cover** come from Windows' media controls
+  (`MediaControls.TrackAsync`, through the same WASAPI/SMTC bridge as Pause), asked every
+  three seconds while the window or the flyout is open. They are drawn and forgotten: not
+  in the log, not in a file. A player that gives no cover gets a box in the brand's colours
+  with its own icon; so do the tabs, whose music is the extension's to name.
+- **The sentence under the title says who, and nothing else** (`WindowText.WhyShort`).
+  "The music comes back when you send your next message" stood there at every answer and
+  said the same thing each time. It is still whole while no session has been seen.
+- **Settings' tiles share the page**, the way the setup's do: three to a row, four as two
+  rows of two, and a row that is not full is shared out. Music has a picture over its
+  tiles — one answer, from the send to the next send, and the music's level through it —
+  which moves when a choice under it changes (`HowView`). The names are new: *Behaviour*
+  became Music, *Where Viblyy listens* Connections, and *Appearance*, *Account* and
+  *About* are General. *Start with Windows* moved there from Behaviour.
+
+**Not built or run when this was written.** The machine it was written on has no .NET SDK,
+and no CI run was spent on it; the first build is the first proof. The flyout keeps its
+shape (it shows the track and the cover, and the short sentence); an acrylic backdrop for
+it was left out, because WinForms' opaque painting fights it and it cannot be judged blind.
+The Mac's window has the same layout since the same day, written the same way; what
+differs there is in [`macos.md`](macos.md).
 
 **The first start is a setup that ends with the music going down** (2026-09-26, from a
 review of Wispr Flow's first run, whose team found that people who only tried it inside the
@@ -100,8 +140,9 @@ when the setup opens (`FitToNow`), and that was on the welcome, the shortest: 44
 the steps after it need 466 to 605, so eleven of the fifteen step-and-answer combinations
 had to be scrolled. `SetupCard.HeightFor` is now the tallest any step can be, whatever was
 answered — every row of *Connect*, the longest sentence a step can open with, the last
-step's hint — so the window opens at 840 × 605 and no step scrolls, at 720 wide and 1200
-too. *Back*, *Next* and *Skip setup* stay in one place from step to step; the tiles of the
+step's hint — so the window opened at 840 × 605 and no step scrolled, at 720 wide and 1200
+too. (Since 2026-10-09 the window is 1120 × 630 and the setup stands in its middle, at
+most 776 wide, the width it was drawn for.) *Back*, *Next* and *Skip setup* stay in one place from step to step; the tiles of the
 first three steps take the room they are given, drawn a size up with their names on one
 line across the row; the welcome stands in the middle.
 
@@ -114,7 +155,67 @@ heard the music. What is playing is known before any answer from the watchdog's 
 turned down, never a call, and a browser only while the extension is linked. It costs
 nothing to read, and is as old as one watchdog cycle, 1.3 s measured on the development
 machine. The tick is the moment's: music stopped before the answer is a number again,
-since there is then nothing to turn down. The Mac's setup has neither change yet.
+since there is then nothing to turn down. The Mac's setup has all three since the same day,
+in its own way ([`macos.md`](macos.md)): there the players are asked, not the audio.
+
+**The setup is laid out across** (2026-10-11), and so is the sign-in before it. Both were
+still a card 776 wide in the middle of a window whose pages had been laid out across it
+for two days, and the sign-in and the welcome were words on a plain card: nothing on
+either happened. What the steps ask and in what order is unchanged, and everything said of
+them above still holds, except where they stand.
+
+- *The sign-in and the welcome* are Now's two columns (`Cover`). On the left the mark and
+  the name (`Mark`, drawn from the icon's own stroke), the words and the buttons, over the
+  brand's colour fading out of one corner. On the right viblyy.com's demo, running
+  (`DemoStage`): a window with Claude in it over a player; a question is typed and sent
+  and the music comes up, the answer is written a word at a time, it is done and the music
+  steps back. A first try drew the answer as bars and the level as a curve, and was asked
+  what it was (Elliot, 2026-10-11); the site's demo needs no asking. What it shows at a
+  moment is a matter of the time alone (`DemoLoop` in Viblyy.Core, which both apps draw
+  from): the site's two questions and answers word for word, at the site's pace, with its
+  lots drawn the same every time. `tools/verify-demo-turns.mjs` holds the apps to the
+  site, so a word or a pause changed there fails here. Three things differ from the site,
+  on purpose: the player stands under the chat, the card being tall where the site is
+  wide; it says "Spotify" where the site says another tab, since the app turns a program
+  down; and the window keeps to its one face where the site sets two readouts in a second.
+  With Windows' animations turned off it stands still at one moment, as the site does for
+  `prefers-reduced-motion`.
+- *A cover's heading and its one button stand out* (Elliot, 2026-10-11: "basic font and
+  boring buttons"). The heading is the one place the window is bold: 40, the ramp's Title
+  large, in the display face's bold, as the site's is in its heaviest; and the welcome's
+  second line is in Georgia's italic, a face Windows and a Mac both have, so the two apps
+  are alike without a font carried in either. Chosen among four faces for that line, the
+  others a monospace, the light of the window's own, and a condensed. Both lines are in
+  the text's colour: the second in the music's two colours, green into lavender, and a
+  word underlined with the mark's stroke were both drawn and turned down the same day.
+  The heading is drawn as shapes (`Cover.Heading`), since GDI+ does not give the variable
+  face's weights by name and TextRenderer gives no second face on one baseline. The
+  button (`ButtonKind.Cover`) is taller, in the text's colour with the page's for its
+  ink, as the site's button is when pointed at, with an arrow that leans when pointed at.
+  Skip and Paste code stay as they were beside it.
+- *Every step after the welcome* is Settings: the steps named down the left (`StepItem`),
+  each with what was answered under it once it has been open and a tick that goes back to
+  it, *Skip setup* at that column's foot where Settings has Quit, and the open step on the
+  right with *Back* and *Next* at the bottom. The page is as tall as the window whatever it
+  shows, so `SetupCard.HeightFor` is gone, and "Step 2 of 5" with it: the column says it.
+  "When" and "What" are drawn by the picture over Settings' Music page (`HowView`), which
+  moves as a tile is chosen, in the place of a small picture in each tile; "Connect" is
+  the tiles of Settings' Connections page, each with its state in the corner; the last
+  step is the curve over the two things to do, as tiles and no longer a list beside it.
+- *The way to the extension.* Music in Chrome has a button, *Get the extension*, in the
+  setup's Connect step and on Settings' Connections page, while no browser is linked; and
+  the Now page's tip about Chrome has it for its button, where it said "Got it". It opens
+  the extension's page in the Chrome Web Store (`WindowText.ExtensionUrl`, the address the
+  site links to). The app cannot tell an extension that is not installed from one whose
+  link is off, so the link is what the button follows. The tip is not closed by it: it
+  goes by itself once a browser is linked.
+
+`desktop/Viblyy.Snap` draws the window to PNG files — the sign-in, every step, Now and
+Settings' Connections, in both themes — without bringing it up on the screen:
+`dotnet run --project desktop/Viblyy.Snap -- <folder>`, and `--film` for ten pictures a
+second of the demo's first turn. It is what the Mac's `Viblyy.Mac.Snap` is, and how this
+change was looked at: **as pictures at 100 %, never in the running app**, so the demo has
+been seen moment by moment and not moving, and nothing in the new setup has been clicked.
 
 Every choice is saved as it is made, so a setup left halfway still counts; *Skip setup* is
 on every step. It is kept as `SetupDone` in `HKCU\Software\Viblyy`. Someone who met Viblyy
@@ -166,6 +267,20 @@ extension's tokens, so the two products look like one. Every word is in `WindowT
 without a desktop like `TrayText`; the curve's history (`LevelHistory`) is built from the
 tracker's views and kept in memory only.
 
+**The glyphs are Viblyy's own** (2026-10-09, Elliot's choice, approved in a preview before
+any of it was built). Until then the window typed them from Segoe Fluent Icons, Windows'
+icon font. Now each is path data on a square of 16 — a line of 1.4 with round ends, like
+the curve in the mark, and after a bar what is filled — in `Glyph` (`Ui/Theme.cs`), read by
+`PathData` and drawn by `Shapes.Glyph` (`Ui/Controls.cs`). No icon font and no library.
+A glyph on a row or a tile is 20 px and one in a button or a tick's disc 14, where the
+font's were 16 and 12: the font's glyphs filled their square with a thin line, and these
+keep air round a thicker one. *Settings* is two sliders and not a cog, and *Theme* a disc
+half filled. The Mac window (`Viblyy.Mac/Ui/Icons.cs`) and the extension's two pages hold
+the same paths, and `tools/verify-glyphs.mjs` holds the three together, holds every path to
+what `PathData` can read, and fails if the Windows app names an icon font again.
+**Not built and not run**: written on a machine with no .NET SDK, so the Windows drawing
+has been seen only as the same paths in a browser.
+
 **Today's numbers are kept on disk** (2026-09-26, from the review of Wispr Flow's home,
 whose total words, words a minute and day streak lead its first page). `DailyTotals` counts
 an answer when the music comes back up, on the day it went down, with the seconds it stayed
@@ -204,6 +319,13 @@ nothing: the music is already up and the pause stays.
 If another app already holds the keys, the log says so and the menu shows no keys beside
 the command.
 
+The window names the keys in two places (2026-10-13; until then only the menu by the clock
+did, and Elliot found them nowhere). Under *Music back up now* on the Now page, while that
+button shows and is not *Resume*; the card keeps the line's height whether or not it shows,
+so the curve does not move at every answer. And as a tile of its own in Settings → Music,
+which is read, not set, and says *Not available* when another app holds the keys
+(`WindowState.Hotkey`).
+
 A pause brings the music back up and keeps answers from moving it until it runs out.
 Sessions are still followed while paused, so the window stays true.
 
@@ -224,17 +346,20 @@ capture of the real app — not a mock-up — made with `tools/msstore-screensho
 
 `VIBLYY_THEME=dark` or `light` picks the look without changing Windows' own setting.
 
-The four, taken 2026-09-29 for 1.0.2 at 125 % scale with Spotify playing, all dark:
+The four, taken 2026-10-15 for 1.0.4 at 125 % scale with Spotify playing, all dark, the
+window at its own size:
 
 ```
-compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1080 236
-compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 272 side
-compose.sh 3-welcome.png  setup1-dark.png   dark  "Tick where you use Claude." "Claude Code, Claude Desktop or Chrome. Viblyy sets up only those." 1180 270
-compose.sh 4-settings.png settings-dark.png dark  "Nothing to learn." "No account. Nothing sent over the network. Every setting on one page." 1010 232
+compose.sh 1-now.png      now-dark.png      dark  "Music drops when Claude answers." "And comes back the moment you send." 1300 236
+compose.sh 2-flyout.png   flyout-dark.png   dark  "One click from the clock." "See why the music is down, and bring it back up yourself." 460 282 side
+compose.sh 3-welcome.png  setup0-dark.png   dark  "Ready in a minute." "Claude Code, the Claude app or Chrome. Viblyy sets up only the ones you use." 1300 236
+compose.sh 4-settings.png settings-dark.png dark  "Set it once." "How far down, when, and for which sessions. Your account is just your email address." 1300 236
 ```
 
-1 and 2 after `stage.sh`, window at `-Height 880`; 3 as `VIBLYY_SETUP=show`, the first step
-with Claude Code and Claude Desktop ticked, `-Height 590`; 4 as `viblyy settings`, `-Height 1000`.
+1, 2 and 4 after `stage.sh`: 1 by a second start (`viblyy tray`), 4 by `viblyy settings`, and
+2 by `flyout.ps1`, which opens the flyout after an Alt key press and captures it: without
+the key press Windows keeps the focus where it was, and the flyout loses it at once and
+hides. 3 is the welcome, started as `VIBLYY_SETUP=show`.
 
 Taken from inside Claude Desktop, three things get into the picture. Viblyy started there
 leaves the container through Explorer and loses its environment, so start it with a `.cmd`
@@ -315,7 +440,7 @@ browser. So it passes on what it *decided*, and the app carries it out:
 | `duck` | `answer` | ducks at once, under either `DuckAt` — the extension's duckAt and grace chose the moment |
 | `restore` | `turn-start` | restores, as any send |
 | `release` (switched off, AI tab closed) | `session-end` | restores and forgets the tab |
-| `music` (after every duck, 1.0.8) | `music`, the names in `cwd` | nothing: the window's player only |
+| `music` (when what plays in the tabs changes; after every duck until 2026-10-13) | `music`, the names in `cwd` | nothing: the window's player only |
 
 **What the tabs held, by name (2026-09-28, extension 1.0.8).** The app never ducks a
 browser's own audio, so its player card could only name the programs it turned down
@@ -446,6 +571,14 @@ the port then stays: it connects to the app's second pipe, `viblyy-<SID>-out`
 | Restore | `{"event":"restore","from":"claude-code"}` | `act('restore')` → `restore()` |
 | (pipe closed: app quit or crashed) | `{"event":"gone"}`, from the relay | restores only if `duckedBy` is `desktop` |
 | any change in what the app is doing | `{"event":"state","surface":"claude-code","phase":"working","ducked":false,"paused":false}` (`NativeHost.StateForExtension`) | kept in `storage.session` for the popup; moves no music |
+
+**The popup's switch goes the other way** (2026-10-14). The port is the link's switch in
+Settings; the popup's on/off switch is another, and an extension switched off ignores every
+duck. The window still said "Linked". So after `listen`, and at every save of its settings,
+the extension sends `{"event":"switch","on":false}` on the port. The relay passes it to the
+inbox as `switch`, with its own process id as the session, and says it again when it
+reaches an app started later. `BrowserSwitches` counts the relays switched off, and forgets
+one whose process is gone. A link whose extensions are all off reads "Off in Chrome".
 
 **The state is for the popup** (2026-09-25). Someone working in Claude Code who opened the
 popup read "No AI tab is open yet": true of the browser, and not what Viblyy was doing for
@@ -635,6 +768,64 @@ the heuristic; `working` (a tool after what looked like the answer) went with it
 and a transcript that cannot be read. The send restores, as under `on-response-end`. Claude Desktop's
 chat keeps ducking at the end. The choice
 is kept in `HKCU\Software\Viblyy\DuckAt`, in the extension's words.
+
+**A task still running in the background, 2026-10-12.** Claude Code ends its turn when it
+has started something in the background (a build, a watch, a subagent) and is woken when
+that is done: `Stop` fires at once, and the turn that follows starts with a
+`UserPromptSubmit` of Claude Code's own. So "started, I will be back" ducked as a finished
+answer. Elliot asked for a choice, and Settings has it: **While a background task runs**,
+*Go down* (the default, and what the app always did) or *Stay up*
+(`HKCU\Software\Viblyy\WhileTasksRun`, `go-down` or `stay-up`).
+
+`Stop`'s input carries `background_tasks`, one entry for each task in flight and an empty
+list for none. Claude Code's hooks reference gives it as the way to tell "done" from
+"paused waiting for background work to wake it back up". `viblyy signal` counts the entries
+and sends the number as `tasks` on the `turn-end` (`SignalCommand.ParseHookInput`); an
+entry's description and command line are never looked at. Under *Stay up* an end whose
+`tasks` is above 0 is not an end: the session stays `Working`, no duck is scheduled, and
+the end that says 0 ducks after the usual grace.
+
+- **As it arrives** has the answer before `Stop` has said anything. So `PostToolUse` for a
+  tool call that started a task (`run_in_background` in its input, `async_launched` or a
+  `backgroundTaskId` in its result) sends `tasks: 1` on its `resumed`, and an answer written
+  while the session is thought to have a task waits for its end. The number is kept from
+  the last end and never taken down in between, because a send can be a task reporting back
+  or a person typing, and the hook does not say which. The last answer therefore ducks at
+  `Stop` plus the grace, not as it is written. An answer that did duck before any hook told
+  of a task comes back up at its end.
+- A permission prompt ducks as ever, and other sessions are not touched.
+- The Code tab's button stays unheard while its local session waits: that session is
+  `Working`, which is what `TwinHeld` asks.
+- **The price:** a task that never ends, such as a server left running, keeps its
+  session's answers from moving the music for as long as it runs.
+- **Not covered:** what has no hooks. A cloud session in the Code tab, claude.ai in the
+  browser and Codex duck at each end as before. `session_crons`, the scheduled wake-ups in
+  the same input, is not counted.
+
+Tried live on Elliot's PC the same day, each case read off the log, with Bash commands
+put in the background from a session in Claude Desktop's Code tab:
+
+- *Stay up*, both `DuckAt` choices: no duck at the end that left a task running, and a duck
+  1.2 s after the end that left none. That end is what proves `Stop` sends
+  `background_tasks`: without it the first end would have ducked.
+- *Stay up* and *As it arrives*: the answer written after a task had started moved nothing,
+  so the `PostToolUse` count arrived before the answer did.
+- Two tasks of 20 s and 50 s: up through the end after the first, down after the second.
+- A message typed while a task ran: its answer moved nothing.
+- Claude Desktop minimised throughout: the session file's "the turn was counted as
+  finished" (`CodeSessionFiles`) moved nothing while the task ran.
+- A task that failed (exit code 1) woke Claude Code like one that succeeded, and its end ducked.
+- A background subagent, which itself put its wait in the background: both counted, and
+  the music stayed up until the second was done.
+- *Go down*, both `DuckAt` choices: a duck at the end or the answer, the task running, as before.
+- Claude Code in a terminal (the binary Claude Desktop ships, run from PowerShell): the
+  same, start to end.
+
+Not tried: a permission prompt while a task runs (Elliot's sessions run in auto mode, so
+none was asked), and the Mac.
+
+Before that, the hooks on that PC named the exe of an older build, which sent no count, and
+the first end ducked. The hooks have to be connected again from the build being tried.
 
 **Recognising our own volume changes can be exact here, and in the browser it cannot.**
 The extension tells its own writes from the user's with a ~500 ms echo window and a value
