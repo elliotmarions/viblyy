@@ -224,6 +224,10 @@ public sealed class TrayApp : ApplicationContext
         // A browser named as out of reach goes when it stops, when another takes over, and
         // when an extension links: from then on the tabs are named by the extension.
         if (_player is { OutOfReach: true } heard && _host.Unlinked?.ProcessId != heard.Source?.ProcessId) _player = null;
+        // And the other way: the tabs the extension named go when no extension is linked and
+        // on, or the card went on naming them at their own volume as if in reach (2026-10-15,
+        // the extension switched off in its popup).
+        if (_player is { Side: NowPlaying.Side.Tabs } && _host.BrowserListeners == 0) _player = null;
         if (_player is null && _host.Playing is { IsBrowser: false } playing)
         {
             _player = Ui.Players.Of(playing);

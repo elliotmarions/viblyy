@@ -307,6 +307,8 @@ public sealed class MenuBarApp : Application
     /// </summary>
     private async Task RefreshTrackAsync()
     {
+        // The tabs the extension named go when no extension is linked and on, as on Windows.
+        if (_player is { Side: NowPlaying.Side.Tabs } && _host?.BrowserListeners is null or 0) _player = null;
         if (_trackBusy || _window is null || _player is not { Source: { } source } player) return;
         _trackBusy = true;
         try
