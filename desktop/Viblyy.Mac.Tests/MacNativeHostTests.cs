@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.IO.Pipes;
 using System.Text;
 
@@ -137,6 +138,33 @@ public sealed class MacNativeHostTests : IDisposable
         var written = MacNativeHost.Register("/Applications/Viblyy.app/Contents/MacOS/viblyy", _ => { }, support);
 
         Assert.Contains("/Applications/Viblyy.app", File.ReadAllText(Assert.Single(written)));
+    }
+
+    [Fact]
+    public async Task A_browser_installed_while_the_app_runs_is_registered_without_a_new_start()
+    {
+        var support = Path.Combine(_folder, "Application Support");
+        Directory.CreateDirectory(support);
+        var exe = "/Applications/Viblyy.app/Contents/MacOS/viblyy";
+        var logged = new ConcurrentQueue<string>();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+
+        var keeping = MacNativeHost.KeepRegisteredAsync(exe, logged.Enqueue, cts.Token, support, TimeSpan.FromMilliseconds(20));
+        Assert.Equal(["[viblyy/browser] no Chromium browser found to register with"], logged.ToList());
+
+        // Chrome's first start, after the app's.
+        Directory.CreateDirectory(Path.Combine(support, "Google", "Chrome"));
+        await UntilAsync(() => logged.Count == 2);
+        var manifest = Path.Combine(support, "Google", "Chrome", "NativeMessagingHosts", "com.viblyy.desktop.json");
+        Assert.Equal(NativeHost.HostManifest(exe), File.ReadAllText(manifest));
+
+        // Looked for again and again, and said once.
+        await Task.Delay(200);
+        await cts.CancelAsync();
+        await keeping.WaitAsync(Patience);
+        Assert.Equal(
+            ["[viblyy/browser] no Chromium browser found to register with", "[viblyy/browser] registered with Google/Chrome"],
+            logged.ToList());
     }
 
     private static async Task UntilAsync(Func<bool> condition)
