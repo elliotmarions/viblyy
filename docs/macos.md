@@ -692,6 +692,19 @@ empty, with a word in it and mid-answer: the tree Chromium gives before it is as
 `AXManualAccessibility` as they do for Claude Desktop, and the watcher is on
 (`MacHost.FollowChatGptChat`) with the Windows names, the likelier now. The app was in Swedish.
 
+The same evening, with build 134 (bfa5c47): `AXManualAccessibility` is not one this Chromium
+takes (-25205), and the watcher still saw twelve elements. `AXEnhancedUserInterface`,
+VoiceOver's way, answered -25208 and woke the tree all the same: 515 elements in 41 ms, a web
+area, 73 buttons, and the send button as `AXButton` named "Skicka" in both its description
+and its title. The watcher said the buttons were known again at 18:29:25, by the Windows
+names. Then two answers in the chat with Apple Music playing: the stop button showed at
+18:33:21.860 and went at 18:33:28.621, and Music was turned down 13 -> 2 at 18:33:30.992.
+The watcher and `viblyy look buttons` ask both ways since. A button's name in that tree is
+also each chat's title in the sidebar: the watcher compares names with its two lists and
+keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
+yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
+VoiceOver's switch costs the app CPU or changes how its windows move.
+
 ## Building it
 
 On Windows, to check that it compiles and to run its tests:
