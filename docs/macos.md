@@ -621,7 +621,10 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   - **The wide window, seen on a Mac for the first time**: as built. A Spotify tab shows
     "Spotify" and its icon and no track, as meant. Apple Music shows the title and the
     artist, and its icon in place of a cover, as meant. Music at 2 was turned down `2 -> 1`
-    and brought back `0 -> 2`: the two lines do not agree on where it was while down.
+    and brought back `0 -> 2`. The duck's line gives the level asked for and the restore's
+    the level read, so Music given 1 read 0, one lower, as Spotify reads at most levels
+    (`LandAsync`). 0 is within `Tolerance` of 1, so it was Viblyy's, and Music was back
+    at 2.
 
 **Not tried on that Mac**, and so still the Windows answers:
 
