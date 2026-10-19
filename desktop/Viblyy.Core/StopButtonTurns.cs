@@ -126,6 +126,11 @@ public sealed class StopButtonTurns
             }
             _covered = covered;
         }
+        // In front, a CPU given only says the answer was seen streaming, for a window covered
+        // after it (MinimisedAnswer.SeenInFront). The Mac ChatGPT watcher gives one; the others
+        // give none in front, and nothing changes for them.
+        if (!minimised && !covered && _present && cpu is { } front) _coveredAnswer.SeenInFront(front);
+
         if (!minimised && covered && _present)
         {
             if (cpu is { } sample && _coveredAnswer.Sample(sample, now))

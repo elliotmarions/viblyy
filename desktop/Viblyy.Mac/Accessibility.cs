@@ -81,6 +81,14 @@ internal sealed class AxApp : IDisposable
     public int Wake() => Native.AXUIElementSetAttributeValue(_app, Native.Names.ManualAccessibility, Native.True);
 
     /// <summary>
+    /// VoiceOver's way of asking, for a Chromium that does not take Electron's (<see cref="Wake"/>):
+    /// the ChatGPT app for Mac answered AXManualAccessibility with -25205, unsupported, and this
+    /// with -25208, and built its tree after this one all the same (2026-10-19: 12 elements
+    /// before, 515 after). So the answer is not the test of it; the tree is.
+    /// </summary>
+    public int WakeAsVoiceOver() => Native.AXUIElementSetAttributeValue(_app, Native.Names.EnhancedUserInterface, Native.True);
+
+    /// <summary>
     /// One look: whether any window is up, and the buttons in those that are. Null when the app
     /// did not answer, which is no look at all and must not be read as a window gone.
     /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
@@ -120,7 +128,10 @@ internal sealed class AxApp : IDisposable
 
     /// <summary>
     /// The app in front, the one the keyboard goes to, or null when macOS does not say. It is
-    /// what "behind another window" is read from, as the foreground window is on Windows.
+    /// what "behind another window" is read from, as the foreground window is on Windows. When
+    /// Accessibility does not say, the window list does (<see cref="Native.TopWindowOwner"/>):
+    /// with Chrome in front it answered -25212 every second, and a ChatGPT window behind Chrome
+    /// was taken for one in front (2026-10-20).
     /// </summary>
     public static int? FrontmostPid()
     {
@@ -128,7 +139,7 @@ internal sealed class AxApp : IDisposable
         try
         {
             Native.AXUIElementSetMessagingTimeout(system, 1f);
-            if (Native.AXUIElementCopyAttributeValue(system, Native.Names.FocusedApplication, out var front) != 0 || front == 0) return null;
+            if (Native.AXUIElementCopyAttributeValue(system, Native.Names.FocusedApplication, out var front) != 0 || front == 0) return Native.TopWindowOwner();
             try { return Native.AXUIElementGetPid(front, out var pid) == 0 ? pid : null; }
             finally { Native.CFRelease(front); }
         }
@@ -228,6 +239,7 @@ internal static class Native
         public static readonly nint Minimized = String("AXMinimized");
         public static readonly nint Hidden = String("AXHidden");
         public static readonly nint ManualAccessibility = String("AXManualAccessibility");
+        public static readonly nint EnhancedUserInterface = String("AXEnhancedUserInterface");
         public static readonly nint FocusedApplication = String("AXFocusedApplication");
         public static readonly nint Identifier = String("AXIdentifier");
         public static readonly nint Help = String("AXHelp");
@@ -255,6 +267,45 @@ internal static class Native
         {
             CFRelease(session);
         }
+    }
+
+    [DllImport(CoreGraphics)] private static extern nint CGWindowListCopyWindowInfo(uint option, uint relativeToWindow);
+    [DllImport(CoreFoundation)] private static extern byte CFNumberGetValue(nint number, nint type, out int value);
+
+    private const uint OnScreenOnly = 1, ExcludeDesktopElements = 16;   // kCGWindowListOption…
+    private const nint SInt32Type = 3;                                  // kCFNumberSInt32Type
+    private static readonly nint WindowLayer = String("kCGWindowLayer");
+    private static readonly nint WindowOwnerPid = String("kCGWindowOwnerPID");
+
+    /// <summary>
+    /// The app whose window is on top, from the window list, front to back, or null when there
+    /// is none. It needs no permission and reads no window's title. Layer 0 only: the menu bar,
+    /// the Dock and anything floating are on others. Measured 2026-10-20, beside
+    /// AXFocusedApplication once a second: the same app for ChatGPT, Finder and Terminal in
+    /// front, and Google Chrome where Accessibility said nothing.
+    /// </summary>
+    public static int? TopWindowOwner()
+    {
+        var windows = CGWindowListCopyWindowInfo(OnScreenOnly | ExcludeDesktopElements, 0);
+        if (windows == 0) return null;
+        try
+        {
+            var count = CFArrayGetCount(windows);
+            for (nint i = 0; i < count; i++)
+            {
+                var window = CFArrayGetValueAtIndex(windows, i);
+                if (Int(window, WindowLayer) != 0) continue;
+                return Int(window, WindowOwnerPid);
+            }
+            return null;
+        }
+        finally
+        {
+            CFRelease(windows);
+        }
+
+        static int? Int(nint dictionary, nint key) =>
+            CFDictionaryGetValue(dictionary, key) is var number and not 0 && CFNumberGetValue(number, SInt32Type, out var value) != 0 ? value : null;
     }
 
     /// <summary>A CFString the caller owns.</summary>

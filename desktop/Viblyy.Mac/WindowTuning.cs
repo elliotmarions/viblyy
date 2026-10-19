@@ -76,10 +76,12 @@ public sealed record WindowTuning(
         MinimisedAs.Still);
 
     /// <summary>
-    /// The ChatGPT app, with the names measured on Windows (<see cref="ChatGptShapes"/>). The
-    /// Mac app is another program than the Windows one, its own and not a web page in a
-    /// frame, so these are the likeliest of all to be wrong: `viblyy-ax-probe watch
-    /// com.openai.chat` says what they are. There is no Code tab; those two lists are empty.
+    /// The ChatGPT app, with the names measured on Windows (<see cref="ChatGptShapes"/>), which
+    /// the Mac app has too since it is Chromium: "Skicka" was found there on 2026-10-19. Its
+    /// tree stands still behind another window as Chromium's does, so covered is read off the
+    /// CPU as minimised is, by the renderers' own shape measured on the Mac that day
+    /// (<see cref="ChatGptShapes.MacRendererCpuFor"/>). There is no Code tab; those two lists
+    /// are empty.
     /// </summary>
     public static readonly WindowTuning ChatGpt = new(
         ChatGptShapes.StopLabels,
@@ -89,8 +91,8 @@ public sealed record WindowTuning(
         Buttons,
         TimeSpan.FromMilliseconds(500),
         TimeSpan.FromMilliseconds(150),
-        ChatGptShapes.MinimisedCpuFor(Environment.ProcessorCount),
-        CoveredAs.Shown,
+        ChatGptShapes.MacRendererCpuFor(Environment.ProcessorCount),
+        CoveredAs.Still,
         MinimisedAs.Still);
 
     /// <summary>The names in the file that were read, for the log: a number that is not the code's should not be a surprise later.</summary>

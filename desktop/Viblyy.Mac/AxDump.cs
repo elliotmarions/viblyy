@@ -26,6 +26,14 @@ public static class AxDump
             try
             {
                 Native.AXUIElementSetMessagingTimeout(app, 1f);
+                // Chromium builds its tree only when asked, and not at once (AxApp.Wake). The
+                // ChatGPT app for Mac is Chromium since it took Codex in, and showed its frame
+                // alone, twelve elements, until it was asked VoiceOver's way; it answered both
+                // ways with an error, and built the tree all the same (2026-10-19). So the wait
+                // is not left to the answers.
+                var woke = Native.AXUIElementSetAttributeValue(app, Native.Names.ManualAccessibility, Native.True);
+                var voiceOver = Native.AXUIElementSetAttributeValue(app, Native.Names.EnhancedUserInterface, Native.True);
+                Thread.Sleep(TimeSpan.FromSeconds(1));
                 var error = Native.AXUIElementCopyAttributeValue(app, Native.Names.Windows, out var windows);
                 if (error != 0 || windows == 0) return $"{processName} ({bundle}): no windows (AX error {error})";
                 var lines = new List<string>();
@@ -42,7 +50,7 @@ public static class AxDump
                     Native.CFRelease(windows);
                 }
                 var took = (DateTime.UtcNow - began).TotalMilliseconds;
-                var head = $"{processName} ({bundle}): {nodes} elements in {took:F0} ms";
+                var head = $"{processName} ({bundle}), AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, AXEnhancedUserInterface {(voiceOver == 0 ? "accepted" : $"error {voiceOver}")}: {nodes} elements in {took:F0} ms";
                 var counted = string.Join(", ", roles.OrderByDescending(r => r.Value).Select(r => $"{r.Key} {r.Value}"));
                 return $"{head}\nroles: {counted}\nbuttons (role | description | title | identifier | help | enabled):\n{string.Join("\n", lines)}";
 

@@ -28,6 +28,17 @@ public static class ChatGptShapes
     /// </summary>
     public static MinimisedAnswer.Shape MinimisedCpuFor(int cores) => InMilliseconds(cores, streamingFrom: 20, streamingTo: 1200, quietAt: 16, plateau: 2, quiet: 3);
 
+    /// <summary>
+    /// The Mac app's renderers on <paramref name="cores"/> logical processors, minimised,
+    /// covered or on another Space alike. The Mac app is Chromium (its helpers `Codex
+    /// (Renderer)`), and the answer is written in the renderers: measured on a Mac with eight,
+    /// 2026-10-19, they took 20–300 ms a second while an answer streamed in all three, mostly
+    /// 30–60, and 0–10 once it was done, where the app's own process stayed at 80–100 behind
+    /// another window, serving the watcher's reads. Three seconds in the band are a stream: the
+    /// answers were thirteen seconds long, and a short one should end too.
+    /// </summary>
+    public static MinimisedAnswer.Shape MacRendererCpuFor(int cores) => InMilliseconds(cores, streamingFrom: 15, streamingTo: 1200, quietAt: 12, plateau: 3, quiet: 3);
+
     /// <summary>A rule in CPU milliseconds a second, as the share of the machine the samples come in.</summary>
     private static MinimisedAnswer.Shape InMilliseconds(int cores, double streamingFrom, double streamingTo, double quietAt, int plateau, int quiet)
     {
