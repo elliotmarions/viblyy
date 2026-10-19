@@ -352,6 +352,35 @@ public sealed class ClaudeDesktopTests
     }
 
     [Fact]
+    public void A_chatgpt_answer_written_in_front_ends_when_the_window_is_covered_after_it()
+    {
+        var shape = ChatGptShapes.MacRendererCpuFor(8);
+        var turns = new StopButtonTurns(shape, covered: shape);
+        var at = new DateTimeOffset(2026, 10, 19, 23, 39, 51, TimeSpan.FromHours(2));
+        Assert.Equal("turn-start", turns.Observe(true, false, at));
+        // Streaming in front, the renderers at 500 ms a second.
+        for (var i = 1; i <= 5; i++) Assert.Null(turns.Observe(true, false, at.AddSeconds(i), cpu: 500 / 80.0));
+
+        // Covered once it was done: the tree stands still with the button in it, the renderers quiet.
+        var ended = Enumerable.Range(6, 20).First(i => turns.Observe(true, false, at.AddSeconds(i), cpu: 0, covered: true) is not null);
+
+        // Three seconds to settle, then three quiet ones.
+        Assert.Equal(11, ended);
+    }
+
+    [Fact]
+    public void A_chatgpt_answer_still_thought_about_when_the_window_is_covered_does_not_end_on_the_quiet()
+    {
+        var shape = ChatGptShapes.MacRendererCpuFor(8);
+        var turns = new StopButtonTurns(shape, covered: shape);
+        var at = new DateTimeOffset(2026, 10, 19, 23, 39, 51, TimeSpan.FromHours(2));
+        Assert.Equal("turn-start", turns.Observe(true, false, at));
+        Assert.Null(turns.Observe(true, false, at.AddSeconds(1), cpu: 0));
+
+        for (var i = 2; i < 40; i++) Assert.Null(turns.Observe(true, false, at.AddSeconds(i), cpu: 0, covered: true));
+    }
+
+    [Fact]
     public void A_button_known_is_a_stop_or_a_send_on_or_off()
     {
         var by = WindowTuning.ChatGpt;
