@@ -699,7 +699,11 @@ area, 73 buttons, and the send button as `AXButton` named "Skicka" in both its d
 and its title. The watcher said the buttons were known again at 18:29:25, by the Windows
 names. Then two answers in the chat with Apple Music playing: the stop button showed at
 18:33:21.860 and went at 18:33:28.621, and Music was turned down 13 -> 2 at 18:33:30.992.
-The watcher and `viblyy look buttons` ask both ways since. A button's name in that tree is
+The watcher and `viblyy look buttons` ask both ways since: with build 135 (f790ce4), the app
+quit and started after Viblyy, the watcher asked at 18:47:23.809 (-25205 and -25208 again),
+its first look was 11 elements, and the next answer was followed with nothing else asking:
+the stop button at 18:47:47.757 and gone at 18:47:53.754, and Music turned down 13 -> 2 at
+18:47:56.201. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
