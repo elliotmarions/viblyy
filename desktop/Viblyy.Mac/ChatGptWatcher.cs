@@ -33,6 +33,14 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
     /// <summary>The app's process, and its executable's name inside <c>ChatGPT.app</c>.</summary>
     public const string ProcessName = "ChatGPT";
 
+    /// <summary>
+    /// The helpers whose CPU says an answer is being written: Chromium writes it in its
+    /// renderers, and the app's own process stayed busy behind another window with nothing
+    /// written (<see cref="ChatGptShapes.MacRendererCpuFor"/>). Until 2026-10-19 the CPU was
+    /// read off `ChatGPT` alone, 0.05–0.6 % throughout, and no hidden answer ended.
+    /// </summary>
+    public const string RendererName = "Codex (Renderer)";
+
     /// <summary>As on Windows: a minute of the window shown without one known button, and the names are called unknown.</summary>
     public static readonly TimeSpan UnknownAfter = TimeSpan.FromMinutes(1);
 
@@ -55,10 +63,10 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
 
         var tuning = WindowTuning.ReadChatGpt();
         log($"reading by {tuning.Describe()}");
-        // Minimised and covered by the same shape: the Windows app had one for each, measured
-        // with a watcher that kept reading the covered tree. Until the Mac says otherwise.
+        // Minimised and covered by the same shape: on the Mac the renderers looked the same in
+        // both, and on another Space (2026-10-19).
         var turns = new StopButtonTurns(tuning.Cpu, covered: tuning.Cpu);
-        var cpuOf = new AppCpu(ProcessName);
+        var cpuOf = new AppCpu(RendererName);
         AxApp? app = null;
         Process? process = null;
         string? bundle = null;
