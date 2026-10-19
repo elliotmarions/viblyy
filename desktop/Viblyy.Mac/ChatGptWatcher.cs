@@ -191,11 +191,15 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                     wasShown = seen.Shown;
                     if (seen.Shown) wasPresent = buttons.Stop;
 
+                    // Through the whole turn, in front too: a window covered after the answer
+                    // was written is quiet from its first covered second, and the stream it
+                    // ends is the one seen in front (MinimisedAnswer.SeenInFront). Logged only
+                    // away from the window, where it is what decides.
                     double? cpu = null;
-                    if ((minimised || covered) && turns.InTurn)
+                    if (turns.InTurn)
                     {
                         cpu = cpuOf.Sample(bundle!, now);
-                        if (cpu is { } sampled) log($"cpu {sampled:F2} %");
+                        if (cpu is { } sampled && (minimised || covered)) log($"cpu {sampled:F2} %");
                     }
                     else cpuOf.Pause();
 
