@@ -717,7 +717,14 @@ in all three hidden states (mostly 30–60) and 0–10 once it was done, about 1
 and 19:00:57. `ChatGPT` itself stayed at 80–100 ms behind another window, nothing written.
 So the watcher reads the renderers (`ChatGptWatcher.RendererName`), by their own shape
 (`ChatGptShapes.MacRendererCpuFor`: above 15 ms a second for three seconds, then three at
-12 or under), and covered as still (`CoveredAs.Still`). Not tried yet with that. A button's name in that tree is
+12 or under), and covered as still (`CoveredAs.Still`). With build 136 (de79c90), late the
+same day: minimised and on another Space the end was read off the renderers while away,
+"the answer looks done" at 23:41:54 and 23:42:29, twelve and thirteen seconds after the
+send, and Music turned down each time. Covered it was not: the window went to and fro
+while the answer streamed (covered at 23:39:55, in front at :59, covered at 23:40:00), and
+by the time it stayed covered the renderers were at 0.00–0.07 % and no stream had been
+seen covered, so nothing could end it. Since then the renderers are read through the whole
+turn, and a stream seen in front counts for a covered end (`MinimisedAnswer.SeenInFront`). A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
