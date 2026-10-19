@@ -703,7 +703,21 @@ The watcher and `viblyy look buttons` ask both ways since: with build 135 (f790c
 quit and started after Viblyy, the watcher asked at 18:47:23.809 (-25205 and -25208 again),
 its first look was 11 elements, and the next answer was followed with nothing else asking:
 the stop button at 18:47:47.757 and gone at 18:47:53.754, and Music turned down 13 -> 2 at
-18:47:56.201. A button's name in that tree is
+18:47:56.201.
+
+Then the window away, the same evening and build: **none of the three ended.** Behind
+another window the button went only when the window was in front again, 90 s after the
+send: the tree stands still there, as Chromium's does, and the watcher read it as shown. On
+another Space and minimised there was no window to read, and the CPU, read off the
+`ChatGPT` process alone, was 0.05–0.6 % from the send to the return; the end the window
+showed then was catch-up, quiet by design. With every process in the bundle sampled once a
+second (`ps`), four answers of thirteen seconds, in front, minimised, covered and on another
+Space: the work is in the `Codex (Renderer)` helpers, 20–300 ms a second while it streamed
+in all three hidden states (mostly 30–60) and 0–10 once it was done, about 18:58:08, 18:59:08
+and 19:00:57. `ChatGPT` itself stayed at 80–100 ms behind another window, nothing written.
+So the watcher reads the renderers (`ChatGptWatcher.RendererName`), by their own shape
+(`ChatGptShapes.MacRendererCpuFor`: above 15 ms a second for three seconds, then three at
+12 or under), and covered as still (`CoveredAs.Still`). Not tried yet with that. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
