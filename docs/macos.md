@@ -683,6 +683,15 @@ title, identifier and help, the roles counted — run from a terminal that is al
 Accessibility, once with words in the box and once mid-answer. Its names go into
 `ChatGptShapes` for the Mac, and the watcher back on.
 
+**2026-10-19, the app is Chromium now.** ChatGPT 26.1013.40934 on the same Mac is an Electron
+app (`app.asar`, Chromium 155, `Codex Framework.framework`, bundle id `com.openai.codex`):
+it took Codex in, and is a web page in a frame as the Windows app is. `viblyy look buttons`
+found twelve elements, the window, eight groups and its three title-bar buttons, with the box
+empty, with a word in it and mid-answer: the tree Chromium gives before it is asked for one
+(point 5 above). Since then the watcher, `viblyy look` and `viblyy look buttons` set
+`AXManualAccessibility` as they do for Claude Desktop, and the watcher is on
+(`MacHost.FollowChatGptChat`) with the Windows names, the likelier now. The app was in Swedish.
+
 ## Building it
 
 On Windows, to check that it compiles and to run its tests:
