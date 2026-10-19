@@ -603,6 +603,25 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   Delete account, then Delete for good: the sign-in card came back, and with Spotify
   playing and an answer from Claude the music stayed up.
 
+- **Build 129 from `main` (fe0a30e), 2026-10-19**, the same Mac (M3, arm64, macOS 26.6.2),
+  installed from the notarized arm64 image with no earlier settings:
+  - **Sign-in through the browser**, after the security review of 2026-10-13: the browser
+    asked to open Viblyy, allowed, and signed in 11 s after the page opened
+    (16:55:39.988 → 16:55:50.768).
+  - **Chrome installed after Viblyy started is not linked until Viblyy starts again.** The
+    start said "no Chromium browser found to register with", and nothing reached the app
+    until it was quit and opened again ("registered with Google/Chrome", 17:03:16). Nothing
+    in the window says so.
+  - **The extension's switch**, 1.1.2 from the Web Store: linked at 17:03:50, a YouTube tab
+    named at 17:06:11; off in the popup at 17:06:49 gave "Off in Chrome", the tab gone from
+    the list and the music restored; on at 17:07:30 and the tab back. A turn's end turned
+    the tab down and the next message brought it up.
+  - **Open at login**: the "Background Items Added" notice and Login Items both said Viblyy.
+  - **The wide window, seen on a Mac for the first time**: as built. A Spotify tab shows
+    "Spotify" and its icon and no track, as meant. Apple Music shows the title and the
+    artist, and its icon in place of a cover, as meant. Music at 2 was turned down `2 -> 1`
+    and brought back `0 -> 2`: the two lines do not agree on where it was while down.
+
 **Not tried on that Mac**, and so still the Windows answers:
 
 1. Why the chat's CPU on another Space does not look like it does closed or hidden, and
