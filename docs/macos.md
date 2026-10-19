@@ -724,7 +724,16 @@ send, and Music turned down each time. Covered it was not: the window went to an
 while the answer streamed (covered at 23:39:55, in front at :59, covered at 23:40:00), and
 by the time it stayed covered the renderers were at 0.00–0.07 % and no stream had been
 seen covered, so nothing could end it. Since then the renderers are read through the whole
-turn, and a stream seen in front counts for a covered end (`MinimisedAnswer.SeenInFront`). A button's name in that tree is
+turn, and a stream seen in front counts for a covered end (`MinimisedAnswer.SeenInFront`).
+With build 137 (09da403) covered still did not end, and the log said why: `window in front`
+throughout, with Chrome in front. Asked once a second side by side (`front-app.py`, a
+terminal allowed under Accessibility), `AXFocusedApplication` named ChatGPT, Finder and
+Terminal in front, and for Chrome answered -25212, no value, every time; a front app not
+known is taken for the watched app, so the stale tree was read as shown. The window list
+(`CGWindowListCopyWindowInfo`, layer 0, front to back) named all four, Chrome too. Since
+then the window list answers when Accessibility does not (`Native.TopWindowOwner`). Covered
+by Finder it had ended as meant the same evening: behind at 23:59:48, the renderers at
+4.3–5.5 %, the end at 23:59:52. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
