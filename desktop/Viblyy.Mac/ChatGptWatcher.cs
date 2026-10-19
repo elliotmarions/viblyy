@@ -107,11 +107,14 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                             continue;
                         }
                         // Chromium builds its tree only when asked, and the app is Chromium
-                        // since it took Codex in: without this its tree was its frame alone,
-                        // twelve elements and no button of its own (2026-10-19).
+                        // since it took Codex in: unasked its tree was its frame alone, twelve
+                        // elements and no button of its own. It does not take Electron's way of
+                        // asking, and took VoiceOver's (2026-10-19); both are asked, for the
+                        // version that takes the other.
                         app = new AxApp(process.Id);
                         var woke = app.Wake();
-                        log($"following the ChatGPT app's window (pid {process.Id}, AXManualAccessibility: {(woke == 0 ? "accepted" : $"error {woke}")})");
+                        var voiceOver = app.WakeAsVoiceOver();
+                        log($"following the ChatGPT app's window (pid {process.Id}, AXManualAccessibility: {Said(woke)}, AXEnhancedUserInterface: {Said(voiceOver)})");
                     }
 
                     var began = Stopwatch.GetTimestamp();
@@ -218,6 +221,8 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         }
     }
 
+    private static string Said(int error) => error == 0 ? "accepted" : $"error {error}";
+
     /// <summary>Whether a look saw any button the names cover: the stop button, or a send button on or off.</summary>
     public static bool Known(ClaudeButtons buttons) => buttons.Stop || buttons.SendSeen;
 
@@ -231,11 +236,12 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         using (var app = new AxApp(process.Id))
         {
             var woke = app.Wake();
+            var voiceOver = app.WakeAsVoiceOver();
             var tuning = WindowTuning.ReadChatGpt();
             var began = Stopwatch.GetTimestamp();
             var look = app.Look(tuning);
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-            var head = $"ChatGPT app: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, reading by {tuning.Describe()}";
+            var head = $"ChatGPT app: pid {process.Id}, {bundle}, AXManualAccessibility {Said(woke)}, AXEnhancedUserInterface {Said(voiceOver)}, reading by {tuning.Describe()}";
             if (look is not { } seen) return $"{head}; no answer in {ms:F0} ms";
             if (!seen.Shown) return $"{head}; no window shown (minimised, hidden, closed, or the screen locked)";
             var b = seen.Buttons;
