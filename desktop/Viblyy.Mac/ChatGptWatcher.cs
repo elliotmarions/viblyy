@@ -10,11 +10,13 @@ namespace Viblyy.Mac;
 /// (<see cref="TurnTracker.HookTwin"/>).
 ///
 /// **Written before it was measured**, and further from its measurement than the Claude
-/// Desktop watcher is. The ChatGPT app for the Mac is its own program, drawn by macOS, not the
-/// web page in a frame that the Windows app is. So what is taken over from Windows — the
-/// buttons' names, the CPU's shape, a tree that stands still while minimised — is a first
-/// guess, each of them settable under <c>ChatGpt.*</c> in settings.json
-/// (<see cref="WindowTuning"/>), and docs/macos.md lists what the probe has to answer.
+/// Desktop watcher is. It was written for an app drawn by macOS, which the ChatGPT app for the
+/// Mac was until it took Codex in: on 2026-10-19 it was Chromium (`com.openai.codex`), a web
+/// page in a frame as the Windows app is, and its tree is asked for as Claude Desktop's is.
+/// What is taken over from Windows — the buttons' names, the CPU's shape, a tree that stands
+/// still while minimised — is still a first guess, each of them settable under
+/// <c>ChatGpt.*</c> in settings.json (<see cref="WindowTuning"/>), and docs/macos.md lists
+/// what the probe has to answer.
 ///
 /// There is no cache to end a hidden answer by, as Claude Desktop has: with no window on
 /// screen the CPU is all there is.
@@ -104,10 +106,12 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
                             ct.WaitHandle.WaitOne(LookForApp);
                             continue;
                         }
-                        // No AXManualAccessibility here: that is for Chromium, which builds
-                        // its tree only when asked. An app drawn by macOS always has one.
+                        // Chromium builds its tree only when asked, and the app is Chromium
+                        // since it took Codex in: without this its tree was its frame alone,
+                        // twelve elements and no button of its own (2026-10-19).
                         app = new AxApp(process.Id);
-                        log($"following the ChatGPT app's window (pid {process.Id})");
+                        var woke = app.Wake();
+                        log($"following the ChatGPT app's window (pid {process.Id}, AXManualAccessibility: {(woke == 0 ? "accepted" : $"error {woke}")})");
                     }
 
                     var began = Stopwatch.GetTimestamp();
@@ -226,11 +230,12 @@ public sealed class ChatGptWatcher(Action<Signal> post, Action<string> log)
         using (process)
         using (var app = new AxApp(process.Id))
         {
+            var woke = app.Wake();
             var tuning = WindowTuning.ReadChatGpt();
             var began = Stopwatch.GetTimestamp();
             var look = app.Look(tuning);
             var ms = Stopwatch.GetElapsedTime(began).TotalMilliseconds;
-            var head = $"ChatGPT app: pid {process.Id}, {bundle}, reading by {tuning.Describe()}";
+            var head = $"ChatGPT app: pid {process.Id}, {bundle}, AXManualAccessibility {(woke == 0 ? "accepted" : $"error {woke}")}, reading by {tuning.Describe()}";
             if (look is not { } seen) return $"{head}; no answer in {ms:F0} ms";
             if (!seen.Shown) return $"{head}; no window shown (minimised, hidden, closed, or the screen locked)";
             var b = seen.Buttons;
