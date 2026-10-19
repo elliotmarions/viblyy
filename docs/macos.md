@@ -611,7 +611,8 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
   - **Chrome installed after Viblyy started is not linked until Viblyy starts again.** The
     start said "no Chromium browser found to register with", and nothing reached the app
     until it was quit and opened again ("registered with Google/Chrome", 17:03:16). Nothing
-    in the window says so.
+    in the window says so. Since that day the app looks for a browser it has not registered
+    with every ten seconds while it runs (`MacNativeHost.KeepRegisteredAsync`).
   - **The extension's switch**, 1.1.2 from the Web Store: linked at 17:03:50, a YouTube tab
     named at 17:06:11; off in the popup at 17:06:49 gave "Off in Chrome", the tab gone from
     the list and the music restored; on at 17:07:30 and the tab back. A turn's end turned
