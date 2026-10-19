@@ -612,7 +612,10 @@ after `kill -9` with the music at 6, the next start put it back to 48 from the j
     start said "no Chromium browser found to register with", and nothing reached the app
     until it was quit and opened again ("registered with Google/Chrome", 17:03:16). Nothing
     in the window says so. Since that day the app looks for a browser it has not registered
-    with every ten seconds while it runs (`MacNativeHost.KeepRegisteredAsync`).
+    with every ten seconds while it runs (`MacNativeHost.KeepRegisteredAsync`). Tried with
+    build 131 (9b3e946) the same evening, Chrome's folder renamed while Viblyy started: "no
+    Chromium browser found" at 17:55:42.599, the folder back at 17:55:48, and "registered
+    with Google/Chrome" at 17:55:52.603, from the same process, the manifest written again.
   - **The extension's switch**, 1.1.2 from the Web Store: linked at 17:03:50, a YouTube tab
     named at 17:06:11; off in the popup at 17:06:49 gave "Off in Chrome", the tab gone from
     the list and the music restored; on at 17:07:30 and the tab back. A turn's end turned
