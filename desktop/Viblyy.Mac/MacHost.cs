@@ -138,10 +138,12 @@ public sealed class MacHost(
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 
         // The extension finds the relay through each browser's manifest; see MacNativeHost.
-        // Not from a disk image or a translocated copy: the manifest would name a path that
-        // is gone at the next start (RunsFrom).
+        // Written now, and for a browser installed later when it is there. Not from a disk
+        // image or a translocated copy: the manifest would name a path that is gone at the
+        // next start (RunsFrom).
+        var registering = Task.CompletedTask;
         if (RunsFrom.Line(RunsFrom.Here) is { } moveFirst) log($"[viblyy] {moveFirst}");
-        else MacNativeHost.Register(Environment.ProcessPath ?? "viblyy", log);
+        else registering = MacNativeHost.KeepRegisteredAsync(Environment.ProcessPath ?? "viblyy", log, ct);
         // The music in the browser's tabs, through the extension's relay. What the browser
         // caused itself is not sent back; NativeHost.ForExtension leaves it out.
         var outbox = new SocketOutbox(MacNativeHost.OutboxPath, m => log($"[viblyy/browser] {m}"));
@@ -220,6 +222,7 @@ public sealed class MacHost(
             await Settle(watchingCodex, "codex").ConfigureAwait(false);
             await Settle(watchingClaudeDesktop, "claude-desktop").ConfigureAwait(false);
             await Settle(watchingChatGpt, "chatgpt").ConfigureAwait(false);
+            await Settle(registering, "browser").ConfigureAwait(false);
             // Stopping must not leave the music down: a closed app is the one state from which
             // nothing will ever bring it back.
             executor.Complete();
