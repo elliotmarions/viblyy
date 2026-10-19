@@ -337,6 +337,21 @@ public sealed class ClaudeDesktopTests
     }
 
     [Fact]
+    public void A_minimised_chatgpt_answer_ends_on_its_renderers_cpu_as_measured_on_a_mac()
+    {
+        // The renderers' CPU in ms each second from the minimise, as ps read it on a Mac with
+        // eight cores, 2026-10-19 18:57:54: the answer streamed until about 18:58:07.
+        int[] ms = [120, 60, 310, 60, 40, 30, 40, 30, 30, 50, 30, 60, 110, 0, 0, 0, 10, 0, 0];
+        var answer = new MinimisedAnswer(ChatGptShapes.MacRendererCpuFor(8));
+        var at = new DateTimeOffset(2026, 10, 19, 18, 57, 54, TimeSpan.FromHours(2));
+
+        var ended = Enumerable.Range(0, ms.Length).First(i => answer.Sample(ms[i] / 80.0, at.AddSeconds(i)));
+
+        // Three quiet seconds after the last one of the stream, and not before.
+        Assert.Equal(15, ended);
+    }
+
+    [Fact]
     public void A_button_known_is_a_stop_or_a_send_on_or_off()
     {
         var by = WindowTuning.ChatGpt;
