@@ -81,6 +81,14 @@ internal sealed class AxApp : IDisposable
     public int Wake() => Native.AXUIElementSetAttributeValue(_app, Native.Names.ManualAccessibility, Native.True);
 
     /// <summary>
+    /// VoiceOver's way of asking, for a Chromium that does not take Electron's (<see cref="Wake"/>):
+    /// the ChatGPT app for Mac answered AXManualAccessibility with -25205, unsupported, and this
+    /// with -25208, and built its tree after this one all the same (2026-10-19: 12 elements
+    /// before, 515 after). So the answer is not the test of it; the tree is.
+    /// </summary>
+    public int WakeAsVoiceOver() => Native.AXUIElementSetAttributeValue(_app, Native.Names.EnhancedUserInterface, Native.True);
+
+    /// <summary>
     /// One look: whether any window is up, and the buttons in those that are. Null when the app
     /// did not answer, which is no look at all and must not be read as a window gone.
     /// A hidden app (Cmd+H) and one with every window minimised or closed are the same thing
@@ -228,6 +236,7 @@ internal static class Native
         public static readonly nint Minimized = String("AXMinimized");
         public static readonly nint Hidden = String("AXHidden");
         public static readonly nint ManualAccessibility = String("AXManualAccessibility");
+        public static readonly nint EnhancedUserInterface = String("AXEnhancedUserInterface");
         public static readonly nint FocusedApplication = String("AXFocusedApplication");
         public static readonly nint Identifier = String("AXIdentifier");
         public static readonly nint Help = String("AXHelp");
