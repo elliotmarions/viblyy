@@ -52,6 +52,46 @@ public static class MacNativeHost
     }
 
     /// <summary>
+    /// How often a browser installed after the start is looked for: a look is one
+    /// <c>Directory.Exists</c> for each of <see cref="BrowserFolders"/>. Chrome makes its folder at
+    /// its first start, before the extension can be added to it, so the manifest is there by the
+    /// time the extension asks for the app. Until 2026-10-19 the manifests were written at the
+    /// start only, and a Chrome installed while the app ran was not linked until the app was
+    /// started again (macos.md, Measured on a Mac).
+    /// </summary>
+    public static readonly TimeSpan LookAgainEvery = TimeSpan.FromSeconds(10);
+
+    /// <summary>The browsers whose folder is there, in the order of <see cref="BrowserFolders"/>.</summary>
+    public static IReadOnlyList<string> Installed(string? applicationSupport = null)
+    {
+        applicationSupport ??= Path.GetDirectoryName(MacPlatform.Folder)!;
+        return BrowserFolders.Where(b => Directory.Exists(Root(applicationSupport, b))).ToList();
+    }
+
+    /// <summary>
+    /// <see cref="Register"/> at the start, and again whenever a browser is there that was not at
+    /// the last look, until <paramref name="ct"/> is cancelled. The log says the start and each
+    /// browser that came, and nothing on the looks in between.
+    /// </summary>
+    public static async Task KeepRegisteredAsync(string exePath, Action<string> log, CancellationToken ct,
+        string? applicationSupport = null, TimeSpan? every = null)
+    {
+        var known = Installed(applicationSupport);
+        Register(exePath, log, applicationSupport);
+        using var timer = new PeriodicTimer(every ?? LookAgainEvery);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                var now = Installed(applicationSupport);
+                if (now.Except(known).Any()) Register(exePath, log, applicationSupport);
+                known = now;
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
     /// Tells each installed browser where the host is. Written at every start, so an app that
     /// was moved (to Applications, from Downloads) is found again. Returns the manifests
     /// written or already right.
@@ -64,7 +104,7 @@ public static class MacNativeHost
         var names = new List<string>();
         foreach (var browser in BrowserFolders)
         {
-            var root = Path.Combine([applicationSupport, .. browser.Split('/')]);
+            var root = Root(applicationSupport, browser);
             if (!Directory.Exists(root)) continue;
             var manifest = Path.Combine(root, "NativeMessagingHosts", NativeHost.Name + ".json");
             try
@@ -84,4 +124,7 @@ public static class MacNativeHost
             : $"[viblyy/browser] registered with {string.Join(", ", names)}");
         return done;
     }
+
+    private static string Root(string applicationSupport, string browser) =>
+        Path.Combine([applicationSupport, .. browser.Split('/')]);
 }
