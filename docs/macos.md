@@ -733,7 +733,14 @@ known is taken for the watched app, so the stale tree was read as shown. The win
 (`CGWindowListCopyWindowInfo`, layer 0, front to back) named all four, Chrome too. Since
 then the window list answers when Accessibility does not (`Native.TopWindowOwner`). Covered
 by Finder it had ended as meant the same evening: behind at 23:59:48, the renderers at
-4.3–5.5 %, the end at 23:59:52. A button's name in that tree is
+4.3–5.5 %, the end at 23:59:52.
+
+With build 138 (18305ad), 2026-10-20, Chrome brought in front a second after the send, twice:
+`window behind another app` at 00:15:24 and 00:16:00, "the answer looks done … behind
+another app" at 00:15:41 and 00:16:12, and Music turned down 17 -> 3 at 00:15:44 and
+00:16:15, with Chrome still in front. So the chat is followed in front, covered, minimised
+and on another Space. Not measured: the app in English, a long answer with a search in it,
+an Intel Mac, and the CPU that reading the renderers once a second through a turn costs. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
