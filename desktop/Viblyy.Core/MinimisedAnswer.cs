@@ -69,6 +69,25 @@ public sealed class MinimisedAnswer
     private bool _gap;
     private int _quiet;
     private DateTimeOffset? _minimisedAt;
+    private int _frontRun;
+
+    /// <summary>
+    /// One second of the app's CPU with its window in front, where its button says the end and
+    /// nothing is decided here. It only counts toward the stream: an answer that streamed in
+    /// front and was covered after it was done is quiet from the first covered second, so no
+    /// stream was seen while covered and the turn never ended (the ChatGPT app on a Mac,
+    /// 2026-10-19, the window to and fro while the answer streamed). The price: three seconds
+    /// of anything else in the band in front, a scroll or a repaint, count as a stream too, and
+    /// a model still thinking when the window is covered after them ends three quiet seconds in.
+    /// </summary>
+    public void SeenInFront(double cpu)
+    {
+        if (cpu > _shape.StreamingFrom && cpu < _shape.StreamingTo)
+        {
+            if (++_frontRun >= _shape.Plateau) _streamed = true;
+        }
+        else _frontRun = 0;
+    }
 
     /// <summary>
     /// One second of Claude Desktop's CPU while it is minimised, in percent of the whole
@@ -122,5 +141,6 @@ public sealed class MinimisedAnswer
     {
         Restored();
         _streamed = false;
+        _frontRun = 0;
     }
 }
