@@ -739,8 +739,25 @@ With build 138 (18305ad), 2026-10-20, Chrome brought in front a second after the
 `window behind another app` at 00:15:24 and 00:16:00, "the answer looks done … behind
 another app" at 00:15:41 and 00:16:12, and Music turned down 17 -> 3 at 00:15:44 and
 00:16:15, with Chrome still in front. So the chat is followed in front, covered, minimised
-and on another Space. Not measured: the app in English, a long answer with a search in it,
-an Intel Mac, and the CPU that reading the renderers once a second through a turn costs. A button's name in that tree is
+and on another Space. Not measured: a long answer with a search in it, an Intel Mac, and
+the CPU that reading the renderers once a second through a turn costs.
+
+2026-10-20, with the published 0.1.1: the app set to English (per app, under Language &
+Region), started again and running with `--lang=en-US`. The chat's stop button showed at
+10:58:08 and went at 10:58:13, with no Codex file in the turn, and Music was turned down
+11 -> 2; the same at 10:58:23. The Windows names cover the app in both languages.
+
+The published x64 image the same morning, on this Mac through Rosetta 2, installed for it
+(`/usr/libexec/rosetta/runtime` in the process): notarized, 0.1.1, started, registered with
+Chrome, followed Claude Desktop (`AXManualAccessibility` accepted) and the ChatGPT app, and
+turned Music down at the end of a Claude Code turn and of a ChatGPT answer in front
+(11:04:34, 9 -> 1). Minimised, nothing ended: the renderers read 0.00–0.05 % from the
+minimise to the return, where the arm64 build read 0.3–1.3 % for the same. Most likely the
+timebase: a process under Rosetta turns the CPU times it reads into time by its own, 1/1,
+while those of the native renderers are counted in Apple silicon's ticks, 125/3 ns each, so
+they read about 42 times low. On an Intel Mac both are nanoseconds, so this is the x64 image
+on Apple silicon, not Intel, which is still not measured. Someone on Apple silicon who
+downloads the Intel image loses every end read off the CPU: minimised, covered, another Space. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
