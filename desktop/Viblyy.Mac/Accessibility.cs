@@ -188,6 +188,7 @@ internal static class Native
     private const string ApplicationServices = "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices";
     private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
     private const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+    private const string Libc = "libc";
     private const uint Utf8 = 0x08000100;   // kCFStringEncodingUTF8
 
     /// <summary>kAXErrorNoValue: the attribute is there and empty, as AXWindows is with no window.</summary>
@@ -306,6 +307,30 @@ internal static class Native
 
         static int? Int(nint dictionary, nint key) =>
             CFDictionaryGetValue(dictionary, key) is var number and not 0 && CFNumberGetValue(number, SInt32Type, out var value) != 0 ? value : null;
+    }
+
+    [DllImport(Libc)] private static extern int sysctlbyname(byte[] name, out int value, ref nint size, nint newValue, nint newSize);
+    [DllImport(Libc)] private static extern int sysctlbyname(byte[] name, out long value, ref nint size, nint newValue, nint newSize);
+
+    /// <summary>
+    /// Whether this process is translated by Rosetta 2 (<see cref="Rosetta"/>): sysctl.proc_translated
+    /// is 1 then, 0 for a native process on Apple silicon, and not there at all on an Intel Mac.
+    /// Measured on an M3, 2026-10-20: 0 for arm64 and 1 for x86_64.
+    /// </summary>
+    public static bool Translated()
+    {
+        nint size = sizeof(int);
+        return sysctlbyname("sysctl.proc_translated\0"u8.ToArray(), out int value, ref size, 0, 0) == 0 && value == 1;
+    }
+
+    /// <summary>
+    /// The chip's ticks a second, hw.tbfrequency, or 0 when it does not say. Rosetta leaves it as
+    /// it is, unlike mach_timebase_info: 24,000,000 on an M3 for arm64 and x86_64 alike (2026-10-20).
+    /// </summary>
+    public static long TickFrequency()
+    {
+        nint size = sizeof(long);
+        return sysctlbyname("hw.tbfrequency\0"u8.ToArray(), out long value, ref size, 0, 0) == 0 && size == sizeof(long) ? value : 0;
     }
 
     /// <summary>A CFString the caller owns.</summary>
