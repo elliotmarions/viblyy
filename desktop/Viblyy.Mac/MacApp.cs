@@ -60,8 +60,10 @@ public sealed class AppCpu(string namePrefix)
         if (_lastAt is { } last && now - last < Every) return null;
 
         var total = Total(bundle);
+        // Viblyy for Intel on Apple silicon is handed the renderers' ticks as nanoseconds,
+        // 42 times low, and puts them right here (Rosetta).
         double? share = _lastAt is { } at
-            ? (total - _lastTotal).TotalMilliseconds / (now - at).TotalMilliseconds / Environment.ProcessorCount * 100
+            ? (total - _lastTotal).TotalMilliseconds * Rosetta.CpuScale / (now - at).TotalMilliseconds / Environment.ProcessorCount * 100
             : null;
         _lastTotal = total;
         _lastAt = now;
