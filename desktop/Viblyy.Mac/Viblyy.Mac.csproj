@@ -15,7 +15,7 @@
     <AssemblyName>viblyy</AssemblyName>
     <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
     <!-- Shown in Settings and written into Info.plist by tools/pack-macos.sh. -->
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <ApplicationManifest></ApplicationManifest>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
