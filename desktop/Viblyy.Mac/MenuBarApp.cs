@@ -390,6 +390,7 @@ public sealed class MenuBarApp : Application
             AccountProblem: Account.Problem,
             NewVersion: Updates?.Available is { } release ? $"Viblyy {Updates.Show(release.Version)}" : null,
             MoveBody: RunsFrom.Body(RunsFrom.Here),
+            Translated: Rosetta.Translated,
             Version: Version);
     }
 
@@ -458,7 +459,8 @@ public sealed class MenuBarApp : Application
         OpenPrivacy: () => OpenUrl("https://viblyy.com/privacy"),
         Quit: () => _ = QuitAsync(),
         LookForMusic: () => _host?.LookForMusic(),
-        OpenExtension: () => OpenUrl(WindowText.ExtensionUrl));
+        OpenExtension: () => OpenUrl(WindowText.ExtensionUrl),
+        OpenAppleSilicon: () => OpenUrl(Rosetta.DownloadUrl));
 
     public async Task QuitAsync()
     {
