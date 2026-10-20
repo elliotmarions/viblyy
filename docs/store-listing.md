@@ -429,6 +429,8 @@ how much of each field the curve may take, and fails if any of them ever turns u
    **clean Chrome profile**, and confirm the install prompt lists only the named sites.
 5. One duck-and-restore per AI surface against one music service.
 6. Follow the privacy link from the settings page and confirm it resolves to the Viblyy copy.
+7. When the version is through review and in the store, add it to
+   [`site/changelog.html`](../site/changelog.html), under "Viblyy for Chrome".
 
 Expect review to take days to weeks. It is explicitly slower for a new developer with a
 new extension, which is what this is.

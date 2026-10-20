@@ -180,7 +180,8 @@ before anything is read:
   far down, Open at login (a LaunchAgent), the theme, the account, updates, the log —
   and one of its own, Spotify and Apple Music. `desktop/Viblyy.Mac.Snap` draws both pages
   and every step of the setup in both themes to PNG files with no screen: `dotnet run --project desktop/Viblyy.Mac.Snap
-  -- <folder>`.
+  -- <folder>`. With `--scale 2` they are drawn at twice the size; the picture on the site's
+  Mac page (`site/img/mac-now.webp`) is `now-dark.png` drawn that way.
 - The same CLI as on Windows: `viblyy`, `settings`, `quit`, `run`, `signal`, `hooks`, and
   `look`, which says what Viblyy sees of Claude Desktop's window right now.
 - **The account**, as on Windows ([`accounts.md`](accounts.md)): nothing moves the music until
@@ -816,7 +817,9 @@ release. Each release is also kept under its version (`Viblyy-0.1.0-arm64.dmg`).
 2. Actions → desktop-macos → Run workflow on `main`, with *Publish* ticked. It packs, starts,
    notarizes and publishes; it refuses without a Developer ID or off `main`.
 3. Check both links download, then raise `version` in `site/mac/latest.json` and merge it. The
-   copies out there are told about the new version from that moment, and not before.
+   copies out there are told about the new version from that moment, and not before. In the
+   same change, add the version to [`site/changelog.html`](../site/changelog.html), under
+   "Viblyy for Mac".
 
 ## Signing and notarizing
 

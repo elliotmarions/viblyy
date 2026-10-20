@@ -75,11 +75,26 @@ a { color: inherit; }
   letter-spacing: -0.01em;
 }
 .brand svg { width: 30px; height: 30px; display: block; }
-.nav-links { display: flex; gap: 28px; font-size: 15px; }
-.nav-links a { text-decoration: none; color: var(--text-2); }
+.nav-links { display: flex; gap: 28px; margin-left: auto; font-size: 15px; }
+.nav-links a { text-decoration: none; color: var(--text-2); white-space: nowrap; }
 .nav-links a:hover,
 .nav-links a[aria-current="page"] { color: var(--text); }
 .nav-links a[aria-current="page"] { font-weight: 600; }
+/* The way to the store, on every page. The hero's button in small: the same outline, the
+   same turn on hover. It sits outside the list of pages because it leaves the site. */
+.nav-cta {
+  margin-left: 28px;
+  padding: 8px 16px;
+  border: 1.5px solid var(--text);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.18s, color 0.18s;
+}
+.nav-cta:hover { background: var(--text); color: var(--bg); }
 
 /* The faint volume curves behind a headline, borrowed from Lens (lens.xyz). */
 .hero-lines {
@@ -111,23 +126,43 @@ a { color: inherit; }
 .cta small { display: block; font-size: 12px; line-height: 1.1; font-weight: 500; }
 .cta strong { display: block; font-size: 20px; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; }
 
+/* ---------- a picture of the app ---------- */
+/* The whole window, as the app draws it. The frame is the page's, not the app's: the picture
+   is the window's inside, without the title bar the system puts on it. */
+.shot { max-width: 1080px; margin: 60px auto 0; padding: 0 24px; }
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.shot figcaption { margin: 16px 0 0; text-align: center; font-size: 13px; color: var(--text-3); }
+
 /* ---------- footer ---------- */
+/* What the site is, and every page of it, sorted by what a visitor came for. The nav is
+   one landmark; its three columns are laid out by the footer's own grid. */
 .site-foot {
   max-width: 1040px;
   margin: 88px auto 0;
-  padding: 26px 24px 40px;
+  padding: 40px 24px 48px;
   border-top: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) repeat(3, minmax(0, 1fr));
+  gap: 32px 40px;
   font-size: 14px;
   color: var(--text-3);
 }
-.site-foot nav { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.foot-about .brand { font-size: 17px; color: var(--text); }
+.foot-about .brand svg { width: 26px; height: 26px; }
+.foot-about p { margin: 14px 0 0; max-width: 36ch; line-height: 1.55; }
+.site-foot nav { display: contents; }
+.foot-col { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.foot-head { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .site-foot a { text-decoration: none; }
-.site-foot a:hover,
-.site-foot a[aria-current="page"] { color: var(--text); }
+.foot-col a:hover,
+.foot-col a[aria-current="page"] { color: var(--text); }
 
 /* ---------- the pages that are mostly words ---------- */
 .page-head {
@@ -157,8 +192,19 @@ a { color: inherit; }
 .doc a:hover { color: var(--text); }
 
 @media (max-width: 760px) {
-  .nav-links { gap: 18px; }
+  /* Five pages and a button do not fit beside the name on a phone. The name and the button
+     keep the first row; the pages take a row of their own under it. */
+  .nav { flex-wrap: wrap; row-gap: 16px; }
+  .nav-cta { margin-left: auto; }
+  .nav-links { order: 3; flex-basis: 100%; margin-left: 0; justify-content: space-between; gap: 14px; }
   .page-head { padding-top: 36px; }
+  .site-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 32px; }
+  .foot-about { grid-column: 1 / -1; }
+}
+/* The narrowest phones: the list of services gives way. It is still under the demo and in
+   the footer. */
+@media (max-width: 430px) {
+  .nav-links .nav-wide { display: none; }
 }
 
 /* Finger-sized hit areas wherever the pointer is a thumb — a phone held sideways is still
@@ -168,8 +214,9 @@ a { color: inherit; }
 @media (hover: none) and (pointer: coarse) {
   .brand { padding-block: 7px; margin-block: -7px; }
   .nav-links a { display: inline-block; padding-block: 11px; margin-block: -11px; }
-  .site-foot nav { gap: 26px 24px; }
-  .site-foot nav a { display: inline-block; padding-block: 12px; margin-block: -12px; }
+  .foot-col { gap: 0; }
+  .foot-head { margin-bottom: 4px; }
+  .foot-col a { padding-block: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

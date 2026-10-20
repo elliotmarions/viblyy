@@ -27,6 +27,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="site.css">
+<!-- Before anything is drawn: what scrolling reveals is hidden only where a script runs. -->
+<script>document.documentElement.classList.add('js');</script>
 <!--
   What the page is, in the one vocabulary a search engine reads without guessing. Kept to
   what can be checked against the product: the name, the address, what it runs in, where
@@ -59,7 +61,7 @@
         "Brings the music back when you send the next message",
         "Turns down to 1–60% of the volume, or pauses",
         "Works with Claude, Claude Code, Cowork, ChatGPT, Gemini, Perplexity and Copilot",
-        "Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp in the browser",
+        "Works with anything playing in a Chrome tab: music, radio, podcasts, video",
         "No account, no ads, no analytics"
       ],
       "isAccessibleForFree": true,
@@ -91,10 +93,10 @@
         },
         {
           "@type": "Question",
-          "name": "Which music services does it turn down?",
+          "name": "What does it turn down?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. Music comes first, but video counts too: a YouTube video is turned down the same way, and Viblyy for Windows does the same for films and series in apps such as Netflix."
+            "text": "Anything that plays in a Chrome tab: music, radio, podcasts, video. The large music sites are followed from the start. On any other site, open Viblyy once while it plays and choose Allow, and that site is turned down from then on. For programs outside the browser there is Viblyy Desktop for Windows and Mac."
           }
         },
         {
@@ -145,47 +147,15 @@
     text-wrap: balance;
     max-width: 14ch;
   }
-  .switch {
-    margin: 34px auto 0;
-    display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 6px 30px;
+  /* The headline is a promise; this is what the thing is, for someone who has never heard
+     of it. */
+  .hero .lede {
+    margin: 20px auto 0;
+    max-width: 48ch;
+    font-size: 19px;
+    color: var(--text-2);
+    text-wrap: balance;
   }
-  .switch button {
-    position: relative;
-    appearance: none;
-    border: 0;
-    background: none;
-    padding: 4px 2px 16px;
-    font: 500 19px/1.2 var(--font);
-    color: var(--text-3);
-    cursor: pointer;
-    transition: color 0.2s;
-  }
-  .switch button:hover { color: var(--text-2); }
-  .switch button[aria-pressed="true"] { color: var(--text); }
-  .switch .underline {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    width: 46px;
-    height: 12px;
-    transform: translateX(-50%);
-    opacity: 0;
-    transition: opacity 0.2s;
-  }
-  .switch button[aria-pressed="true"] .underline { opacity: 1; }
-  .switch .underline path {
-    stroke: var(--svc);
-    stroke-dasharray: 80;
-    stroke-dashoffset: 80;
-  }
-  .switch button[aria-pressed="true"] .underline path {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 0.6s cubic-bezier(.3,.7,.2,1);
-  }
-
   .cta-row {
     margin: 30px auto 0;
     display: flex;
@@ -193,11 +163,11 @@
     flex-wrap: wrap;
     gap: 12px;
   }
-  /* The desktop apps: the same shape as the store button, one step quieter, so the
-     extension, which needs nothing else, stays the loudest. */
-  .cta-soon { border-color: var(--line); color: var(--text-2); }
-  .cta-soon small { color: var(--text-3); }
-  .cta-soon:hover { background: var(--surface); border-color: var(--text-3); color: var(--text); }
+  /* The extension needs nothing else, so its button is the filled one. The desktop apps'
+     are buttons like it, in outline. Until 2026-10-12 they were a step quieter, in grey,
+     and read as switched off rather than as second. */
+  .cta-main { background: var(--text); color: var(--bg); }
+  .cta-main:hover { background: transparent; color: var(--text); }
 
   /* ---------- demo window ---------- */
   .stage {
@@ -205,6 +175,28 @@
     margin: 64px auto 0;
     padding: 0 24px;
   }
+  /* The way to hear it. Viblyy's value is heard, not seen, and a page may not make a sound
+     until it is asked to: so this asks. Above the window, where the eye already is. */
+  .hear-row { display: flex; justify-content: center; margin-bottom: 18px; }
+  .hear {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px 10px 14px;
+    border: 1.5px solid var(--svc);
+    border-radius: 99px;
+    background: color-mix(in srgb, var(--svc) 14%, transparent);
+    font: 600 16px/1.2 var(--font);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.18s;
+  }
+  .hear:hover { background: color-mix(in srgb, var(--svc) 26%, transparent); }
+  .hear svg { width: 22px; height: 22px; flex: none; }
+  .hear .waves { opacity: 0.35; transition: opacity 0.2s; }
+  .hear[aria-pressed="true"] .waves { opacity: 1; }
+  .hear[hidden] { display: none; }
   .window {
     background: var(--bg);
     border: 1px solid var(--line);
@@ -417,6 +409,55 @@
   .tune-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
   .tune-item b { font-weight: 600; color: var(--text); }
 
+  /* ---------- what it looks at ---------- */
+  /* Beside the cards above and the list below, a third shape: the claim on the left, what
+     stands behind it on the right. Every line here is the policy's, in fewer words. */
+  .keeps {
+    max-width: 1040px;
+    margin: 104px auto 0;
+    padding: 0 24px;
+    display: grid;
+    grid-template-columns: 5fr 6fr;
+    gap: 24px 64px;
+    align-items: start;
+  }
+  .keeps h2 {
+    margin: 0;
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .keeps-lead { margin: 16px 0 0; font-size: 17px; line-height: 1.6; color: var(--text-2); max-width: 38ch; }
+  .keeps-link { display: inline-block; margin-top: 18px; font-size: 15px; font-weight: 600; color: var(--brand-ink); text-underline-offset: 3px; }
+  .keeps-link:hover { color: var(--text); }
+  .keeps-item { padding: 18px 0; border-top: 1px solid var(--line); }
+  .keeps-item:last-child { border-bottom: 1px solid var(--line); }
+  .keeps-item h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .keeps-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
+
+  /* ---------- the way out ---------- */
+  /* The page ended on a question. It ends on the three buttons it began with. */
+  .last {
+    max-width: 992px;
+    margin: 104px auto 0;
+    padding: 56px 24px 60px;
+    text-align: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+  }
+  .last h2 {
+    margin: 0;
+    font-size: clamp(28px, 3.6vw, 40px);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  .last p { margin: 14px auto 0; max-width: 44ch; font-size: 17px; color: var(--text-2); text-wrap: balance; }
+
   /* ---------- questions ---------- */
   .ask { max-width: 760px; margin: 104px auto 0; padding: 0 24px; }
   .ask h2 {
@@ -432,10 +473,86 @@
   .ask-item h3 { margin: 0 0 6px; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
   .ask-item p { margin: 0; font-size: 15.5px; line-height: 1.6; color: var(--text-2); }
 
+  /* ---------- motion ---------- */
+  /* Until 2026-10-13 the demo was the only thing on the page that moved, and the page stood
+     finished at the first frame. Three things move now, and each says something:
+
+     - The arrival. The page is laid out in the order it is read: the header, the headline
+       a line at a time, what the thing is, the three buttons, then the window.
+     - The curves behind the headline are the music in the demo. They swell and turn green
+       while it plays, and lie nearly flat, in the brand's lavender, while it is down. So
+       does the light behind the headline and around the window.
+     - What is further down comes into place as it is scrolled to, once.
+
+     All of it is inside no-preference: with reduced motion nothing is hidden and nothing
+     moves (site.css stops every animation there as well). What scrolling reveals is hidden
+     only under .js, which the first script on the page sets, so a page whose script did
+     not run shows everything. */
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: -90px 0 auto 0;
+    height: 620px;
+    pointer-events: none;
+    color: var(--hush);
+    background: radial-gradient(52% 58% at 50% 34%, currentColor, transparent 72%);
+    opacity: 0.2;
+    transition: color 1.1s cubic-bezier(.45,0,.2,1), opacity 1.1s;
+  }
+  .hero.playing::before { color: var(--play); opacity: 0.11; }
+  .hero-lines use { transition: stroke 1.1s; }
+  .hero.playing .hero-lines use { stroke: rgb(52 211 153 / 17%); }
+  /* Each curve is scaled about its own flat line, which the viewBox places at --y. */
+  .wave, .beat { transform-origin: 720px var(--y); }
+  .wave { scale: 1 0.38; transition: scale 1.1s cubic-bezier(.45,0,.2,1); }
+  .hero.playing .wave { scale: 1 1; }
+  .window { transition: box-shadow 1.1s; box-shadow: var(--shadow), 0 0 150px -60px rgb(95 92 138 / 70%); }
+  .window:not(.ducked) { box-shadow: var(--shadow), 0 0 150px -60px rgb(52 211 153 / 50%); }
+
+  .h1-line { display: block; overflow: hidden; padding-block: 0.06em 0.16em; margin-block: -0.06em -0.16em; }
+  .h1-line > span { display: inline-block; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root { --ease: cubic-bezier(.16, 1, .3, 1); }
+    @keyframes drop { from { opacity: 0; translate: 0 -12px; } }
+    @keyframes rise { from { opacity: 0; translate: 0 20px; } }
+    @keyframes line-up { from { translate: 0 112%; } }
+    @keyframes open { from { opacity: 0; translate: 0 56px; scale: 0.96; } }
+    @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes glow-in { from { opacity: 0; } }
+    @keyframes beat { 50% { scale: 1 0.8; } }
+
+    .nav { animation: drop 0.7s var(--ease) backwards; }
+    .hero::before { animation: glow-in 1.6s ease-out backwards; }
+    .hero-lines { animation: wipe 1.7s cubic-bezier(.6, 0, .2, 1) 0.1s backwards; }
+    .h1-line > span { animation: line-up 0.95s var(--ease) 0.12s backwards; }
+    .h1-line + .h1-line > span { animation-delay: 0.22s; }
+    .hero .lede { animation: rise 0.8s var(--ease) 0.42s backwards; }
+    .hero .cta { animation: rise 0.7s var(--ease) backwards; }
+    .hero .cta:nth-child(1) { animation-delay: 0.56s; }
+    .hero .cta:nth-child(2) { animation-delay: 0.64s; }
+    .hero .cta:nth-child(3) { animation-delay: 0.72s; }
+    .hear-row { animation: rise 0.7s var(--ease) 0.86s backwards; }
+    .window { animation: open 1.1s var(--ease) 0.78s backwards; }
+
+    /* The music is heard in the curves only while it plays, and only while they are on
+       the screen: five paths redrawn every frame is not free on a phone. */
+    .hero.playing:not(.away) .beat { animation: beat 1.5s ease-in-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+
+    .js :is(.works, .tune h2, .tune-item, .keeps > div:first-child, .keeps-item, .ask h2, .ask-item, .last) {
+      opacity: 0;
+      translate: 0 26px;
+      transition: opacity 0.8s ease-out, translate 0.9s var(--ease);
+      transition-delay: calc(var(--d, 0) * 90ms);
+    }
+    .js :is(.works, .tune h2, .tune-item, .keeps > div:first-child, .keeps-item, .ask h2, .ask-item, .last).in {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
   @media (max-width: 760px) {
     .hero { padding-top: 40px; }
-    .switch { gap: 0 26px; }
-    .switch button { font-size: 17px; }
     /* Stacked, the two buttons look ragged at their own widths. One width, one column. */
     .cta-row { flex-direction: column; align-items: center; }
     .cta { width: 100%; max-width: 330px; justify-content: center; }
@@ -449,13 +566,8 @@
     .tune { margin-top: 72px; }
     .tune-grid { grid-template-columns: 1fr; }
     .ask { margin-top: 72px; }
-  }
-
-  /* The service tabs are the one thing on this page a thumb has to hit. 48px tall on a
-     touch screen; the row gap above closes by the same amount, so the block does not grow
-     where it is stacked two rows deep. */
-  @media (hover: none) and (pointer: coarse) {
-    .switch button { padding: 12px 8px 16px; }
+    .keeps { margin-top: 72px; grid-template-columns: 1fr; }
+    .last { margin: 72px 16px 0; padding: 40px 20px 44px; }
   }
 </style>
 </head>
@@ -466,8 +578,11 @@
   Layout after Bear (bear.app): a centred headline, one store button, and a large product
   frame beneath it. The frame holds a live demo instead of a screenshot, because Viblyy's
   value is heard, not seen — the popup alone shows nothing happening. Bear's Mac / iPhone /
-  iPad tabs became the AI services, underlined with the volume curve. The faint curves
-  behind the headline are borrowed from Lens (lens.xyz).
+  iPad tabs were the AI services until 2026-10-12: five names before anyone knew what the
+  thing did. The demo shows one, Claude; the others are named in the questions further down
+  and on works-with.html, which the line under the demo leads to. In
+  their place is the button that lets the demo be heard. The faint curves behind the
+  headline are borrowed from Lens (lens.xyz).
 
   Colours are the extension's own tokens from extension/src/ui/theme.css, so the site and
   the popup share one palette in both themes. Kept deliberately short on words: every line
@@ -490,9 +605,13 @@
     Viblyy
   </a>
   <nav class="nav-links" aria-label="Main">
-    <a href="privacy.html">Privacy</a>
+    <a href="start.html">Get started</a>
+    <a href="windows.html">Windows</a>
+    <a href="mac.html">Mac</a>
+    <a class="nav-wide" href="works-with.html">Works with</a>
     <a href="support.html">Support</a>
   </nav>
+  <a class="nav-cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Add to Chrome</a>
 </header>
 
 <main>
@@ -501,33 +620,27 @@
       <defs>
         <path id="curve" d="M 0 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 128 64" fill="none" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
       </defs>
-      <use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/>
-      <use href="#curve" transform="translate(-40 -6) scale(12.5 3.6)"/>
-      <use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/>
-      <use href="#curve" transform="translate(40 74) scale(12.5 3.6)"/>
-      <use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/>
+      <!-- --y is where each curve's flat line falls in the viewBox: 64 x 3.6, plus its shift. -->
+      <g class="wave" style="--i:0;--y:184.4px"><g class="beat"><use href="#curve" transform="translate(-80 -46) scale(12.5 3.6)"/></g></g>
+      <g class="wave" style="--i:1;--y:224.4px"><g class="beat"><use href="#curve" transform="translate(-40 -6) scale(12.5 3.6)"/></g></g>
+      <g class="wave" style="--i:2;--y:264.4px"><g class="beat"><use href="#curve" transform="translate(0 34) scale(12.5 3.6)"/></g></g>
+      <g class="wave" style="--i:3;--y:304.4px"><g class="beat"><use href="#curve" transform="translate(40 74) scale(12.5 3.6)"/></g></g>
+      <g class="wave" style="--i:4;--y:344.4px"><g class="beat"><use href="#curve" transform="translate(80 114) scale(12.5 3.6)"/></g></g>
     </svg>
 
-    <h1>Never touch the volume again.</h1>
-
-    <div class="switch" role="group" aria-label="Show the demo on">
-      <button type="button" data-svc="claude" aria-pressed="true">Claude<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="chatgpt" aria-pressed="false">ChatGPT<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="gemini" aria-pressed="false">Gemini<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="perplexity" aria-pressed="false">Perplexity<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <button type="button" data-svc="copilot" aria-pressed="false">Copilot<svg class="underline" viewBox="0 0 46 12" aria-hidden="true"><path d="M 2 6 L 7 6 C 10 6 10 2 13 2 C 18 2 18 10 23 10 C 27 10 27 6 31 6 L 44 6" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    </div>
+    <h1><span class="h1-line"><span>Never touch the</span></span> <span class="h1-line"><span>volume again.</span></span></h1>
+    <p class="lede">Viblyy turns your music down when your AI finishes an answer, and brings it back when you send your next message.</p>
 
     <div class="cta-row">
-      <a class="cta" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
+      <a class="cta cta-main" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
         <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
       </a>
-      <a class="cta cta-soon" href="windows.html">
+      <a class="cta" href="windows.html">
         <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
         <span><small>Viblyy Desktop for</small><strong>Windows</strong></span>
       </a>
-      <a class="cta cta-soon" href="mac.html">
+      <a class="cta" href="mac.html">
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 26.5h8M16 22v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
         <span><small>Viblyy Desktop for</small><strong>Mac</strong></span>
       </a>
@@ -535,6 +648,12 @@
   </section>
 
   <section class="stage" aria-label="Demo: the music turns down when the answer is finished, and comes back when you send">
+    <div class="hear-row">
+      <button class="hear" id="hear" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/><path class="waves" d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.4a8 8 0 0 1 0 11.2"/></svg>
+        <span id="hear-label">Hear it</span>
+      </button>
+    </div>
     <div class="window ducked" id="win" data-svc="claude">
       <div class="chrome">
         <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -577,9 +696,11 @@
     </div>
   </section>
 
-  <!-- The sentence was already here; it is now the way to the page that carries the whole
-       list, AI services included. A link rather than more words. -->
-  <p class="works"><a href="works-with.html">Works with Spotify, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp.</a></p>
+  <!-- Until 2026-10-13 this named eight music sites, and read as the whole of what Viblyy
+       turns down. Since 1.1.0 it is whatever plays: a site outside the list is one "Allow"
+       away (Elliot tried SVT Play). The names are on the page this leads to, as the sites
+       that need no click, with the AI services. -->
+  <p class="works"><a href="works-with.html">Works with anything that plays in Chrome: music, radio, podcasts, video.</a></p>
 
   <section class="tune" aria-labelledby="tune-title">
     <h2 id="tune-title">Nothing to set up. A little to tune.</h2>
@@ -602,6 +723,31 @@
     </div>
   </section>
 
+  <!-- What the footer says in one line, with what stands behind it. Each sentence is the
+       privacy policy's (privacy.html: "What Viblyy looks at", "What Viblyy sends over the
+       network", "Your account"), and has to stay true to it. -->
+  <section class="keeps" aria-labelledby="keeps-title">
+    <div>
+      <h2 id="keeps-title">Nothing you read or type leaves your computer.</h2>
+      <p class="keeps-lead">Viblyy has to know when an answer starts and when it ends. That is all it takes from the page.</p>
+      <a class="keeps-link" href="privacy.html">Read the privacy policy</a>
+    </div>
+    <div>
+      <div class="keeps-item">
+        <h3>The timing, not the words</h3>
+        <p>That you sent a message, that the answer began, that it finished. Your prompts and the answers are never stored and never sent.</p>
+      </div>
+      <div class="keeps-item">
+        <h3>One request, with nothing in it</h3>
+        <p>About twice a day the extension fetches the list of services from viblyy.com. No identifier goes with it, and nothing about you.</p>
+      </div>
+      <div class="keeps-item">
+        <h3>No analytics, no ads</h3>
+        <p>No analytics, no error reports, no advertising. The extension has no account. The desktop apps have one, and nothing about your music or your chats is in it.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- The questions as people put them, to a search box or to an assistant. The same six
        are in the FAQPage above, and the two have to say the same thing word for word. -->
   <section class="ask" id="questions" aria-labelledby="ask-title">
@@ -615,8 +761,8 @@
       <p>Yes. The extension works with Claude, Claude Code and Cowork on claude.ai, and with ChatGPT, Gemini, Perplexity and Copilot, in a Chrome tab. For Claude Code in a terminal or an editor, the Claude desktop app, the ChatGPT app and Codex, there is Viblyy Desktop for Windows and Mac.</p>
     </div>
     <div class="ask-item">
-      <h3>Which music services does it turn down?</h3>
-      <p>The Spotify web player, YouTube Music, YouTube, SoundCloud, Tidal, Apple Music, Deezer and Bandcamp, playing in Chrome. Music comes first, but video counts too: a YouTube video is turned down the same way, and Viblyy for Windows does the same for films and series in apps such as Netflix.</p>
+      <h3>What does it turn down?</h3>
+      <p>Anything that plays in a Chrome tab: music, radio, podcasts, video. The large music sites are followed from the start. On any other site, open Viblyy once while it plays and choose Allow, and that site is turned down from then on. For programs outside the browser there is Viblyy Desktop for <a href="windows.html">Windows</a> and <a href="mac.html">Mac</a>.</p>
     </div>
     <div class="ask-item">
       <h3>Does it work with the Spotify desktop app?</h3>
@@ -631,29 +777,80 @@
       <p>Viblyy is free, with no account, no ads and no analytics. It looks at the AI page only to tell when an answer starts and ends, and nothing you read or type leaves your computer.</p>
     </div>
   </section>
+
+  <section class="last" aria-labelledby="last-title">
+    <h2 id="last-title">Play something. Ask something.</h2>
+    <p>The extension is free, and works as soon as it is installed.</p>
+    <div class="cta-row">
+      <a class="cta cta-main" href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M13 4.5a2.5 2.5 0 0 1 5 0V7h5a2 2 0 0 1 2 2v5h-2.5a2.5 2.5 0 0 0 0 5H25v5a2 2 0 0 1-2 2h-5v-2.5a2.5 2.5 0 0 0-5 0V26H8a2 2 0 0 1-2-2v-5h2.5a2.5 2.5 0 0 0 0-5H6V9a2 2 0 0 1 2-2h5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+        <span><small>Free in the</small><strong>Chrome Web Store</strong></span>
+      </a>
+      <a class="cta" href="windows.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 7.5 14 6.3v9.2H5zM15.5 6.1 27 4.5v11H15.5zM5 16.5h9v9.2l-9-1.2zM15.5 16.5H27v11l-11.5-1.6z" fill="currentColor"/></svg>
+        <span><small>Viblyy Desktop for</small><strong>Windows</strong></span>
+      </a>
+      <a class="cta" href="mac.html">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="4" y="6" width="24" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 26.5h8M16 22v4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+        <span><small>Viblyy Desktop for</small><strong>Mac</strong></span>
+      </a>
+    </div>
+  </section>
 </main>
 
 <footer class="site-foot">
-  <span>No account. No server. Nothing you read or type leaves your computer.</span>
+  <div class="foot-about">
+    <a class="brand" href="index.html" aria-label="Viblyy home">
+      <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#2E2A5D"/><path d="M 13 64 L 20 64 C 30 64 30 43 40 43 C 55 43 55 85 70 85 C 81 85 81 64 92 64 L 115 64" fill="none" stroke="#F5F4EF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Viblyy
+    </a>
+    <p>The extension: no account, no server. The desktop apps: an account, and nothing about your music or your chats in it.</p>
+  </div>
   <nav aria-label="Footer">
-    <a href="start.html">Get started</a>
-    <a href="works-with.html">Works with</a>
-    <a href="privacy.html">Privacy</a>
-    <a href="support.html">Support</a>
-    <a href="windows.html">Windows app</a>
-    <a href="mac.html">Mac app</a>
+    <div class="foot-col">
+      <p class="foot-head">Get Viblyy</p>
+      <a href="https://chromewebstore.google.com/detail/vibly/ckfbbkmfpemaclbkapkmkoofckfdklof">Chrome extension</a>
+      <a href="windows.html">Windows app</a>
+      <a href="mac.html">Mac app</a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-head">Use it</p>
+      <a href="start.html">Get started</a>
+      <a href="works-with.html">Works with</a>
+      <a href="know-when-claude-is-done.html">Know when Claude is done</a>
+    </div>
+    <div class="foot-col">
+      <p class="foot-head">Help</p>
+      <a href="support.html">Support</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="changelog.html">What&rsquo;s new</a>
+    </div>
   </nav>
 </footer>
 
 <script>
+// What is further down the page comes into place as it is scrolled to, once. Things that
+// arrive together follow one another: --d is each one's place among its siblings.
 (() => {
-  const SERVICES = {
-    claude:     { name: 'Claude',     host: 'claude.ai',             mark: 'C' },
-    chatgpt:    { name: 'ChatGPT',    host: 'chatgpt.com',           mark: 'G' },
-    gemini:     { name: 'Gemini',     host: 'gemini.google.com',     mark: '✦' },
-    perplexity: { name: 'Perplexity', host: 'perplexity.ai',         mark: 'P' },
-    copilot:    { name: 'Copilot',    host: 'copilot.microsoft.com', mark: 'Co' },
-  };
+  const late = document.querySelectorAll('.works, .tune h2, .tune-item, .keeps > div:first-child, .keeps-item, .ask h2, .ask-item, .last');
+  if (!('IntersectionObserver' in window)) { late.forEach(el => el.classList.add('in')); return; }
+  const waiting = new Set(late);
+  const show = el => { el.classList.add('in'); seen.unobserve(el); waiting.delete(el); };
+  const seen = new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) show(entry.target);
+    // A jump down the page (End, a link to #questions) carries some past the screen without
+    // their ever being on it. They are in place when someone scrolls back up to them.
+    for (const el of [...waiting]) if (el.getBoundingClientRect().bottom < 0) show(el);
+  }, { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+  late.forEach(el => {
+    if (el.matches('.tune-item, .keeps-item')) el.style.setProperty('--d', [...el.parentElement.children].filter(c => c.matches('.tune-item, .keeps-item')).indexOf(el));
+    seen.observe(el);
+  });
+})();
+</script>
+
+<script>
+(() => {
   const TURNS = [
     {
       q: "What's the quickest way to get better at switching chords?",
@@ -685,15 +882,19 @@
   // pays for five repaints a second, and the meter reads the same when it comes back.
   let onScreen = true;
   new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; }).observe(win);
+  new IntersectionObserver(([entry]) => hero.classList.toggle('away', !entry.isIntersecting)).observe(hero);
   setInterval(() => { if (!reduced && onScreen && !document.hidden) paintBars(); }, 210);
 
   function setMusic(up) {
     win.classList.add('ducking');
     win.classList.toggle('ducked', !up);
+    // The curves and the light behind the headline are the same music.
+    hero.classList.toggle('playing', up);
     level = up ? 1 : 0.15;
     $('vol').textContent = up ? '100%' : '15%';
     $('state').textContent = up ? 'Playing' : 'Turned down while you read';
     paintBars();
+    duckMusic();
     setTimeout(() => win.classList.remove('ducking'), 1200);
   }
 
@@ -738,25 +939,116 @@
     } catch { /* a newer run took over */ }
   }
 
-  function show(svc) {
-    const s = SERVICES[svc];
-    hero.dataset.svc = svc;
-    win.dataset.svc = svc;
-    $('host').textContent = s.host;
-    $('name').textContent = s.name;
-    $('mark').textContent = s.mark;
-    $('typed').dataset.placeholder = `Reply to ${s.name}…`;
-    document.querySelectorAll('.switch button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.svc === svc)));
-  }
+  // ---- the music, to be heard --------------------------------------------------------
+  // Made here, note by note: no file to fetch, nobody's recording to license. Four bars
+  // that go round, quiet enough to work to. It goes up and down when the bars do.
+  //
+  // Down is QUIET, a third of the 15% the readout says and the extension sets. Through a
+  // laptop's speakers, for the few seconds a visitor gives it, the true 15% was a smaller
+  // drop than the one the page is about (Elliot, 2026-10-12). The number on the page is the
+  // product's; this is the demo's, and only the ear meets it.
+  const QUIET = 0.05;
+  const hear = $('hear');
+  let ctx = null, duck = null, noise = null, step = 0, nextAt = 0;
+  const STEP = 60 / 76 / 4;
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  const BARS = [
+    { bass: 41, keys: [57, 60, 64, 67], tune: [76, 79, 76] },   // Fmaj9
+    { bass: 40, keys: [55, 59, 62, 67], tune: [74, 71, 67] },   // Em7
+    { bass: 38, keys: [57, 60, 65, 69], tune: [77, 81, 77] },   // Dm7
+    { bass: 43, keys: [55, 59, 62, 65], tune: [74, 71, 67] },   // G7
+  ];
 
-  document.querySelectorAll('.switch button').forEach(b => b.addEventListener('click', () => {
-    show(b.dataset.svc);
-    if (reduced) return;
-    const id = ++run;
-    $('typed').textContent = '';
-    $('composer').classList.remove('ready');
-    loop(id);
-  }));
+  function tone(out, type, freq, at, dur, peak, attack = 0.012) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(peak, at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+    o.connect(g).connect(out);
+    o.start(at);
+    o.stop(at + dur + 0.05);
+    return o;
+  }
+  function hiss(out, at, dur, peak, kind, freq) {
+    const n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    n.buffer = noise;
+    f.type = kind;
+    f.frequency.value = freq;
+    g.gain.setValueAtTime(peak, at);
+    g.gain.exponentialRampToValueAtTime(0.0008, at + dur);
+    n.connect(f).connect(g).connect(out);
+    n.start(at, Math.random() * 0.5, dur + 0.05);
+  }
+  function playStep(i, at, keys, drums) {
+    const bar = BARS[(i >> 4) % BARS.length], s = i % 16;
+    // The off-beats sit a little late: the swing that keeps a loop from marching.
+    const t = at + (s % 4 === 2 ? STEP * 0.3 : 0);
+    if (s === 0 || s === 10) {
+      bar.keys.forEach((m, k) => {
+        tone(keys, 'triangle', hz(m), t + k * 0.012, s === 0 ? 2.2 : 1.1, s === 0 ? 0.075 : 0.045, 0.02);
+        tone(keys, 'sine', hz(m + 12), t + k * 0.012, 0.9, 0.018, 0.02);
+      });
+    }
+    if (s === 0 || s === 7 || s === 10) tone(drums, 'sine', hz(bar.bass), t, s === 7 ? 0.22 : 0.5, s === 7 ? 0.16 : 0.26);
+    if (s === 0 || s === 8) tone(drums, 'sine', 118, t, 0.26, 0.5, 0.004).frequency.exponentialRampToValueAtTime(44, t + 0.13);
+    if (s === 4 || s === 12) hiss(drums, t, 0.13, 0.11, 'bandpass', 1900);
+    if (s % 2 === 0) hiss(drums, t, 0.045, s % 4 === 0 ? 0.035 : 0.022, 'highpass', 7200);
+    const note = { 2: 0, 6: 1, 11: 2 }[s];
+    if (note !== undefined) tone(keys, 'sine', hz(bar.tune[note]), t, 0.7, 0.05, 0.02);
+  }
+  function startMusic() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+    duck = ctx.createGain();
+    duck.gain.value = level < 1 ? QUIET : 1;
+    const squeeze = ctx.createDynamicsCompressor(), warm = ctx.createBiquadFilter();
+    const keys = ctx.createBiquadFilter(), drums = ctx.createGain(), out = ctx.createGain();
+    warm.type = 'lowpass'; warm.frequency.value = 5200;
+    keys.type = 'lowpass'; keys.frequency.value = 1500;
+    out.gain.value = 0.9;
+    keys.connect(warm); drums.connect(warm);
+    warm.connect(squeeze).connect(duck).connect(out).connect(ctx.destination);
+
+    step = 0;
+    nextAt = ctx.currentTime + 0.06;
+    setInterval(() => {
+      if (ctx.state !== 'running') return;
+      if (nextAt < ctx.currentTime) nextAt = ctx.currentTime + 0.03;
+      while (nextAt < ctx.currentTime + 0.14) {
+        playStep(step, nextAt, keys, drums);
+        nextAt += STEP;
+        step = (step + 1) % (16 * BARS.length);
+      }
+    }, 30);
+  }
+  // Called from setMusic: the same second the bars take to settle.
+  function duckMusic() {
+    if (!duck) return;
+    duck.gain.cancelScheduledValues(ctx.currentTime);
+    duck.gain.setTargetAtTime(level < 1 ? QUIET : 1, ctx.currentTime, 0.28);
+  }
+  function setHearing(on) {
+    hear.setAttribute('aria-pressed', String(on));
+    $('hear-label').textContent = on ? 'Mute' : 'Hear it';
+  }
+  hear.addEventListener('click', () => {
+    if (!ctx) { startMusic(); setHearing(true); return; }
+    if (ctx.state === 'running') ctx.suspend().then(() => setHearing(false));
+    else ctx.resume().then(() => setHearing(true));
+  });
+  // A tab in the background runs its timers once a second, and music scheduled that way
+  // stutters. It stops with the tab, and comes back with it only if it was on.
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx || hear.getAttribute('aria-pressed') !== 'true') return;
+    if (document.hidden) ctx.suspend(); else ctx.resume();
+  });
+  // With reduced motion the demo stands still at one level: there is no drop to hear.
+  if (reduced) hear.hidden = true;
 
   paintBars();
   if (!reduced) loop(++run);
