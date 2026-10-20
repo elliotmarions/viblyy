@@ -22,6 +22,7 @@ public sealed class RosettaTests
     [InlineData(false, 24_000_000L)]   // natively .NET is told 125/3 and is right already
     [InlineData(false, 0L)]            // an Intel Mac
     [InlineData(true, 0L)]             // the chip did not say: left as read rather than guessed
+    [InlineData(true, 1_000_000_000L)] // a chip that ticks in nanoseconds
     public void Otherwise_times_are_left_as_read(bool translated, long ticksPerSecond) =>
         Assert.Equal(1.0, Rosetta.Scale(translated, ticksPerSecond));
 
