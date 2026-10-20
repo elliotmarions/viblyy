@@ -758,7 +758,13 @@ timebase: a process under Rosetta turns the CPU times it reads into time by its 
 while those of the native renderers are counted in Apple silicon's ticks, 125/3 ns each, so
 they read about 42 times low. On an Intel Mac both are nanoseconds, so this is the x64 image
 on Apple silicon, not Intel, which is still not measured. Someone on Apple silicon who
-downloads the Intel image loses every end read off the CPU: minimised, covered, another Space. A button's name in that tree is
+downloads the Intel image loses every end read off the CPU: minimised, covered, another Space.
+A probe built for both chips showed it the same day, beside a native busy process:
+`proc_pid_rusage` counts in the chip's ticks, 24,000,000 a second, for native and translated
+processes alike, while `mach_timebase_info` tells a translated one 1/1; `hw.tbfrequency` is
+not translated and says 24,000,000 to both. Since then the Intel build puts the times right
+by it (`Rosetta.CpuScale`), says so in the log at start, and Settings → General names the
+Apple silicon download; that build is not measured with it yet. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
 yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
