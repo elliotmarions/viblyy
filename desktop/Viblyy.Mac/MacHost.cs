@@ -141,6 +141,9 @@ public sealed class MacHost(
         await hands.RecoverAsync(ct).ConfigureAwait(false);
         var executor = new HandsExecutor(hands, m => log($"[viblyy/hands] {m}"));
 
+        // Said once, for whoever reads the log of Viblyy for Intel on Apple silicon (Rosetta).
+        if (Rosetta.Line(Rosetta.Translated, Rosetta.CpuScale) is { } intel) log($"[viblyy] {intel}");
+
         // The extension finds the relay through each browser's manifest; see MacNativeHost.
         // Written now, and for a browser installed later when it is there. Not from a disk
         // image or a translocated copy: the manifest would name a path that is gone at the

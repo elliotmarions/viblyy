@@ -30,7 +30,9 @@ public sealed record WindowView(
     string? MoveBody,
     string Version,
     // Linked, but the extension is switched off in its popup (BrowserSwitches).
-    bool BrowserOff = false)
+    bool BrowserOff = false,
+    // Viblyy for Intel, run through Rosetta on Apple silicon (Rosetta).
+    bool Translated = false)
 {
     /// <summary>Signed out, the sign-in card stands in for Now: nothing on it would move the music.</summary>
     public bool SignInBlocks => Account is AccountStatus.SignedOut or AccountStatus.NeedsCheck;
@@ -79,12 +81,13 @@ public sealed record WindowActions(
     Action OpenPrivacy,
     Action Quit,
     Action LookForMusic,
-    Action OpenExtension)
+    Action OpenExtension,
+    Action OpenAppleSilicon)
 {
     /// <summary>For a window that is only looked at: the screenshots.</summary>
     public static readonly WindowActions None = new(
         () => { }, _ => { }, () => { }, _ => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { }, () => { },
-        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { }, () => { });
+        () => { }, _ => Task.CompletedTask, () => { }, () => Task.FromResult(false), () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 }
 
 /// <summary>
@@ -744,6 +747,15 @@ public sealed class ViblyyWindow : Window
             download = new PushButton(_p, "", ButtonKind.Primary);
             download.Click += (_, _) => _do.Download();
             tiles.Add(Tile(Icons.Update, "A newer Viblyy is out", () => ($"You have {_last.Version}", false), download));
+        }
+
+        // Viblyy for Intel on Apple silicon reads other apps' CPU through Rosetta's numbers,
+        // and the build for the chip needs none of that (Rosetta), so it says where that one is.
+        if (_last.Translated)
+        {
+            var appleSilicon = new PushButton(_p, "Download", ButtonKind.Primary);
+            appleSilicon.Click += (_, _) => _do.OpenAppleSilicon();
+            tiles.Add(Tile(Icons.Info, Rosetta.Title, () => (Rosetta.Body(true)!, false), appleSilicon));
         }
         var updates = new Toggle(_p, "Check for updates", Prefs.ReadCheckUpdates());
         updates.IsCheckedChanged += (_, _) => _do.SetCheckUpdates(updates.On);
