@@ -764,11 +764,13 @@ A probe built for both chips showed it the same day, beside a native busy proces
 processes alike, while `mach_timebase_info` tells a translated one 1/1; `hw.tbfrequency` is
 not translated and says 24,000,000 to both. Since then the Intel build puts the times right
 by it (`Rosetta.CpuScale`), says so in the log at start, and Settings → General names the
-Apple silicon download; that build is not measured with it yet. A button's name in that tree is
+Apple silicon download. Tried with that build (desktop-macos run 144, 77bef48) through Rosetta
+the same morning: the log said the times were read x41.67, and an answer sent and minimised
+at 11:35:37 read 0.66–7.30 % while it streamed, 0.00–0.01 % from 11:35:49, ended at
+11:35:51 off the CPU, and Music was turned down 9 -> 1 at 11:35:54, the window still away. A button's name in that tree is
 also each chat's title in the sidebar: the watcher compares names with its two lists and
 keeps none, and the dump prints them, so a dump is not to be pasted anywhere. Not measured
-yet: minimised, covered, on another Space, a start of the app after Viblyy's, and whether
-VoiceOver's switch costs the app CPU or changes how its windows move.
+yet: whether VoiceOver's switch costs the app CPU or changes how its windows move.
 
 ## Building it
 
